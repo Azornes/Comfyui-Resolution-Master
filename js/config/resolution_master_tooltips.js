@@ -53,10 +53,10 @@ export const tooltips = {
     
     // Section headers
     extraControlsHeader: "Show or hide the extra sections.",
-    actionsHeader: "Show or hide the Actions section.",
-    scalingHeader: "Show or hide the Scaling section.",
-    autoDetectHeader: "Show or hide the Auto-Detect section.",
-    presetsHeader: "Show or hide the Presets section."
+    actionsHeader: "Show or hide dimension adjustment controls (swap and snap step).",
+    scalingHeader: "Apply a scaling target now with the left button, or select the Rescale Factor output with the right radio button.",
+    autoDetectHeader: "Configure source detection. Run now applies a single operation; Auto enables it for future detected images.",
+    presetsHeader: "Choose the model or preset category, a size preset, or open the preset manager."
 };
 
 // Tooltips for Preset Manager Dialog
