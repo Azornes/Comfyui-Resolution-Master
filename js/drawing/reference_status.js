@@ -1,8 +1,10 @@
+import { findInputIndex, isInputConnected } from "../node/graph_inputs.js";
+
 // Never infer execution readiness from a connected socket or stale dimensions.
 export function referenceStatus(controller,width,height){
-    const p=controller.node.properties,inputs=controller.node.inputs||[];
-    const hasImage=inputs.some(i=>i.name==="input_image"&&i.link!=null);
-    const modelConnected=inputs.some(i=>i.name==="model"&&i.link!=null);
+    const node=controller.node,p=node.properties;
+    const hasImage=isInputConnected(node,findInputIndex(node,"input_image"));
+    const modelConnected=isInputConnected(node,findInputIndex(node,"model"));
     const detected=controller.detectedDimensions;
     const source=controller.getAutoDetectLiveStatus?.()?.text||"";
     const available=!!(p.autoDetect&&hasImage&&detected&&Number(detected.width)>0&&Number(detected.height)>0&&!/no selection|no input/.test(source));

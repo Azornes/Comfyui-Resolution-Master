@@ -1,3 +1,4 @@
+import { isInputConnected } from "./graph_inputs.js";
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH, referenceMinimumHeight, referenceLayout } from "../drawing/reference_layout.js";
 import { syncReferenceHost, restoreReferenceHost } from "./reference_host.js";
 import { syncReferenceAccessibility, removeReferenceAccessibility } from "./reference_accessibility.js";
@@ -1254,17 +1255,6 @@ export const nodeLifecycleMethods = {
         return Math.max(200, availableHeight);
     },
 
-    normalizeInputSlots() {
-        if (!Array.isArray(this.node.inputs)) return;
-        // Only deduplicate historical image slots. Never remove the new MODEL slot.
-        const inputs=this.node.inputs;
-        const images=inputs.filter(input=>input.name==="input_image" || input.type==="IMAGE");
-        if(images.length>1){
-            const keep=images.find(input=>input.link!=null)||images[0];
-            this.node.inputs=inputs.filter(input=>!images.includes(input)||input===keep);
-        }
-    },
-
     applyReferenceSlotPositions() {
         if(!this.node.size) return;
         // Slot positions are owned by LiteGraph, not painted fake ports. In Vue mode
@@ -1282,12 +1272,12 @@ export const nodeLifecycleMethods = {
     },
 
     applyCompactSlotLabels() {
-        this.normalizeInputSlots();
+        // The graph owns topology. Never filter node.inputs or rewrite live slot indices.
         const compact=Boolean(this.collapsedSections?.extraControls);
-        for(const input of this.node.inputs||[]){
+        for(const [index,input] of (this.node.inputs||[]).entries()){
             const native = input.name==="input_image" || input.name==="model" || (!input.name && input.type==="IMAGE");
             // V3 ComfyUI exposes widget-backed sockets too. Retain their indices and links.
-            if (!native) { input.hidden = input.link == null; continue; }
+            if (!native) { input.hidden = !isInputConnected(this.node,index); continue; }
             input.hidden=false;
             const label=compact?" ":input.name==="model"?"model":"image";
             input.label=input.localized_name=input.displayName=label;
@@ -1303,9 +1293,12 @@ export const nodeLifecycleMethods = {
             if (input.name==="input_image" || input.name==="model" || (!input.name && input.type==="IMAGE")) return controller.collapsedSections?.extraControls?" ":input.displayName||input.name;
             return input.displayName || input.localized_name || input.name || "";
         };
-        for(const output of this.node.outputs||[]){
+        const outputNames=["width","height","rescale_factor","batch_size","latent"];
+        for(const [index,output] of (this.node.outputs||[]).entries()){
             output.hidden=false;
-            output.name=output.localized_name="";
+            // Repair names erased by previous versions; never blank semantic names for visual alignment.
+            if (!output.name && outputNames[index]) output.name=outputNames[index];
+            output.label=" ";
         }
         this.applyReferenceSlotPositions();
     },

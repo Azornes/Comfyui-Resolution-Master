@@ -65,12 +65,16 @@ test("legacy accordion preferred height does not inflate reference and resize is
     assert.equal(c.node.properties.preferred_reference_height,h+60);
     assert.equal(c.node.properties.preferred_expanded_height,1600);
 });
-test("new native MODEL port is never discarded by old image deduplication",()=>{
+test("presentation changes preserve every native input index and output name",()=>{
     const model={name:"model",type:"MODEL",link:7};
     const image={name:"input_image",type:"IMAGE",link:6};
-    const c=Object.assign({},nodeLifecycleMethods,{node:{inputs:[{name:"input_image",type:"IMAGE",link:null},image,model]},collapsedSections:{}});
-    c.normalizeInputSlots();
-    assert.deepEqual(c.node.inputs,[image,model]);
+    const inputs=[{name:"input_image",type:"IMAGE",link:null},image,model];
+    const outputs=[{name:"width"},{name:""},{name:"rescale_factor"}];
+    const c=Object.assign({},nodeLifecycleMethods,{node:{inputs,outputs,properties:{}},collapsedSections:{}});
+    c.applyCompactSlotLabels();
+    assert.equal(c.node.inputs,inputs);
+    assert.deepEqual(c.node.inputs.map(i=>i.link),[null,6,7]);
+    assert.deepEqual(outputs.map(o=>o.name),["width","height","rescale_factor"]);
 });
 
 test("metric row anchors map only real outputs, not ratio or megapixels",()=>{

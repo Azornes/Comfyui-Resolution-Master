@@ -291,3 +291,28 @@ test("async source widget callbacks notify watchers and are restored on teardown
     assert.equal(widget.callback, originalCallback);
     assert.equal(state.controller.watchedLivePreviewWidgets.size, 0);
 });
+
+test("disabling auto detect while a calculation is in flight discards its result", async () => {
+    const state = createController({id:9, imgs:[{naturalWidth:640,naturalHeight:480,src:"image.png"}],widgets:[]});
+    const c=state.controller;
+    let finish, started;
+    const ready=new Promise(resolve=>{started=resolve;});
+    c.requestBackendCalculation=()=>{started(); return new Promise(resolve=>{finish=resolve;});};
+    const pending=c.checkForImageDimensions();
+    await ready;
+    c.node.properties.autoDetect=false;
+    c.stopAutoDetect();
+    finish({ok:true,width:640,height:480,rescale_factor:1});
+    await pending;
+    assert.equal(state.appliedResults.length,0);
+    assert.equal(state.dimensionsSetLocally.length,0);
+});
+
+test("source resolution uses the node's graph and native input API", () => {
+    const c=createController().controller;
+    const source={id:99};
+    c.node.inputs=[{name:"model",type:"MODEL",link:44},{name:"input_image",type:"IMAGE",link:null}];
+    c.node.graph={};
+    c.node.getInputNode=index=>{assert.equal(index,1);return source;};
+    assert.equal(c.getConnectedSourceNode(),source);
+});

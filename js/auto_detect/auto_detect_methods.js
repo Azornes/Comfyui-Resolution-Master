@@ -1,3 +1,4 @@
+import { findInputIndex, isInputConnected, inputSource } from "../node/graph_inputs.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { normalizeCalculationSettings } from "../calculations/calculation_settings.js";
 import { isLivePreviewWidget } from "./source_detectors/shared.js";
@@ -18,8 +19,7 @@ const AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP = "__resolutionMasterAutoDetectO
 const AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP = "__resolutionMasterAutoDetectPatchedCallback";
 
 export function getImageInputSlot(node) {
-    const inputs = node?.inputs || [];
-    return inputs.find(input => input.name === "input_image") || inputs.find(input => input.type === "IMAGE") || inputs.find(input => !input.name && !input.type);
+    return node?.inputs?.[findInputIndex(node, "input_image")];
 }
 
 export const autoDetectMethods = {
@@ -43,6 +43,7 @@ export const autoDetectMethods = {
     },
 
     stopAutoDetect() {
+        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
         const wasRunning = !!this.dimensionCheckInterval;
         if (this.dimensionCheckInterval) {
             clearInterval(this.dimensionCheckInterval);
@@ -78,6 +79,7 @@ export const autoDetectMethods = {
     },
 
     markLivePreviewPending(reason = 'frontend source changed') {
+        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
         this.lastLivePreviewChangeAtMs = Date.now();
         this.awaitingLivePreviewUntilMs = this.lastLivePreviewChangeAtMs + AUTO_DETECT_FRONTEND_PREVIEW_WAIT_MS;
         this.awaitingLivePreviewReason = reason;
@@ -415,7 +417,7 @@ export const autoDetectMethods = {
     },
 
     getAutoDetectLiveStatus() {
-        if (!getImageInputSlot(this.node)?.link) {
+        if (!isInputConnected(this.node, findInputIndex(this.node, "input_image"))) {
             return {
                 text: "Live: no input",
                 color: [150, 150, 150],
@@ -467,10 +469,11 @@ export const autoDetectMethods = {
         }
 
         const node = this.node;
+        if (!node.properties?.autoDetect) return;
         this._isCheckingDimensions = true;
         try {
             this.refreshLivePreviewWatcher(false);
-            if (!getImageInputSlot(node)?.link) {
+            if (!isInputConnected(node, findInputIndex(node, "input_image"))) {
                 if (this.detectedDimensions) {
                     log.debug('Auto-detect dimensions cleared because input is disconnected', {
                         nodeId: node.id ?? null
@@ -485,6 +488,11 @@ export const autoDetectMethods = {
             }
 
             const sourceNode = this.getConnectedSourceNode();
+            const revision = this._detectionRevision ?? 0;
+            const isCurrent = () => node.properties.autoDetect &&
+                revision === (this._detectionRevision ?? 0) &&
+                isInputConnected(node, findInputIndex(node, "input_image")) &&
+                this.getConnectedSourceNode() === sourceNode;
             const previewDimensions = getSourceDimensions(sourceNode);
             const suppressBackendFallback = shouldSuppressBackendFallback(sourceNode);
             if (previewDimensions) {
@@ -509,6 +517,7 @@ export const autoDetectMethods = {
 
             const previousBackendTimestamp = this.lastBackendDimensionsTimestamp;
             const backendDimensions = await this.getBackendDetectedDimensions();
+            if (!isCurrent()) return;
             const backendCacheIsStale = this.isBackendCacheStaleForLivePreviewChange(backendDimensions);
             if (!previewDimensions && backendCacheIsStale) {
                 log.debug('Ignoring stale backend dimensions after frontend source change', {
@@ -590,6 +599,7 @@ export const autoDetectMethods = {
                     width: this.detectedDimensions.width,
                     height: this.detectedDimensions.height
                 });
+                if (!isCurrent()) return;
                 if (result) {
                     this.applyBackendCalculationResult(result);
                 } else if (props.autoDetect && this.widthWidget && this.heightWidget) {
@@ -610,13 +620,7 @@ export const autoDetectMethods = {
     },
 
     getConnectedSourceNode() {
-        const inputLink = getImageInputSlot(this.node)?.link;
-        if (!inputLink || !this.app?.graph?.links) return null;
-
-        const link = this.app.graph.links[inputLink];
-        if (!link) return null;
-
-        return this.app.graph.getNodeById(link.origin_id) || null;
+        return inputSource(this.node, findInputIndex(this.node, "input_image"), this.app?.graph);
     },
 
     getConnectedPreviewDimensions() {

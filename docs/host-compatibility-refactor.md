@@ -1,0 +1,26 @@
+# Host-first compatibility refactor
+
+## Contract (2026-12-05)
+Target current stable ComfyUI v0.47.0 (2026-12-02) and separately released frontend v1.62.0 (2026-12-04); verify the frontend bundled with each tested backend rather than assuming both latest releases are paired. The original owner-approved reference remains binding for the workspace, but native connections, selection, title, resizing, workflow persistence and keyboard shortcuts win when a conflict is unavoidable. Keep V3 node ID, typed input/output names/order, workflow settings and supported functionality. No new UI framework, dependency or global host patch.
+
+Official references:
+- https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.0
+- https://github.com/Comfy-Org/ComfyUI_frontend/releases/tag/v1.62.0
+- https://docs.comfy.org/custom-nodes/v3_migration
+- https://docs.comfy.org/custom-nodes/js/javascript_hooks
+- https://docs.comfy.org/custom-nodes/js/widgets-migration
+- https://docs.comfy.org/custom-nodes/js/link-registration-migration
+- https://docs.comfy.org/custom-nodes/js/connection-callbacks-migration
+- https://docs.comfy.org/custom-nodes/js/serialization-callbacks-migration
+- https://docs.comfy.org/custom-nodes/js/node-geometry-migration
+- https://docs.comfy.org/custom-nodes/js/canvas-pointer-api
+
+## Work packages and acceptance
+1. R13/R16/R26: public node graph methods, preserve slot identity and links; no direct topology-array replacement. Legacy duplicate-slot migration only with native operations and real roundtrip tests. Remove DOM socket repositioning and global pointer/prototype hijacking in favor of a host-owned native shell and custom widget; tolerate native geometry rather than breaking cable behavior. Use documented pointer callbacks, keep graph selection/zoom shortcuts. Preserve host lifecycle callbacks.
+2. R11/R12/R18: central revision-aware state transitions, abort/ignore stale responses, use native widget value/setValue APIs and node.properties only for custom persistence. Guard linked widget inputs; no UI override of graph-driven input. Test source switch, cancellation, simultaneous actions and disposal.
+3. R14/R15/R24/R25: validate finite positive dimensions and safe allocation. Do not silently change existing integer outputs to latent-aligned values; distinguish requested image size from tensor-implied size or expose a warning; verify actual ComfyUI model latent contract before any breaking change. Centralize supported latent metadata.
+4. R17/R19/R20/R21/R22/R23: extract only coherent responsibilities, semantic control actions and typed status, keep renderer and reference layout. Prefer native keyboard/DOM widget support; do not simulate mouse actions. Do not cache prematurely without measurements.
+5. R27/R28/R29/R30: current docs, actual native graph tests for both renderers, saved workflow and API prompt import, subgraphs, cable hit tests, linked widgets, deletion during drag/await, native zoom/selection. Test stable backend with bundled frontend and latest supported frontend independently. Compare actual screenshots to original PNG; retain fingerprint as coarse check only. No claim of parity until full reference and screenshots available.
+
+## Initial change
+Public input topology lookup with legacy fallback only where public methods do not exist; node graph instead of root graph; semantic output names retained/recovered; destructive duplicate input filtering removed; stale detection results guarded after awaits. Regression tests added. Native adapter replacement, global pointer cleanup, centralized state, memory and dimension contract, full host acceptance and screenshot comparison remain open. Draft stays draft. No merge.
