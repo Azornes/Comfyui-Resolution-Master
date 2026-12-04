@@ -23,7 +23,7 @@ test("owner reference geometry keeps plot, metrics, three cards and footer toget
         assert.ok(l.cards[2].y+l.cards[2].h<l.footer.y);
         assert.ok(l.footer.y+l.footer.h<referenceMinimumHeight(width,32));
         const stretched=referenceLayout(width,32,100);
-        assert.equal(stretched.plot.h,l.plot.h+100);
+        assert.ok(Math.abs(stretched.plot.h-l.plot.h-100)<1e-8);
         assert.ok(Math.abs(stretched.footer.y-l.footer.y-100)<1e-8);
     }
 });
