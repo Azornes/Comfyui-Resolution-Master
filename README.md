@@ -39,8 +39,8 @@ https://github.com/user-attachments/assets/f15ea0c2-0a65-4578-b2c7-db812bf4020c
 - **Interactive 2D Canvas Control**: Visually select resolution with real-time preview
   - **Normal Drag**: Standard behavior with snap to canvas grid (controlled by `canvas_step_x/y`)
   - **Shift + Drag**: Preserves aspect ratio while dragging (with snap enabled)
-  - **Ctrl + Drag**: Disables snap for fine-tuning without grid constraints
-  - **Ctrl + Shift + Drag**: Preserves aspect ratio with 1px precision (no snap)
+  - **Canvas grid snap (menu)**: Turn off for fine-tuning; Ctrl + Drag also works when ComfyUI forwards that shortcut
+  - **Aspect Lock + canvas grid snap off**: Precise proportional edits
 - **Smart Rescaling**: Automatic calculation of rescale factors for upscaling workflows
 - **Snap Button**: Round current dimensions to the snap value (NOT related to 2D canvas grid)
 - **Real-time Info Display**: Shows current resolution, megapixels, p-value and aspect ratio
@@ -154,7 +154,9 @@ For new image generation:
 
 ## 🎮 Understanding the Controls
 
-### Actions Section
+The approved reference workspace keeps Base Size, Scaling and Automation visible together below the interactive frame and metrics. The footer reports the active output mode and automation rules. Width and height support numeric editing, steppers and a persistent aspect lock. The ellipsis opens the preset manager, advanced options and help. The optional native MODEL input validates declared latent compatibility; the IMAGE input supplies automatic detection. See [the binding design reference](docs/design-reference.md).
+
+### Size – Swap & snap
 - **⇄ Swap Button**: Swaps width and height values
 - **⊞ Snap Button**: Rounds the current width/height to the nearest snap value (e.g., if snap=64 and width=520, clicking Snap makes it 512)
 - **Snap Value Slider**: Sets the value used by the Snap button (16-256px). **Important**: This does NOT change the 2D canvas grid behavior!
@@ -164,15 +166,15 @@ For new image generation:
 - **Grid Dots**: Visual guides controlled by `canvas_step_x/y` properties (NOT by the snap slider)
 - **Blue Rectangle**: Shows current resolution selection
 
-### Scaling Section
+### Scale – Scaling and output factor
 - **⬆ Manual Scale Button**: Applies the manual scale factor to current dimensions
 - **📺 Resolution Button**: Scales to target resolution (e.g., 1080p)
 - **📷 Megapixels Button**: Scales to target megapixel count
 - **Prioritize Ratio Checkbox**: Preserves the current aspect ratio as the top priority when applying scaling. The final dimensions may be slightly above or below the selected scale, p-value, or megapixel target.
 - **Prioritize Snap Checkbox**: Rounds scaled width and height to multiples of the selected Snap step. Works with manual scale, p-resolution, megapixels, and auto-resize. When both priority checkboxes are enabled, the closest size preserving the exact aspect ratio and Snap divisibility is used. This may differ substantially from the scaling target for unusual aspect ratios. Disabled by default.
-- **Radio Buttons**: Select which scaling mode affects the `rescale_factor` output
+- **Out radio buttons**: Select which scaling mode affects the `rescale_factor` output. Set changes the dimensions immediately. The 16:9 pixel-equivalent resolution target preserves the existing area-based calculation; it is not a short-edge target.
 
-### Auto-Detect Section
+### Auto – Detection and automation
 - **Auto-detect Toggle**: ON/OFF switch for automatic dimension detection from connected images
   - Monitors input connection every second
   - Updates dimensions when new image is detected
@@ -202,7 +204,7 @@ For new image generation:
 - **Calc Checkbox**: Automatically applies model-specific optimizations after Fit, Resize, and Snap
 - **Show Toggle**: Shows or hides the orange Calc information panel without changing Auto-Calc behavior
 
-### Presets Section
+### Size – Presets and model
 - **Category Dropdown**: Select preset category (Standard, SDXL, Flux, etc.)
 - **Preset Dropdown**: Choose specific preset from selected category
 
@@ -237,13 +239,10 @@ You can customize various parameters by accessing the node's Properties panel in
 - **`megapixels_slider_max`**: Maximum megapixels target (default: 6.0)
 - **`megapixels_slider_step`**: Step increment for megapixels slider (default: 0.1)
 
-### Section Collapse States
+### Focus mode and legacy workflow properties
 - **`section_extraControls_collapsed`**: Canvas Only mode state. When enabled, all extra control sections below the 2D canvas are hidden (default: false)
   - Toggle it with the compact button in the top-right corner of the node title bar.
-- **`section_actions_collapsed`**: Actions section collapsed state (default: false)
-- **`section_scaling_collapsed`**: Scaling section collapsed state (default: false)
-- **`section_autoDetect_collapsed`**: Auto-Detect section collapsed state (default: false)
-- **`section_presets_collapsed`**: Presets section collapsed state (default: false)
+- The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. These flags are no longer created for new nodes; old workflows retain their serialized values. Classic workspace height is stored separately as `preferred_reference_height` after resizing so obsolete accordion heights do not inflate the new layout. Nodes 2.0 uses the fixed workspace height; Canvas Only retains its existing resize behavior.
 
 ### Example: Customizing for 8K Workflow
 1. Right-click on the ResolutionMaster node
@@ -436,8 +435,8 @@ The node provides three scaling methods that work together:
 - **Canvas Drag Modifiers**:
   - **Normal Drag**: Standard behavior with snap to grid
   - **Shift + Drag**: Preserves aspect ratio while dragging (with snap enabled)
-  - **Ctrl + Drag**: Disables snap for fine-tuning without grid constraints
-  - **Ctrl + Shift + Drag**: Preserves aspect ratio with 1px precision (no snap)
+  - **Canvas grid snap (menu)**: Turn off for fine-tuning; Ctrl + Drag also works when ComfyUI forwards that shortcut
+  - **Aspect Lock + canvas grid snap off**: Precise proportional edits
 
 ### Auto-Detect Automation Order
 
@@ -549,8 +548,8 @@ When dragging the canvas with different modifiers:
 
 - **Normal Drag**: Updates base resolution, rescale_factor adjusts to maintain scaling intent
 - **Shift + Drag**: Preserves aspect ratio, rescale_factor adjusts accordingly
-- **Ctrl + Drag**: Fine-tuning without snap, rescale_factor adjusts
-- **Ctrl + Shift + Drag**: Precise aspect ratio control, rescale_factor adjusts
+- **Canvas grid snap off**: Fine-tuning without snap, rescale_factor adjusts
+- **Aspect Lock + canvas grid snap off**: Precise aspect ratio control, rescale_factor adjusts
 
 The rescale_factor **always reflects your active scaling mode**, not the drag operation itself.
 

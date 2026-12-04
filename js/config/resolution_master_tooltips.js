@@ -11,10 +11,10 @@ export const tooltips = {
     widthValueArea: "Click to enter width manually.",
     heightValueArea: "Click to enter height manually.",
     batchSizeValueArea: "Click to set how many images to create in one batch.",
-    latValueArea: "Choose the latent type. Use 4x8 for most models, or 128x16 for Flux.2.",
+    latValueArea: "Choose latent type: 4x8 or Flux.2 128x16. Like native ComfyUI nodes, the tensor floors non-divisible dimensions; Width and Height outputs keep the requested size.",
     
     // Scaling controls (buttons and dropdowns only)
-    scaleBtn: "Scale the current size by the selected multiplier.",
+    scaleBtn: "Apply the multiplier to current dimensions. The radio selects only the output factor.",
     upscaleRadio: "Use this multiplier for the Rescale Factor output.",
     scaleValueArea: "Click to enter a scale multiplier, for example 2 or /2.",
     
@@ -48,15 +48,18 @@ export const tooltips = {
     customCalcCheckbox: "When a new image is detected, apply the selected model or category size rules automatically.",
     autoCalcBtn: "Apply the selected model or category size rules now.",
     calcInfoToggle: "Show or hide information about the selected Calc rules.",
-    compactToggleBtn: "Show or hide the extra sections below the 2D canvas.",
+    compactToggleBtn: "Switch between the full workspace and the canvas-only focus view.",
     compactHelpBtn: "Open shortcuts and the project link.",
     
-    // Section headers
-    extraControlsHeader: "Show or hide the extra sections.",
-    actionsHeader: "Show or hide the Actions section.",
-    scalingHeader: "Show or hide the Scaling section.",
-    autoDetectHeader: "Show or hide the Auto-Detect section.",
-    presetsHeader: "Show or hide the Presets section."
+    // Reference workspace
+    aspectLockBtn: "Lock the aspect ratio for manual dimension edits and frame dragging.",
+    snapStepDropdown: "Choose the snap step or apply snapping now.",
+    menuBtn: "Open preset management, model rules, focus mode and help.",
+    baseWidthValueArea: "Edit width.",
+    baseHeightValueArea: "Edit height.",
+    headerLatValueArea: "Choose latent format.",
+    liveHeaderBtn: "Apply detected dimensions.",
+    extraControlsHeader: "Switch between workspace and canvas-only focus view."
 };
 
 // Tooltips for Preset Manager Dialog

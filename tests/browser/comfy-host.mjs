@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const browser=await chromium.launch({headless:true});
+await mkdir("host-artifacts",{recursive:true});
+try {
+    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:1});
+    const errors=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
+    const dismissTemplates=async()=>{
+        await page.keyboard.press("Escape");
+        const close=page.getByRole("button",{name:/^close$/i});
+        if(await close.count()===1&&await close.isVisible())await close.click();
+        await page.waitForTimeout(500);
+        if(await page.getByText("All Templates",{exact:true}).isVisible().catch(()=>false)) {
+            const closeButton=page.locator('button[aria-label*="Close"],button[title*="Close"]').filter({visible:true}).last();
+            if(await closeButton.count())await closeButton.click();
+        }
+        assert.equal(await page.getByText("All Templates",{exact:true}).isVisible().catch(()=>false),false,"Template modal still obscures graph");
+    };
+    await page.waitForTimeout(1800);
+    await dismissTemplates();
+    let nodeId=await page.evaluate(()=>{
+        const app=window.app,lg=window.LiteGraph;
+        app.graph.clear();
+        const node=lg.createNode("ResolutionMaster");
+        if(!node?.resolutionMaster?.workspaceSurface)throw new Error("Native workspace not registered");
+        node.pos=[400,100];app.graph.add(node);
+        const c=node.resolutionMaster;
+        c.setDimensions(1024,768);
+        node.properties.selectedCategory="Standard";
+        node.properties.aspectLock=true;
+        node.properties.rescaleMode="resolution";
+        c.updateRescaleValue();c.syncBackendFallbackWidgets();
+        const source=lg.createNode("LoadImage");
+        const sink=lg.createNode("EmptyLatentImage");
+        const model=lg.createNode("CheckpointLoaderSimple");
+        if(!source||!sink||!model)throw new Error("Missing built-in graph fixtures");
+        source.pos=[50,150];model.pos=[50,500];sink.pos=[1100,100];
+        for(const n of [source,model,sink])app.graph.add(n);
+        source.connect(source.outputs.findIndex(x=>x.type==="IMAGE"),node,node.inputs.findIndex(x=>x.name==="input_image"));
+        model.connect(model.outputs.findIndex(x=>x.type==="MODEL"),node,node.inputs.findIndex(x=>x.name==="model"));
+        node.connect(0,sink,sink.inputs.findIndex(x=>x.name==="width"));
+        app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];
+        c.requestCanvasUpdate(true);app.graph.setDirtyCanvas(true,true);
+        return node.id;
+    });
+    const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
+    const inspect=()=>page.evaluate(id=>{
+        const node=window.app.graph.getNodeById(id),c=node.resolutionMaster;
+        return {size:[...node.size],workspace:c.getWorkspaceSize(),outputs:node.outputs.map(s=>s.name),
+            image:node.isInputConnected(node.inputs.findIndex(s=>s.name==="input_image")),
+            model:node.isInputConnected(node.inputs.findIndex(s=>s.name==="model")),
+            downstream:node.isOutputConnected(0),
+            controlKeys:Object.keys(c.controls),dims:[c.widthWidget.value,c.heightWidget.value],
+            nativeTitle:node.title,customCount:node.widgets.filter(w=>w.name==="resolution_master_ui").length};
+    },nodeId);
+    for(const mode of [false,true]){
+        await page.evaluate(async enabled=>{
+            const app=window.app;
+            if(app.extensionManager?.setting?.set)await app.extensionManager.setting.set("Comfy.VueNodes.Enabled",enabled);
+            else await app.ui.settings.setSettingValue("Comfy.VueNodes.Enabled",enabled);
+        },mode);
+        await page.waitForFunction(enabled=>Boolean(window.LiteGraph.vueNodesMode)===enabled,mode,{timeout:30000});
+        await surface.waitFor({state:"visible",timeout:30000});
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.menuBtn,nodeId,{timeout:30000});
+        await dismissTemplates();
+        const s=await inspect();
+        assert.deepEqual(s.outputs,["width","height","rescale_factor","batch_size","latent"]);
+        assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
+        assert.deepEqual(s.dims,[1024,768]);
+        assert.equal(s.customCount,1);
+        assert.ok(["categoryDropdown","scaleSlider","autoResizeCheckbox","canvas2d","menuBtn"].every(k=>s.controlKeys.includes(k)));
+        const lock=surface.getByRole("button",{name:"Lock aspect ratio",exact:true});
+        await lock.focus();await lock.press("Enter");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).properties.aspectLock,nodeId),false);
+        await lock.press("Enter");
+        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-workspace.png"});
+        await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-graph.png"});
+        console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
+    }
+    // Real workflow serialization/configuration, not an isolated slot-array mock.
+    nodeId=await page.evaluate(id=>{
+        const app=window.app;
+        const json=JSON.parse(JSON.stringify(app.graph.serialize()));
+        app.graph.configure(json);
+        const node=app.graph.getNodeById(id);
+        if(!node?.resolutionMaster?.workspaceSurface)throw new Error("Workspace lost after workflow reload");
+        return node.id;
+    },nodeId);
+    await surface.waitFor({state:"visible",timeout:30000});
+    const restored=await inspect();
+    assert.ok(restored.image&&restored.model&&restored.downstream);
+    assert.deepEqual(restored.dims,[1024,768]);
+    assert.equal(restored.customCount,1);
+    await page.evaluate(id=>{
+        const n=window.app.graph.getNodeById(id);
+        window.app.graph.remove(n);
+    },nodeId);
+    await surface.waitFor({state:"hidden",timeout:30000});
+    assert.deepEqual(errors.filter(x=>/resolution_master|reference_workspace|reference_accessibility|workspace_widget|Resolution Master/i.test(x)),[]);
+    console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
+} finally {await browser.close();}

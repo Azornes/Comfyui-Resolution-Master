@@ -1,3 +1,4 @@
+import { STALE_CALCULATION } from "./calculation_request.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import {
     calculateScaleFactor as calculateScaleFactorForDimensions,
@@ -61,43 +62,48 @@ export const calculationMethods = {
             target_resolution: settings.targetResolution,
             target_megapixels: settings.targetMegapixels,
             rescale_mode: settings.rescaleMode,
-            presets_json: settings.presetsJson
+            presets_json: settings.presetsJson,
+            scale_value: Number(get("scale_value","scaleValue",1))
         };
     },
 
+    cancelBackendCalculation() {
+        this._calculationRequest?.abort();
+        this._calculationRequest = null;
+    },
+
     async requestBackendCalculation(action, overrides = {}, options = {}) {
+        if(this._disposed||this.hasLinkedParameter?.())return STALE_CALCULATION;
+        this.cancelBackendCalculation();
+        const request = new AbortController();
+        this._calculationRequest = request;
         try {
+            // Compare against the live, non-overridden settings; explicit actions
+            // may request a different mode or use detected rather than UI dimensions.
+            const baseline = JSON.stringify(this.buildCalculationPayload(action));
+            const isCurrent = () => this._calculationRequest === request &&
+                !request.signal.aborted &&
+                baseline === JSON.stringify(this.buildCalculationPayload(action));
             const payload = this.buildCalculationPayload(action, overrides);
-            log.debug('Requesting backend calculation', {
-                action,
-                width: payload.width,
-                height: payload.height,
-                selectedCategory: payload.selected_category,
-                rescaleMode: payload.rescale_mode
-            });
             const response = await fetch('/resolutionmaster/calculate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
-                cache: 'no-store'
+                cache: 'no-store',
+                signal: request.signal
             });
             const data = await response.json().catch(() => null);
+            if (!isCurrent()) return STALE_CALCULATION;
             if (!response.ok || !data?.ok) {
                 throw new Error(data?.error || `Calculation request failed with HTTP ${response.status}`);
             }
-            log.debug('Backend calculation completed', {
-                action,
-                width: data.width ?? null,
-                height: data.height ?? null,
-                rescaleFactor: data.rescale_factor ?? null,
-                selectedPreset: data.selected_preset ?? null
-            });
             return data;
         } catch (error) {
-            if (!options.silent) {
-                log.error(`Backend calculation failed for ${action}:`, error);
-            }
+            if (request.signal.aborted || this._calculationRequest !== request) return STALE_CALCULATION;
+            if (!options.silent) log.error(`Backend calculation failed for ${action}:`, error);
             return null;
+        } finally {
+            if (this._calculationRequest === request) this._calculationRequest = null;
         }
     },
 
@@ -138,15 +144,16 @@ export const calculationMethods = {
     },
 
     applyBackendCalculationResult(result, options = {}) {
-        if (!result) return false;
+        if (!result || result === STALE_CALCULATION || this._disposed || this.hasLinkedParameter?.()) return false;
 
         const width = Number(result.width);
         const height = Number(result.height);
+        if (options.applyDimensions !== false) {
+            if(!Number.isFinite(width)||!Number.isFinite(height))return false;
+            if(this.setDimensions(Math.round(width),Math.round(height),{updateBackend:false})===false)return false;
+        }
         if (options.updatePreset !== false && result.selected_preset) {
             this.node.properties.selectedPreset = result.selected_preset;
-        }
-        if (options.applyDimensions !== false && Number.isFinite(width) && Number.isFinite(height)) {
-            this.setDimensions(Math.round(width), Math.round(height), { updateBackend: false });
         }
         if (options.applyRescale !== false) {
             this.applyRescaleResult(result);
@@ -261,54 +268,32 @@ export const calculationMethods = {
         this.applyBackendCalculationResult(result, { updatePreset: false });
     },
 
-    async applyDimensionChange() {
-        const props = this.node.properties;
-        let { value: width } = this.widthWidget;
-        let { value: height } = this.heightWidget;
-
-        if (props.useCustomCalc && props.selectedCategory) {
-            const result = await this.requestBackendCalculation('custom_calc', {
-                width,
-                height,
-                selected_category: props.selectedCategory
-            });
-            if (result) {
-                ({ width, height } = result);
-                this.applyRescaleResult(result);
-            }
+    async applyDimensionChange(width = this.widthWidget?.value, height = this.heightWidget?.value, category = this.node.properties.selectedCategory) {
+        if(this._disposed||this.hasLinkedParameter?.())return false;
+        const props=this.node.properties;
+        let result=null;
+        if(props.useCustomCalc&&category) {
+            result=await this.requestBackendCalculation("custom_calc",{width,height,selected_category:category});
+            if(result===STALE_CALCULATION)return false;
+            if(result)({width,height}=result);
         }
-
-        this.setDimensions(width, height);
+        if(this.setDimensions(width,height)===false)return false;
+        if(result)this.applyRescaleResult(result);
+        return true;
     },
 
-    async applyPreset(category, presetName) {
-        const props = this.node.properties;
-        const allPresets = this.getAllPresets();
-        const preset = allPresets[category]?.[presetName];
-        if (!preset || preset.isHidden) {
-            log.warn('Preset is unavailable while applying preset', {
-                nodeId: this.node?.id ?? null,
-                category,
-                presetName,
-                hidden: !!preset?.isHidden
-            });
-            return;
-        }
-
-        if (this.widthWidget && this.heightWidget) {
-            this.widthWidget.value = preset.width;
-            this.heightWidget.value = preset.height;
-            props.selectedPreset = presetName;
-            await this.applyDimensionChange();
-            this.updateCanvasFromWidgets();
-            log.info('Preset applied', {
-                nodeId: this.node?.id ?? null,
-                category,
-                presetName,
-                width: preset.width,
-                height: preset.height
-            });
-        }
+    async applyPreset(category,presetName) {
+        if(this._disposed||this.hasLinkedParameter?.())return false;
+        const preset=this.getAllPresets()[category]?.[presetName];
+        if(!preset||preset.isHidden||!this.widthWidget||!this.heightWidget)return false;
+        // Never publish preset dimensions before an optional async model-rule
+        // calculation has finished. The last user action wins atomically.
+        if(await this.applyDimensionChange(preset.width,preset.height,category)===false)return false;
+        this.node.properties.selectedCategory=category;
+        this.node.properties.selectedPreset=presetName;
+        this.syncBackendFallbackWidgets();
+        this.requestCanvasUpdate(true);
+        return true;
     },
 
     updateRescaleValue() {

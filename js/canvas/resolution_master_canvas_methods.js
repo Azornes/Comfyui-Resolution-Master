@@ -39,7 +39,7 @@ export function calculateCanvasAxisValue({
     const range = max - min;
     if (shouldSnap && range > 0 && step > 0) {
         const stepScale = step / range;
-        normPos = Math.round(normPos / stepScale) * stepScale;
+        normPos = Math.max(0,Math.min(1,Math.round(normPos / stepScale) * stepScale));
     }
 
     let value = min + range * normPos;
@@ -57,12 +57,13 @@ export const canvasMethods = {
     requestCanvasUpdate(force = false) {
         const diagnosticsToken = performanceDiagnostics.start("requestCanvasUpdate");
         try {
+            if (this._disposed) return;
             if (this._isInitializing && !force) {
                 this._pendingCanvasUpdate = true;
                 return;
             }
 
-            const graph = this.app?.graph;
+            const graph = this.node?.graph ?? this.app?.graph;
             if (!graph) {
                 this._pendingCanvasUpdate = true;
                 return;
@@ -71,14 +72,16 @@ export const canvasMethods = {
             if (!this._canvasUpdateScheduled) {
                 const scheduledAt = performanceDiagnostics.isEnabled() ? performanceDiagnostics.now() : null;
                 this._canvasUpdateScheduled = true;
-                requestAnimationFrame(() => {
+                this._canvasUpdateFrame = requestAnimationFrame(() => {
+                    this._canvasUpdateFrame = null;
                     performanceDiagnostics.recordSince("requestCanvasUpdate.frameDelay", scheduledAt);
                     const dirtyToken = performanceDiagnostics.start("requestCanvasUpdate.setDirtyCanvas");
                     try {
                         this._canvasUpdateScheduled = false;
                         this._pendingCanvasUpdate = false;
-                        this.requestVueCompatWidgetDraw(true);
-                        this.app?.graph?.setDirtyCanvas(true);
+                        if (this._disposed) return;
+                        this.workspaceSurface?.requestDraw();
+                        (this.node?.graph ?? this.app?.graph)?.setDirtyCanvas(true);
                     } finally {
                         performanceDiagnostics.end(dirtyToken);
                     }
@@ -121,15 +124,25 @@ export const canvasMethods = {
     setDimensions(width, height, options = {}) {
         const diagnosticsToken = performanceDiagnostics.start("setDimensions");
         try {
+            if (this._disposed||this.hasLinkedParameter?.()) return false;
             if (!this.validateWidgets()) {
                 this.reportMissingDimensionWidgets('setDimensions');
-                return;
+                return false;
             }
+            const values=[Number(width),Number(height)];
+            if(!values.every(Number.isFinite))return false;
+            const minimum=this.latentTypeWidget?.value==="latent_128x16"?16:8;
+            const normalized=values.map(v=>Math.max(minimum,Math.min(32768,Math.round(v))));
+            const adjusted=normalized[0]!==width||normalized[1]!==height;
+            [width,height]=normalized;
+            this.cancelBackendCalculation?.();
+            const p=this.node.properties;
+            if(p.aspectLock&&!options.keepAspectLock&&width>0&&height>0)p.aspectLockRatio=width/height;
             this.node.properties.valueX = width;
             this.node.properties.valueY = height;
             this.widthWidget.value = width;
             this.heightWidget.value = height;
-            if (options.syncPosition !== false) {
+            if (options.syncPosition !== false || adjusted) {
                 this.syncCanvasPositionFromDimensions(width, height);
             }
             if (options.updateBackend !== false) {
@@ -139,6 +152,7 @@ export const canvasMethods = {
             if (options.updateCanvas !== false) {
                 this.requestCanvasUpdate();
             }
+            return true;
         } finally {
             performanceDiagnostics.end(diagnosticsToken);
         }
@@ -175,12 +189,20 @@ export const canvasMethods = {
             let resX;
             let resY;
 
+            if (props.aspectLock && this.setReferenceDimension) {
+                const targetX=calculateCanvasAxisValue({coord:x,size:w,min:props.canvas_min_x,max:props.canvas_max_x,step:props.canvas_step_x,decimals:props.canvas_decimals_x,shouldSnap:props.canvas_snap !== false && !ctrlKey}).value;
+                const targetY=calculateCanvasAxisValue({coord:y,size:h,isInverse:true,min:props.canvas_min_y,max:props.canvas_max_y,step:props.canvas_step_y,decimals:props.canvas_decimals_y,shouldSnap:props.canvas_snap !== false && !ctrlKey}).value;
+                const ratio=props.aspectLockRatio || this.getCanvasAspectLock().aspect;
+                const axis=targetX/Math.max(1,targetY)<=ratio?"width":"height";
+                this.setReferenceDimension(axis,axis==="width"?targetX:targetY,{canvas:true});
+                return;
+            }
             if (shiftKey) {
                 let vX = Math.max(0, Math.min(1, x / w));
                 let vY = Math.max(0, Math.min(1, 1 - y / h));
                 let newX = props.canvas_min_x + (props.canvas_max_x - props.canvas_min_x) * vX;
                 let newY = props.canvas_min_y + (props.canvas_max_y - props.canvas_min_y) * vY;
-                const snapToGrid = !ctrlKey;
+                const snapToGrid = props.canvas_snap !== false && !ctrlKey;
                 const lockedDimensions = this.getAspectLockedDimensions(newX, newY, snapToGrid);
                 vX = (lockedDimensions.width - props.canvas_min_x) / (props.canvas_max_x - props.canvas_min_x);
                 vY = (lockedDimensions.height - props.canvas_min_y) / (props.canvas_max_y - props.canvas_min_y);
@@ -210,7 +232,7 @@ export const canvasMethods = {
                     max: props.canvas_max_x,
                     step: props.canvas_step_x,
                     decimals: props.canvas_decimals_x,
-                    shouldSnap: !ctrlKey
+                    shouldSnap: props.canvas_snap !== false && !ctrlKey
                 });
                 resY = calculateCanvasAxisValue({
                     coord: y,
@@ -220,7 +242,7 @@ export const canvasMethods = {
                     max: props.canvas_max_y,
                     step: props.canvas_step_y,
                     decimals: props.canvas_decimals_y,
-                    shouldSnap: !ctrlKey
+                    shouldSnap: props.canvas_snap !== false && !ctrlKey
                 });
             }
 
@@ -274,9 +296,13 @@ export const canvasMethods = {
                 max: props[`canvas_max_${axis}`],
                 step: props[`canvas_step_${axis}`],
                 decimals: props[`canvas_decimals_${axis}`],
-                shouldSnap: !ctrlKey
+                shouldSnap: props.canvas_snap !== false && !ctrlKey
             });
 
+            if(props.aspectLock&&this.setReferenceDimension){
+                this.setReferenceDimension(isX?"width":"height",res.value,{canvas:true});
+                return;
+            }
             node.intpos[axis] = res.normalizedPos;
 
             const propName = isX ? 'valueX' : 'valueY';

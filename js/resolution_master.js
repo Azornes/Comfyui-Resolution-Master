@@ -23,20 +23,13 @@ class ResolutionMasterCanvas {
         this.app = app;
         this.node.properties = this.node.properties || {};
         this.initializeProperties();
-        this.collapsedSections = {
-            actions: this.node.properties.section_actions_collapsed,
-            scaling: this.node.properties.section_scaling_collapsed,
-            autoDetect: this.node.properties.section_autoDetect_collapsed,
-            presets: this.node.properties.section_presets_collapsed,
-            extraControls: this.node.properties.section_extraControls_collapsed
-        };
+        this.collapsedSections = { extraControls: this.node.properties.section_extraControls_collapsed };
         this.node.intpos = { x: 0.5, y: 0.5 };
-        this.node.capture = false;
+        this.activeDrag = null;
         this.node.configured = false;
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init
         this._pendingCanvasUpdate = false;
         this._isApplyingAutoSize = false;
-        this.userPreferredHeight = this.getStoredPreferredHeight();
         this.hoverElement = null;
         this.scrollOffset = 0;
         this.dropdownOpen = null;
@@ -69,10 +62,6 @@ class ResolutionMasterCanvas {
         this.awaitingLivePreviewReason = null;
         this.manuallySetByAutoFit = false;
         this.canvasDragAspectLock = null;
-        this._pendingCanvasPointerDragEvent = null;
-        this._pendingCanvasPointerDragCanvas = null;
-        this._pendingCanvasPointerDragFrame = null;
-        this._pendingCanvasPointerDragCancel = null;
         this.canvasDotsCache = null;
         this.controls = {};
         this.resolutions = [...RESOLUTION_OPTIONS];
@@ -115,14 +104,9 @@ Object.assign(ResolutionMasterCanvas.prototype, nodeLifecycleMethods, canvasMeth
 
 app.registerExtension({
     name: "azResolutionMaster",
-    async beforeRegisterNodeDef(nodeType, nodeData, _app) {
-        if (nodeData.name === "ResolutionMaster") {
-            log.debug('Registering ResolutionMaster node extension');
-            const onNodeCreated = nodeType.prototype.onNodeCreated;
-            nodeType.prototype.onNodeCreated = function() {
-                onNodeCreated?.apply(this, []);
-                this.resolutionMaster = new ResolutionMasterCanvas(this);
-            };
+    nodeCreated(node) {
+        if ((node.comfyClass === "ResolutionMaster" || node.type === "ResolutionMaster") && !node.resolutionMaster) {
+            node.resolutionMaster = new ResolutionMasterCanvas(node);
         }
     }
 });
