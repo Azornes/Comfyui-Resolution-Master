@@ -1,4 +1,5 @@
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH, referenceMinimumHeight, referenceLayout } from "../drawing/reference_layout.js";
+import { syncReferenceAccessibility, removeReferenceAccessibility } from "./reference_accessibility.js";
 
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
@@ -687,6 +688,7 @@ export const nodeLifecycleMethods = {
     },
 
     teardownVueCompatCanvasLayout() {
+        removeReferenceAccessibility(this);
         const layout = this._vueCompatLayout;
         if (layout) {
             if (layout.bodyElement) {
@@ -1059,6 +1061,7 @@ export const nodeLifecycleMethods = {
                             ctx.restore();
                         }
                     }, isPrimaryCanvas ? drawingWidth : width, contentHeight);
+                    if(isPrimaryCanvas) syncReferenceAccessibility(self,canvasElement,drawingWidth,contentHeight,1-y);
 
                     self._vueCompatSecondarySurfaces = self._vueCompatSecondarySurfaces || new WeakMap();
                     self._vueCompatSecondarySurfaceStates = self._vueCompatSecondarySurfaceStates || new Set();
