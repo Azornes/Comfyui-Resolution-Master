@@ -51,6 +51,7 @@ export const drawingMethods = {
                     const view = getManualView(this.activeManualView);
                     this.drawManualNavigation(ctx, margin, currentY, node.size[0] - margin * 2, view.key);
                     currentY += VIEW_NAV_HEIGHT + VIEW_NAV_GAP;
+                    this.drawWorkspaceSurface(ctx, margin, currentY, node.size[0] - margin * 2, VIEW_BODY_HEIGHT);
                     if (view.key === "size") {
                         this.drawSizeView(ctx, currentY);
                     } else if (view.key === "scale") {
@@ -86,6 +87,15 @@ export const drawingMethods = {
         }
     },
 
+    drawWorkspaceSurface(ctx, x, y, w, h) {
+        ctx.save();
+        ctx.fillStyle = UI.surface;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, UI.radius);
+        ctx.fill();
+        ctx.restore();
+    },
+
     drawWorkspaceStatus(ctx, x, y, w) {
         const status = workspaceStatus(this.node.properties);
         ctx.save();
@@ -105,7 +115,7 @@ export const drawingMethods = {
 
     drawManualNavigation(ctx, x, y, w, activeKey) {
         ctx.save();
-        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillStyle = UI.inset;
         ctx.beginPath();
         ctx.roundRect(x, y, w, VIEW_NAV_HEIGHT, 8);
         ctx.fill();
@@ -115,24 +125,24 @@ export const drawingMethods = {
             const selected = tab.key === activeKey;
             const hovered = this.hoverElement === control;
             if (selected || hovered) {
-                ctx.fillStyle = selected ? "rgba(120,165,240,0.20)" : "rgba(255,255,255,0.08)";
+                ctx.fillStyle = selected ? UI.accentSurface : UI.hover;
                 ctx.beginPath();
                 ctx.roundRect(tab.x, tab.y, tab.w, tab.h, 6);
                 ctx.fill();
             }
             if (selected) {
-                ctx.fillStyle = "#8bb8ff";
+                ctx.fillStyle = UI.accent;
                 ctx.beginPath();
                 ctx.roundRect(tab.x + tab.w / 2 - 11, tab.y + tab.h - 3, 22, 2, 1);
                 ctx.fill();
             }
-            ctx.font = selected ? "600 12px system-ui, sans-serif" : "12px system-ui, sans-serif";
-            ctx.fillStyle = selected ? "#edf4ff" : hovered ? "#ffffff" : "#b5bac5";
+            ctx.font = selected ? UI.label : UI.font;
+            ctx.fillStyle = selected || hovered ? UI.text : UI.muted;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(tab.label, tab.x + tab.w / 2, tab.y + tab.h / 2);
             if (tab.key === "auto" && this.node.properties.autoDetect) {
-                ctx.fillStyle = "#88ddaa";
+                ctx.fillStyle = UI.success;
                 ctx.beginPath();
                 ctx.arc(tab.x + tab.w - 10, tab.y + 8, 3, 0, Math.PI * 2);
                 ctx.fill();
@@ -369,7 +379,7 @@ export const drawingMethods = {
         this.drawEditableValueBackground(ctx, 'snapValueArea', snapValueX, y, valueWidth, 28, [100, 150, 255]);
 
         ctx.fillStyle = this.hoverElement === 'snapValueArea' ? "#5af" : "#ccc";
-        ctx.font = "12px Arial";
+        ctx.font = UI.font;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         this.drawVerticallyCenteredText(ctx, props.snapValue.toString(), snapValueX + valueWidth / 2, y + 14);
@@ -559,17 +569,21 @@ export const drawingMethods = {
         if (text) {
             const node = this.node;
 
-            ctx.fillStyle = "#bbb";
-            ctx.font = "12px Arial";
+            ctx.fillStyle = UI.inset;
+            ctx.beginPath();
+            ctx.roundRect(10, y - 9, node.size[0] - 20, 18, 5);
+            ctx.fill();
+            ctx.fillStyle = UI.text;
+            ctx.font = UI.font;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(text, node.size[0] / 2, y);
+            ctx.fillText(text, node.size[0] / 2, y, node.size[0] - 36);
         }
     },
 
     getScalingRowLayout() {
         const margin = 20, availableWidth = this.node.size[0] - 40;
-        const gap = 8, btnWidth = 58, valueWidth = 62;
+        const gap = 8, btnWidth = 88, valueWidth = 54;
         return { margin, availableWidth, gap, btnWidth, valueWidth, radioWidth: 18,
             sliderWidth: availableWidth - btnWidth - valueWidth - gap * 2,
             dropdownWidth: availableWidth - btnWidth - valueWidth - gap * 2 };
@@ -606,7 +620,7 @@ export const drawingMethods = {
 
         const checkboxSize = 18;
         const ratioY = y + 162;
-        ctx.font = "12px Arial";
+        ctx.font = UI.font;
         const checkboxGap = 6;
         const options = [
             { label: "Prioritize ratio", control: "preserveScalingRatioCheckbox", checked: props.preserveScalingRatio },
@@ -669,7 +683,7 @@ export const drawingMethods = {
             this.drawValueAreaHoverBackground(ctx, 'detectedInfo', detectedX, currentY + 13, detectedWidth, 12, [95, 255, 95], 3);
 
             ctx.fillStyle = this.hoverElement === 'detectedInfo' ? "#7f7" : "#5f5";
-            ctx.font = "11px Arial";
+            ctx.font = UI.small;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(detectedText, detectedX + detectedWidth / 2, currentY + 21, detectedWidth);
@@ -819,7 +833,7 @@ export const drawingMethods = {
         const node = this.node;
 
         ctx.fillStyle = "#ccc";
-        ctx.font = "12px Arial";
+        ctx.font = UI.font;
         ctx.textAlign = "left";
         ctx.fillText(label, margin, y);
 
@@ -833,23 +847,8 @@ export const drawingMethods = {
     },
 
     drawButton(ctx, x, y, w, h, content, hover = false, disabled = false, text = null, centerIconAndText = false, textOffset = 0) {
-        const grad = ctx.createLinearGradient(x, y, x, y + h);
-        if (disabled) {
-            grad.addColorStop(0, "rgba(255, 255, 255, 0.12)");
-            grad.addColorStop(1, "rgba(255, 255, 255, 0.08)");
-        } else if (hover) {
-            grad.addColorStop(0, "rgba(255, 255, 255, 0.30)");
-            grad.addColorStop(1, "rgba(255, 255, 255, 0.24)");
-        } else {
-            grad.addColorStop(0, "rgba(255, 255, 255, 0.24)");
-            grad.addColorStop(1, "rgba(255, 255, 255, 0.18)");
-        }
-        ctx.fillStyle = grad;
-        ctx.strokeStyle = disabled
-            ? "rgba(0, 0, 0, 0.28)"
-            : hover
-                ? "rgba(255, 255, 255, 0.28)"
-                : "rgba(0, 0, 0, 0.36)";
+        ctx.fillStyle = disabled ? UI.inset : hover ? UI.hover : UI.control;
+        ctx.strokeStyle = disabled ? UI.control : hover ? UI.accent : UI.border;
         ctx.lineWidth = 1;
 
         ctx.beginPath();
@@ -858,17 +857,17 @@ export const drawingMethods = {
         ctx.stroke();
 
         if (typeof content === 'string') {
-            ctx.fillStyle = disabled ? "#888" : "#ddd";
-            ctx.font = "12px Arial";
+            ctx.fillStyle = disabled ? UI.disabled : UI.text;
+            ctx.font = UI.font;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(content, x + w / 2, y + h / 2 + 1);
-        } else if (content instanceof Image) {
+            ctx.fillText(content, x + w / 2, y + h / 2, Math.max(1, w - 8));
+        } else if (typeof Image !== 'undefined' && content instanceof Image) {
             const iconSize = Math.min(w, h) - 12;
             let iconX, iconY;
             if (text) {
                 if (centerIconAndText) {
-                    ctx.font = "12px Arial";
+                    ctx.font = UI.font;
                     const textWidth = ctx.measureText(text).width;
                     const gap = 4; 
                     const totalWidth = iconSize + gap + textWidth;
@@ -888,9 +887,11 @@ export const drawingMethods = {
 
             if (content.complete) {
                 try {
-                    if (disabled) ctx.globalAlpha = 0.5;
-                    ctx.drawImage(content, iconX, iconY, iconSize, iconSize);
-                    if (disabled) ctx.globalAlpha = 1.0;
+                    ctx.save();
+                    try {
+                        if (disabled) ctx.globalAlpha *= 0.5;
+                        ctx.drawImage(content, iconX, iconY, iconSize, iconSize);
+                    } finally { ctx.restore(); }
                 } catch (e) {
                     log.error("Error drawing SVG icon:", e);
                     ctx.fillStyle = "#f55";
@@ -899,8 +900,8 @@ export const drawingMethods = {
                 }
             }
             if (text) {
-                ctx.fillStyle = disabled ? "#888" : "#ddd";
-                ctx.font = "12px Arial";
+                ctx.fillStyle = disabled ? UI.disabled : UI.text;
+                ctx.font = UI.font;
                 ctx.textBaseline = "middle";
 
                 if (centerIconAndText) {
@@ -920,11 +921,18 @@ export const drawingMethods = {
     },
 
     drawSlider(ctx, x, y, w, h, value, min, max, step, controlName = null) {
-        ctx.fillStyle = "#222";
+        ctx.fillStyle = UI.inset;
         ctx.beginPath();
         ctx.roundRect(x, y + h / 2 - 3, w, 6, 3);
         ctx.fill();
-        const pos = Math.max(0, Math.min(1, (value - min) / (max - min)));
+        const range = max - min;
+        const pos = range > 0 ? Math.max(0, Math.min(1, (value - min) / range)) : 0;
+        if (pos > 0) {
+            ctx.fillStyle = UI.accent;
+            ctx.beginPath();
+            ctx.roundRect(x, y + h / 2 - 3, w * pos, 6, 3);
+            ctx.fill();
+        }
         const knobX = x + w * pos;
         const knobY = y + h / 2;
         if (controlName) {
@@ -943,10 +951,7 @@ export const drawingMethods = {
             ctx.shadowColor = "rgba(255, 255, 255, 0.32)";
             ctx.shadowBlur = 6;
         }
-        const grad = ctx.createLinearGradient(knobX - 7, knobY - 7, knobX + 7, knobY + 7);
-        grad.addColorStop(0, isKnobHovered ? "#fafafa" : "#e0e0e0");
-        grad.addColorStop(1, isKnobHovered ? "#dddddd" : "#c0c0c0");
-        ctx.fillStyle = grad;
+        ctx.fillStyle = isKnobHovered ? UI.text : UI.accent;
         ctx.strokeStyle = isKnobHovered ? "rgba(255, 255, 255, 0.72)" : "#111";
         ctx.lineWidth = isKnobHovered ? 1.4 : 1;
         ctx.beginPath();
@@ -959,8 +964,8 @@ export const drawingMethods = {
     drawDropdown(ctx, x, y, w, h, text, hover = false) {
         this.drawButton(ctx, x, y, w, h, "", hover);
 
-        ctx.fillStyle = "#ddd";
-        ctx.font = "11px Arial";
+        ctx.fillStyle = UI.text;
+        ctx.font = UI.small;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
 
@@ -980,14 +985,14 @@ export const drawingMethods = {
     },
 
     drawRadioButton(ctx, x, y, size, checked, hover = false) {
-        ctx.strokeStyle = hover ? "#ccc" : "#999";
+        ctx.strokeStyle = hover ? UI.accent : UI.muted;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(x + size / 2, y + size / 2, size / 2 - 2, 0, 2 * Math.PI);
         ctx.stroke();
 
         if (checked) {
-            ctx.fillStyle = "#5af";
+            ctx.fillStyle = UI.accent;
             ctx.beginPath();
             ctx.arc(x + size / 2, y + size / 2, size / 2 - 6, 0, 2 * Math.PI);
             ctx.fill();
@@ -995,14 +1000,14 @@ export const drawingMethods = {
     },
 
     drawCheckbox(ctx, x, y, size, checked, hover = false, disabled = false) {
-        ctx.strokeStyle = disabled ? "#555" : hover ? "#ccc" : "#999";
+        ctx.strokeStyle = disabled ? UI.border : hover ? UI.accent : UI.muted;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.roundRect(x, y, size, size, 4);
         ctx.stroke();
 
         if (checked) {
-            ctx.fillStyle = disabled ? "#666" : "#5af";
+            ctx.fillStyle = disabled ? UI.disabled : UI.accent;
             ctx.beginPath();
             ctx.moveTo(x + 4, y + size / 2);
             ctx.lineTo(x + size / 2 - 1, y + size - 4);
@@ -1017,25 +1022,14 @@ export const drawingMethods = {
         ctx.beginPath();
         ctx.roundRect(x, y, w, h, h / 2);
 
-        const grad = ctx.createLinearGradient(x, y, x + w, y);
-        if (isOn) {
-            grad.addColorStop(0, hover ? "rgba(72, 140, 255, 0.94)" : "rgba(58, 118, 214, 0.90)");
-            grad.addColorStop(1, hover ? "rgba(104, 166, 255, 0.94)" : "rgba(90, 150, 246, 0.90)");
-        } else {
-            grad.addColorStop(0, hover ? "rgba(255, 255, 255, 0.22)" : "rgba(255, 255, 255, 0.16)");
-            grad.addColorStop(1, hover ? "rgba(255, 255, 255, 0.30)" : "rgba(255, 255, 255, 0.24)");
-        }
-        ctx.fillStyle = grad;
+        ctx.fillStyle = isOn ? UI.accentSurface : hover ? UI.hover : UI.control;
         ctx.fill();
 
         ctx.strokeStyle = hover ? "rgba(255, 255, 255, 0.32)" : "rgba(0, 0, 0, 0.36)";
         ctx.stroke();
 
         const knobX = isOn ? x + w - h + 2 : x + 2;
-        const knobGrad = ctx.createLinearGradient(knobX, y, knobX, y + h - 4);
-        knobGrad.addColorStop(0, "#f0f0f0");
-        knobGrad.addColorStop(1, "#d0d0d0");
-        ctx.fillStyle = knobGrad;
+        ctx.fillStyle = isOn ? UI.accent : UI.muted;
 
         ctx.beginPath();
         ctx.arc(knobX + (h-4)/2, y + h/2, (h-6)/2, 0, 2 * Math.PI);
@@ -1073,7 +1067,7 @@ export const drawingMethods = {
         const paddingBottom = 4; 
         const maxWidth = 250;
         const lineHeight = 16;
-        ctx.font = "12px Arial";
+        ctx.font = UI.font;
         const words = tooltipText.split(' ');
         const lines = [];
         let currentLine = '';
@@ -1122,7 +1116,7 @@ export const drawingMethods = {
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.fillStyle = "#ffffff";
-        ctx.font = "12px Arial";
+        ctx.font = UI.font;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
 
@@ -1181,11 +1175,16 @@ export const drawingMethods = {
         this.drawVerticallyCenteredText(ctx, config.displayValue, valueX + layout.valueWidth / 2, rowY + 14);
         const applyX = valueX + layout.valueWidth + layout.gap;
         // Two separate actions: applying dimensions and selecting the output factor.
-        const applyWidth = layout.btnWidth - 24;
+        const applyWidth = 42;
         this.controls[config.buttonControl] = { x: applyX, y: rowY, w: applyWidth, h: 28 };
         this.drawButton(ctx, applyX, rowY, applyWidth, 28, "Set", this.hoverElement === config.buttonControl);
         const radioX = applyX + applyWidth + 4;
-        this.controls[config.radioControl] = { x: radioX, y: rowY, w: 20, h: 28 };
+        this.controls[config.radioControl] = { x: radioX, y: rowY, w: layout.btnWidth - applyWidth - 4, h: 28 };
         this.drawRadioButton(ctx, radioX + 1, rowY + 5, 18, selected, this.hoverElement === config.radioControl);
+        ctx.font = "10px system-ui, sans-serif";
+        ctx.fillStyle = selected ? UI.accent : UI.muted;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Out", radioX + 20, rowY + 14);
     }
 };
