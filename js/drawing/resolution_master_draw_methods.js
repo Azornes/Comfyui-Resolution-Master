@@ -1,4 +1,5 @@
-import { VIEW_NAV_HEIGHT, VIEW_NAV_GAP, getManualView, manualViewTabs } from "./section_layout.js";
+import { VIEW_NAV_HEIGHT, VIEW_NAV_GAP, VIEW_BODY_HEIGHT, WORKSPACE_STATUS_HEIGHT, getManualView, manualViewTabs, workspaceStatus, isManualControlDisabled } from "./section_layout.js";
+import { UI } from "./canvas_theme.js";
 import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
 import { formatClosestPResolution } from "../scaling/scaling_math.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
@@ -11,7 +12,6 @@ const OUTPUT_VALUE_VISUAL_RIGHT_INSET = 3;
 const OUTPUT_VALUE_HIT_RIGHT_INSET = 12;
 const OUTPUT_VALUE_VERTICAL_GAP = 4;
 const OUTPUT_VALUE_CANVAS_TOP_INSET = 1;
-const SECTION_BACKGROUND_COLOR = "rgba(0,0,0,0.2)";
 
 export const drawingMethods = {
     drawInterface(ctx) {
@@ -22,15 +22,17 @@ export const drawingMethods = {
             const margin = 10;
             const spacing = this.getManualSpacing();
             this.sliderKnobAreas = {};
+            this.controls = {};
 
             let currentY = this.getManualContentStartY();
 
             if (props.mode === "Manual") {
-                this.controls = {};
-
                 const canvasHeight = this.getManualCanvasHeight(currentY);
                 const canvasPadding = this.collapsedSections.extraControls ? 8 : 20;
-                this.draw2DCanvas(ctx, margin, currentY, node.size[0] - margin * 2, canvasHeight, canvasPadding);
+                const focus = this.collapsedSections.extraControls;
+                // Keep the output values and the draggable plot in separate columns.
+                const plotWidth = node.size[0] - margin * 2 - (focus ? 0 : 76);
+                this.draw2DCanvas(ctx, margin, currentY, plotWidth, canvasHeight, canvasPadding);
                 currentY += canvasHeight + this.getCanvasInfoGap();
 
                 const canvasInfoY = this.lastCanvasBounds
@@ -41,7 +43,7 @@ export const drawingMethods = {
                     - this.getManualBottomPadding();
                 const infoY = this.isVueNodesMode() && this.collapsedSections.extraControls
                     ? Math.min(canvasInfoY, maxVueInfoY)
-                    : canvasInfoY;
+                    : this.collapsedSections.extraControls ? canvasInfoY : currentY + 7;
                 this.drawInfoText(ctx, infoY);
                 currentY += 15 + spacing;
 
@@ -56,7 +58,9 @@ export const drawingMethods = {
                     } else {
                         this.drawAutoDetectSection(ctx, currentY);
                     }
-                    currentY += view.height + spacing;
+                    currentY += VIEW_BODY_HEIGHT + VIEW_NAV_GAP;
+                    this.drawWorkspaceStatus(ctx, margin, currentY, node.size[0] - margin * 2);
+                    currentY += WORKSPACE_STATUS_HEIGHT + spacing;
                     if (props.showCalcInfo && props.selectedCategory) {
                         const messageHeight = this.drawInfoMessage(ctx, currentY);
                         if (messageHeight > 0) {
@@ -82,19 +86,21 @@ export const drawingMethods = {
         }
     },
 
-    drawSection(ctx, title, x, y, w, h) {
-        ctx.fillStyle = SECTION_BACKGROUND_COLOR;
-        ctx.strokeStyle = "rgba(255,255,255,0.1)";
-        ctx.lineWidth = 1;
+    drawWorkspaceStatus(ctx, x, y, w) {
+        const status = workspaceStatus(this.node.properties);
+        ctx.save();
+        ctx.fillStyle = UI.inset;
         ctx.beginPath();
-        ctx.roundRect(x, y, w, h, 6);
+        ctx.roundRect(x, y, w, WORKSPACE_STATUS_HEIGHT, UI.radius);
         ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#ccc";
-        ctx.font = "bold 12px Arial";
-        ctx.textAlign = "center";
-        ctx.fillText(title, x + w / 2, y + 10);
+        ctx.font = UI.small;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = UI.muted;
+        ctx.fillText(status.scale, x + 10, y + 10, w - 20);
+        ctx.fillStyle = status.autoEnabled ? UI.success : UI.muted;
+        ctx.fillText(status.auto, x + 10, y + 26, w - 20);
+        ctx.restore();
     },
 
     drawManualNavigation(ctx, x, y, w, activeKey) {
@@ -137,16 +143,21 @@ export const drawingMethods = {
 
     drawSizeView(ctx, y) {
         const label = (text, top) => {
-            ctx.fillStyle = "#b5bac5";
-            ctx.font = "11px system-ui, sans-serif";
+            ctx.fillStyle = UI.muted;
+            ctx.font = UI.small;
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
             ctx.fillText(text, 20, top + 8);
         };
-        label("Preset & model", y);
+        label("Model profile", y);
         this.drawPresetSection(ctx, y + 18);
-        label("Swap & snap step", y + 47);
-        this.drawPrimaryControls(ctx, y + 64);
+        label("Resolution preset", y + 50);
+        label("Swap dimensions & snap step", y + 106);
+        this.drawPrimaryControls(ctx, y + 124);
+        ctx.font = UI.small;
+        ctx.fillStyle = UI.muted;
+        ctx.textAlign = "left";
+        ctx.fillText("Snap rounds both dimensions to the chosen step.", 20, y + 171, this.node.size[0] - 40);
     },
 
     drawCompactToggleButton(ctx) {
@@ -557,63 +568,36 @@ export const drawingMethods = {
     },
 
     getScalingRowLayout() {
-        const margin = 20;
-        const availableWidth = this.node.size[0] - margin * 2;
-        const gap = 8;
-        const btnWidth = 64;
-        const valueWidth = 45;
-        const previewWidth = 70;
-        const radioWidth = 18;
-
-        return {
-            margin,
-            availableWidth,
-            gap,
-            btnWidth,
-            valueWidth,
-            previewWidth,
-            radioWidth,
-            sliderWidth: availableWidth - btnWidth - valueWidth - previewWidth - radioWidth - (gap * 4),
-            dropdownWidth: availableWidth - btnWidth - valueWidth - previewWidth - radioWidth - (gap * 4)
-        };
+        const margin = 20, availableWidth = this.node.size[0] - 40;
+        const gap = 8, btnWidth = 58, valueWidth = 62;
+        return { margin, availableWidth, gap, btnWidth, valueWidth, radioWidth: 18,
+            sliderWidth: availableWidth - btnWidth - valueWidth - gap * 2,
+            dropdownWidth: availableWidth - btnWidth - valueWidth - gap * 2 };
     },
 
     drawScalingGrid(ctx, y) {
         const margin = 20;
         const props = this.node.properties;
-        const layout = this.getScalingRowLayout();
-        const targetX = margin + layout.btnWidth + layout.gap;
-        const previewX = targetX + layout.sliderWidth + layout.valueWidth + 2 * layout.gap;
-        ctx.font = "10px system-ui, sans-serif";
-        ctx.fillStyle = "#b5bac5";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText("Apply", margin, y + 9);
-        ctx.fillText("Target", targetX, y + 9);
-        ctx.fillText("Preview", previewX, y + 9);
-        ctx.textAlign = "right";
-        ctx.fillText("Factor", margin + layout.availableWidth, y + 9);
-        y += 20;
         this.drawScalingRowBase(ctx, margin, y, {
             buttonControl: 'scaleBtn', mainControl: 'scaleSlider', radioControl: 'upscaleRadio',
-            controlType: 'slider', label: 'Scale ×', icon: this.icons.upscale, valueProperty: 'upscaleValue',
+            controlType: 'slider', label: 'Multiplier', icon: this.icons.upscale, valueProperty: 'upscaleValue',
             min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step,
             displayValue: formatScaling(props.upscaleValue, props.scaling_slider_step),
             previewDimensions: this.calculateScalingPreview('manual'),
             rescaleMode: 'manual'
         });
         const resScale = this.calculateScaleFactor('resolution');
-        this.drawScalingRowBase(ctx, margin, y + 35, {
+        this.drawScalingRowBase(ctx, margin, y + 53, {
             buttonControl: 'resolutionBtn', mainControl: 'resolutionDropdown', radioControl: 'resolutionRadio',
-            controlType: 'dropdown', label: 'Scale p', icon: this.icons.resolution, selectedText: `${props.targetResolution}p`,
+            controlType: 'dropdown', label: '16:9 pixel equivalent', icon: this.icons.resolution, selectedText: `${props.targetResolution}p`,
             displayValue: `×${resScale.toFixed(2)}`,
             previewDimensions: this.calculateScalingPreview('resolution'),
             rescaleMode: 'resolution'
         });
         const mpScale = this.calculateScaleFactor('megapixels');
-        this.drawScalingRowBase(ctx, margin, y + 70, {
+        this.drawScalingRowBase(ctx, margin, y + 106, {
             buttonControl: 'megapixelsBtn', mainControl: 'megapixelsSlider', radioControl: 'megapixelsRadio',
-            controlType: 'slider', label: 'Scale MP', icon: this.icons.megapixels, valueProperty: 'targetMegapixels',
+            controlType: 'slider', label: 'Megapixels', icon: this.icons.megapixels, valueProperty: 'targetMegapixels',
             min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step,
             displayValue: formatMegapixels(props.targetMegapixels, props.megapixels_slider_step),
             previewDimensions: this.calculateScalingPreview('megapixels'),
@@ -621,7 +605,7 @@ export const drawingMethods = {
         });
 
         const checkboxSize = 18;
-        const ratioY = y + 105;
+        const ratioY = y + 162;
         ctx.font = "12px Arial";
         const checkboxGap = 6;
         const options = [
@@ -642,7 +626,7 @@ export const drawingMethods = {
             checkboxX += widths[index] + optionGap;
         });
 
-        return 150;
+        return VIEW_BODY_HEIGHT;
     },
 
     drawAutoDetectSection(ctx, y) {
@@ -710,63 +694,45 @@ export const drawingMethods = {
         currentY += 20;
 
         const actions = [
-            { button: 'autoFitBtn', checkbox: 'autoFitCheckbox', label: 'Fit to preset', checked: props.autoFitOnChange, disabled: !props.selectedCategory, toggle: 'smartFitToggle', toggleLabel: 'Smart', toggleValue: props.smartFit },
+            { button: 'autoFitBtn', checkbox: 'autoFitCheckbox', label: 'Fit to preset', checked: props.autoFitOnChange, toggle: 'smartFitToggle', toggleLabel: 'Smart', toggleValue: props.smartFit },
             { button: 'autoResizeBtn', checkbox: 'autoResizeCheckbox', label: 'Resize', checked: props.autoResizeOnChange, disabled: false },
             { button: 'autoSnapBtn', checkbox: 'autoSnapCheckbox', label: 'Snap to step', checked: props.autoSnapOnChange, disabled: false },
-            { button: 'autoCalcBtn', checkbox: 'customCalcCheckbox', label: 'Model rules', checked: props.useCustomCalc, disabled: !props.selectedCategory, toggle: 'calcInfoToggle', toggleLabel: 'Show info', toggleValue: props.showCalcInfo }
+            { button: 'autoCalcBtn', checkbox: 'customCalcCheckbox', label: 'Model rules', checked: props.useCustomCalc, toggle: 'calcInfoToggle', toggleLabel: 'Show info', toggleValue: props.showCalcInfo }
         ];
 
         actions.forEach((action, index) => {
             const actionY = currentY + index * 34;
+            const disabled = isManualControlDisabled(action.button, props);
             this.controls[action.button] = { x: margin, y: actionY, w: buttonWidth, h: 28 };
-            this.drawButton(ctx, margin, actionY, buttonWidth, 28, action.label, this.hoverElement === action.button, action.disabled);
+            this.drawButton(ctx, margin, actionY, buttonWidth, 28, action.label, this.hoverElement === action.button, disabled);
             if (action.toggle) {
                 this.controls[action.toggle] = { x: optionX, y: actionY + 3, w: optionWidth, h: 22 };
                 const previousAlpha = ctx.globalAlpha;
-                if (action.disabled) ctx.globalAlpha = 0.5;
+                if (disabled) ctx.globalAlpha = 0.5;
                 this.drawToggle(ctx, optionX, actionY + 3, optionWidth, 22, action.toggleValue, action.toggleLabel, this.hoverElement === action.toggle);
                 ctx.globalAlpha = previousAlpha;
             }
             this.controls[action.checkbox] = { x: autoX, y: actionY, w: autoWidth, h: 28 };
-            this.drawCheckbox(ctx, autoX + (autoWidth - checkboxWidth) / 2, actionY + 5, checkboxWidth, action.checked, this.hoverElement === action.checkbox, action.disabled);
+            this.drawCheckbox(ctx, autoX + (autoWidth - checkboxWidth) / 2, actionY + 5, checkboxWidth, action.checked, this.hoverElement === action.checkbox, disabled);
         });
         return 192;
     },
 
     drawPresetSection(ctx, y) {
-        const node = this.node;
-        const props = node.properties;
-        const margin = 20;
-        const availableWidth = node.size[0] - margin * 2;
-        let currentHeight = 30; 
-        const gap = 8;
-        let currentX = margin;
-        let currentY = y;
-        const iconBtnWidth = 28;
-        const settingsBtnX = node.size[0] - margin - iconBtnWidth;
+        const props = this.node.properties;
+        const x = 20, w = this.node.size[0] - 40, gap = 8, h = 28;
+        const manageX = x + w - h;
+        this.controls.categoryDropdown = { x, y, w: w - h - gap, h };
+        this.drawDropdown(ctx, x, y, w - h - gap, h, props.selectedCategory || "Choose model profile", this.hoverElement === "categoryDropdown");
+        this.controls.managePresetsBtn = { x: manageX, y, w: h, h };
+        this.drawButton(ctx, manageX, y, h, h, this.icons.settings, this.hoverElement === "managePresetsBtn");
         if (props.selectedCategory) {
-            const dropdownsWidth = availableWidth - iconBtnWidth - gap;
-            const categoryDDWidth = dropdownsWidth * 0.4;
-            const presetDDWidth = dropdownsWidth - categoryDDWidth - gap;
-
-            this.controls.categoryDropdown = { x: currentX, y: currentY, w: categoryDDWidth, h: 28 };
-            const categoryText = props.selectedCategory || "Category...";
-            this.drawDropdown(ctx, currentX, currentY, categoryDDWidth, 28, categoryText, this.hoverElement === 'categoryDropdown');
-            currentX += categoryDDWidth + gap;
-
-            this.controls.presetDropdown = { x: currentX, y: currentY, w: presetDDWidth, h: 28 };
-            const presetText = props.selectedPreset || "Select Preset...";
-            this.drawDropdown(ctx, currentX, currentY, presetDDWidth, 28, presetText, this.hoverElement === 'presetDropdown');
+            this.controls.presetDropdown = { x, y: y + 50, w, h };
+            this.drawDropdown(ctx, x, y + 50, w, h, props.selectedPreset || "Choose resolution preset", this.hoverElement === "presetDropdown");
         } else {
-            const categoryDDWidth = availableWidth - iconBtnWidth - gap;
-            this.controls.categoryDropdown = { x: currentX, y: currentY, w: categoryDDWidth, h: 28 };
-            const categoryText = props.selectedCategory || "Category...";
-            this.drawDropdown(ctx, currentX, currentY, categoryDDWidth, 28, categoryText, this.hoverElement === 'categoryDropdown');
+            this.drawButton(ctx, x, y + 50, w, h, "Select a model profile first", false, true);
         }
-        this.controls.managePresetsBtn = { x: settingsBtnX, y: currentY, w: iconBtnWidth, h: 28 };
-        this.drawButton(ctx, settingsBtnX, currentY, iconBtnWidth, 28, this.icons.settings, this.hoverElement === 'managePresetsBtn');
-
-        return currentHeight;
+        return 78;
     },
 
     getCalcInfoMessage() {
@@ -1184,39 +1150,42 @@ export const drawingMethods = {
     drawScalingRowBase(ctx, x, y, config) {
         const props = this.node.properties;
         const layout = this.getScalingRowLayout();
-        let currentX = x;
-        this.controls[config.buttonControl] = { x: currentX, y, w: layout.btnWidth, h: 28 };
-        this.drawButton(ctx, currentX, y, layout.btnWidth, 28, config.label || config.icon, this.hoverElement === config.buttonControl);
-        currentX += layout.btnWidth + layout.gap;
-        if (config.controlType === 'slider') {
-            this.controls[config.mainControl] = { x: currentX, y, w: layout.sliderWidth, h: 28 };
-            this.drawSlider(ctx, currentX, y, layout.sliderWidth, 28,
-                          props[config.valueProperty], config.min, config.max, config.step, config.mainControl);
-            currentX += layout.sliderWidth + layout.gap;
-        } else if (config.controlType === 'dropdown') {
-            this.controls[config.mainControl] = { x: currentX, y, w: layout.dropdownWidth, h: 28 };
-            this.drawDropdown(ctx, currentX, y, layout.dropdownWidth, 28, config.selectedText, this.hoverElement === config.mainControl);
-            currentX += layout.dropdownWidth + layout.gap;
+        const width = layout.availableWidth;
+        const selected = props.rescaleMode === config.rescaleMode;
+        ctx.font = UI.small;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = UI.text;
+        ctx.fillText(config.label || "Multiplier", x, y + 9, width * 0.53);
+        const preview = config.previewDimensions;
+        ctx.textAlign = "right";
+        ctx.fillStyle = UI.muted;
+        if (this.validateWidgets() && preview) {
+            ctx.fillText(`→ ${Math.round(preview.width)} × ${Math.round(preview.height)}`, x + width, y + 9, width * 0.45);
         }
-        const valueAreaControl = config.buttonControl.replace('Btn', 'ValueArea');
-        this.controls[valueAreaControl] = { x: currentX, y, w: layout.valueWidth, h: 28 };
-
-        this.drawEditableValueBackground(ctx, valueAreaControl, currentX, y, layout.valueWidth, 28, [100, 150, 255]);
-        this.setCanvasTextStyle(ctx, {
-            fillStyle: this.hoverElement === valueAreaControl ? "#5af" : "#ccc",
-            textAlign: "center"
-        });
-        this.drawVerticallyCenteredText(ctx, config.displayValue, currentX + layout.valueWidth / 2, y + 14);
-        currentX += layout.valueWidth + layout.gap;
-        if (this.validateWidgets() && config.previewDimensions) {
-            const newW = Math.round(Number(config.previewDimensions.width) || 0);
-            const newH = Math.round(Number(config.previewDimensions.height) || 0);
-            this.setCanvasTextStyle(ctx, { fillStyle: "#b5bac5", font: "11px Arial", textAlign: "left" });
-            ctx.fillText(`${newW}×${newH}`, currentX, y + 14, layout.previewWidth);
+        const rowY = y + 18;
+        const sliderWidth = config.controlType === "dropdown" ? layout.dropdownWidth : layout.sliderWidth;
+        this.controls[config.mainControl] = { x, y: rowY, w: sliderWidth, h: 28 };
+        if (config.controlType === "slider") {
+            this.drawSlider(ctx, x, rowY, sliderWidth, 28, props[config.valueProperty], config.min, config.max, config.step, config.mainControl);
+        } else {
+            this.drawDropdown(ctx, x, rowY, sliderWidth, 28, config.selectedText, this.hoverElement === config.mainControl);
         }
-        currentX += layout.previewWidth + layout.gap;
-        this.controls[config.radioControl] = { x: currentX, y: y + 5, w: layout.radioWidth, h: 18 };
-        this.drawRadioButton(ctx, currentX, y + 5, layout.radioWidth,
-                           props.rescaleMode === config.rescaleMode, this.hoverElement === config.radioControl);
+        const valueX = x + sliderWidth + layout.gap;
+        const valueAreaControl = config.buttonControl.replace("Btn", "ValueArea");
+        this.controls[valueAreaControl] = { x: valueX, y: rowY, w: layout.valueWidth, h: 28 };
+        this.drawEditableValueBackground(ctx, valueAreaControl, valueX, rowY, layout.valueWidth, 28, [100, 150, 255]);
+        ctx.font = UI.font;
+        ctx.fillStyle = UI.text;
+        ctx.textAlign = "center";
+        this.drawVerticallyCenteredText(ctx, config.displayValue, valueX + layout.valueWidth / 2, rowY + 14);
+        const applyX = valueX + layout.valueWidth + layout.gap;
+        // Two separate actions: applying dimensions and selecting the output factor.
+        const applyWidth = layout.btnWidth - 24;
+        this.controls[config.buttonControl] = { x: applyX, y: rowY, w: applyWidth, h: 28 };
+        this.drawButton(ctx, applyX, rowY, applyWidth, 28, "Set", this.hoverElement === config.buttonControl);
+        const radioX = applyX + applyWidth + 4;
+        this.controls[config.radioControl] = { x: radioX, y: rowY, w: 20, h: 28 };
+        this.drawRadioButton(ctx, radioX + 1, rowY + 5, 18, selected, this.hoverElement === config.radioControl);
     }
 };
