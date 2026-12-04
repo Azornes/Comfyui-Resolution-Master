@@ -33,3 +33,9 @@ User explicitly rejected collapsible panels. Replace all four with a three-segme
 - Static review: checked minimum width and larger widths, nonoverlapping tab hit areas, preserved control identifiers, no mutation of calculation state, same renderer/sizer geometry and existing Vue bridge. Existing explicit preferred height may retain extra whitespace in classic mode; intentional compatibility tradeoff. Canvas-based tabs do not yet provide native keyboard/screen-reader semantics.
 - Tests: fixed an initial test harness failure caused by the absent ComfyUI runtime import, using the existing module mock pattern. Verified CI run 47365386577: 91 JavaScript tests and 46 Python tests passed. New tests cover tab geometry, state isolation, legacy flags and renderer/sizer agreement.
 - Gate remains open for a real ComfyUI visual and interaction review and independent external review. Do not merge yet.
+
+
+## M6–M8: root-cause remediation (R01–R08)
+- M6: stable shared workspace geometry; separate graph from output hit areas; persistent readable scale/automation status; native keyboard-accessible Vue navigation, classic selected-node keyboard fallback. Preserve manual resizing and serialization. Gate: layout/state tests.
+- M7: coherent canvas design tokens, wider scaling inputs, explicit output selection and previews; central disabled rules; hide obsolete collapse settings from the active model while retaining old serialized values. Gate: review all dispatch paths, presets, compact and manual-slider modes.
+- M8: run actual-browser canvas rendering and interaction harness at multiple widths/zoom, plus existing regression suite; record limitations of host integration and independent review. No merge without approval.
