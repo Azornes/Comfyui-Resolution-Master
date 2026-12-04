@@ -1,3 +1,4 @@
+import { formatClosestPResolution } from "../scaling/scaling_math.js";
 import { drawReferenceWorkspace } from "./reference_workspace.js";
 import { referenceMinimumHeight, PALETTE } from "./reference_layout.js";
 import { UI } from "./canvas_theme.js";
