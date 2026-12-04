@@ -1672,7 +1672,11 @@ export const nodeLifecycleMethods = {
     },
 
     getPreferredHeightPropertyKey(isCompact = this.collapsedSections?.extraControls) {
-        return isCompact ? 'preferred_compact_height' : 'preferred_expanded_height';
+        if (isCompact) return 'preferred_compact_height';
+        // Old expanded heights included all four accordion bodies. Keep the serialized
+        // legacy value for downgrade, but do not inflate the new classic workspace.
+        if (this.node.properties?.mode === "Manual" && !this.isVueNodesMode()) return 'preferred_workspace_height';
+        return 'preferred_expanded_height';
     },
 
     getStoredPreferredHeight(isCompact = this.collapsedSections?.extraControls) {
