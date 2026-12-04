@@ -1,22 +1,26 @@
-// Shared by renderer and node sizing. Keys are persisted workflow identifiers.
-export const SECTION_HEADER_HEIGHT = 25;
-export const MANUAL_SECTIONS = Object.freeze([
-    Object.freeze({ key: "presets", title: "Presets & model", height: 30, draw: "drawPresetSection" }),
-    Object.freeze({ key: "actions", title: "Adjust dimensions", height: 30, draw: "drawPrimaryControls" }),
-    Object.freeze({ key: "scaling", title: "Scaling & output factor", height: 150, draw: "drawScalingGrid" }),
-    Object.freeze({ key: "autoDetect", title: "Image detection & automation", height: 192, draw: "drawAutoDetectSection" })
+// Shared by renderer and node sizing. View selection is presentation-only.
+export const VIEW_NAV_HEIGHT = 32;
+export const VIEW_NAV_GAP = 10;
+export const MANUAL_VIEWS = Object.freeze([
+    Object.freeze({ key: "size", label: "Size", height: 92 }),
+    Object.freeze({ key: "scale", label: "Scale", height: 150 }),
+    Object.freeze({ key: "auto", label: "Auto", height: 192 })
 ]);
 
-export function sectionHeight(section, collapsed) {
-    return SECTION_HEADER_HEIGHT + (collapsed ? 0 : section.height);
+export function getManualView(key) {
+    return MANUAL_VIEWS.find(view => view.key === key) || MANUAL_VIEWS[0];
 }
 
-export function sectionSummary(key, props) {
-    switch (key) {
-        case "presets": return props.selectedPreset || props.selectedCategory || "None";
-        case "actions": return `Step ${props.snapValue} px`;
-        case "scaling": return ({ manual: "Multiplier", resolution: "p-resolution", megapixels: "Megapixels" })[props.rescaleMode] || "";
-        case "autoDetect": return props.autoDetect ? "On" : "Off";
-        default: return "";
-    }
+export function manualViewHeight(key) {
+    return VIEW_NAV_HEIGHT + VIEW_NAV_GAP + getManualView(key).height;
+}
+
+export function manualViewTabs(x, y, width) {
+    const gap = 3;
+    const available = width - 8 - gap * (MANUAL_VIEWS.length - 1);
+    return MANUAL_VIEWS.map((view, index) => {
+        const left = Math.round(index * available / MANUAL_VIEWS.length);
+        const right = Math.round((index + 1) * available / MANUAL_VIEWS.length);
+        return { ...view, x: x + 4 + left + index * gap, y: y + 3, w: right - left, h: VIEW_NAV_HEIGHT - 6 };
+    });
 }
