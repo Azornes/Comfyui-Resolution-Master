@@ -4,7 +4,9 @@ on:
   push:
     branches:
       - main
-      - 'refactor/**'
+concurrency:
+  group: ux-checks-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -25,3 +27,26 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pytest pytest-asyncio
       - run: python -m pytest
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Test real browser rendering
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/workspace-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl --fail --silent http://127.0.0.1:8765/tests/browser/workspace.html >/dev/null && break; sleep 1; done
+          node tests/browser/workspace.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workspace-browser-previews
+          path: browser-artifacts/
+          if-no-files-found: ignore
