@@ -1,4 +1,4 @@
-import { MANUAL_SECTIONS, SECTION_HEADER_HEIGHT, sectionSummary } from "./section_layout.js";
+import { VIEW_NAV_HEIGHT, VIEW_NAV_GAP, getManualView, manualViewTabs } from "./section_layout.js";
 import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
 import { formatClosestPResolution } from "../scaling/scaling_math.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
@@ -28,17 +28,6 @@ export const drawingMethods = {
             if (props.mode === "Manual") {
                 this.controls = {};
 
-                const collapsibleSection = (section) => {
-                    const sectionInfo = this.drawCollapsibleSection(ctx, section.title, section.key,
-                        margin, currentY, node.size[0] - margin * 2, section.height);
-
-                    if (!sectionInfo.isCollapsed) {
-                        this[section.draw](ctx, sectionInfo.contentStartY);
-                    }
-
-                    currentY += sectionInfo.totalHeight + spacing;
-                };
-
                 const canvasHeight = this.getManualCanvasHeight(currentY);
                 const canvasPadding = this.collapsedSections.extraControls ? 8 : 20;
                 this.draw2DCanvas(ctx, margin, currentY, node.size[0] - margin * 2, canvasHeight, canvasPadding);
@@ -57,7 +46,17 @@ export const drawingMethods = {
                 currentY += 15 + spacing;
 
                 if (!this.collapsedSections.extraControls) {
-                    MANUAL_SECTIONS.forEach(collapsibleSection);
+                    const view = getManualView(this.activeManualView);
+                    this.drawManualNavigation(ctx, margin, currentY, node.size[0] - margin * 2, view.key);
+                    currentY += VIEW_NAV_HEIGHT + VIEW_NAV_GAP;
+                    if (view.key === "size") {
+                        this.drawSizeView(ctx, currentY);
+                    } else if (view.key === "scale") {
+                        this.drawScalingGrid(ctx, currentY);
+                    } else {
+                        this.drawAutoDetectSection(ctx, currentY);
+                    }
+                    currentY += view.height + spacing;
                     if (props.showCalcInfo && props.selectedCategory) {
                         const messageHeight = this.drawInfoMessage(ctx, currentY);
                         if (messageHeight > 0) {
@@ -98,43 +97,56 @@ export const drawingMethods = {
         ctx.fillText(title, x + w / 2, y + 10);
     },
 
-    drawCollapsibleSection(ctx, title, sectionKey, x, y, w, contentHeight) {
-        const isCollapsed = this.collapsedSections[sectionKey] || false;
-        const headerHeight = SECTION_HEADER_HEIGHT;
-        const totalHeight = isCollapsed ? headerHeight : headerHeight + contentHeight;
-        ctx.fillStyle = SECTION_BACKGROUND_COLOR;
-        ctx.strokeStyle = "rgba(255,255,255,0.1)";
-        ctx.lineWidth = 1;
+    drawManualNavigation(ctx, x, y, w, activeKey) {
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
         ctx.beginPath();
-        ctx.roundRect(x, y, w, totalHeight, 6);
+        ctx.roundRect(x, y, w, VIEW_NAV_HEIGHT, 8);
         ctx.fill();
-        ctx.stroke();
-        const headerControl = `${sectionKey}Header`;
-        this.controls[headerControl] = { x, y, w, h: headerHeight };
-
-        if (this.hoverElement === headerControl) {
-            ctx.fillStyle = "rgba(255,255,255,0.1)";
-            ctx.beginPath();
-            ctx.roundRect(x, y, w, headerHeight, 6);
-            ctx.fill();
+        for (const tab of manualViewTabs(x, y, w)) {
+            const control = `view_${tab.key}`;
+            this.controls[control] = { x: tab.x, y: tab.y, w: tab.w, h: tab.h };
+            const selected = tab.key === activeKey;
+            const hovered = this.hoverElement === control;
+            if (selected || hovered) {
+                ctx.fillStyle = selected ? "rgba(120,165,240,0.20)" : "rgba(255,255,255,0.08)";
+                ctx.beginPath();
+                ctx.roundRect(tab.x, tab.y, tab.w, tab.h, 6);
+                ctx.fill();
+            }
+            if (selected) {
+                ctx.fillStyle = "#8bb8ff";
+                ctx.beginPath();
+                ctx.roundRect(tab.x + tab.w / 2 - 11, tab.y + tab.h - 3, 22, 2, 1);
+                ctx.fill();
+            }
+            ctx.font = selected ? "600 12px system-ui, sans-serif" : "12px system-ui, sans-serif";
+            ctx.fillStyle = selected ? "#edf4ff" : hovered ? "#ffffff" : "#b5bac5";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(tab.label, tab.x + tab.w / 2, tab.y + tab.h / 2);
+            if (tab.key === "auto" && this.node.properties.autoDetect) {
+                ctx.fillStyle = "#88ddaa";
+                ctx.beginPath();
+                ctx.arc(tab.x + tab.w - 10, tab.y + 8, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
-        const arrow = isCollapsed ? "▸" : "▾";
-        const summary = isCollapsed ? sectionSummary(sectionKey, this.node.properties) : "";
-        const titleWidth = w - 24 - (summary ? 96 : 0);
-        ctx.fillStyle = this.hoverElement === headerControl ? "#fff" : "#e4e4e7";
-        ctx.font = "600 12px system-ui, sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText(arrow, x + 8, y + headerHeight / 2);
-        ctx.fillText(title, x + 24, y + headerHeight / 2, titleWidth - 8);
-        if (summary) {
+        ctx.restore();
+    },
+
+    drawSizeView(ctx, y) {
+        const label = (text, top) => {
             ctx.fillStyle = "#b5bac5";
             ctx.font = "11px system-ui, sans-serif";
-            ctx.textAlign = "right";
-            ctx.fillText(summary, x + w - 9, y + headerHeight / 2, 88);
-        }
-
-        return { totalHeight, isCollapsed, contentStartY: y + headerHeight };
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText(text, 20, top + 8);
+        };
+        label("Preset & model", y);
+        this.drawPresetSection(ctx, y + 18);
+        label("Swap & snap step", y + 47);
+        this.drawPrimaryControls(ctx, y + 64);
     },
 
     drawCompactToggleButton(ctx) {
