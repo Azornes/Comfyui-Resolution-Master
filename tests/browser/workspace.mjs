@@ -53,6 +53,20 @@ try {
         ctrl.updateRescaleValue();render();
     });
     const snapshot = () => page.evaluate(() => ({ size:[...ctrl.node.size], view:ctrl.activeManualView||"size", controls:ctrl.controls, properties:ctrl.node.properties }));
+    // Pixel-level invariants: the plot, outputs and status must remain visually
+    // identical when only the active view changes. The screenshot is real Canvas2D.
+    const visualInvariants = () => page.evaluate(async () => {
+        const canvas = document.querySelector("canvas");
+        const ctx = canvas.getContext("2d");
+        const navTop = Math.round((ctrl.controls.view_size.y - 3) * 2);
+        const footerTop = canvas.height - 64 * 2;
+        const hash = async (y, h) => {
+            const bytes = ctx.getImageData(0, y, canvas.width, h).data;
+            const digest = await crypto.subtle.digest("SHA-256", bytes);
+            return Array.from(new Uint8Array(digest)).join(",");
+        };
+        return [await hash(0, navTop), await hash(footerTop, canvas.height-footerTop)];
+    });
     async function clickControl(name) {
         const box = await page.locator("canvas").boundingBox();
         const { size, controls } = await snapshot();
@@ -64,6 +78,7 @@ try {
         await page.evaluate(w=>{ctrl.node.size[0]=w;render();},width);
         let before=await snapshot();
         const height=before.size[1];
+        const visualBefore=await visualInvariants();
         for (const view of ["size","scale","auto"]) {
             await clickControl("view_"+view);
             const state=await snapshot();
@@ -71,6 +86,7 @@ try {
             assert.equal(state.size[1],height,"workspace height changed");
             assert.equal(state.controls.view_size.y,before.controls.view_size.y,"navigation moved");
             assert.deepEqual(state.properties,before.properties,"tab changed workflow settings");
+            assert.deepEqual(await visualInvariants(),visualBefore,"plot/outputs or status changed visually when switching tabs");
             for (const [name,box] of Object.entries(state.controls)) {
                 if (name.startsWith("compact")) continue;
                 assert.ok(box.w>0 && box.h>0 && box.x>=0 && box.x+box.w<=width && box.y+box.h<=height,JSON.stringify({name,box,width,height}));
@@ -81,7 +97,12 @@ try {
             if(width===330) await page.locator("canvas").screenshot({path:"browser-artifacts/"+view+".png"});
         }
     }
-    await page.evaluate(()=>{ctrl.node.size[0]=330;ctrl.node.properties.selectedCategory=null;render();});
+    await page.evaluate(()=>{ctrl.node.size[0]=330;document.querySelector("#host").style.transform="scale(.75)";document.querySelector("#host").style.transformOrigin="top left";render();});
+    await clickControl("view_size");
+    assert.equal((await snapshot()).view,"size");
+    await clickControl("view_auto");
+    assert.equal((await snapshot()).view,"auto");
+    await page.evaluate(()=>{document.querySelector("#host").style.transform="";ctrl.node.properties.selectedCategory=null;render();});
     await clickControl("customCalcCheckbox");
     assert.equal((await snapshot()).properties.useCustomCalc,false);
     await clickControl("view_scale");
