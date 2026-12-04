@@ -189,15 +189,7 @@ test("custom snap step uses the persistent editable value background", () => {
 test("scaling numeric values use the persistent editable value background", () => {
     const controller = createController();
     controller.node.properties = { upscaleValue: 1.25, rescaleMode: "manual" };
-    controller.getScalingRowLayout = () => ({
-        btnWidth: 70,
-        sliderWidth: 90,
-        dropdownWidth: 90,
-        valueWidth: 45,
-        previewWidth: 0,
-        radioWidth: 18,
-        gap: 5
-    });
+    controller.node.size = [330, 400];
     controller.drawButton = () => {};
     controller.drawSlider = () => {};
     controller.drawRadioButton = () => {};
@@ -216,12 +208,12 @@ test("scaling numeric values use the persistent editable value background", () =
         rescaleMode: "manual"
     });
 
-    assert.equal(controller.controls.scaleValueArea.w, 45);
+    assert.equal(controller.controls.scaleValueArea.w, 54);
     assert.equal(ctx.rectangles[0].fillStyle, "rgba(0,0,0,0)");
     assert.equal(ctx.rectangles[0].strokeStyle, "rgba(205, 210, 220, 0.18)");
 });
 
-test("slider knob gets a brighter gradient and glow on direct hover", () => {
+test("slider knob gets a brighter fill and glow on direct hover", () => {
     const gradients = [];
     let knobPaint = null;
     let currentShape = null;
@@ -280,7 +272,8 @@ test("slider knob gets a brighter gradient and glow on direct hover", () => {
     controller.drawSlider(ctx, 0, 0, 100, 28, 50, 0, 100, 1, "snapSlider");
 
     assert.deepEqual(controller.sliderKnobAreas.snapSlider, { x: 40, y: 4, w: 20, h: 20 });
-    assert.deepEqual(gradients[0].stops, [[0, "#fafafa"], [1, "#dddddd"]]);
+    assert.equal(gradients.length, 0);
+    assert.equal(knobPaint.fillStyle, "#eef1f6");
     assert.equal(knobPaint.shadowColor, "rgba(255, 255, 255, 0.32)");
     assert.equal(knobPaint.shadowBlur, 6);
 });
