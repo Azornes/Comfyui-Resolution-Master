@@ -39,8 +39,8 @@ https://github.com/user-attachments/assets/f15ea0c2-0a65-4578-b2c7-db812bf4020c
 - **Interactive 2D Canvas Control**: Visually select resolution with real-time preview
   - **Normal Drag**: Standard behavior with snap to canvas grid (controlled by `canvas_step_x/y`)
   - **Shift + Drag**: Preserves aspect ratio while dragging (with snap enabled)
-  - **Ctrl + Drag**: Disables snap for fine-tuning without grid constraints
-  - **Ctrl + Shift + Drag**: Preserves aspect ratio with 1px precision (no snap)
+  - **Canvas grid snap (menu)**: Turn off for fine-tuning; Ctrl + Drag also works when ComfyUI forwards that shortcut
+  - **Aspect Lock + canvas grid snap off**: Precise proportional edits
 - **Smart Rescaling**: Automatic calculation of rescale factors for upscaling workflows
 - **Snap Button**: Round current dimensions to the snap value (NOT related to 2D canvas grid)
 - **Real-time Info Display**: Shows current resolution, megapixels, p-value and aspect ratio
@@ -435,8 +435,8 @@ The node provides three scaling methods that work together:
 - **Canvas Drag Modifiers**:
   - **Normal Drag**: Standard behavior with snap to grid
   - **Shift + Drag**: Preserves aspect ratio while dragging (with snap enabled)
-  - **Ctrl + Drag**: Disables snap for fine-tuning without grid constraints
-  - **Ctrl + Shift + Drag**: Preserves aspect ratio with 1px precision (no snap)
+  - **Canvas grid snap (menu)**: Turn off for fine-tuning; Ctrl + Drag also works when ComfyUI forwards that shortcut
+  - **Aspect Lock + canvas grid snap off**: Precise proportional edits
 
 ### Auto-Detect Automation Order
 
@@ -548,8 +548,8 @@ When dragging the canvas with different modifiers:
 
 - **Normal Drag**: Updates base resolution, rescale_factor adjusts to maintain scaling intent
 - **Shift + Drag**: Preserves aspect ratio, rescale_factor adjusts accordingly
-- **Ctrl + Drag**: Fine-tuning without snap, rescale_factor adjusts
-- **Ctrl + Shift + Drag**: Precise aspect ratio control, rescale_factor adjusts
+- **Canvas grid snap off**: Fine-tuning without snap, rescale_factor adjusts
+- **Aspect Lock + canvas grid snap off**: Precise aspect ratio control, rescale_factor adjusts
 
 The rescale_factor **always reflects your active scaling mode**, not the drag operation itself.
 

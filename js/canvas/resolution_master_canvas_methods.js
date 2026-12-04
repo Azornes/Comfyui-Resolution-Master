@@ -57,12 +57,13 @@ export const canvasMethods = {
     requestCanvasUpdate(force = false) {
         const diagnosticsToken = performanceDiagnostics.start("requestCanvasUpdate");
         try {
+            if (this._disposed) return;
             if (this._isInitializing && !force) {
                 this._pendingCanvasUpdate = true;
                 return;
             }
 
-            const graph = this.app?.graph;
+            const graph = this.node?.graph ?? this.app?.graph;
             if (!graph) {
                 this._pendingCanvasUpdate = true;
                 return;
@@ -71,14 +72,16 @@ export const canvasMethods = {
             if (!this._canvasUpdateScheduled) {
                 const scheduledAt = performanceDiagnostics.isEnabled() ? performanceDiagnostics.now() : null;
                 this._canvasUpdateScheduled = true;
-                requestAnimationFrame(() => {
+                this._canvasUpdateFrame = requestAnimationFrame(() => {
+                    this._canvasUpdateFrame = null;
                     performanceDiagnostics.recordSince("requestCanvasUpdate.frameDelay", scheduledAt);
                     const dirtyToken = performanceDiagnostics.start("requestCanvasUpdate.setDirtyCanvas");
                     try {
                         this._canvasUpdateScheduled = false;
                         this._pendingCanvasUpdate = false;
+                        if (this._disposed) return;
                         this.requestVueCompatWidgetDraw(true);
-                        this.app?.graph?.setDirtyCanvas(true);
+                        (this.node?.graph ?? this.app?.graph)?.setDirtyCanvas(true);
                     } finally {
                         performanceDiagnostics.end(dirtyToken);
                     }
@@ -179,8 +182,8 @@ export const canvasMethods = {
             let resY;
 
             if (props.aspectLock && this.setReferenceDimension) {
-                const targetX=calculateCanvasAxisValue({coord:x,size:w,min:props.canvas_min_x,max:props.canvas_max_x,step:props.canvas_step_x,decimals:props.canvas_decimals_x,shouldSnap:!ctrlKey}).value;
-                const targetY=calculateCanvasAxisValue({coord:y,size:h,isInverse:true,min:props.canvas_min_y,max:props.canvas_max_y,step:props.canvas_step_y,decimals:props.canvas_decimals_y,shouldSnap:!ctrlKey}).value;
+                const targetX=calculateCanvasAxisValue({coord:x,size:w,min:props.canvas_min_x,max:props.canvas_max_x,step:props.canvas_step_x,decimals:props.canvas_decimals_x,shouldSnap:props.canvas_snap !== false && !ctrlKey}).value;
+                const targetY=calculateCanvasAxisValue({coord:y,size:h,isInverse:true,min:props.canvas_min_y,max:props.canvas_max_y,step:props.canvas_step_y,decimals:props.canvas_decimals_y,shouldSnap:props.canvas_snap !== false && !ctrlKey}).value;
                 const ratio=props.aspectLockRatio || this.getCanvasAspectLock().aspect;
                 const axis=targetX/Math.max(1,targetY)<=ratio?"width":"height";
                 this.setReferenceDimension(axis,axis==="width"?targetX:targetY,{canvas:true});
@@ -191,7 +194,7 @@ export const canvasMethods = {
                 let vY = Math.max(0, Math.min(1, 1 - y / h));
                 let newX = props.canvas_min_x + (props.canvas_max_x - props.canvas_min_x) * vX;
                 let newY = props.canvas_min_y + (props.canvas_max_y - props.canvas_min_y) * vY;
-                const snapToGrid = !ctrlKey;
+                const snapToGrid = props.canvas_snap !== false && !ctrlKey;
                 const lockedDimensions = this.getAspectLockedDimensions(newX, newY, snapToGrid);
                 vX = (lockedDimensions.width - props.canvas_min_x) / (props.canvas_max_x - props.canvas_min_x);
                 vY = (lockedDimensions.height - props.canvas_min_y) / (props.canvas_max_y - props.canvas_min_y);
@@ -221,7 +224,7 @@ export const canvasMethods = {
                     max: props.canvas_max_x,
                     step: props.canvas_step_x,
                     decimals: props.canvas_decimals_x,
-                    shouldSnap: !ctrlKey
+                    shouldSnap: props.canvas_snap !== false && !ctrlKey
                 });
                 resY = calculateCanvasAxisValue({
                     coord: y,
@@ -231,7 +234,7 @@ export const canvasMethods = {
                     max: props.canvas_max_y,
                     step: props.canvas_step_y,
                     decimals: props.canvas_decimals_y,
-                    shouldSnap: !ctrlKey
+                    shouldSnap: props.canvas_snap !== false && !ctrlKey
                 });
             }
 
@@ -285,7 +288,7 @@ export const canvasMethods = {
                 max: props[`canvas_max_${axis}`],
                 step: props[`canvas_step_${axis}`],
                 decimals: props[`canvas_decimals_${axis}`],
-                shouldSnap: !ctrlKey
+                shouldSnap: props.canvas_snap !== false && !ctrlKey
             });
 
             if(props.aspectLock&&this.setReferenceDimension){

@@ -109,14 +109,9 @@ Object.assign(ResolutionMasterCanvas.prototype, nodeLifecycleMethods, canvasMeth
 
 app.registerExtension({
     name: "azResolutionMaster",
-    async beforeRegisterNodeDef(nodeType, nodeData, _app) {
-        if (nodeData.name === "ResolutionMaster") {
-            log.debug('Registering ResolutionMaster node extension');
-            const onNodeCreated = nodeType.prototype.onNodeCreated;
-            nodeType.prototype.onNodeCreated = function() {
-                onNodeCreated?.apply(this, []);
-                this.resolutionMaster = new ResolutionMasterCanvas(this);
-            };
+    nodeCreated(node) {
+        if ((node.comfyClass === "ResolutionMaster" || node.type === "ResolutionMaster") && !node.resolutionMaster) {
+            node.resolutionMaster = new ResolutionMasterCanvas(node);
         }
     }
 });

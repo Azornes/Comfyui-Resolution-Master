@@ -1307,8 +1307,7 @@ export const nodeLifecycleMethods = {
         const node = this.node;
         const self = this;
         node.resolutionMaster = this;
-        this.installCanvasDragZoomBypass();
-        const referenceMode=node.properties.mode==="Manual";
+         const referenceMode=node.properties.mode==="Manual";
         node.size = referenceMode?[REFERENCE_WIDTH, referenceMinimumHeight(REFERENCE_WIDTH, this.getManualContentStartY())]:[330,400];
         node.min_size = [referenceMode?REFERENCE_MIN_WIDTH:330,200];
         this.applyCompactSlotLabels();
@@ -1559,6 +1558,17 @@ export const nodeLifecycleMethods = {
         };
         const origOnRemoved = node.onRemoved;
         node.onRemoved = function() {
+            self._disposed = true;
+            if (self._canvasUpdateFrame != null) {
+                globalThis.cancelAnimationFrame?.(self._canvasUpdateFrame);
+                self._canvasUpdateFrame = null;
+            }
+            self.clearCanvasPointerDrag?.();
+            if (this.capture) {
+                this.capture = false;
+                self.releaseNodePointer?.();
+            }
+            self.closeHelpDialog?.();
             if (self._endResizeHandler && typeof window !== "undefined") {
                 window.removeEventListener("pointerup", self._endResizeHandler, true);
                 window.removeEventListener("pointercancel", self._endResizeHandler, true);

@@ -216,3 +216,9 @@ test("calculateCanvasAxisValue clamps out-of-bounds coordinates to [0, 1]", () =
     assert.equal(resHigh.normalizedPos, 1);
     assert.equal(resHigh.value, 100);
 });
+
+// Grid snap is a node-local preference, not a global canvas shortcut override.
+test("calculateCanvasAxisValue can preserve non-grid coordinates",()=>{
+    const result=calculateCanvasAxisValue({coord:13,size:100,min:0,max:100,step:10,shouldSnap:false});
+    assert.equal(result.value,13);
+});

@@ -45,6 +45,7 @@ export const autoDetectMethods = {
 
     stopAutoDetect() {
         this._detectionRevision = (this._detectionRevision ?? 0) + 1;
+        this._pendingDimensionCheck = false;
         const wasRunning = !!this.dimensionCheckInterval;
         if (this.dimensionCheckInterval) {
             clearInterval(this.dimensionCheckInterval);
@@ -68,7 +69,7 @@ export const autoDetectMethods = {
     },
 
     scheduleAutoDetectCheck(reason = 'scheduled', delay = AUTO_DETECT_DEBOUNCE_MS) {
-        if (!this.node?.properties?.autoDetect) return;
+        if (this._disposed || !this.node?.properties?.autoDetect) return;
 
         this.clearScheduledAutoDetectCheck();
         this.lastAutoDetectCheckReason = reason;
@@ -470,7 +471,7 @@ export const autoDetectMethods = {
         }
 
         const node = this.node;
-        if (!node.properties?.autoDetect) return;
+        if (this._disposed || !node.properties?.autoDetect) return;
         this._isCheckingDimensions = true;
         try {
             this.refreshLivePreviewWatcher(false);
@@ -490,7 +491,7 @@ export const autoDetectMethods = {
 
             const sourceNode = this.getConnectedSourceNode();
             const revision = this._detectionRevision ?? 0;
-            const isCurrent = () => node.properties.autoDetect &&
+            const isCurrent = () => !this._disposed && node.properties.autoDetect &&
                 revision === (this._detectionRevision ?? 0) &&
                 isInputConnected(node, findInputIndex(node, "input_image")) &&
                 this.getConnectedSourceNode() === sourceNode;

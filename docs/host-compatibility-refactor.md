@@ -27,3 +27,6 @@ Public input topology lookup with legacy fallback only where public methods do n
 
 ## Second change
 Central calculation request cancellation and snapshot guard; obsolete results are distinct from transport errors, preventing stale fallback. Cancel on dimension edits and node removal. Correct missing scale_value in the custom target-resolution request. Remove duplicate setup-time output name clearing, prefer connected legacy duplicate IMAGE without topology mutation. Added out-of-order, changed-state and cancellation regression tests. Pending CI; not a completed host adapter or state architecture.
+
+## Third change
+Removed the global window capture listeners and LGraphCanvas.prototype.processMouseDown override (including modifier rewriting). Native graph shortcuts now take precedence. Existing Canvas grid snap setting is exposed in the node menu as a reliable precision alternative; aspect lock remains available. Use documented nodeCreated extension hook instead of overriding the type's onNodeCreated. Guard teardown and pending redraw/detection work. ComfyUI v0.47.0 pins frontend 1.59.15; 1.62.0 is a separately released frontend, not the default bundle. Native renderer adapter replacement and full reference parity remain open.
