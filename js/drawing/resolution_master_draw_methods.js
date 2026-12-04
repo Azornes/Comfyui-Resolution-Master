@@ -1,4 +1,6 @@
-import { VIEW_NAV_HEIGHT, VIEW_NAV_GAP, VIEW_BODY_HEIGHT, WORKSPACE_STATUS_HEIGHT, getManualView, manualViewTabs, workspaceStatus, isManualControlDisabled } from "./section_layout.js";
+import { isManualControlDisabled } from "./section_layout.js";
+import { drawReferenceWorkspace } from "./reference_workspace.js";
+import { referenceMinimumHeight, PALETTE } from "./reference_layout.js";
 import { UI } from "./canvas_theme.js";
 import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
 import { formatClosestPResolution } from "../scaling/scaling_math.js";
@@ -15,159 +17,30 @@ const OUTPUT_VALUE_CANVAS_TOP_INSET = 1;
 
 export const drawingMethods = {
     drawInterface(ctx) {
-        const diagnosticsToken = performanceDiagnostics.start("drawInterface");
+        const token = performanceDiagnostics.start("drawInterface");
         try {
-            const node = this.node;
-            const props = node.properties;
-            const margin = 10;
-            const spacing = this.getManualSpacing();
-            this.sliderKnobAreas = {};
-            this.controls = {};
-
-            let currentY = this.getManualContentStartY();
-
-            if (props.mode === "Manual") {
-                const canvasHeight = this.getManualCanvasHeight(currentY);
-                const canvasPadding = this.collapsedSections.extraControls ? 8 : 20;
-                const focus = this.collapsedSections.extraControls;
-                // Keep the output values and the draggable plot in separate columns.
-                const plotWidth = node.size[0] - margin * 2 - (focus ? 0 : 112);
-                this.draw2DCanvas(ctx, margin, currentY, plotWidth, canvasHeight, canvasPadding);
-                currentY += canvasHeight + this.getCanvasInfoGap();
-
-                const canvasInfoY = this.lastCanvasBounds
-                    ? this.lastCanvasBounds.y + this.lastCanvasBounds.h + 18
-                    : currentY;
-                const maxVueInfoY = node.size[1]
-                    - this.getVueCompatBottomOverlayClearance()
-                    - this.getManualBottomPadding();
-                const infoY = this.isVueNodesMode() && this.collapsedSections.extraControls
-                    ? Math.min(canvasInfoY, maxVueInfoY)
-                    : this.collapsedSections.extraControls ? canvasInfoY : currentY + 7;
-                this.drawInfoText(ctx, infoY);
-                currentY += 15 + spacing;
-
-                if (!this.collapsedSections.extraControls) {
-                    const view = getManualView(this.activeManualView);
-                    this.drawManualNavigation(ctx, margin, currentY, node.size[0] - margin * 2, view.key);
-                    currentY += VIEW_NAV_HEIGHT + VIEW_NAV_GAP;
-                    this.drawWorkspaceSurface(ctx, margin, currentY, node.size[0] - margin * 2, VIEW_BODY_HEIGHT);
-                    if (view.key === "size") {
-                        this.drawSizeView(ctx, currentY);
-                    } else if (view.key === "scale") {
-                        this.drawScalingGrid(ctx, currentY);
-                    } else {
-                        this.drawAutoDetectSection(ctx, currentY);
-                    }
-                    currentY += VIEW_BODY_HEIGHT + VIEW_NAV_GAP;
-                    this.drawWorkspaceStatus(ctx, margin, currentY, node.size[0] - margin * 2);
-                    currentY += WORKSPACE_STATUS_HEIGHT + spacing;
-                    if (props.showCalcInfo && props.selectedCategory) {
-                        const messageHeight = this.drawInfoMessage(ctx, currentY);
-                        if (messageHeight > 0) {
-                            currentY += messageHeight + spacing;
-                        }
-                    }
-                    this.drawOutputValues(ctx);
+            const node=this.node, p=node.properties;
+            this.controls={};this.sliderKnobAreas={};
+            const y=this.getManualContentStartY();
+            if(p.mode==="Manual"){
+                if(this.collapsedSections.extraControls){
+                    const h=this.getManualCanvasHeight(y);
+                    this.draw2DCanvas(ctx,10,y,node.size[0]-20,h,8);
+                    const bottom=node.size[1]-this.getManualBottomPadding()-this.getVueCompatBottomOverlayClearance();
+                    this.drawInfoText(ctx,Math.min(bottom,this.lastCanvasBounds.y+this.lastCanvasBounds.h+18));
+                    this.drawCompactToggleButton(ctx);
+                } else {
+                    const baseHeight=referenceMinimumHeight(node.size[0],y);
+                    const infoHeight=p.showCalcInfo&&p.selectedCategory?this.measureCalcInfoMessage().boxHeight+8:0;
+                    const extra=this.isVueNodesMode()?0:Math.max(0,node.size[1]-baseHeight-infoHeight);
+                    const layout=drawReferenceWorkspace(this,ctx,y,extra);
+                    if(infoHeight>0)this.drawInfoMessage(ctx,y+layout.height+4);
                 }
-                this.drawCompactToggleButton(ctx);
-
-            } else if (props.mode === "Manual Sliders") {
-                this.drawSliderMode(ctx, currentY);
+            } else if(p.mode==="Manual Sliders"){
+                this.drawSliderMode(ctx,y);
             }
-
-            if (!this.isVueNodesMode?.()
-                && this.showTooltip
-                && this.tooltipElement
-                && this.tooltips[this.tooltipElement]) {
-                this.drawTooltip(ctx);
-            }
-        } finally {
-            performanceDiagnostics.end(diagnosticsToken);
-        }
-    },
-
-    drawWorkspaceSurface(ctx, x, y, w, h) {
-        ctx.save();
-        ctx.fillStyle = UI.surface;
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, UI.radius);
-        ctx.fill();
-        ctx.restore();
-    },
-
-    drawWorkspaceStatus(ctx, x, y, w) {
-        const status = workspaceStatus(this.node.properties);
-        ctx.save();
-        ctx.fillStyle = UI.inset;
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, WORKSPACE_STATUS_HEIGHT, UI.radius);
-        ctx.fill();
-        ctx.font = UI.small;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = UI.muted;
-        ctx.fillText(status.scale, x + 10, y + 10, w - 20);
-        ctx.fillStyle = status.autoEnabled ? UI.success : UI.muted;
-        ctx.fillText(status.auto, x + 10, y + 26, w - 20);
-        ctx.restore();
-    },
-
-    drawManualNavigation(ctx, x, y, w, activeKey) {
-        ctx.save();
-        ctx.fillStyle = UI.inset;
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, VIEW_NAV_HEIGHT, 8);
-        ctx.fill();
-        for (const tab of manualViewTabs(x, y, w)) {
-            const control = `view_${tab.key}`;
-            this.controls[control] = { x: tab.x, y: tab.y, w: tab.w, h: tab.h };
-            const selected = tab.key === activeKey;
-            const hovered = this.hoverElement === control;
-            if (selected || hovered) {
-                ctx.fillStyle = selected ? UI.accentSurface : UI.hover;
-                ctx.beginPath();
-                ctx.roundRect(tab.x, tab.y, tab.w, tab.h, 6);
-                ctx.fill();
-            }
-            if (selected) {
-                ctx.fillStyle = UI.accent;
-                ctx.beginPath();
-                ctx.roundRect(tab.x + tab.w / 2 - 11, tab.y + tab.h - 3, 22, 2, 1);
-                ctx.fill();
-            }
-            ctx.font = selected ? UI.label : UI.font;
-            ctx.fillStyle = selected || hovered ? UI.text : UI.muted;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(tab.label, tab.x + tab.w / 2, tab.y + tab.h / 2);
-            if (tab.key === "auto" && this.node.properties.autoDetect) {
-                ctx.fillStyle = UI.success;
-                ctx.beginPath();
-                ctx.arc(tab.x + tab.w - 10, tab.y + 8, 3, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-        ctx.restore();
-    },
-
-    drawSizeView(ctx, y) {
-        const label = (text, top) => {
-            ctx.fillStyle = UI.muted;
-            ctx.font = UI.small;
-            ctx.textAlign = "left";
-            ctx.textBaseline = "middle";
-            ctx.fillText(text, 20, top + 8);
-        };
-        label("Model profile", y);
-        this.drawPresetSection(ctx, y + 18);
-        label("Resolution preset", y + 50);
-        label("Swap dimensions & snap step", y + 106);
-        this.drawPrimaryControls(ctx, y + 124);
-        ctx.font = UI.small;
-        ctx.fillStyle = UI.muted;
-        ctx.textAlign = "left";
-        ctx.fillText("Snap rounds both dimensions to the chosen step.", 20, y + 171, this.node.size[0] - 40);
+            if(!this.isVueNodesMode?.()&&this.showTooltip&&this.tooltipElement&&this.tooltips[this.tooltipElement])this.drawTooltip(ctx);
+        } finally {performanceDiagnostics.end(token);}
     },
 
     drawCompactToggleButton(ctx) {
@@ -425,8 +298,8 @@ export const drawingMethods = {
             this.controls.canvas2d = { x: offsetX, y: offsetY, w: canvasW, h: canvasH };
             this.lastCanvasBounds = this.controls.canvas2d;
 
-            ctx.fillStyle = UI.inset;
-            ctx.strokeStyle = "rgba(0,0,0,0.5)";
+            ctx.fillStyle = PALETTE.inset;
+            ctx.strokeStyle = PALETTE.border;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.roundRect(offsetX - 4, offsetY - 4, canvasW + 8, canvasH + 8, 6);
@@ -438,8 +311,8 @@ export const drawingMethods = {
             }
 
             if (props.canvas_frame) {
-                ctx.fillStyle = "rgba(150,150,250,0.1)";
-                ctx.strokeStyle = "rgba(150,150,250,0.7)";
+                ctx.fillStyle = "rgba(162,153,255,0.14)";
+                ctx.strokeStyle = PALETTE.lavender;
                 ctx.lineWidth = 1.5;
                 ctx.beginPath();
                 ctx.rect(offsetX, offsetY + canvasH * (1 - node.intpos.y),
@@ -474,7 +347,7 @@ export const drawingMethods = {
             ctx.fill();
             ctx.stroke();
             const isHoveringRight = this.hoverElement === 'canvas2dRightHandle';
-            ctx.fillStyle = isHoveringRight ? "#5AF" : "#89F";
+            ctx.fillStyle = isHoveringRight ? PALETTE.blue : PALETTE.width;
             ctx.strokeStyle = isHoveringRight ? "#FFF" : "#000";
             ctx.lineWidth = isHoveringRight ? 3 : 2;
             ctx.beginPath();
@@ -482,7 +355,7 @@ export const drawingMethods = {
             ctx.fill();
             ctx.stroke();
             const isHoveringTop = this.hoverElement === 'canvas2dTopHandle';
-            ctx.fillStyle = isHoveringTop ? "#FAB" : "#F89";
+            ctx.fillStyle = isHoveringTop ? "#ffb8d5" : PALETTE.height;
             ctx.strokeStyle = isHoveringTop ? "#FFF" : "#000";
             ctx.lineWidth = isHoveringTop ? 3 : 2;
             ctx.beginPath();
@@ -500,7 +373,7 @@ export const drawingMethods = {
 
         ctx.save();
         ctx.translate(offsetX, offsetY);
-        ctx.fillStyle = "rgba(200,200,200,0.5)";
+        ctx.fillStyle = "rgba(197,206,224,0.55)";
         ctx.fill(cache.path);
         ctx.restore();
     },
