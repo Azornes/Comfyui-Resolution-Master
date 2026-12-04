@@ -24,3 +24,12 @@ Inventory: drawing and interaction modules, lifecycle sizing and Vue adapter, de
 ## M4 verification
 - Regression CI added for JS and Python. Initial run: Python passed, JavaScript 50 passed / 5 test files failed to initialize due to missing experimental module-mocking flag. CI command corrected; final run not yet confirmed.
 - Local checkout unavailable (DNS/network blocked). No live ComfyUI/browser visual verification or independent external review. Draft only; do not merge until these are complete.
+
+
+## M5 – replace accordion UI (supersedes M2 section design)
+User explicitly rejected collapsible panels. Replace all four with a three-segment workspace: Size (presets, model, swap and snap), Scale (all three targets, previews and output factor), Auto (detection, one-shot actions and automatic settings). Canvas and outputs remain visible in every workspace view. The optional canvas-only focus mode remains a separate layout mode.
+- Shared geometry sizes only the active view. Compared to the preceding implementation, the content height drops from 534 px of stacked section headers, bodies and gaps to 142–242 px including the navigation and one gap (excluding optional model info).
+- No new workflow properties or dependencies. View choice is transient; defaults to Size on opening a node. Four legacy collapse flags remain intact but are no longer used for rendering. Existing canvas-only property and user-preferred height remain supported.
+- Static review: checked minimum width and larger widths, nonoverlapping tab hit areas, preserved control identifiers, no mutation of calculation state, same renderer/sizer geometry and existing Vue bridge. Existing explicit preferred height may retain extra whitespace in classic mode; intentional compatibility tradeoff. Canvas-based tabs do not yet provide native keyboard/screen-reader semantics.
+- Tests: fixed an initial test harness failure caused by the absent ComfyUI runtime import, using the existing module mock pattern. Verified CI run 47365386577: 91 JavaScript tests and 46 Python tests passed. New tests cover tab geometry, state isolation, legacy flags and renderer/sizer agreement.
+- Gate remains open for a real ComfyUI visual and interaction review and independent external review. Do not merge yet.
