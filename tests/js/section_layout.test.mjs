@@ -99,3 +99,28 @@ test("classic keyboard navigation is scoped to the modifier chord and never edit
     assert.equal(interactionMethods.handleManualViewKey.call(ctrl, { altKey: true, code: "Digit1" }), false);
     assert.deepEqual(keys, ["scale"]);
 });
+
+test("legacy accordion heights do not inflate the classic workspace; explicit resize is respected", async () => {
+    const { nodeLifecycleMethods } = await import("../../js/node/resolution_master_node_lifecycle.js");
+    const ctrl = Object.assign({}, nodeLifecycleMethods, {
+        node: { size:[330,800], min_size:[330,200], properties:{mode:"Manual", preferred_expanded_height:800} },
+        collapsedSections:{extraControls:false}, isVueNodesMode:()=>false,
+        getManualContentStartY:()=>32
+    });
+    const minimum=ctrl.calculateNeededHeight();
+    assert.equal(ctrl.getStoredPreferredHeight(),null);
+    ctrl.ensureMinimumSize();
+    assert.equal(ctrl.node.size[1],minimum);
+    ctrl.storePreferredHeight(minimum+60,false);
+    ctrl.ensureMinimumSize();
+    assert.equal(ctrl.node.size[1],minimum+60);
+    assert.equal(ctrl.getManualCanvasHeight(),260);
+    assert.equal(ctrl.node.properties.preferred_expanded_height,800);
+    assert.equal(ctrl.node.properties.preferred_workspace_height,minimum+60);
+    for(const view of ["size","scale","auto"]) {
+        ctrl.activeManualView=view;
+        assert.equal(ctrl.calculateNeededHeight(),minimum);
+        ctrl.ensureMinimumSize();
+        assert.equal(ctrl.node.size[1],minimum+60);
+    }
+});
