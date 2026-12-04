@@ -72,6 +72,7 @@ class ResolutionMaster(io.ComfyNode):
                 io.Int.Input("batch_size", default=1, min=1, max=4096, tooltip="How many latent images to create in one batch."),
                 io.Image.Input("input_image", optional=True, tooltip="Optional image used for auto-detecting width and height."),
                 io.Boolean.Input("preserve_scaling_snap", default=False, optional=True, tooltip="Keep scaled dimensions divisible by the selected snap step. With Prioritize ratio, preserve exact proportions too."),
+                io.Model.Input("model", optional=True, tooltip="Optional model for checking that the selected latent format matches its declared channels and spatial downscale ratio."),
             ],
             outputs=[
                 io.Int.Output("width", tooltip="Final output width in pixels."),
@@ -114,6 +115,22 @@ class ResolutionMaster(io.ComfyNode):
         selected_image = source_node.get("inputs", {}).get("selected_image", "")
         return cls._is_empty_local_image_gallery_selection(selected_image)
 
+    @staticmethod
+    def validate_connected_model(model, latent_type):
+        if model is None:
+            return
+        base = getattr(model, "model", model)
+        fmt = getattr(base, "latent_format", None)
+        if fmt is None:
+            return
+        channels = getattr(fmt, "latent_channels", None)
+        downscale = getattr(fmt, "spacial_downscale_ratio", getattr(fmt, "spatial_downscale_ratio", None))
+        selected = (128, 16) if latent_type == "latent_128x16" else (4, 8)
+        if isinstance(channels, int) and channels != selected[0]:
+            raise ValueError(f"Resolution Master: connected model declares {channels} latent channels; selected format has {selected[0]}. Select a compatible latent format or disconnect model.")
+        if isinstance(downscale, int) and downscale != selected[1]:
+            raise ValueError(f"Resolution Master: connected model declares spatial downscale {downscale}; selected format uses {selected[1]}. Select a compatible latent format or disconnect model.")
+
     @classmethod
     def execute(
         cls,
@@ -142,9 +159,11 @@ class ResolutionMaster(io.ComfyNode):
         batch_size=1,
         input_image=None,
         preserve_scaling_snap=False,
+        model=None,
     ) -> io.NodeOutput:
         unique_id = cls.hidden.unique_id
         prompt = cls.hidden.prompt
+        cls.validate_connected_model(model, latent_type)
         device = comfy.model_management.intermediate_device()
 
         log.debug(
