@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { MANUAL_VIEWS, VIEW_NAV_HEIGHT, VIEW_NAV_GAP, getManualView, manualViewHeight, manualViewTabs } from "../../js/drawing/section_layout.js";
+import { MANUAL_VIEWS, VIEW_NAV_HEIGHT, VIEW_NAV_GAP, VIEW_BODY_HEIGHT, WORKSPACE_STATUS_HEIGHT, workspaceStatus, isManualControlDisabled, getManualView, manualViewHeight, manualViewTabs } from "../../js/drawing/section_layout.js";
 mock.module("../../js/utils/icon_utils.js", { namedExports: { inlineSvgIcons: {} } });
 const { interactionMethods } = await import("../../js/interaction/resolution_master_interaction_methods.js");
 
@@ -9,7 +9,7 @@ test("three task views replace the four accordion sections", () => {
     assert.equal(getManualView(undefined).key, "size");
     assert.equal(getManualView("invalid").key, "size");
     for (const view of MANUAL_VIEWS) {
-        assert.equal(manualViewHeight(view.key), VIEW_NAV_HEIGHT + VIEW_NAV_GAP + view.height);
+        assert.equal(manualViewHeight(view.key), VIEW_NAV_HEIGHT + VIEW_NAV_GAP * 2 + VIEW_BODY_HEIGHT + WORKSPACE_STATUS_HEIGHT);
     }
 });
 
@@ -63,6 +63,8 @@ test("renderer shows exactly the active task view, and sizing agrees", async () 
             draw2DCanvas() { rendered.push("canvas"); },
             drawInfoText() { rendered.push("info"); },
             drawManualNavigation(ctx, x, y, w, active) { assert.equal(active, view); rendered.push("navigation"); },
+            drawWorkspaceSurface() {},
+            drawWorkspaceStatus() { rendered.push("status"); },
             drawSizeView() { rendered.push("size"); },
             drawScalingGrid() { rendered.push("scale"); },
             drawAutoDetectSection() { rendered.push("auto"); },
@@ -70,7 +72,30 @@ test("renderer shows exactly the active task view, and sizing agrees", async () 
             drawCompactToggleButton() {}
         };
         drawingMethods.drawInterface.call(ctrl, {});
-        assert.deepEqual(rendered, ["canvas", "info", "navigation", expected, "outputs"]);
+        assert.deepEqual(rendered, ["canvas", "info", "navigation", expected, "status", "outputs"]);
         assert.equal(nodeLifecycleMethods.calculateNeededHeight.call(ctrl), 32 + 200 + 8 + 15 + 8 + manualViewHeight(view) + 8 + 20);
     }
+});
+
+test("workspace height is constant, status describes output and automation, disabled controls share a predicate", () => {
+    assert.equal(manualViewHeight("size"), manualViewHeight("auto"));
+    const props = { rescaleMode: "manual", rescaleValue: 1.5, autoDetect: false, selectedCategory: "SDXL", autoFitOnChange: true, smartFit: true, autoResizeOnChange: true, autoSnapOnChange: true, useCustomCalc: true };
+    assert.deepEqual(workspaceStatus(props), { scale: "Output: Multiplier · 1.50×", auto: "Auto off · Smart fit → Resize → Snap → Rules", autoEnabled: false });
+    for (const control of ["autoFitBtn","autoFitCheckbox","smartFitToggle","autoCalcBtn","customCalcCheckbox","calcInfoToggle"]) {
+        assert.equal(isManualControlDisabled(control, {selectedCategory: null}), true);
+        assert.equal(isManualControlDisabled(control, props), false);
+    }
+    assert.equal(isManualControlDisabled("autoResizeCheckbox", {}), false);
+    const disabled = { node: { properties: { selectedCategory: null, useCustomCalc: false } } };
+    interactionMethods.handleCheckboxClick.call(disabled, "customCalcCheckbox");
+    assert.equal(disabled.node.properties.useCustomCalc, false);
+});
+
+test("classic keyboard navigation is scoped to the modifier chord and never edits input fields", () => {
+    const keys = [];
+    const ctrl = { node: { properties: { mode: "Manual" } }, collapsedSections: {}, selectManualView(key) { keys.push(key); } };
+    assert.equal(interactionMethods.handleManualViewKey.call(ctrl, { altKey: true, shiftKey: true, code: "Digit2" }), true);
+    assert.equal(interactionMethods.handleManualViewKey.call(ctrl, { altKey: true, shiftKey: true, code: "Digit3", target: {tagName: "INPUT"} }), false);
+    assert.equal(interactionMethods.handleManualViewKey.call(ctrl, { altKey: true, code: "Digit1" }), false);
+    assert.deepEqual(keys, ["scale"]);
 });
