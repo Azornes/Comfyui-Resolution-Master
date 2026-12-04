@@ -4,9 +4,9 @@ export const REFERENCE_WIDTH = 600;
 export const REFERENCE_MIN_WIDTH = 560;
 export const REFERENCE_HEIGHT = 792;
 export const PALETTE = Object.freeze({
-    background: "#1d2029", backgroundBottom: "#171921", rim: "#9690f5",
-    panel: "#272b35", panelBottom: "#20242d", inset: "#13161e",
-    border: "#464d60", divider: "#3d4353", field: "#343946", fieldBottom: "#2b303c",
+    background: "#22252f", backgroundBottom: "#1a1c26", rim: "#8587ef",
+    panel: "#262a35", panelBottom: "#1d1f26", inset: "#111319",
+    border: "#464d60", divider: "#3d4353", field: "#30333d", fieldBottom: "#2c2f38",
     text: "#edf0f9", muted: "#c5cee0", quiet: "#a9b4c9",
     lavender: "#a299ff", width: "#8299fb", height: "#f18bb9", green: "#99efb8",
     blue: "#76a6fa", active: "#3d527b", disabled: "#747c8e",
