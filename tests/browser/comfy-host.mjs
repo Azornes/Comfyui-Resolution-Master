@@ -78,11 +78,12 @@ try{
             const dots=Array.from(host.querySelectorAll('[data-testid="slot-connection-dot"]')).map(x=>x.getBoundingClientRect()).filter(x=>x.width>0&&x.height>0);
             const right=dots.filter(x=>x.left+x.width/2>rect.left+rect.width/2).sort((a,b)=>a.top-b.top);
             const expected=["widthValueArea","heightValueArea",null,"batchSizeValueArea","latValueArea"].map((key,i)=>key?c.controls[key].y+c.controls[key].h/2:l.outputs[i].y);
-            return {right:right.length,errors:right.map((d,i)=>Math.abs((d.top+d.height/2)-(rect.top+expected[i]*rect.height/c._vueCompatWidgetHeight)))};
+            const g=c._referenceHost?.geometry;
+            return {right:right.length,errors:right.map((d,i)=>Math.abs((d.top+d.height/2)-(rect.top+(expected[i]+(g?.translateY||0))*rect.height/(g?.height||c._vueCompatWidgetHeight))))};
         },nodeId);
         console.log("Native reference port geometry",JSON.stringify(geometry));
         if(geometry.classic)assert.ok(geometry.classic.every(x=>x<1));
-        else assert.equal(geometry.right,5);
+        else {assert.equal(geometry.right,5);assert.ok(geometry.errors.every(x=>x<4),JSON.stringify(geometry));}
         if(mode){
             const node=page.locator('.lg-node[data-node-id="'+nodeId+'"]');
             await node.waitFor({state:"visible",timeout:30000});

@@ -36,6 +36,7 @@ export function syncReferenceHost(c,canvas,width,height,translateY=0){
     const rect=canvas.getBoundingClientRect(), sx=rect.width/width,sy=rect.height/height;
     if(!(sx>0&&sy>0))return;
     const layout=referenceLayout(width,c.getManualContentStartY());
+    state.geometry={width,height,translateY};
     const dots=Array.from(host.slotsElement?.querySelectorAll('[data-testid="slot-connection-dot"]')||[]);
     const ports=dots.map(el=>({el,rect:el.getBoundingClientRect()})).filter(p=>p.rect.width>0&&p.rect.height>0);
     const center=rect.left+rect.width/2;

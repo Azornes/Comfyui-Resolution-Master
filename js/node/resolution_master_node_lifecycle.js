@@ -1409,15 +1409,17 @@ export const nodeLifecycleMethods = {
         this.rescaleValueWidget = rescaleValueWidget;
         this.batchSizeWidget = batchSizeWidget;
         // Latent type is manually controlled via LAT selector.
-        // Keep native collapse/drag behavior, but render a single visible title in expanded reference mode.
-        const originalTitleText=node.onDrawTitleText;
-        node.onDrawTitleText=function(...args){
-            if(this.properties?.mode==="Manual"&&!self.collapsedSections?.extraControls&&!this.flags?.collapsed)return;
-            if(originalTitleText)return originalTitleText.apply(this,args);
-            // Temporarily release the hook to call the host default renderer.
-            const hook=this.onDrawTitleText;this.onDrawTitleText=undefined;
-            try{this.drawTitleText?.(args[0],{scale:args[1],default_title_color:args[2],low_quality:args[3]});}finally{this.onDrawTitleText=hook;}
-        };
+        // Use the host's supported title mode rather than overpainting its title.
+        // A collapsed node and Canvas Only keep the native title and its controls.
+        const titleDescriptor=Object.getOwnPropertyDescriptor(node,"title_mode");
+        if(!titleDescriptor||titleDescriptor.configurable){
+            const originalTitleMode=node.title_mode;
+            Object.defineProperty(node,"title_mode",{configurable:true,get(){
+                if(this.properties?.mode==="Manual"&&!self.isVueNodesMode()&&!self.collapsedSections?.extraControls&&!this.flags?.collapsed)
+                    return globalThis.LiteGraph?.NO_TITLE??originalTitleMode;
+                return originalTitleMode??globalThis.LiteGraph?.NORMAL_TITLE??0;
+            }});
+        }
         node.onDrawForeground = function(ctx) {
             if (this.flags.collapsed || self.isVueNodesMode()) return;
             self.ensureMinimumSize();
