@@ -47,3 +47,30 @@ test("switching tabs never changes workflow properties, values or automation", (
     assert.equal(ctrl.updates, 2);
     assert.equal(ctrl.node.properties, properties);
 });
+
+test("renderer shows exactly the active task view, and sizing agrees", async () => {
+    const { drawingMethods } = await import("../../js/drawing/resolution_master_draw_methods.js");
+    const { nodeLifecycleMethods } = await import("../../js/node/resolution_master_node_lifecycle.js");
+    for (const [view, expected] of [["size", "size"], ["scale", "scale"], ["auto", "auto"]]) {
+        const rendered = [];
+        const ctrl = {
+            node: { size: [330, 600], properties: { mode: "Manual", showCalcInfo: false } },
+            activeManualView: view,
+            collapsedSections: { actions: true, scaling: true, autoDetect: true, presets: true, extraControls: false },
+            getManualSpacing: () => 8, getManualContentStartY: () => 32, getManualCanvasHeight: () => 200,
+            getCanvasInfoGap: () => 8, getVueCompatBottomOverlayClearance: () => 0, getManualBottomPadding: () => 20,
+            isVueNodesMode: () => false,
+            draw2DCanvas() { rendered.push("canvas"); },
+            drawInfoText() { rendered.push("info"); },
+            drawManualNavigation(ctx, x, y, w, active) { assert.equal(active, view); rendered.push("navigation"); },
+            drawSizeView() { rendered.push("size"); },
+            drawScalingGrid() { rendered.push("scale"); },
+            drawAutoDetectSection() { rendered.push("auto"); },
+            drawOutputValues() { rendered.push("outputs"); },
+            drawCompactToggleButton() {}
+        };
+        drawingMethods.drawInterface.call(ctrl, {});
+        assert.deepEqual(rendered, ["canvas", "info", "navigation", expected, "outputs"]);
+        assert.equal(nodeLifecycleMethods.calculateNeededHeight.call(ctrl), 32 + 200 + 8 + 15 + 8 + manualViewHeight(view) + 8 + 20);
+    }
+});
