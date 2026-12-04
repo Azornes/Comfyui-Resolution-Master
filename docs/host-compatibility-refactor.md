@@ -36,3 +36,6 @@ Source verified at ComfyUI v0.47.0: nodes.py EmptyLatentImage floors tensor dime
 
 ## Fifth change: semantic controls and status
 Unified reference control dispatch for keyboard and mouse; disabled rules remain shared. Keyboard activation no longer fabricates graph pointer coordinates. Typed live detection status is independent of translated labels. Regression tests exercise direct dispatch and status with unrelated display text. Rendering geometry is unchanged.
+
+## Sixth change: host-owned shell
+Replaced the old split Classic/Vue canvas adapter with one native addDOMWidget surface. No host DOM selectors, header suppression, graph slot positioning, synthetic event forwarding, or temporary node.size writes. The renderer uses only its own measured viewport, with local DOM pointer capture and the shared semantic keyboard layer. Native shell/ports may differ from the mockup; the three-card workspace, colors, math and geometry are preserved. When graph-linked schema parameters exist, native widget controls take over to avoid displaying guessed values. Legacy alternate modes are retained; unsupported DOM widget API falls back to native controls. Old implementation-specific tests will be replaced by native widget/real graph acceptance tests. Pending verification.

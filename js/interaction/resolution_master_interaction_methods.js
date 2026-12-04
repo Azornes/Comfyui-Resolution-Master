@@ -10,162 +10,6 @@ const log = createModuleLogger('resolution_master_interaction_methods');
 const HELP_DIALOG_SCALE = 0.7;
 
 export const interactionMethods = {
-    getCanvasPointer(canvas) {
-        return canvas?.pointer
-            || this._capturedPointerCanvas?.pointer
-            || this.node?.graph?.list_of_graphcanvas?.find((graphCanvas) => graphCanvas?.pointer)?.pointer
-            || this.node?.graph?.canvas?.pointer
-            || this.app?.canvas?.pointer
-            || globalThis.LGraphCanvas?.active_canvas?.pointer
-            || null;
-    },
-
-    scheduleCanvasPointerDrag(eMove, activeCanvas) {
-        this.normalizeVueCompatPointerEvent?.(eMove);
-        this._pendingCanvasPointerDragEvent = eMove;
-        this._pendingCanvasPointerDragCanvas = activeCanvas;
-        if (this._pendingCanvasPointerDragFrame !== null) return;
-
-        const runPendingDrag = () => {
-            this._pendingCanvasPointerDragFrame = null;
-            this._pendingCanvasPointerDragCancel = null;
-            const pendingEvent = this._pendingCanvasPointerDragEvent;
-            const pendingCanvas = this._pendingCanvasPointerDragCanvas;
-            this._pendingCanvasPointerDragEvent = null;
-            this._pendingCanvasPointerDragCanvas = null;
-
-            if (!pendingEvent || !this.node?.capture) return;
-            this.handleMouseMove(pendingEvent, null, pendingCanvas);
-        };
-
-        if (globalThis.requestAnimationFrame) {
-            this._pendingCanvasPointerDragFrame = globalThis.requestAnimationFrame(runPendingDrag);
-            this._pendingCanvasPointerDragCancel = globalThis.cancelAnimationFrame?.bind(globalThis) || null;
-            return;
-        }
-
-        if (globalThis.setTimeout) {
-            this._pendingCanvasPointerDragFrame = globalThis.setTimeout(runPendingDrag, 16);
-            this._pendingCanvasPointerDragCancel = globalThis.clearTimeout?.bind(globalThis) || null;
-            return;
-        }
-
-        runPendingDrag();
-    },
-
-    cancelPendingCanvasPointerDragFrame() {
-        if (this._pendingCanvasPointerDragFrame === null) return;
-        this._pendingCanvasPointerDragCancel?.(this._pendingCanvasPointerDragFrame);
-        this._pendingCanvasPointerDragFrame = null;
-        this._pendingCanvasPointerDragCancel = null;
-    },
-
-    flushCanvasPointerDrag() {
-        const pendingEvent = this._pendingCanvasPointerDragEvent;
-        const pendingCanvas = this._pendingCanvasPointerDragCanvas;
-        this.cancelPendingCanvasPointerDragFrame();
-        this._pendingCanvasPointerDragEvent = null;
-        this._pendingCanvasPointerDragCanvas = null;
-
-        if (!pendingEvent || !this.node?.capture) return;
-        this.handleMouseMove(pendingEvent, null, pendingCanvas);
-    },
-
-    clearCanvasPointerDrag() {
-        this.cancelPendingCanvasPointerDragFrame();
-        this._pendingCanvasPointerDragEvent = null;
-        this._pendingCanvasPointerDragCanvas = null;
-    },
-
-    captureNodePointer(canvas) {
-        if (this.isVueNodesMode?.()) {
-            this.clearCanvasPointerDrag();
-            this._usingCanvasPointerCallbacks = false;
-            this._capturedPointerCanvas = null;
-            return;
-        }
-
-        const pointer = this.getCanvasPointer(canvas);
-        if (pointer && ("onDrag" in pointer || "finally" in pointer)) {
-            const activeCanvas = canvas
-                || this._capturedPointerCanvas
-                || this.node?.graph?.list_of_graphcanvas?.find((graphCanvas) => graphCanvas?.pointer === pointer)
-                || this.node?.graph?.canvas
-                || this.app?.canvas
-                || globalThis.LGraphCanvas?.active_canvas
-                || null;
-
-            pointer.onDrag = (eMove) => {
-                this.normalizeVueCompatPointerEvent?.(eMove);
-                this.scheduleCanvasPointerDrag(eMove, activeCanvas);
-            };
-            pointer.finally = () => {
-                this.flushCanvasPointerDrag();
-                if (this.node?.capture) {
-                    const finalEvent = pointer.eUp || pointer.eMove || pointer.eDown;
-                    this.normalizeVueCompatPointerEvent?.(finalEvent);
-                    this.handleMouseUp(finalEvent);
-                }
-                this._usingCanvasPointerCallbacks = false;
-                this._capturedPointerCanvas = null;
-            };
-
-            this._usingCanvasPointerCallbacks = true;
-            this._capturedPointerCanvas = activeCanvas;
-            return;
-        }
-
-        const legacyCanvas = canvas || this.node?.graph?.list_of_graphcanvas?.[0] || null;
-        if (legacyCanvas && "node_capturing_input" in legacyCanvas) {
-            legacyCanvas.node_capturing_input = this.node;
-            this._capturedPointerCanvas = legacyCanvas;
-            return;
-        }
-
-        if (!this._loggedLegacyCaptureFallback) {
-            this._loggedLegacyCaptureFallback = true;
-            log.warn('Canvas pointer API unavailable; falling back to deprecated captureInput', {
-                nodeId: this.node?.id ?? null
-            });
-        }
-        this.node.captureInput?.(true);
-    },
-
-    releaseNodePointer(canvas) {
-        if (this.isVueNodesMode?.()) {
-            this.clearCanvasPointerDrag();
-            this._usingCanvasPointerCallbacks = false;
-            this._capturedPointerCanvas = null;
-            return;
-        }
-
-        const pointer = this.getCanvasPointer(canvas);
-        if (pointer && ("onDrag" in pointer || "finally" in pointer)) {
-            this.clearCanvasPointerDrag();
-            this._usingCanvasPointerCallbacks = false;
-            this._capturedPointerCanvas = null;
-            return;
-        }
-
-        const legacyCanvas = canvas || this._capturedPointerCanvas || this.node?.graph?.list_of_graphcanvas?.[0] || null;
-        if (legacyCanvas?.node_capturing_input === this.node) {
-            legacyCanvas.node_capturing_input = null;
-            this._capturedPointerCanvas = null;
-            return;
-        }
-
-        if (!this._loggedLegacyCaptureFallback) {
-            this._loggedLegacyCaptureFallback = true;
-            log.warn('Canvas pointer API unavailable; falling back to deprecated captureInput', {
-                nodeId: this.node?.id ?? null
-            });
-        }
-        this.node.captureInput?.(false);
-        this.clearCanvasPointerDrag();
-        this._usingCanvasPointerCallbacks = false;
-        this._capturedPointerCanvas = null;
-    },
-
     handleMouseDown(e, pos, canvas) {
         const node = this.node;
         const props = node.properties;
@@ -173,23 +17,23 @@ export const interactionMethods = {
         const relX = e.canvasX - node.pos[0];
         const relY = e.canvasY - node.pos[1];
 
-        if (props.mode === "Manual") {
+        if (props.mode !== "Manual Sliders") {
             if (this.controls.canvas2dRightHandle && this.isPointInControl(relX, relY, this.controls.canvas2dRightHandle)) {
-                node.capture = 'canvas2dRightHandle';
-                this.captureNodePointer(canvas);
+                this.activeDrag = 'canvas2dRightHandle';
+                
                 return true;
             }
 
             if (this.controls.canvas2dTopHandle && this.isPointInControl(relX, relY, this.controls.canvas2dTopHandle)) {
-                node.capture = 'canvas2dTopHandle';
-                this.captureNodePointer(canvas);
+                this.activeDrag = 'canvas2dTopHandle';
+                
                 return true;
             }
             const c2d = this.controls.canvas2d;
             if (c2d && this.isPointInControl(relX, relY, c2d)) {
-                node.capture = 'canvas2d';
+                this.activeDrag = 'canvas2d';
                 this.canvasDragAspectLock = this.createAspectLock();
-                this.captureNodePointer(canvas);
+                
                 this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, e.shiftKey || props.aspectLock, e.ctrlKey);
                 return true;
             }
@@ -201,8 +45,8 @@ export const interactionMethods = {
 
                 if (isManualControlDisabled(key, props)) return true;
                 if (isSliderControl(key)) {
-                    node.capture = key;
-                    this.captureNodePointer(canvas);
+                    this.activeDrag = key;
+                    
                     this.updateSliderValue(key, relX - this.controls[key].x, this.controls[key].w);
                     return true;
                 }
@@ -220,8 +64,7 @@ export const interactionMethods = {
         try {
             const node = this.node;
 
-            if (!node.capture) return false;
-            if (this._usingCanvasPointerCallbacks && pos !== null) return true;
+            if (!this.activeDrag) return false;
             if (e.buttons === 0) {
                 this.handleMouseUp(e);
                 return true;
@@ -230,7 +73,7 @@ export const interactionMethods = {
             const relX = e.canvasX - node.pos[0];
             const relY = e.canvasY - node.pos[1];
 
-            if (node.capture === 'canvas2d') {
+            if (this.activeDrag === 'canvas2d') {
                 const c2d = this.controls.canvas2d;
                 if (c2d) {
                     this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, e.shiftKey || node.properties.aspectLock, e.ctrlKey);
@@ -238,7 +81,7 @@ export const interactionMethods = {
                 return true;
             }
 
-            if (node.capture === 'canvas2dRightHandle') {
+            if (this.activeDrag === 'canvas2dRightHandle') {
                 const c2d = this.controls.canvas2d;
                 if (c2d) {
                     this.updateCanvasValueWidth(relX - c2d.x, c2d.w, e.ctrlKey);
@@ -246,7 +89,7 @@ export const interactionMethods = {
                 return true;
             }
 
-            if (node.capture === 'canvas2dTopHandle') {
+            if (this.activeDrag === 'canvas2dTopHandle') {
                 const c2d = this.controls.canvas2d;
                 if (c2d) {
                     this.updateCanvasValueHeight(relY - c2d.y, c2d.h, e.ctrlKey);
@@ -254,10 +97,10 @@ export const interactionMethods = {
                 return true;
             }
 
-            if (isSliderControl(node.capture)) {
-                const control = this.controls[node.capture];
+            if (isSliderControl(this.activeDrag)) {
+                const control = this.controls[this.activeDrag];
                 if (control) {
-                    this.updateSliderValue(node.capture, relX - control.x, control.w);
+                    this.updateSliderValue(this.activeDrag, relX - control.x, control.w);
                 }
                 return true;
             }
@@ -295,62 +138,20 @@ export const interactionMethods = {
                 }
             }
         }
-        this.tooltipMousePos = { x: e.canvasX, y: e.canvasY };
-        if (this.isVueNodesMode?.()) {
-            this._vueCompatTooltipPointerPosition = {
-                clientX: e.clientX,
-                clientY: e.clientY
-            };
-            if (newHover === this.hoverElement && this.showTooltip && this.tooltipElement === newHover) {
-                this.positionVueCompatTooltip?.(this._vueCompatTooltipPointerPosition);
-            }
-        }
         if (newHover !== this.hoverElement) {
             this.hoverElement = newHover;
-            this.handleTooltipHover(newHover, e);
             this.requestCanvasUpdate(true);
-        }
-    },
-
-    handleTooltipHover(element, e) {
-        if (this.tooltipTimer) {
-            clearTimeout(this.tooltipTimer);
-            this.tooltipTimer = null;
-        }
-        this.hideVueCompatTooltip?.();
-        if (this.showTooltip) {
-            this.showTooltip = false;
-            this.tooltipElement = null;
-            this.requestCanvasUpdate(true);
-        }
-        if (element && this.tooltips[element]) {
-            const initialMousePos = { x: e.canvasX, y: e.canvasY };
-            this.tooltipTimer = setTimeout(() => {
-                this.tooltipElement = element;
-                this.showTooltip = true;
-                this.tooltipFixedPos = initialMousePos;
-                if (this.isVueNodesMode?.()) {
-                    this.showVueCompatTooltip?.(element, this._vueCompatTooltipPointerPosition);
-                } else {
-                    this.requestCanvasUpdate(true);
-                }
-            }, this.tooltipDelay);
         }
     },
 
     handleMouseUp(e) {
         const node = this.node;
 
-        if (!node.capture) return false;
+        if (!this.activeDrag) return false;
 
-        node.capture = false;
+        this.activeDrag = false;
         this.canvasDragAspectLock = null;
-        this.releaseNodePointer();
-
-        if (this.widthWidget && this.heightWidget) {
-            this.widthWidget.value = node.properties.valueX;
-            this.heightWidget.value = node.properties.valueY;
-        }
+        
 
         this.updateRescaleValue();
         this.requestCanvasUpdate();
@@ -359,54 +160,7 @@ export const interactionMethods = {
     },
 
     handlePropertyChange(property) {
-        const node = this.node;
-        if (property?.startsWith('section_') && property.endsWith('_collapsed') && property !== 'section_extraControls_collapsed') return;
-        if (property === 'section_extraControls_collapsed') {
-            const sectionKey = property.replace(/^section_/, '').replace(/_collapsed$/, '');
-            this.collapsedSections[sectionKey] = node.properties[property];
-            if (sectionKey === 'extraControls') {
-                this.flushPendingPreferredHeight?.();
-                const isCompact = Boolean(this.collapsedSections.extraControls);
-                const minHeight = this.isVueNodesMode?.()
-                    ? this.getVueCompatWidgetHeight()
-                    : Math.max(this.calculateNeededHeight(), this.node.min_size?.[1] || 200);
-                const storedCompact = this.getStoredPreferredHeight(true);
-                const expandedHeight = this.getStoredPreferredHeight(false) || 560;
-
-                if (isCompact) {
-                    if (storedCompact && (storedCompact >= expandedHeight || storedCompact > 500)) {
-                        delete this.node.properties['preferred_compact_height'];
-                        this.userPreferredHeight = null;
-                    } else {
-                        this.userPreferredHeight = storedCompact || null;
-                    }
-                } else {
-                    this.userPreferredHeight = this.getStoredPreferredHeight(false);
-                }
-
-                this.applyCompactSlotLabels();
-                if (this.isVueNodesMode?.()) {
-                    const preferredHeight = this.userPreferredHeight;
-                    const targetHeight = preferredHeight ? Math.max(minHeight, preferredHeight) : minHeight;
-                    this._vueCompatAutoSizedContentHeight = null;
-                    if (this.vueCompatWidget) {
-                        this.vueCompatWidget.computedHeight = minHeight;
-                    }
-                    this.applyVueCompatAutoSize(targetHeight);
-                }
-            }
-        }
-        if (!node.configured) return;
-
-        node.intpos.x = (node.properties.valueX - node.properties.canvas_min_x) /
-                       (node.properties.canvas_max_x - node.properties.canvas_min_x);
-        node.intpos.y = (node.properties.valueY - node.properties.canvas_min_y) /
-                       (node.properties.canvas_max_y - node.properties.canvas_min_y);
-
-        node.intpos.x = Math.max(0, Math.min(1, node.intpos.x));
-        node.intpos.y = Math.max(0, Math.min(1, node.intpos.y));
-
-        this.requestCanvasUpdate();
+        this.handleNativePropertyChange?.(property);
     },
 
     handleButtonClick(buttonName) {
@@ -632,55 +386,15 @@ export const interactionMethods = {
             }],
             [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
             [p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
-            ["Canvas only",()=>this.handleSectionHeaderClick("extraControlsHeader")],
+            [this.collapsedSections.extraControls?"Full workspace":"Canvas only",()=>this.handleSectionHeaderClick("extraControlsHeader")],
+            ...["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].filter(mode=>mode!==p.mode).map(mode=>["Mode: "+mode,()=>this.setWorkspaceMode(mode)]),
             ["Help",()=>this.showHelpDialog()]
         ]);
         this.searchableDropdown.show([...commands.keys()],{event:e,title:"Resolution Master",callback:value=>commands.get(value)?.()});
     },
 
     handleSectionHeaderClick(headerKey) {
-        const sectionKey = headerKey.replace('Header', '');
-        if (sectionKey !== 'extraControls') return;
-        if (sectionKey === 'extraControls') {
-            this.flushPendingPreferredHeight?.();
-            this.storePreferredHeight(this.node.size[1], this.collapsedSections.extraControls);
-        }
-        this.collapsedSections[sectionKey] = !this.collapsedSections[sectionKey];
-        const propertyKey = `section_${sectionKey}_collapsed`;
-        this.node.properties[propertyKey] = this.collapsedSections[sectionKey];
-        if (sectionKey === 'extraControls') {
-            const isCompact = Boolean(this.collapsedSections.extraControls);
-            const minHeight = this.isVueNodesMode?.()
-                ? this.getVueCompatWidgetHeight()
-                : Math.max(this.calculateNeededHeight(), this.node.min_size?.[1] || 200);
-            const storedCompact = this.getStoredPreferredHeight(true);
-            const expandedHeight = this.getStoredPreferredHeight(false) || 560;
-
-            if (isCompact) {
-                if (storedCompact && (storedCompact >= expandedHeight || storedCompact > 500)) {
-                    delete this.node.properties['preferred_compact_height'];
-                    this.userPreferredHeight = null;
-                } else {
-                    this.userPreferredHeight = storedCompact || null;
-                }
-            } else {
-                this.userPreferredHeight = this.getStoredPreferredHeight(false);
-            }
-
-            this.applyCompactSlotLabels();
-            if (this.isVueNodesMode?.()) {
-                const preferredHeight = this.userPreferredHeight;
-                const targetHeight = preferredHeight ? Math.max(minHeight, preferredHeight) : minHeight;
-                this._vueCompatAutoSizedContentHeight = null;
-                if (this.vueCompatWidget) {
-                    this.vueCompatWidget.computedHeight = minHeight;
-                }
-                this.applyVueCompatAutoSize(targetHeight);
-            }
-        }
-        this.requestCanvasUpdate(true);
-
-        log.debug(`Section ${sectionKey} ${this.collapsedSections[sectionKey] ? 'collapsed' : 'expanded'}`);
+        if(headerKey==="extraControlsHeader")this.setFocusMode(!this.collapsedSections.extraControls);
     },
 
     updateSliderValue(sliderName, x, w) {

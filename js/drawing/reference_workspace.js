@@ -7,7 +7,7 @@ import { isManualControlDisabled, workspaceStatus } from "./section_layout.js";
 // The host still owns its connection slots; never draw fake cable endpoints.
 export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0) {
     const node = controller.node, p = node.properties;
-    const L = referenceLayout(node.size[0], startY, extraHeight), s = L.scale;
+    const L = referenceLayout((controller.getWorkspaceSize?.()??node.size)[0], startY, extraHeight), s = L.scale;
     const { rect } = L;
     const extra = Math.max(0,extraHeight) / s;
     const width = Number(controller.widthWidget?.value ?? p.valueX) || 0;

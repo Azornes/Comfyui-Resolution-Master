@@ -80,7 +80,7 @@ export const canvasMethods = {
                         this._canvasUpdateScheduled = false;
                         this._pendingCanvasUpdate = false;
                         if (this._disposed) return;
-                        this.requestVueCompatWidgetDraw(true);
+                        this.workspaceSurface?.requestDraw();
                         (this.node?.graph ?? this.app?.graph)?.setDirtyCanvas(true);
                     } finally {
                         performanceDiagnostics.end(dirtyToken);

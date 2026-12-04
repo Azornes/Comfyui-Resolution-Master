@@ -17,79 +17,47 @@ export const drawingMethods = {
             const node=this.node, p=node.properties;
             this.controls={};this.sliderKnobAreas={};
             const y=this.getManualContentStartY();
-            if(p.mode==="Manual"){
+            if(p.mode!=="Manual Sliders"){
                 if(this.collapsedSections.extraControls){
-                    const h=this.getManualCanvasHeight(y);
-                    this.draw2DCanvas(ctx,10,y,node.size[0]-20,h,8);
-                    const bottom=node.size[1]-this.getManualBottomPadding()-this.getVueCompatBottomOverlayClearance();
+                    const h=this.getManualCanvasHeight(y+28);
+                    this.draw2DCanvas(ctx,10,y+28,(this.getWorkspaceSize?.() ?? node.size)[0]-20,h,8);
+                    const bottom=(this.getWorkspaceSize?.() ?? node.size)[1]-this.getManualBottomPadding()-this.getVueCompatBottomOverlayClearance();
                     this.drawInfoText(ctx,Math.min(bottom,this.lastCanvasBounds.y+this.lastCanvasBounds.h+18));
                     this.drawCompactToggleButton(ctx);
                 } else {
-                    const baseHeight=referenceMinimumHeight(node.size[0],y);
+                    const baseHeight=referenceMinimumHeight((this.getWorkspaceSize?.() ?? node.size)[0],y);
                     const infoHeight=p.showCalcInfo&&p.selectedCategory?this.measureCalcInfoMessage().boxHeight+8:0;
-                    const extra=this.isVueNodesMode()?0:Math.max(0,node.size[1]-baseHeight-infoHeight);
+                    const extra=Math.max(0,(this.getWorkspaceSize?.() ?? node.size)[1]-baseHeight-infoHeight);
                     const layout=drawReferenceWorkspace(this,ctx,y,extra);
                     if(infoHeight>0)this.drawInfoMessage(ctx,y+layout.height+4);
                 }
             } else if(p.mode==="Manual Sliders"){
-                this.drawSliderMode(ctx,y);
+                this.drawSliderMode(ctx,y+28);
+                this.drawCompactToggleButton(ctx);
             }
-            if(!this.isVueNodesMode?.()&&this.showTooltip&&this.tooltipElement&&this.tooltips[this.tooltipElement])this.drawTooltip(ctx);
         } finally {performanceDiagnostics.end(token);}
     },
 
     drawCompactToggleButton(ctx) {
-        if (this.isVueNodesMode()) {
-            delete this.controls.compactHelpBtn;
-            delete this.controls.compactToggleBtn;
-            this.syncVueCompatHeaderControls?.();
-            return;
+        const width=(this.getWorkspaceSize?.()??this.node.size)[0];
+        const y=this.getManualContentStartY(),size=22;
+        const controls=[
+            ["menuBtn",width-28,"⋮"],
+            ["compactHelpBtn",width-56,"?"],
+            ["compactToggleBtn",width-84,"+"]
+        ];
+        ctx.save();
+        ctx.font="bold 13px Arial";ctx.textAlign="left";ctx.textBaseline="middle";
+        ctx.fillStyle=PALETTE.text;ctx.fillText("Resolution Master",10,y+size/2);
+        for(const [key,x,label] of controls) {
+            if(key==="compactToggleBtn"&&this.node.properties.mode==="Manual Sliders")continue;
+            this.controls[key]={x,y,w:size,h:size};
+            ctx.fillStyle=PALETTE.field;ctx.strokeStyle=PALETTE.border;
+            ctx.beginPath();ctx.roundRect(x,y,size,size,4);ctx.fill();ctx.stroke();
+            ctx.textAlign="center";ctx.fillStyle=PALETTE.text;
+            ctx.fillText(label,x+size/2,y+size/2);
         }
-
-        this.teardownVueCompatHeaderControls?.();
-        const isActive = this.collapsedSections.extraControls || false;
-        const buttonSize = 18;
-        const x = this.node.size[0] - buttonSize - 9;
-        const y = -LiteGraph.NODE_TITLE_HEIGHT + 5;
-        const helpX = x - buttonSize - 6;
-        this.controls.compactHelpBtn = { x: helpX, y, w: buttonSize, h: buttonSize };
-        this.controls.compactToggleBtn = { x, y, w: buttonSize, h: buttonSize };
-
-        ctx.fillStyle = "rgba(255,255,255,0.08)";
-        ctx.strokeStyle = this.hoverElement === 'compactHelpBtn'
-            ? "rgba(255,255,255,0.65)"
-            : "rgba(255,255,255,0.25)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(helpX, y, buttonSize, buttonSize, 5);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = this.hoverElement === 'compactHelpBtn' ? "#fff" : "#cfcfcf";
-        ctx.font = "bold 13px Arial";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("?", helpX + buttonSize / 2, y + buttonSize / 2 + 0.5);
-
-        ctx.fillStyle = isActive ? "rgba(90, 170, 255, 0.45)" : "rgba(255,255,255,0.08)";
-        ctx.strokeStyle = this.hoverElement === 'compactToggleBtn'
-            ? "rgba(255,255,255,0.65)"
-            : isActive ? "rgba(120, 190, 255, 0.85)" : "rgba(255,255,255,0.25)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(x, y, buttonSize, buttonSize, 5);
-        ctx.fill();
-        ctx.stroke();
-
-        const label = isActive ? "+" : "-";
-        ctx.fillStyle = this.hoverElement === 'compactToggleBtn' || isActive ? "#fff" : "#cfcfcf";
-        ctx.font = isActive ? "bold 13px Arial" : "bold 18px Arial";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "alphabetic";
-        const metrics = ctx.measureText(label);
-        const minusOffsetY = isActive ? 0 : 0.4;
-        const textY = y + buttonSize / 2 - (metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent) / 2 + metrics.actualBoundingBoxAscent + minusOffsetY;
-        ctx.fillText(label, x + buttonSize / 2, textY);
+        ctx.restore();
     },
 
     draw2DCanvas(ctx, x, y, w, h, padding = 20, hideOuterFrame = false) {
@@ -280,13 +248,13 @@ export const drawingMethods = {
 
             ctx.fillStyle = UI.inset;
             ctx.beginPath();
-            ctx.roundRect(10, y - 9, node.size[0] - 20, 18, 5);
+            ctx.roundRect(10, y - 9, (this.getWorkspaceSize?.() ?? node.size)[0] - 20, 18, 5);
             ctx.fill();
             ctx.fillStyle = UI.text;
             ctx.font = UI.font;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(text, node.size[0] / 2, y, node.size[0] - 36);
+            ctx.fillText(text, (this.getWorkspaceSize?.() ?? node.size)[0] / 2, y, (this.getWorkspaceSize?.() ?? node.size)[0] - 36);
         }
     },
 
@@ -314,7 +282,7 @@ export const drawingMethods = {
         const paddingTop = 8;
         const paddingBottom = 8;
         const lineHeight = 14;
-        const maxWidth = this.node.size[0] - 40 - (paddingX * 2);
+        const maxWidth = (this.getWorkspaceSize?.() ?? this.node.size)[0] - 40 - (paddingX * 2);
         const words = message.split(' ');
         const lines = [];
         let currentLine = '';
@@ -342,14 +310,14 @@ export const drawingMethods = {
            ctx.fillStyle = "rgba(250, 165, 90, 0.15)";
            ctx.strokeStyle = "rgba(250, 165, 90, 0.5)";
            ctx.beginPath();
-           ctx.roundRect(20, y, node.size[0] - 40, boxHeight, 4);
+           ctx.roundRect(20, y, (this.getWorkspaceSize?.() ?? node.size)[0] - 40, boxHeight, 4);
            ctx.fill();
            ctx.stroke();
            ctx.fillStyle = "#fa5";
            ctx.textAlign = "center";
            ctx.textBaseline = "top";
            lines.forEach((line, index) => {
-               ctx.fillText(line, node.size[0] / 2, y + paddingTop + (index * lineHeight));
+               ctx.fillText(line, (this.getWorkspaceSize?.() ?? node.size)[0] / 2, y + paddingTop + (index * lineHeight));
            });
 
            return boxHeight;
@@ -361,7 +329,7 @@ export const drawingMethods = {
         const node = this.node;
         const props = node.properties;
         const margin = 10;
-        const w = node.size[0] - margin * 2;
+        const w = (this.getWorkspaceSize?.() ?? node.size)[0] - margin * 2;
 
         if (!this.widthWidget || !this.heightWidget) return;
         y = this.drawDimensionSlider(ctx, y, margin, w, "Width:", "widthSlider", 
@@ -382,7 +350,7 @@ export const drawingMethods = {
         this.drawSlider(ctx, margin, y + 10, w, 25, value, min, max, step, controlName);
 
         ctx.textAlign = "right";
-        ctx.fillText(value.toString(), node.size[0] - margin, y + 25);
+        ctx.fillText(value.toString(), (this.getWorkspaceSize?.() ?? node.size)[0] - margin, y + 25);
 
         return y + 45;
     },
@@ -467,7 +435,7 @@ export const drawingMethods = {
 
         let tooltipX = mouseRelX + 15;
         let tooltipY = mouseRelY - tooltipHeight - 10;
-        if (tooltipX + tooltipWidth > this.node.size[0] + 50) {
+        if (tooltipX + tooltipWidth > (this.getWorkspaceSize?.() ?? this.node.size)[0] + 50) {
             tooltipX = mouseRelX - tooltipWidth - 15;
         }
         if (tooltipY < -50) {

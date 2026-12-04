@@ -25,12 +25,11 @@ class ResolutionMasterCanvas {
         this.initializeProperties();
         this.collapsedSections = { extraControls: this.node.properties.section_extraControls_collapsed };
         this.node.intpos = { x: 0.5, y: 0.5 };
-        this.node.capture = false;
+        this.activeDrag = null;
         this.node.configured = false;
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init
         this._pendingCanvasUpdate = false;
         this._isApplyingAutoSize = false;
-        this.userPreferredHeight = this.getStoredPreferredHeight();
         this.hoverElement = null;
         this.scrollOffset = 0;
         this.dropdownOpen = null;
@@ -63,10 +62,6 @@ class ResolutionMasterCanvas {
         this.awaitingLivePreviewReason = null;
         this.manuallySetByAutoFit = false;
         this.canvasDragAspectLock = null;
-        this._pendingCanvasPointerDragEvent = null;
-        this._pendingCanvasPointerDragCanvas = null;
-        this._pendingCanvasPointerDragFrame = null;
-        this._pendingCanvasPointerDragCancel = null;
         this.canvasDotsCache = null;
         this.controls = {};
         this.resolutions = [...RESOLUTION_OPTIONS];
