@@ -1,4 +1,4 @@
-import { getManualView } from "../drawing/section_layout.js";
+import { getManualView, MANUAL_VIEWS, isManualControlDisabled } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { inlineSvgIcons } from "../utils/icon_utils.js";
 import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
@@ -404,6 +404,7 @@ export const interactionMethods = {
             if (this.isPointInControl(relX, relY, this.controls[key])) {
                 log.debug(`Mouse down on control: ${key} at (${relX}, ${relY})`);
 
+                if (isManualControlDisabled(key, props)) return true;
                 if (key.startsWith('view_')) {
                     this.selectManualView(key.slice(5));
                     return true;
@@ -443,7 +444,7 @@ export const interactionMethods = {
                     }
                     return true;
                 }
-                if (key.endsWith('Header')) {
+                if (key === 'extraControlsHeader') {
                     this.handleSectionHeaderClick(key);
                     return true;
                 }
@@ -600,7 +601,8 @@ export const interactionMethods = {
 
     handlePropertyChange(property) {
         const node = this.node;
-        if (property?.startsWith('section_') && property.endsWith('_collapsed')) {
+        if (property?.startsWith('section_') && property.endsWith('_collapsed') && property !== 'section_extraControls_collapsed') return;
+        if (property === 'section_extraControls_collapsed') {
             const sectionKey = property.replace(/^section_/, '').replace(/_collapsed$/, '');
             this.collapsedSections[sectionKey] = node.properties[property];
             if (sectionKey === 'extraControls') {
@@ -649,6 +651,7 @@ export const interactionMethods = {
     },
 
     handleButtonClick(buttonName) {
+        if (isManualControlDisabled(buttonName, this.node.properties)) return;
         const actions = {
             swapBtn: () => this.handleSwap(),
             snapBtn: () => this.handleSnap(),
@@ -776,6 +779,7 @@ export const interactionMethods = {
 
     handleToggleClick(toggleName) {
         const props = this.node.properties;
+        if (isManualControlDisabled(toggleName, props)) return;
         if (toggleName === 'autoDetectToggle') {
             props.autoDetect = !props.autoDetect;
             this.setAutoDetectSource('backend');
@@ -797,6 +801,7 @@ export const interactionMethods = {
 
     handleCheckboxClick(checkboxName) {
         const props = this.node.properties;
+        if (isManualControlDisabled(checkboxName, props)) return;
         if (checkboxName === 'autoFitCheckbox' && props.selectedCategory) {
             props.autoFitOnChange = !props.autoFitOnChange;
         } else if (checkboxName === 'autoResizeCheckbox') {
@@ -827,6 +832,20 @@ export const interactionMethods = {
         this.requestCanvasUpdate(true);
     },
 
+    handleManualViewKey(event) {
+        if (this.node.properties.mode !== "Manual" || this.collapsedSections?.extraControls ||
+            this.node.flags?.collapsed || this.node.capture || !event.altKey || !event.shiftKey ||
+            event.ctrlKey || event.metaKey || event.repeat) return false;
+        const target = event.target;
+        if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target?.tagName || "")) return false;
+        const view = MANUAL_VIEWS[Number(event.code?.match(/^Digit([123])$/)?.[1]) - 1];
+        if (!view) return false;
+        this.selectManualView(view.key);
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        return true;
+    },
+
     selectManualView(key) {
         const view = getManualView(key);
         if (view.key !== key || getManualView(this.activeManualView).key === key) return;
@@ -839,6 +858,7 @@ export const interactionMethods = {
 
     handleSectionHeaderClick(headerKey) {
         const sectionKey = headerKey.replace('Header', '');
+        if (sectionKey !== 'extraControls') return;
         if (sectionKey === 'extraControls') {
             this.flushPendingPreferredHeight?.();
             this.storePreferredHeight(this.node.size[1], this.collapsedSections.extraControls);
