@@ -48,15 +48,14 @@ export const tooltips = {
     customCalcCheckbox: "When a new image is detected, apply the selected model or category size rules automatically.",
     autoCalcBtn: "Apply the selected model or category size rules now.",
     calcInfoToggle: "Show or hide information about the selected Calc rules.",
-    compactToggleBtn: "Show or hide the extra sections below the 2D canvas.",
+    compactToggleBtn: "Switch between the full workspace and the canvas-only focus view.",
     compactHelpBtn: "Open shortcuts and the project link.",
     
-    // Section headers
-    extraControlsHeader: "Show or hide the extra sections.",
-    actionsHeader: "Show or hide dimension adjustment controls (swap and snap step).",
-    scalingHeader: "Apply a scaling target now with the left button, or select the Rescale Factor output with the right radio button.",
-    autoDetectHeader: "Configure source detection. Run now applies a single operation; Auto enables it for future detected images.",
-    presetsHeader: "Choose the model or preset category, a size preset, or open the preset manager."
+    // Task navigation
+    view_size: "Choose a model or size preset, swap dimensions, and configure the snap step.",
+    view_scale: "Apply scaling targets or select the Rescale Factor output.",
+    view_auto: "Configure image detection and automatic processing.",
+    extraControlsHeader: "Switch between workspace and canvas-only focus view."
 };
 
 // Tooltips for Preset Manager Dialog
