@@ -1,0 +1,201 @@
+import { referenceLayout, PALETTE as C, latentLabel } from "./reference_layout.js";
+import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
+import { isManualControlDisabled, workspaceStatus } from "./section_layout.js";
+
+// Single reference-based drawing pass. All rects are used for both paint and hit-testing.
+// The host still owns its connection slots; never draw fake cable endpoints.
+export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0) {
+    const node = controller.node, p = node.properties;
+    const L = referenceLayout(node.size[0], startY, extraHeight), s = L.scale;
+    const { rect } = L;
+    const extra = extraHeight / s;
+    const width = Number(controller.widthWidget?.value ?? p.valueX) || 0;
+    const height = Number(controller.heightWidget?.value ?? p.valueY) || 0;
+    const factor = Number(p.rescaleValue) || 0;
+    const batch = controller.batchSizeWidget?.value ?? p.batch_size ?? 1;
+    const latent = latentLabel(controller.latentTypeWidget?.value);
+    const detected = controller.detectedDimensions;
+    const live = Boolean(p.autoDetect && detected);
+    const modelConnected = Boolean(node.inputs?.find(input => input.name === "model")?.link != null);
+    const controls = controller.controls;
+    const register = (key, r) => { if (key) controls[key] = r; return r; };
+    const hovered = key => controller.hoverElement === key;
+    function box(r, fill, border = null, radius = 7, lineWidth = 1) {
+        ctx.beginPath(); ctx.roundRect(r.x,r.y,r.w,r.h,radius*s);
+        if (fill) {ctx.fillStyle=fill;ctx.fill();}
+        if (border) {ctx.strokeStyle=border;ctx.lineWidth=lineWidth*s;ctx.stroke();}
+    }
+    function gradient(r, a, b) { const g=ctx.createLinearGradient(r.x,r.y,r.x,r.y+r.h);g.addColorStop(0,a);g.addColorStop(1,b);return g; }
+    function text(t,x,y,size=12,color=C.text,weight=400,align="left",max) {
+        ctx.font=weight+" "+size*s+"px system-ui, sans-serif";ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillStyle=color;
+        if(max==null)ctx.fillText(String(t),x,y);else ctx.fillText(String(t),x,y,Math.max(1,max));
+    }
+    function line(x1,y1,x2,y2,color=C.divider) {
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=s;ctx.stroke();
+    }
+    function glyph(t,x,y,size=16,color=C.muted) { text(t,x,y,size,color,500,"center"); }
+    function field(key,r,label,{arrow=false,color=C.text,disabled=false,selected=false}={}) {
+        if(!disabled) register(key,r);
+        box(r,gradient(r,selected?C.active:C.field,selected?C.active:C.fieldBottom),hovered(key)?C.lavender:C.border,6);
+        text(label,r.x+8*s,r.y+r.h/2,12,disabled?C.disabled:color,400,"left",r.w-(arrow?24:16)*s);
+        if(arrow)glyph("▾",r.x+r.w-12*s,r.y+r.h/2,13);
+    }
+    function button(key,r,label,{active=false,disabled=false}={}) {
+        register(key,r);
+        box(r,gradient(r,active?C.active:C.field,active?"#31466a":C.fieldBottom),hovered(key)?C.lavender:C.border,6);
+        text(label,r.x+r.w/2,r.y+r.h/2,12,disabled?C.disabled:C.text,500,"center",r.w-8*s);
+    }
+    function chip(key,r,label,green=false) {
+        register(key,r);
+        box(r,green?"#213b34":"#292e3a",green?"#63a687":C.border,7);
+        text(label,r.x+r.w/2,r.y+r.h/2,11,green?C.green:C.muted,550,"center",r.w-10*s);
+    }
+    function check(key,r,on,disabled=false) {
+        register(key,r);
+        const d=15*s,x=r.x+(r.w-d)/2,y=r.y+(r.h-d)/2;
+        box({x,y,w:d,h:d},on?"#304363":C.fieldBottom,disabled?C.disabled:on?C.blue:C.muted,3,1.3);
+        if(on){ctx.beginPath();ctx.moveTo(x+3*s,y+7*s);ctx.lineTo(x+6*s,y+11*s);ctx.lineTo(x+12*s,y+4*s);ctx.strokeStyle=disabled?C.disabled:C.blue;ctx.lineWidth=1.6*s;ctx.stroke();}
+    }
+    function toggle(key,r,on) {
+        register(key,r);box(r,on?"#6e9bf6":C.fieldBottom,C.border,10);
+        ctx.beginPath();ctx.arc(r.x+(on?r.w-r.h/2:r.h/2),r.y+r.h/2,r.h/2-2*s,0,Math.PI*2);ctx.fillStyle="#f1f5ff";ctx.fill();
+    }
+    function radio(key,r,on) {
+        register(key,r);
+        const d=13*s;ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,d/2,0,Math.PI*2);ctx.strokeStyle=on?C.blue:C.muted;ctx.lineWidth=1.4*s;ctx.stroke();
+        if(on){ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,3.2*s,0,Math.PI*2);ctx.fillStyle=C.blue;ctx.fill();}
+    }
+    function slider(key,r,value,min,max) {
+        register(key,r);
+        const t=max>min?Math.max(0,Math.min(1,(Number(value)-min)/(max-min))):0;
+        const track={x:r.x,y:r.y+r.h/2-3*s,w:r.w,h:6*s};box(track,C.inset,null,3);
+        if(t>0)box({...track,w:track.w*t},C.blue,null,3);
+        const x=r.x+r.w*t,y=r.y+r.h/2;
+        ctx.beginPath();ctx.arc(x,y,7*s,0,Math.PI*2);ctx.fillStyle=C.blue;ctx.fill();ctx.strokeStyle=C.inset;ctx.lineWidth=s;ctx.stroke();
+        controller.sliderKnobAreas[key]={x:x-9*s,y:y-9*s,w:18*s,h:18*s};
+    }
+    const label=(t,x,y,size=11)=>text(t,x*s,startY+(y+extra)*s,size,C.muted);
+    function cardHeading(r,title,icon,lines) {
+        glyph(icon,r.x+20*s,r.y+18*s,16);
+        text(title,r.x+34*s,r.y+18*s,15,C.text,650,"left",r.w-42*s);
+        lines.forEach((t,i)=>text(t,r.x+10*s,r.y+(38+i*12)*s,10,C.muted,400,"left",r.w-20*s));
+        line(r.x+10*s,r.y+62*s,r.x+r.w-10*s,r.y+62*s);
+    }
+
+    ctx.save();
+    // Shell and top header. The existing graph title bar is deliberately not painted over.
+    box(L.shell,gradient(L.shell,C.background,C.backgroundBottom),C.rim,14,1.8);
+    const icon=rect(21,21,38,38);box(icon,gradient(icon,C.field,C.fieldBottom),C.border,8);
+    glyph("⌑",icon.x+icon.w/2,icon.y+icon.h/2,25);
+    text("Resolution Master",67*s,startY+30*s,22,C.text,700,"left",285*s);
+    text("Control image resolution, aspect ratio, and scaling",67*s,startY+52*s,11,C.muted,400,"left",280*s);
+    chip("liveHeaderBtn",rect(353,26,118,26),live?"◉ Live: "+detected.width+" × "+detected.height:p.autoDetect?"◉ Waiting for image":"◉ Manual",live);
+    chip("headerLatValueArea",rect(482,26,67,26),latent);
+    button("menuBtn",rect(560,23,23,31),"⋮");
+
+    // Resolution frame: use the existing mathematical canvas drawing and real drag controls.
+    box(L.plot,C.inset,C.border,11,1.3);
+    const plotPadding=12*s;
+    controller.draw2DCanvas(ctx,L.plot.x+plotPadding/2,L.plot.y+plotPadding/2,L.plot.w-plotPadding,L.plot.h-plotPadding,6*s);
+    box(L.metrics,gradient(L.metrics,"#20242d",C.backgroundBottom),C.border,11,1.3);
+    const rows=[
+        ["↔","Width",width,C.width,"widthValueArea"],
+        ["↕","Height",height,C.height,"heightValueArea"],
+        ["⌑","Ratio",aspectRatioString(width||1,height||1),C.muted,null],
+        ["▧","Size",(width*height/1e6).toFixed(2)+" MP",C.muted,null],
+        ["↗","Output",factor.toFixed(2)+"×",C.green,null],
+        ["▱","Batch",batch,C.muted,"batchSizeValueArea"],
+        ["▦","Latent",latent,C.height,"latValueArea"]
+    ];
+    rows.forEach(([icon,name,value,color,key],i)=>{
+        const x=L.metrics.x+16*s,y=L.metrics.y+(23+i*40)*s;
+        if(i>0)line(x,y-19*s,L.metrics.x+L.metrics.w-16*s,y-19*s);
+        glyph(icon,x+10*s,y,15);
+        text(name,x+36*s,y,13,C.muted);
+        text(value,L.metrics.x+L.metrics.w-16*s,y,16,color,650,"right",L.metrics.w-100*s);
+        if(key)register(key,{x:L.metrics.x+8*s,y:y-15*s,w:L.metrics.w-16*s,h:30*s});
+    });
+    if(modelConnected)text("Model connected",L.metrics.x+16*s,L.metrics.y+L.metrics.h-12*s,9,C.green);
+
+    // All three panels are visible at the same time: no tabs or accordion behavior.
+    L.cards.forEach(r=>box(r,gradient(r,C.panel,C.panelBottom),C.border,9));
+    const [base,scale,auto]=L.cards;
+    cardHeading(base,"Base Size","⌑",["Set the base resolution and ratio"]);
+    cardHeading(scale,"Scaling","↗",["Scale by multiplier, target res, or","megapixels"]);
+    cardHeading(auto,"Automation","✧",["Automate using the connected","image and rules"]);
+    label("Model Profile",24,491);
+    field("categoryDropdown",rect(24,502+extra,168,28),p.selectedCategory||"Choose profile",{arrow:true});
+    label("Resolution Preset",24,544);
+    field("presetDropdown",rect(24,555+extra,168,28),p.selectedPreset||"Choose preset",{arrow:true,disabled:!p.selectedCategory});
+    label("Width",24,606);label("Height",130,606);
+    function dimension(axis,x,value) {
+        const key=axis==="Width"?"baseWidth":"baseHeight";
+        const r=rect(x,618+extra,64,28);
+        field(key+"ValueArea",r,value);
+        const main={x:r.x,y:r.y,w:r.w-17*s,h:r.h};
+        register(key+"ValueArea",main);
+        const up={x:r.x+r.w-17*s,y:r.y,w:17*s,h:14*s};
+        const down={...up,y:up.y+up.h};
+        register(key+"UpBtn",up);register(key+"DownBtn",down);
+        glyph("▴",up.x+up.w/2,up.y+up.h/2,10);glyph("▾",down.x+down.w/2,down.y+down.h/2,10);
+    }
+    dimension("Width",24,width);dimension("Height",130,height);
+    button("aspectLockBtn",rect(98,620+extra,23,24),p.aspectLock?"🔒":"🔓",{active:!!p.aspectLock});
+    button("swapBtn",rect(24,659+extra,82,30),"⇄  Swap");
+    label("Snap Step",130,652);
+    field("snapStepDropdown",rect(130,660+extra,64,28),p.snapValue,{arrow:true});
+
+    const rowsScale=[
+        {radio:"upscaleRadio",btn:"scaleBtn",slider:"scaleSlider",value:"scaleValueArea",label:"Multiplier",mode:"manual",v:p.upscaleValue,min:p.scaling_slider_min,max:p.scaling_slider_max,display:Number(p.upscaleValue||0).toFixed(2)+"×"},
+        {radio:"resolutionRadio",btn:"resolutionBtn",dropdown:"resolutionDropdown",value:"resolutionValueArea",label:"Target Resolution (16:9)",mode:"resolution",display:"× "+Number(controller.calculateScaleFactor("resolution")).toFixed(2)},
+        {radio:"megapixelsRadio",btn:"megapixelsBtn",slider:"megapixelsSlider",value:"megapixelsValueArea",label:"Megapixels",mode:"megapixels",v:p.targetMegapixels,min:p.megapixels_slider_min,max:p.megapixels_slider_max,display:Number(p.targetMegapixels||0).toFixed(2)+" MP"}
+    ];
+    rowsScale.forEach((r,i)=>{
+        const y=482+i*63+extra;
+        radio(r.radio,rect(217,y,17,20),p.rescaleMode===r.mode);
+        text(r.label,239*s,startY+(y+10)*s,11,C.text,650,"left",158*s);
+        const d=controller.calculateScalingPreview(r.mode);
+        // Preview is the explicit one-shot apply action; radio affects only factor output.
+        const preview=rect(294,y+19,102,17);
+        register(r.btn,preview);
+        text(d?"→ "+Math.round(d.width)+" × "+Math.round(d.height):"→ —",preview.x+preview.w,preview.y+preview.h/2,10,hovered(r.btn)?C.lavender:C.muted,500,"right",preview.w);
+        if(r.dropdown)field(r.dropdown,rect(222,y+38,108,24),p.targetResolution+"p",{arrow:true});
+        else slider(r.slider,rect(222,y+38,108,24),r.v,r.min,r.max);
+        field(r.value,rect(340,y+38,56,24),r.display);
+        if(i<2)line(220*s,startY+(y+64)*s,396*s,startY+(y+64)*s);
+    });
+    const checkY=690+extra;
+    check("preserveScalingRatioCheckbox",rect(219,checkY,17,18),p.preserveScalingRatio);
+    text("Prioritize ratio",239*s,startY+(checkY+9)*s,9,C.muted);
+    check("preserveScalingSnapCheckbox",rect(311,checkY,17,18),p.preserveScalingSnap);
+    text("Prioritize snap",331*s,startY+(checkY+9)*s,9,C.muted,400,"left",65*s);
+
+    label("Detect connected image",425,497);
+    toggle("autoDetectToggle",rect(546,486+extra,33,18),p.autoDetect);
+    chip(live?"detectedInfo":null,rect(423,517+extra,156,25),live?"✓ Detected: "+detected.width+" × "+detected.height:p.autoDetect?"Waiting for image":"Detection off",live);
+    const rules=[
+        ["autoFitBtn","autoFitCheckbox","⌑","Fit to preset",p.autoFitOnChange],
+        ["autoResizeBtn","autoResizeCheckbox","↗","Resize",p.autoResizeOnChange],
+        ["autoSnapBtn","autoSnapCheckbox","⠿","Snap to step",p.autoSnapOnChange],
+        ["autoCalcBtn","customCalcCheckbox","▱","Model rules",p.useCustomCalc]
+    ];
+    rules.forEach(([btn,checkKey,icon,name,on],i)=>{
+        const y=554+i*35+extra,r=rect(423,y,156,30),disabled=isManualControlDisabled(btn,p);
+        box(r,gradient(r,C.field,C.fieldBottom),hovered(btn)?C.lavender:C.border,6);
+        register(btn,{x:r.x,y:r.y,w:r.w-30*s,h:r.h});
+        glyph(icon,r.x+15*s,r.y+r.h/2,15,disabled?C.disabled:C.muted);
+        text(name,r.x+28*s,r.y+r.h/2,12,disabled?C.disabled:C.text,500,"left",r.w-64*s);
+        check(checkKey,{x:r.x+r.w-29*s,y:r.y,w:29*s,h:r.h},on,disabled);
+    });
+
+    box(L.footer,gradient(L.footer,C.panel,C.panelBottom),C.border,8);
+    const fy=L.footer.y+L.footer.h/2;
+    glyph("▧",27*s,fy,15);text("Output:",43*s,fy,12,C.text,650);text(factor.toFixed(2)+"×",91*s,fy,13,C.green,700);text("(rescale)",134*s,fy,11,C.muted);
+    line(218*s,L.footer.y+8*s,218*s,L.footer.y+L.footer.h-8*s);
+    const status=workspaceStatus(p);
+    glyph("ϟ",236*s,fy,17);text("Automation:",250*s,fy,12,C.text,650);
+    text(status.auto,327*s,fy,11,p.autoDetect?C.green:C.muted,500,"left",176*s);
+    chip(null,{x:508*s,y:L.footer.y+9*s,w:69*s,h:24*s},p.autoDetect&&!live?"Waiting":"✓ Ready",!(p.autoDetect&&!live));
+    ctx.restore();
+    return L;
+}
