@@ -222,3 +222,21 @@ test("calculateCanvasAxisValue can preserve non-grid coordinates",()=>{
     const result=calculateCanvasAxisValue({coord:13,size:100,min:0,max:100,step:10,shouldSnap:false});
     assert.equal(result.value,13);
 });
+
+test("central dimension commit enforces integer latent-safe bounds and rejects linked state",()=>{
+    const c=Object.assign({},canvasMethods,{
+        node:{properties:{canvas_min_x:0,canvas_min_y:0,canvas_max_x:2048,canvas_max_y:2048},intpos:{x:0,y:0}},
+        widthWidget:{value:512},heightWidget:{value:512},latentTypeWidget:{value:"latent_128x16"},
+        updateRescaleValue(){},requestCanvasUpdate(){}
+    });
+    assert.equal(c.setDimensions(0,40000),true);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[16,32768]);
+    assert.equal(c.setDimensions(Infinity,512),false);
+    c.hasLinkedParameter=()=>true;
+    assert.equal(c.setDimensions(1024,768),false);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[16,32768]);
+});
+test("grid snapping cannot overshoot non-divisible canvas limits",()=>{
+    const result=calculateCanvasAxisValue({coord:100,size:100,min:0,max:100,step:64});
+    assert.deepEqual(result,{normalizedPos:1,value:100});
+});

@@ -113,6 +113,11 @@ export const nodeLifecycleMethods = {
         if(linked) {
             this.cancelBackendCalculation?.();
             this.stopAutoDetect?.();
+            this.closeHelpDialog?.();
+            this.searchableDropdown?.hide?.();
+            this.aspectRatioSelector?.hide?.();
+            this.customValueDialogManager?.closeCustomInputDialog?.();
+            this.presetManagerDialog?.hide?.();
         } else if(this.node.properties.autoDetect && this.node.graph) {
             this.startAutoDetect?.();
         }
@@ -172,6 +177,9 @@ export const nodeLifecycleMethods = {
         node.resolutionMaster=this;
         this.bindBackendWidgets();
         this.restoreNativeSlotNames();
+        // Keep extension defaults for a newly created node (notably Standard
+        // profile); actual saved widget values are read in onConfigure.
+        this.syncBackendFallbackWidgets?.();
         this.restoreWidgetState();
         this.workspaceSurface=installWorkspaceWidget(this);
         if(this.workspaceSurface) {
@@ -187,12 +195,18 @@ export const nodeLifecycleMethods = {
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
-        chain(node,"onConfigure",()=>{
+        chain(node,"onConfigure",data=>{
+            const legacyMode=!data?.properties?.resolutionMasterWorkspaceVersion && data?.properties?.mode;
             this.initializeProperties();
             this.bindBackendWidgets();
             this.restoreNativeSlotNames();
             // The host has restored native widget values before this hook.
             this.restoreWidgetState();
+            if(["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].includes(legacyMode)) {
+                node.properties.mode=legacyMode;
+                if(this.modeWidget)this.modeWidget.value=legacyMode;
+            }
+            node.properties.resolutionMasterWorkspaceVersion=1;
             if(!this.hasLinkedParameter())this.updateRescaleValue?.();
             this.collapsedSections.extraControls=Boolean(node.properties.section_extraControls_collapsed);
             this.prepareAutoDetectWorkflowRestore?.();
@@ -220,7 +234,10 @@ export const nodeLifecycleMethods = {
         });
         chain(node,"onPropertyChanged",property=>this.handleNativePropertyChange(property));
         chain(node,"onResize",()=>this.workspaceSurface?.requestDraw());
-        chain(node,"onSerialize",data=>this.ensureCanonicalPackageMetadata(data));
+        chain(node,"onSerialize",data=>{
+            this.ensureCanonicalPackageMetadata(data);
+            if(data?.properties)data.properties.resolutionMasterWorkspaceVersion=1;
+        });
         // The DOM widget also chains onRemoved. Always clean our resources,
         // even if another extension's hook throws.
         const previous=node.onRemoved;

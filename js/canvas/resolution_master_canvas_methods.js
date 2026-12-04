@@ -39,7 +39,7 @@ export function calculateCanvasAxisValue({
     const range = max - min;
     if (shouldSnap && range > 0 && step > 0) {
         const stepScale = step / range;
-        normPos = Math.round(normPos / stepScale) * stepScale;
+        normPos = Math.max(0,Math.min(1,Math.round(normPos / stepScale) * stepScale));
     }
 
     let value = min + range * normPos;
@@ -127,8 +127,14 @@ export const canvasMethods = {
             if (this._disposed||this.hasLinkedParameter?.()) return false;
             if (!this.validateWidgets()) {
                 this.reportMissingDimensionWidgets('setDimensions');
-                return;
+                return false;
             }
+            const values=[Number(width),Number(height)];
+            if(!values.every(Number.isFinite))return false;
+            const minimum=this.latentTypeWidget?.value==="latent_128x16"?16:8;
+            const normalized=values.map(v=>Math.max(minimum,Math.min(32768,Math.round(v))));
+            const adjusted=normalized[0]!==width||normalized[1]!==height;
+            [width,height]=normalized;
             this.cancelBackendCalculation?.();
             const p=this.node.properties;
             if(p.aspectLock&&!options.keepAspectLock&&width>0&&height>0)p.aspectLockRatio=width/height;
@@ -136,7 +142,7 @@ export const canvasMethods = {
             this.node.properties.valueY = height;
             this.widthWidget.value = width;
             this.heightWidget.value = height;
-            if (options.syncPosition !== false) {
+            if (options.syncPosition !== false || adjusted) {
                 this.syncCanvasPositionFromDimensions(width, height);
             }
             if (options.updateBackend !== false) {
@@ -146,6 +152,7 @@ export const canvasMethods = {
             if (options.updateCanvas !== false) {
                 this.requestCanvasUpdate();
             }
+            return true;
         } finally {
             performanceDiagnostics.end(diagnosticsToken);
         }

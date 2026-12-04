@@ -3,6 +3,27 @@ import { referenceStatus } from "./reference_status.js";
 import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
 import { isManualControlDisabled, workspaceStatus } from "./section_layout.js";
 
+const iconPaths={
+    crop:"M4 3 V17 H18 M3 7 H21 M17 3 V21 M7 3 V7 M17 17 H21",
+    width:"M4 5 H20 V19 H4 Z M1 12 H23 M1 12 L4 9 M1 12 L4 15 M23 12 L20 9 M23 12 L20 15",
+    height:"M12 2 V22 M12 2 L8 6 M12 2 L16 6 M12 22 L8 18 M12 22 L16 18",
+    ratio:"M3 9 V4 H9 M15 4 H21 V9 M21 15 V20 H15 M9 20 H3 V15",
+    image:"M3 4 H21 V20 H3 Z M3 16 L9 10 L14 15 L17 12 L21 16 M16 8 A1 1 0 1 0 18 8 A1 1 0 1 0 16 8",
+    resize:"M14 3 H21 V10 M21 3 L13 11 M10 21 H3 V14 M3 21 L11 13",
+    layers:"M12 3 L22 8 L12 13 L2 8 Z M2 12 L12 17 L22 12 M2 16 L12 21 L22 16",
+    sparkle:"M12 2 Q13.5 10 22 12 Q13.5 13.5 12 22 Q10.5 13.5 2 12 Q10.5 10 12 2 Z",
+    bolt:"M14 2 L4 14 H11 L10 22 L20 10 H13 Z",
+    swap:"M3 8 H21 L17 4 M21 16 H3 L7 20",
+    lock:"M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V22 H5 Z M12 14 V18",
+    unlock:"M7 10 V7 A5 5 0 0 1 17 7 M5 10 H19 V22 H5 Z M12 14 V18"
+};
+const iconKeys={"⌑":"ratio","↔":"width","↕":"height","▧":"image","↗":"resize","▱":"layers","✧":"sparkle","ϟ":"bolt","⇄":"swap"};
+const paths=new Map();
+function iconPath(name) {
+    if(!paths.has(name))paths.set(name,new Path2D(iconPaths[name]));
+    return paths.get(name);
+}
+
 // Single reference-based drawing pass. All rects are used for both paint and hit-testing.
 // The host still owns its connection slots; never draw fake cable endpoints.
 export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0) {
@@ -35,21 +56,6 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     function line(x1,y1,x2,y2,color=C.divider) {
         ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=s;ctx.stroke();
     }
-    const iconPaths={
-        crop:"M4 3 V17 H18 M3 7 H21 M17 3 V21 M7 3 V7 M17 17 H21",
-        width:"M4 5 H20 V19 H4 Z M1 12 H23 M1 12 L4 9 M1 12 L4 15 M23 12 L20 9 M23 12 L20 15",
-        height:"M12 2 V22 M12 2 L8 6 M12 2 L16 6 M12 22 L8 18 M12 22 L16 18",
-        ratio:"M3 9 V4 H9 M15 4 H21 V9 M21 15 V20 H15 M9 20 H3 V15",
-        image:"M3 4 H21 V20 H3 Z M3 16 L9 10 L14 15 L17 12 L21 16 M16 8 A1 1 0 1 0 18 8 A1 1 0 1 0 16 8",
-        resize:"M14 3 H21 V10 M21 3 L13 11 M10 21 H3 V14 M3 21 L11 13",
-        layers:"M12 3 L22 8 L12 13 L2 8 Z M2 12 L12 17 L22 12 M2 16 L12 21 L22 16",
-        sparkle:"M12 2 Q13.5 10 22 12 Q13.5 13.5 12 22 Q10.5 13.5 2 12 Q10.5 10 12 2 Z",
-        bolt:"M14 2 L4 14 H11 L10 22 L20 10 H13 Z",
-        swap:"M3 8 H21 L17 4 M21 16 H3 L7 20",
-        lock:"M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V22 H5 Z M12 14 V18",
-        unlock:"M7 10 V7 A5 5 0 0 1 17 7 M5 10 H19 V22 H5 Z M12 14 V18"
-    };
-    const iconKeys={"⌑":"ratio","↔":"width","↕":"height","▧":"image","↗":"resize","▱":"layers","✧":"sparkle","ϟ":"bolt","⇄":"swap"};
     function glyph(t,x,y,size=16,color=C.muted) {
         const name=iconKeys[t]||t;
         if(name==="▦"||name==="⠿"){
@@ -60,7 +66,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         if(!iconPaths[name]||typeof Path2D==="undefined"){text(t,x,y,size,color,500,"center");return;}
         ctx.save();ctx.translate(x-size*s/2,y-size*s/2);ctx.scale(size*s/24,size*s/24);
         ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.lineJoin="round";ctx.lineCap="round";
-        ctx.stroke(new Path2D(iconPaths[name]));ctx.restore();
+        ctx.stroke(iconPath(name));ctx.restore();
     }
     function field(key,r,label,{arrow=false,color=C.text,disabled=false,selected=false}={}) {
         if(!disabled) register(key,r);
@@ -144,6 +150,11 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         if(key)register(key,{x:L.metrics.x+8*s,y:y-15*s,w:L.metrics.w-16*s,h:30*s});
     });
     if(modelConnected)text("Model: checked on execution",L.metrics.x+16*s,L.metrics.y+L.metrics.h-12*s,9,C.muted);
+
+    // Canvas limits are display limits, not the valid image-size contract.
+    if(width>p.canvas_max_x||height>p.canvas_max_y||width<p.canvas_min_x||height<p.canvas_min_y){
+        text("Size outside canvas range",L.plot.x+L.plot.w/2,L.plot.y+13*s,10,C.muted,550,"center",L.plot.w-14*s);
+    }
 
     // All three panels are visible at the same time: no tabs or accordion behavior.
     L.cards.forEach(r=>box(r,gradient(r,C.panel,C.panelBottom),C.border,9));

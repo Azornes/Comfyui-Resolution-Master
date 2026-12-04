@@ -197,3 +197,26 @@ test("backend calculation discards out-of-order results and changed live state",
     pending[3].resolve(reply(512));
     assert.equal(await fourth,STALE_CALCULATION);
 });
+
+test("preset application commits only after its model rules complete",async()=>{
+    let finish;
+    const c=Object.assign({},calculationMethods,{
+        node:{properties:{selectedCategory:"Standard",selectedPreset:"old",useCustomCalc:true}},
+        widthWidget:{value:640},heightWidget:{value:480},
+        getAllPresets:()=>({Standard:{new:{width:1024,height:768}}}),
+        requestBackendCalculation:()=>new Promise(resolve=>{finish=resolve;}),
+        setDimensions(w,h){this.widthWidget.value=w;this.heightWidget.value=h;return true;},
+        syncBackendFallbackWidgets(){},requestCanvasUpdate(){}
+    });
+    const first=c.applyPreset("Standard","new");
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[640,480]);
+    assert.equal(c.node.properties.selectedPreset,"old");
+    finish(STALE_CALCULATION);
+    assert.equal(await first,false);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[640,480]);
+    const second=c.applyPreset("Standard","new");
+    finish({width:1152,height:896,rescale_factor:1});
+    assert.equal(await second,true);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1152,896]);
+    assert.equal(c.node.properties.selectedPreset,"new");
+});
