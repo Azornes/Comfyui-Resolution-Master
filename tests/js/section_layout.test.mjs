@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { mock, test } from "node:test";
 import { MANUAL_VIEWS, VIEW_NAV_HEIGHT, VIEW_NAV_GAP, getManualView, manualViewHeight, manualViewTabs } from "../../js/drawing/section_layout.js";
-import { interactionMethods } from "../../js/interaction/resolution_master_interaction_methods.js";
+mock.module("../../js/utils/icon_utils.js", { namedExports: { inlineSvgIcons: {} } });
+const { interactionMethods } = await import("../../js/interaction/resolution_master_interaction_methods.js");
 
 test("three task views replace the four accordion sections", () => {
     assert.deepEqual(MANUAL_VIEWS.map(view => view.key), ["size", "scale", "auto"]);
