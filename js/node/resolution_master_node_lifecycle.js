@@ -1,4 +1,4 @@
-import { MANUAL_SECTIONS, sectionHeight } from "../drawing/section_layout.js";
+import { manualViewHeight } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
 
@@ -1207,9 +1207,7 @@ export const nodeLifecycleMethods = {
         if (this.collapsedSections?.extraControls) {
             return currentY + 20;
         }
-        MANUAL_SECTIONS.forEach(section => {
-            currentY += sectionHeight(section, this.collapsedSections?.[section.key]) + spacing;
-        });
+        currentY += manualViewHeight(this.activeManualView) + spacing;
         if (props.showCalcInfo && props.selectedCategory) {
             currentY += this.measureCalcInfoMessage().boxHeight + spacing;
         }
