@@ -104,3 +104,11 @@ test("status is not ready for stale detection or unverified connected model",asy
     assert.equal(referenceStatus(c,1024,768).label,"Cached");
     assert.equal(referenceStatus(c,1024,768).live,false);
 });
+
+test("odd image dimensions keep their output values but report latent flooring",async()=>{
+    const {referenceStatus}=await import("../../js/drawing/reference_status.js");
+    const c={node:{properties:{autoDetect:false,rescaleValue:1},inputs:[]},latentTypeWidget:{value:"latent_128x16"}};
+    assert.equal(referenceStatus(c,1025,769).footer,"Latent floor");
+    assert.equal(referenceStatus(c,1025,769).green,false);
+    assert.equal(referenceStatus(c,8,8).valid,false);
+});

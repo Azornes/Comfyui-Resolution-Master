@@ -11,7 +11,7 @@ export const tooltips = {
     widthValueArea: "Click to enter width manually.",
     heightValueArea: "Click to enter height manually.",
     batchSizeValueArea: "Click to set how many images to create in one batch.",
-    latValueArea: "Choose the latent type. Use 4x8 for most models, or 128x16 for Flux.2.",
+    latValueArea: "Choose latent type: 4x8 or Flux.2 128x16. Like native ComfyUI nodes, the tensor floors non-divisible dimensions; Width and Height outputs keep the requested size.",
     
     // Scaling controls (buttons and dropdowns only)
     scaleBtn: "Apply the multiplier to current dimensions. The radio selects only the output factor.",

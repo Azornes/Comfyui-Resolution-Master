@@ -25,10 +25,14 @@ class FakeImage:
 
 def load_aztoolkit_with_runtime_stubs():
     fake_torch = types.ModuleType("torch")
-    fake_torch.zeros = lambda shape, device=None: {"shape": list(shape), "device": device}
+    fake_torch.zeros = lambda shape, device=None, dtype=None: {"shape": list(shape), "device": device, "dtype": dtype}
+    fake_torch.get_default_dtype = lambda: "float32"
+    fake_torch.finfo = lambda dtype: SimpleNamespace(bits=16 if dtype == "float16" else 32)
 
     fake_model_management = types.ModuleType("comfy.model_management")
     fake_model_management.intermediate_device = lambda: "test-device"
+    fake_model_management.intermediate_dtype = lambda: "float16"
+    fake_model_management.get_free_memory = lambda device: 64 * 2**30
     fake_comfy = types.ModuleType("comfy")
     fake_comfy.__path__ = []
     fake_comfy.model_management = fake_model_management
@@ -146,6 +150,22 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(standard.values[4]["samples"]["shape"], [2, 4, 96, 128])
         self.assertEqual(standard.values[4]["samples"]["device"], "test-device")
         self.assertEqual(flux2.values[4]["samples"]["shape"], [3, 128, 48, 64])
+        self.assertEqual(standard.values[:2], (1025, 769))
+        self.assertEqual(standard.values[4]["downscale_ratio_spacial"], 8)
+        self.assertEqual(flux2.values[4]["downscale_ratio_spacial"], 16)
+        self.assertEqual(standard.values[4]["samples"]["dtype"], "float16")
+        self.assertEqual(flux2.values[4]["samples"]["dtype"], "float32")
+
+    def test_invalid_or_unaffordable_latent_is_rejected_before_allocation(self):
+        for overrides in ({"width": 0}, {"height": 7}, {"batch_size": 0}, {"width": 32769}):
+            with self.subTest(overrides=overrides):
+                with self.assertRaisesRegex(ValueError, "must be an integer"):
+                    self.node_class.execute(**self.execute_kwargs(**overrides))
+        with patch.object(self.aztoolkit.comfy.model_management, "get_free_memory", return_value=1024):
+            with patch.object(self.aztoolkit.torch, "zeros") as zeros:
+                with self.assertRaisesRegex(ValueError, "empty latent requires"):
+                    self.node_class.execute(**self.execute_kwargs())
+                zeros.assert_not_called()
 
     def test_execute_applies_backend_fallback_to_new_tensor_dimensions(self):
         with (

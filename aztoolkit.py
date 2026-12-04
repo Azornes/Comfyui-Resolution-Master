@@ -28,6 +28,64 @@ except ImportError:
 
 log = create_module_logger(__name__)
 
+# Match ComfyUI's native empty-latent nodes, without changing the integer
+# width/height output contract of existing ResolutionMaster workflows.
+LATENT_FORMATS = {
+    "latent_4x8": (4, 8),
+    "latent_128x16": (128, 16),
+}
+MAX_DIMENSION = 32768
+MAX_BATCH_SIZE = 4096
+
+
+def latent_spec(latent_type):
+    try:
+        return LATENT_FORMATS[latent_type]
+    except KeyError:
+        raise ValueError(f"Resolution Master: unknown latent format {latent_type!r}.") from None
+
+
+def allocate_empty_latent(width, height, batch_size, latent_type, device):
+    channels, downscale = latent_spec(latent_type)
+    for name, value, minimum, maximum in (
+        ("width", width, downscale, MAX_DIMENSION),
+        ("height", height, downscale, MAX_DIMENSION),
+        ("batch size", batch_size, 1, MAX_BATCH_SIZE),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+            raise ValueError(f"Resolution Master: {name} must be an integer from {minimum} to {maximum}; got {value!r}.")
+
+    shape = [batch_size, channels, height // downscale, width // downscale]
+    # The standard native node honors ComfyUI's intermediate dtype; native
+    # Flux 2 uses the default torch dtype.
+    dtype = (
+        comfy.model_management.intermediate_dtype()
+        if latent_type == "latent_4x8" and hasattr(comfy.model_management, "intermediate_dtype")
+        else torch.get_default_dtype()
+    )
+    required = shape[0] * shape[1] * shape[2] * shape[3] * (torch.finfo(dtype).bits // 8)
+    available = None
+    get_free_memory = getattr(comfy.model_management, "get_free_memory", None)
+    if callable(get_free_memory):
+        try:
+            available = get_free_memory(device)
+        except Exception as error:
+            log.debug("Could not estimate free intermediate-device memory", str(error))
+    if isinstance(available, (int, float)) and available > 0 and required > available:
+        raise ValueError(
+            f"Resolution Master: empty latent requires {required / 2**20:.1f} MiB but "
+            f"only {available / 2**20:.1f} MiB is currently available on {device}. "
+            "Reduce resolution or batch size."
+        )
+
+    if width % downscale or height % downscale:
+        log.warning("Latent dimensions are rounded down by the selected format",
+                    width, height, downscale)
+    return {
+        "samples": torch.zeros(shape, device=device, dtype=dtype),
+        "downscale_ratio_spacial": downscale,
+    }
+
 
 class ResolutionMaster(io.ComfyNode):
     @classmethod
@@ -119,13 +177,13 @@ class ResolutionMaster(io.ComfyNode):
     def validate_connected_model(model, latent_type):
         if model is None:
             return
-        base = getattr(model, "model", model)
-        fmt = getattr(base, "latent_format", None)
+        getter = getattr(model, "get_model_object", None)
+        fmt = getter("latent_format") if callable(getter) else getattr(getattr(model, "model", model), "latent_format", None)
         if fmt is None:
             return
         channels = getattr(fmt, "latent_channels", None)
         downscale = getattr(fmt, "spacial_downscale_ratio", getattr(fmt, "spatial_downscale_ratio", None))
-        selected = (128, 16) if latent_type == "latent_128x16" else (4, 8)
+        selected = latent_spec(latent_type)
         if isinstance(channels, int) and channels != selected[0]:
             raise ValueError(f"Resolution Master: connected model declares {channels} latent channels; selected format has {selected[0]}. Select a compatible latent format or disconnect model.")
         if isinstance(downscale, int) and downscale != selected[1]:
@@ -249,10 +307,7 @@ class ResolutionMaster(io.ComfyNode):
             safe_float(target_megapixels, 2.0),
         )
 
-        if latent_type == "latent_128x16":
-            latent = torch.zeros([batch_size, 128, height // 16, width // 16], device=device)
-        else:
-            latent = torch.zeros([batch_size, 4, height // 8, width // 8], device=device)
+        latent = allocate_empty_latent(width, height, batch_size, latent_type, device)
 
         log.debug(
             "Returning result",
@@ -265,7 +320,7 @@ class ResolutionMaster(io.ComfyNode):
             "batch_size=",
             batch_size,
         )
-        return io.NodeOutput(width, height, rescale_factor, batch_size, {"samples": latent})
+        return io.NodeOutput(width, height, rescale_factor, batch_size, latent)
 
 
 register_dimension_routes()
