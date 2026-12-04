@@ -2,8 +2,14 @@
 // are restricted to hosts without these methods (and standalone test fixtures).
 export function findInputIndex(node, name) {
     const inputs = node?.inputs ?? [];
+    // Older workflows may contain duplicate named IMAGE inputs. Keep the
+    // topology intact and prefer the connected input instead of deleting slots.
     const exact = inputs.findIndex(slot => slot.name === name);
-    if (exact >= 0 || name !== "input_image") return exact;
+    if (exact >= 0) {
+        const connected = inputs.findIndex((slot,index) => slot.name === name && isInputConnected(node,index));
+        return connected >= 0 ? connected : exact;
+    }
+    if (name !== "input_image") return -1;
     const image = inputs.findIndex(slot => slot.type === "IMAGE");
     return image >= 0 ? image : inputs.findIndex(slot => !slot.name && !slot.type);
 }

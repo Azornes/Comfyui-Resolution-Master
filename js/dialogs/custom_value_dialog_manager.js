@@ -1,4 +1,5 @@
 // custom_value_dialog_manager.js - Manages custom value input dialogs for ResolutionMaster
+import { STALE_CALCULATION } from "../calculations/calculation_request.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { createModalWrapper } from "../utils/dialog_helper.js";
 
@@ -277,6 +278,10 @@ export class CustomValueDialogManager {
                 const result = await this.rm.requestBackendCalculation('target_resolution_from_scale', {
                     scale_value: value
                 });
+                if (result === STALE_CALCULATION) {
+                    this.closeCustomInputDialog();
+                    return;
+                }
                 if (result?.target_resolution) {
                     props.targetResolution = Math.round(Number(result.target_resolution));
                     if (props.rescaleMode === 'resolution') {

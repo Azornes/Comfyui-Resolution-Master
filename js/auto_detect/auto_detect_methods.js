@@ -1,3 +1,4 @@
+import { STALE_CALCULATION } from "../calculations/calculation_request.js";
 import { findInputIndex, isInputConnected, inputSource } from "../node/graph_inputs.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { normalizeCalculationSettings } from "../calculations/calculation_settings.js";
@@ -599,7 +600,7 @@ export const autoDetectMethods = {
                     width: this.detectedDimensions.width,
                     height: this.detectedDimensions.height
                 });
-                if (!isCurrent()) return;
+                if (!isCurrent() || result === STALE_CALCULATION) return;
                 if (result) {
                     this.applyBackendCalculationResult(result);
                 } else if (props.autoDetect && this.widthWidget && this.heightWidget) {

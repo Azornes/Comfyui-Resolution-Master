@@ -1313,13 +1313,7 @@ export const nodeLifecycleMethods = {
         node.min_size = [referenceMode?REFERENCE_MIN_WIDTH:330,200];
         this.applyCompactSlotLabels();
         this.installVueNodesCompatibilityWidget();
-        if (node.outputs) {
-            node.outputs.forEach(output => {
-                output.hidden = false;
-                output.name = output.localized_name = "";
-            });
-        }
-        const widthWidget = node.widgets?.find(w => w.name === 'width');
+         const widthWidget = node.widgets?.find(w => w.name === 'width');
         const heightWidget = node.widgets?.find(w => w.name === 'height');
         const modeWidget = node.widgets?.find(w => w.name === 'mode');
         const latentTypeWidget = node.widgets?.find(w => w.name === 'latent_type');
@@ -1587,6 +1581,7 @@ export const nodeLifecycleMethods = {
                 self._vueCompatResizeRaf = null;
             }
             self.stopAutoDetect();
+            self.cancelBackendCalculation?.();
             self.teardownVueCompatCanvasEvents();
             self.teardownVueCompatSecondarySurfaces();
             if (self.tooltipTimer) {

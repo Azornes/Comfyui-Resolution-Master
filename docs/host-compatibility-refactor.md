@@ -24,3 +24,6 @@ Official references:
 
 ## Initial change
 Public input topology lookup with legacy fallback only where public methods do not exist; node graph instead of root graph; semantic output names retained/recovered; destructive duplicate input filtering removed; stale detection results guarded after awaits. Regression tests added. Native adapter replacement, global pointer cleanup, centralized state, memory and dimension contract, full host acceptance and screenshot comparison remain open. Draft stays draft. No merge.
+
+## Second change
+Central calculation request cancellation and snapshot guard; obsolete results are distinct from transport errors, preventing stale fallback. Cancel on dimension edits and node removal. Correct missing scale_value in the custom target-resolution request. Remove duplicate setup-time output name clearing, prefer connected legacy duplicate IMAGE without topology mutation. Added out-of-order, changed-state and cancellation regression tests. Pending CI; not a completed host adapter or state architecture.

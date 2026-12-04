@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { STALE_CALCULATION } from "../../js/calculations/calculation_request.js";
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 import {
     CALCULATION_CONFIG_KEYS,
@@ -170,3 +171,29 @@ test("buildCalculationPayload normalizes properties, clamp values, and applies s
     assert.equal(payloadOverrides.presets_json, '{"override":true}');
 });
 
+
+test("backend calculation discards out-of-order results and changed live state",async t=>{
+    const pending=[];
+    t.mock.method(globalThis,"fetch",(_url,options)=>new Promise(resolve=>pending.push({resolve,options})));
+    const c=Object.assign({},calculationMethods,{
+        node:{properties:{selectedCategory:""}},
+        widthWidget:{value:1024},heightWidget:{value:768}
+    });
+    const reply=width=>({ok:true,json:async()=>({ok:true,width,height:768})});
+    const first=c.requestBackendCalculation("auto_snap");
+    const second=c.requestBackendCalculation("auto_resize");
+    assert.equal(pending[0].options.signal.aborted,true);
+    pending[1].resolve(reply(2048));
+    assert.equal((await second).width,2048);
+    pending[0].resolve(reply(512));
+    assert.equal(await first,STALE_CALCULATION);
+    const third=c.requestBackendCalculation("auto_snap");
+    c.widthWidget.value=1536;
+    pending[2].resolve(reply(512));
+    assert.equal(await third,STALE_CALCULATION);
+    const fourth=c.requestBackendCalculation("target_resolution_from_scale",{scale_value:2.5});
+    assert.equal(JSON.parse(pending[3].options.body).scale_value,2.5);
+    c.cancelBackendCalculation();
+    pending[3].resolve(reply(512));
+    assert.equal(await fourth,STALE_CALCULATION);
+});

@@ -125,6 +125,7 @@ export const canvasMethods = {
                 this.reportMissingDimensionWidgets('setDimensions');
                 return;
             }
+            this.cancelBackendCalculation?.();
             const p=this.node.properties;
             if(p.aspectLock&&!options.keepAspectLock&&width>0&&height>0)p.aspectLockRatio=width/height;
             this.node.properties.valueX = width;
