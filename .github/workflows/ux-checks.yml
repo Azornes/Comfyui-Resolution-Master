@@ -50,3 +50,40 @@ jobs:
           name: workspace-browser-previews
           path: browser-artifacts/
           if-no-files-found: ignore
+  comfy-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Comfy-Org/ComfyUI
+          ref: d57b9d0ab8a695304490d90afdad026af1cabfe1
+          path: .host/ComfyUI
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install CPU host dependencies
+        run: |
+          python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r .host/ComfyUI/requirements.txt
+      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Run real host and capture both renderers
+        run: |
+          ln -s "$GITHUB_WORKSPACE" .host/ComfyUI/custom_nodes/ResolutionMaster
+          (cd .host/ComfyUI && exec python main.py --cpu --listen 127.0.0.1 --port 8188) > /tmp/comfy-host.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; tail -100 /tmp/comfy-host.log' EXIT
+          for i in {1..120}; do curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster >/dev/null && break; sleep 1; done
+          curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster
+          node tests/browser/comfy-host.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-comfy-host-previews
+          path: host-artifacts/
+          if-no-files-found: ignore
