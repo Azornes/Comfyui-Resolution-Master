@@ -154,7 +154,9 @@ For new image generation:
 
 ## 🎮 Understanding the Controls
 
-### Actions Section
+The canvas remains visible above three task views: **Size**, **Scale** and **Auto**. Select a view to access its controls without changing the configured values or active automation. The Size view contains both presets and swap/snap controls. The optional Canvas Only focus mode remains available.
+
+### Size – Swap & snap
 - **⇄ Swap Button**: Swaps width and height values
 - **⊞ Snap Button**: Rounds the current width/height to the nearest snap value (e.g., if snap=64 and width=520, clicking Snap makes it 512)
 - **Snap Value Slider**: Sets the value used by the Snap button (16-256px). **Important**: This does NOT change the 2D canvas grid behavior!
@@ -164,7 +166,7 @@ For new image generation:
 - **Grid Dots**: Visual guides controlled by `canvas_step_x/y` properties (NOT by the snap slider)
 - **Blue Rectangle**: Shows current resolution selection
 
-### Scaling Section
+### Scale – Scaling and output factor
 - **⬆ Manual Scale Button**: Applies the manual scale factor to current dimensions
 - **📺 Resolution Button**: Scales to target resolution (e.g., 1080p)
 - **📷 Megapixels Button**: Scales to target megapixel count
@@ -172,7 +174,7 @@ For new image generation:
 - **Prioritize Snap Checkbox**: Rounds scaled width and height to multiples of the selected Snap step. Works with manual scale, p-resolution, megapixels, and auto-resize. When both priority checkboxes are enabled, the closest size preserving the exact aspect ratio and Snap divisibility is used. This may differ substantially from the scaling target for unusual aspect ratios. Disabled by default.
 - **Radio Buttons**: Select which scaling mode affects the `rescale_factor` output
 
-### Auto-Detect Section
+### Auto – Detection and automation
 - **Auto-detect Toggle**: ON/OFF switch for automatic dimension detection from connected images
   - Monitors input connection every second
   - Updates dimensions when new image is detected
@@ -202,7 +204,7 @@ For new image generation:
 - **Calc Checkbox**: Automatically applies model-specific optimizations after Fit, Resize, and Snap
 - **Show Toggle**: Shows or hides the orange Calc information panel without changing Auto-Calc behavior
 
-### Presets Section
+### Size – Presets and model
 - **Category Dropdown**: Select preset category (Standard, SDXL, Flux, etc.)
 - **Preset Dropdown**: Choose specific preset from selected category
 
@@ -237,13 +239,10 @@ You can customize various parameters by accessing the node's Properties panel in
 - **`megapixels_slider_max`**: Maximum megapixels target (default: 6.0)
 - **`megapixels_slider_step`**: Step increment for megapixels slider (default: 0.1)
 
-### Section Collapse States
+### Focus mode and legacy workflow properties
 - **`section_extraControls_collapsed`**: Canvas Only mode state. When enabled, all extra control sections below the 2D canvas are hidden (default: false)
   - Toggle it with the compact button in the top-right corner of the node title bar.
-- **`section_actions_collapsed`**: Actions section collapsed state (default: false)
-- **`section_scaling_collapsed`**: Scaling section collapsed state (default: false)
-- **`section_autoDetect_collapsed`**: Auto-Detect section collapsed state (default: false)
-- **`section_presets_collapsed`**: Presets section collapsed state (default: false)
+- The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. View selection is session-local and defaults to Size.
 
 ### Example: Customizing for 8K Workflow
 1. Right-click on the ResolutionMaster node
