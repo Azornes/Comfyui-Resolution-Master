@@ -1,3 +1,4 @@
+import { getManualView } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { inlineSvgIcons } from "../utils/icon_utils.js";
 import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
@@ -403,6 +404,10 @@ export const interactionMethods = {
             if (this.isPointInControl(relX, relY, this.controls[key])) {
                 log.debug(`Mouse down on control: ${key} at (${relX}, ${relY})`);
 
+                if (key.startsWith('view_')) {
+                    this.selectManualView(key.slice(5));
+                    return true;
+                }
                 if (key.endsWith('Btn') || key === 'detectedInfo') {
                     this.handleButtonClick(key);
                     return true;
@@ -819,6 +824,16 @@ export const interactionMethods = {
         };
         props.rescaleMode = radioMap[radioName];
         this.updateRescaleValue();
+        this.requestCanvasUpdate(true);
+    },
+
+    selectManualView(key) {
+        const view = getManualView(key);
+        if (view.key !== key || getManualView(this.activeManualView).key === key) return;
+        this.activeManualView = key;
+        this.hoverElement = null;
+        this.handleTooltipHover(null);
+        // No change to calculation state or serialized widgets.
         this.requestCanvasUpdate(true);
     },
 
