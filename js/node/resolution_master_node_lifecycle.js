@@ -1215,7 +1215,7 @@ export const nodeLifecycleMethods = {
     },
 
     getManualContentStartY() {
-        return this.collapsedSections?.extraControls ? 2 : LiteGraph.NODE_TITLE_HEIGHT + 2;
+        return this.collapsedSections?.extraControls ? 2 : (globalThis.LiteGraph?.NODE_TITLE_HEIGHT ?? 30) + 2;
     },
 
     getManualSpacing() {
