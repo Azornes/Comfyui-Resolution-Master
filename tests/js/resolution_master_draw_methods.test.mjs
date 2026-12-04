@@ -13,11 +13,12 @@ test("scaling priority checkboxes share one row and have distinct hit areas", ()
     const context = {
         node: { size: [330, 400], properties: { preserveScalingRatio: true, preserveScalingSnap: true, upscaleValue: 1, targetMegapixels: 2 } },
         icons: {}, controls: {},
+        getScalingRowLayout: drawingMethods.getScalingRowLayout,
         drawScalingRowBase() {}, calculateScaleFactor() { return 1; }, calculateScalingPreview() {},
         drawCheckbox(ctx, x, y, size, checked) { checkboxes.push({ x, y, size, checked }); }
     };
-    assert.equal(drawingMethods.drawScalingGrid.call(context, ctx, 0), 130);
-    assert.deepEqual(labels, ["Prioritize ratio", "Prioritize snap"]);
+    assert.equal(drawingMethods.drawScalingGrid.call(context, ctx, 0), 150);
+    assert.deepEqual(labels, ["Apply", "Target", "Preview", "Use", "Prioritize ratio", "Prioritize snap"]);
     assert.equal(checkboxes.length, 2);
     assert.ok(checkboxes.every(box => box.checked && box.x >= 20 && box.x + box.size <= 310));
     assert.equal(checkboxes[0].y, checkboxes[1].y);
@@ -46,4 +47,30 @@ test("ZImageTurbo calculation info describes active preset matching", () => {
         drawingMethods.getCalcInfoMessage.call(context),
         "💡 ZImageTurbo Mode: Uses the closest active preset size while preserving orientation. Built-in presets use official resolutions."
     );
+});
+
+test("automation controls distinguish one-shot operations from automatic actions at minimum width", () => {
+    const labels = [];
+    const ctx = { globalAlpha: 1, fillText(text) { labels.push(text); } };
+    const context = {
+        node: { size: [330, 400], properties: { autoDetect: false, selectedCategory: "Standard" } },
+        controls: {},
+        getAutoDetectLiveStatus() { return { text: "Off", textColor: "#aaa" }; },
+        drawToggle() {}, drawButton() {}, drawCheckbox() {}
+    };
+    assert.equal(drawingMethods.drawAutoDetectSection.call(context, ctx, 0), 192);
+    assert.ok(labels.includes("Run now"));
+    assert.ok(labels.includes("Auto"));
+    const pairs = [["autoFitBtn", "autoFitCheckbox"], ["autoResizeBtn", "autoResizeCheckbox"], ["autoSnapBtn", "autoSnapCheckbox"], ["autoCalcBtn", "customCalcCheckbox"]];
+    for (const [button, checkbox] of pairs) {
+        const a = context.controls[button], b = context.controls[checkbox];
+        assert.equal(a.y, b.y);
+        assert.ok(a.x + a.w < b.x);
+        assert.ok(b.x + b.w <= 310);
+        assert.ok(a.y + a.h <= 192);
+    }
+    for (const [button, toggle, checkbox] of [["autoFitBtn", "smartFitToggle", "autoFitCheckbox"], ["autoCalcBtn", "calcInfoToggle", "customCalcCheckbox"]]) {
+        const a = context.controls[button], b = context.controls[toggle], c = context.controls[checkbox];
+        assert.ok(a.x + a.w < b.x && b.x + b.w < c.x && b.w > 0);
+    }
 });
