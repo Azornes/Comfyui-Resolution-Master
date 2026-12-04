@@ -14,7 +14,7 @@ export const tooltips = {
     latValueArea: "Choose the latent type. Use 4x8 for most models, or 128x16 for Flux.2.",
     
     // Scaling controls (buttons and dropdowns only)
-    scaleBtn: "Scale the current size by the selected multiplier.",
+    scaleBtn: "Apply the multiplier to current dimensions. The radio selects only the output factor.",
     upscaleRadio: "Use this multiplier for the Rescale Factor output.",
     scaleValueArea: "Click to enter a scale multiplier, for example 2 or /2.",
     
@@ -51,10 +51,14 @@ export const tooltips = {
     compactToggleBtn: "Switch between the full workspace and the canvas-only focus view.",
     compactHelpBtn: "Open shortcuts and the project link.",
     
-    // Task navigation
-    view_size: "Choose a model or size preset, swap dimensions, and configure the snap step. Classic canvas: Alt+Shift+1.",
-    view_scale: "Set applies dimensions; Out selects the Rescale Factor output. Resolution uses a 16:9 pixel equivalent. Classic canvas: Alt+Shift+2.",
-    view_auto: "Configure image detection and automatic processing. Classic canvas: Alt+Shift+3.",
+    // Reference workspace
+    aspectLockBtn: "Lock the aspect ratio for manual dimension edits and frame dragging.",
+    snapStepDropdown: "Choose the snap step or apply snapping now.",
+    menuBtn: "Open preset management, model rules, focus mode and help.",
+    baseWidthValueArea: "Edit width.",
+    baseHeightValueArea: "Edit height.",
+    headerLatValueArea: "Choose latent format.",
+    liveHeaderBtn: "Apply detected dimensions.",
     extraControlsHeader: "Switch between workspace and canvas-only focus view."
 };
 

@@ -175,6 +175,14 @@ export const canvasMethods = {
             let resX;
             let resY;
 
+            if (props.aspectLock && this.setReferenceDimension) {
+                const targetX=calculateCanvasAxisValue({coord:x,size:w,min:props.canvas_min_x,max:props.canvas_max_x,step:props.canvas_step_x,decimals:props.canvas_decimals_x,shouldSnap:!ctrlKey}).value;
+                const targetY=calculateCanvasAxisValue({coord:y,size:h,isInverse:true,min:props.canvas_min_y,max:props.canvas_max_y,step:props.canvas_step_y,decimals:props.canvas_decimals_y,shouldSnap:!ctrlKey}).value;
+                const ratio=props.aspectLockRatio || this.getCanvasAspectLock().aspect;
+                const axis=targetX/Math.max(1,targetY)<=ratio?"width":"height";
+                this.setReferenceDimension(axis,axis==="width"?targetX:targetY,{canvas:true});
+                return;
+            }
             if (shiftKey) {
                 let vX = Math.max(0, Math.min(1, x / w));
                 let vY = Math.max(0, Math.min(1, 1 - y / h));
@@ -278,7 +286,7 @@ export const canvasMethods = {
             });
 
             if(props.aspectLock&&this.setReferenceDimension){
-                this.setReferenceDimension(isX?"width":"height",res.value);
+                this.setReferenceDimension(isX?"width":"height",res.value,{canvas:true});
                 return;
             }
             node.intpos[axis] = res.normalizedPos;

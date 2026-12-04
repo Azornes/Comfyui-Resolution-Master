@@ -1,3 +1,4 @@
+import { editDimensions } from "../canvas/reference_dimensions.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { inlineSvgIcons } from "../utils/icon_utils.js";
@@ -652,7 +653,7 @@ export const interactionMethods = {
         if (isManualControlDisabled(buttonName, this.node.properties)) return;
         const actions = {
             swapBtn: () => this.handleSwap(),
-            aspectLockBtn: () => {this.node.properties.aspectLock=!this.node.properties.aspectLock;this.requestCanvasUpdate(true);},
+            aspectLockBtn: () => {const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
             baseWidthUpBtn: () => this.stepReferenceDimension("width",1),
             baseWidthDownBtn: () => this.stepReferenceDimension("width",-1),
             baseHeightUpBtn: () => this.stepReferenceDimension("height",1),
@@ -842,23 +843,10 @@ export const interactionMethods = {
         this.setReferenceDimension(axis,Number(current)+direction*Math.max(1,Number(p.snapValue)||1));
     },
 
-    setReferenceDimension(axis, value) {
+    setReferenceDimension(axis,value,options={}) {
         const p=this.node.properties;
-        const w=Math.max(1,Math.round(Number(this.widthWidget?.value??p.valueX)||1));
-        const h=Math.max(1,Math.round(Number(this.heightWidget?.value??p.valueY)||1));
-        const target=Math.max(64,Math.min(32768,Math.round(Number(value)||64)));
-        if(!p.aspectLock){
-            this.setDimensions(axis==="width"?target:w,axis==="height"?target:h);
-            return;
-        }
-        let a=w,b=h;
-        while(b){const t=a%b;a=b;b=t;}
-        const rw=w/a,rh=h/a;
-        const max=Math.floor(32768/Math.max(rw,rh));
-        const min=Math.max(1,Math.ceil(64/Math.min(rw,rh)));
-        if(max<min)return;
-        const n=Math.max(min,Math.min(max,Math.round(target/(axis==="width"?rw:rh))));
-        this.setDimensions(rw*n,rh*n);
+        const next=editDimensions({width:this.widthWidget?.value??p.valueX,height:this.heightWidget?.value??p.valueY,axis,value,locked:p.aspectLock,ratio:p.aspectLockRatio,props:p,canvas:!!options.canvas});
+        this.setDimensions(next.width,next.height);
     },
 
     showReferenceSnapMenu(e) {

@@ -3,6 +3,9 @@
 export const REFERENCE_WIDTH = 600;
 export const REFERENCE_MIN_WIDTH = 560;
 export const REFERENCE_HEIGHT = 792;
+export const METRIC_ROWS = Object.freeze(["width","height","ratio","size","rescale_factor","batch_size","latent"]);
+export const OUTPUT_ROWS = Object.freeze(["width","height","rescale_factor","batch_size","latent"]);
+export const REFERENCE_FONT = '"Arial", "Helvetica Neue", sans-serif';
 export const PALETTE = Object.freeze({
     background: "#22252f", backgroundBottom: "#1a1c26", rim: "#8587ef",
     panel: "#262a35", panelBottom: "#1d1f26", inset: "#111319",
@@ -15,8 +18,11 @@ export function referenceLayout(width, startY = 0, extraHeight = 0) {
     const scale = width / REFERENCE_WIDTH;
     const rect = (x,y,w,h) => ({x:x*scale,y:startY+y*scale,w:w*scale,h:h*scale});
     const extra = Math.max(0, extraHeight) / scale;
+    const metricRows=METRIC_ROWS.map((key,i)=>({key,y:startY+(99+i*40)*scale}));
+    const inputs=[{key:"input_image",y:startY+119*scale},{key:"model",y:startY+176*scale}];
+    const outputs=OUTPUT_ROWS.map(key=>metricRows.find(row=>row.key===key));
     return {
-        scale, rect, height: REFERENCE_HEIGHT*scale + Math.max(0, extraHeight),
+        metricRows,inputs,outputs,scale, rect, height: REFERENCE_HEIGHT*scale + Math.max(0, extraHeight),
         shell: rect(1,1,598,790+extra),
         header: rect(21,16,558,47),
         plot: rect(21,76,347,323+extra),

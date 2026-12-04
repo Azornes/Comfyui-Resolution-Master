@@ -1,4 +1,5 @@
-import { referenceLayout, PALETTE as C, latentLabel } from "./reference_layout.js";
+import { referenceLayout, PALETTE as C, latentLabel, REFERENCE_FONT } from "./reference_layout.js";
+import { referenceStatus } from "./reference_status.js";
 import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
 import { isManualControlDisabled, workspaceStatus } from "./section_layout.js";
 
@@ -15,8 +16,9 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     const batch = controller.batchSizeWidget?.value ?? p.batch_size ?? 1;
     const latent = latentLabel(controller.latentTypeWidget?.value);
     const detected = controller.detectedDimensions;
-    const live = Boolean(p.autoDetect && detected);
-    const modelConnected = Boolean(node.inputs?.find(input => input.name === "model")?.link != null);
+    const statusInfo=referenceStatus(controller,width,height);
+    const live=statusInfo.available;
+    const modelConnected=statusInfo.modelConnected;
     const controls = controller.controls;
     const register = (key, r) => { if (key) controls[key] = r; return r; };
     const hovered = key => controller.hoverElement === key;
@@ -27,7 +29,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     }
     function gradient(r, a, b) { const g=ctx.createLinearGradient(r.x,r.y,r.x,r.y+r.h);g.addColorStop(0,a);g.addColorStop(1,b);return g; }
     function text(t,x,y,size=12,color=C.text,weight=400,align="left",max) {
-        ctx.font=weight+" "+size*s+"px system-ui, sans-serif";ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillStyle=color;
+        ctx.font=weight+" "+size*s+"px "+REFERENCE_FONT;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillStyle=color;
         if(max==null)ctx.fillText(String(t),x,y);else ctx.fillText(String(t),x,y,Math.max(1,max));
     }
     function line(x1,y1,x2,y2,color=C.divider) {
@@ -115,7 +117,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     glyph("crop",icon.x+icon.w/2,icon.y+icon.h/2,25);
     text("Resolution Master",67*s,startY+30*s,22,C.text,700,"left",285*s);
     text("Control image resolution, aspect ratio, and scaling",67*s,startY+52*s,11,C.muted,400,"left",280*s);
-    chip(live?"liveHeaderBtn":null,rect(353,26,118,26),live?"◉ Live: "+detected.width+" × "+detected.height:p.autoDetect?"◉ Waiting for image":"◉ Manual",live);
+    chip(live?"liveHeaderBtn":null,rect(353,26,118,26),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
     chip("headerLatValueArea",rect(482,26,67,26),latent);
     button("menuBtn",rect(560,23,23,31),"⋮");
 
@@ -134,14 +136,14 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         ["▦","Latent",latent,C.height,"latValueArea"]
     ];
     rows.forEach(([icon,name,value,color,key],i)=>{
-        const x=L.metrics.x+16*s,y=L.metrics.y+(23+i*40)*s;
+        const x=L.metrics.x+16*s,y=L.metricRows[i].y;
         if(i>0)line(x,y-19*s,L.metrics.x+L.metrics.w-16*s,y-19*s);
         glyph(icon,x+10*s,y,15);
         text(name,x+36*s,y,13,C.muted);
         text(value,L.metrics.x+L.metrics.w-16*s,y,16,color,650,"right",L.metrics.w-100*s);
         if(key)register(key,{x:L.metrics.x+8*s,y:y-15*s,w:L.metrics.w-16*s,h:30*s});
     });
-    if(modelConnected)text("Model connected",L.metrics.x+16*s,L.metrics.y+L.metrics.h-12*s,9,C.green);
+    if(modelConnected)text("Model: checked on execution",L.metrics.x+16*s,L.metrics.y+L.metrics.h-12*s,9,C.green);
 
     // All three panels are visible at the same time: no tabs or accordion behavior.
     L.cards.forEach(r=>box(r,gradient(r,C.panel,C.panelBottom),C.border,9));
@@ -188,12 +190,14 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         const d=controller.calculateScalingPreview(r.mode);
         // Preview is the explicit one-shot apply action; radio affects only factor output.
         const preview=rect(i===1?294:316,y+(i===1?19:0),i===1?102:80,18);
-        register(r.btn,preview);
-        text(d?"→ "+Math.round(d.width)+" × "+Math.round(d.height):"→ —",preview.x+preview.w,preview.y+preview.h/2,10,hovered(r.btn)?C.lavender:C.muted,500,"right",preview.w);
+        text(d?Math.round(d.width)+" × "+Math.round(d.height):"—",preview.x+preview.w,preview.y+preview.h/2,10,C.muted,400,"right",preview.w);
+        // Explicit apply affordance, separate from the preview and output radio.
+        const applyRect=rect(370,y+27+(i===1?7:0),26,24);
+        button(r.btn,applyRect,"↵");
         const controlY=y+(i===1?34:27);
-        if(r.dropdown)field(r.dropdown,rect(222,controlY,108,24),p.targetResolution+"p",{arrow:true});
+        if(r.dropdown)field(r.dropdown,rect(222,controlY,97,24),p.targetResolution+"p",{arrow:true});
         else slider(r.slider,rect(222,controlY,108,24),r.v,r.min,r.max);
-        field(r.value,rect(340,controlY,56,24),r.display);
+        field(r.value,rect(326,controlY,40,24),r.display);
         if(i<2)line(220*s,startY+(y+60)*s,396*s,startY+(y+60)*s);
     });
     const checkY=690+extra;
@@ -204,7 +208,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
 
     text("Detect connected image",425*s,startY+(497+extra)*s,10,C.muted,400,"left",116*s);
     toggle("autoDetectToggle",rect(546,486+extra,33,18),p.autoDetect);
-    chip(live?"detectedInfo":null,rect(423,517+extra,156,25),live?"✓ Detected: "+detected.width+" × "+detected.height:p.autoDetect?"Waiting for image":"Detection off",live);
+    chip(live?"detectedInfo":null,rect(423,517+extra,156,25),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
     const rules=[
         ["autoFitBtn","autoFitCheckbox","⌑","Fit to preset",p.autoFitOnChange],
         ["autoResizeBtn","autoResizeCheckbox","↗","Resize",p.autoResizeOnChange],
@@ -227,7 +231,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     const status=workspaceStatus(p);
     glyph("bolt",236*s,fy,17);text("Automation:",250*s,fy,11,C.text,650);
     text(status.auto,337*s,fy,10,p.autoDetect?C.green:C.muted,500,"left",165*s);
-    chip(null,{x:508*s,y:L.footer.y+9*s,w:69*s,h:24*s},p.autoDetect&&!live?"Waiting":"✓ Ready",!(p.autoDetect&&!live));
+    chip(null,{x:508*s,y:L.footer.y+9*s,w:69*s,h:24*s},statusInfo.footer,statusInfo.green);
     ctx.restore();
     return L;
 }
