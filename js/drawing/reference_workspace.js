@@ -33,7 +33,33 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     function line(x1,y1,x2,y2,color=C.divider) {
         ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=s;ctx.stroke();
     }
-    function glyph(t,x,y,size=16,color=C.muted) { text(t,x,y,size,color,500,"center"); }
+    const iconPaths={
+        crop:"M4 3 V17 H18 M3 7 H21 M17 3 V21 M7 3 V7 M17 17 H21",
+        width:"M4 5 H20 V19 H4 Z M1 12 H23 M1 12 L4 9 M1 12 L4 15 M23 12 L20 9 M23 12 L20 15",
+        height:"M12 2 V22 M12 2 L8 6 M12 2 L16 6 M12 22 L8 18 M12 22 L16 18",
+        ratio:"M3 9 V4 H9 M15 4 H21 V9 M21 15 V20 H15 M9 20 H3 V15",
+        image:"M3 4 H21 V20 H3 Z M3 16 L9 10 L14 15 L17 12 L21 16 M16 8 A1 1 0 1 0 18 8 A1 1 0 1 0 16 8",
+        resize:"M14 3 H21 V10 M21 3 L13 11 M10 21 H3 V14 M3 21 L11 13",
+        layers:"M12 3 L22 8 L12 13 L2 8 Z M2 12 L12 17 L22 12 M2 16 L12 21 L22 16",
+        sparkle:"M12 2 Q13.5 10 22 12 Q13.5 13.5 12 22 Q10.5 13.5 2 12 Q10.5 10 12 2 Z",
+        bolt:"M14 2 L4 14 H11 L10 22 L20 10 H13 Z",
+        swap:"M3 8 H21 L17 4 M21 16 H3 L7 20",
+        lock:"M7 10 V7 A5 5 0 0 1 17 7 V10 M5 10 H19 V22 H5 Z M12 14 V18",
+        unlock:"M7 10 V7 A5 5 0 0 1 17 7 M5 10 H19 V22 H5 Z M12 14 V18"
+    };
+    const iconKeys={"⌑":"ratio","↔":"width","↕":"height","▧":"image","↗":"resize","▱":"layers","✧":"sparkle","ϟ":"bolt","⇄":"swap"};
+    function glyph(t,x,y,size=16,color=C.muted) {
+        const name=iconKeys[t]||t;
+        if(name==="▦"||name==="⠿"){
+            const d=size*s/5;ctx.fillStyle=color;
+            for(let i=0;i<3;i++)for(let j=0;j<3;j++)ctx.fillRect(x+(i-1)*d*1.5-d/2,y+(j-1)*d*1.5-d/2,d,d);
+            return;
+        }
+        if(!iconPaths[name]||typeof Path2D==="undefined"){text(t,x,y,size,color,500,"center");return;}
+        ctx.save();ctx.translate(x-size*s/2,y-size*s/2);ctx.scale(size*s/24,size*s/24);
+        ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.lineJoin="round";ctx.lineCap="round";
+        ctx.stroke(new Path2D(iconPaths[name]));ctx.restore();
+    }
     function field(key,r,label,{arrow=false,color=C.text,disabled=false,selected=false}={}) {
         if(!disabled) register(key,r);
         box(r,gradient(r,selected?C.active:C.field,selected?C.active:C.fieldBottom),hovered(key)?C.lavender:C.border,6);
@@ -86,7 +112,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     // Shell and top header. The existing graph title bar is deliberately not painted over.
     box(L.shell,gradient(L.shell,C.background,C.backgroundBottom),C.rim,14,1.8);
     const icon=rect(21,21,38,38);box(icon,gradient(icon,C.field,C.fieldBottom),C.border,8);
-    glyph("⌑",icon.x+icon.w/2,icon.y+icon.h/2,25);
+    glyph("crop",icon.x+icon.w/2,icon.y+icon.h/2,25);
     text("Resolution Master",67*s,startY+30*s,22,C.text,700,"left",285*s);
     text("Control image resolution, aspect ratio, and scaling",67*s,startY+52*s,11,C.muted,400,"left",280*s);
     chip(live?"liveHeaderBtn":null,rect(353,26,118,26),live?"◉ Live: "+detected.width+" × "+detected.height:p.autoDetect?"◉ Waiting for image":"◉ Manual",live);
@@ -95,8 +121,8 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
 
     // Resolution frame: use the existing mathematical canvas drawing and real drag controls.
     box(L.plot,C.inset,C.border,11,1.3);
-    const plotPadding=12*s;
-    controller.draw2DCanvas(ctx,L.plot.x+plotPadding/2,L.plot.y+plotPadding/2,L.plot.w-plotPadding,L.plot.h-plotPadding,6*s);
+    const plotPadding=14*s;
+    controller.draw2DCanvas(ctx,L.plot.x+plotPadding/2,L.plot.y+plotPadding/2,L.plot.w-plotPadding,L.plot.h-plotPadding,0,true);
     box(L.metrics,gradient(L.metrics,"#20242d",C.backgroundBottom),C.border,11,1.3);
     const rows=[
         ["↔","Width",width,C.width,"widthValueArea"],
@@ -140,10 +166,15 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         glyph("▴",up.x+up.w/2,up.y+up.h/2,10);glyph("▾",down.x+down.w/2,down.y+down.h/2,10);
     }
     dimension("Width",24,width);dimension("Height",130,height);
-    button("aspectLockBtn",rect(98,620+extra,23,24),p.aspectLock?"🔒":"🔓",{active:!!p.aspectLock});
-    button("swapBtn",rect(24,659+extra,82,30),"⇄  Swap");
-    label("Snap Step",130,652);
-    field("snapStepDropdown",rect(130,660+extra,64,28),p.snapValue,{arrow:true});
+    const lock=rect(98,620+extra,23,24);
+    button("aspectLockBtn",lock,"",{active:!!p.aspectLock});
+    glyph(p.aspectLock?"lock":"unlock",lock.x+lock.w/2,lock.y+lock.h/2,14,p.aspectLock?C.blue:C.muted);
+    const swap=rect(24,663+extra,82,30);
+    button("swapBtn",swap,"");
+    glyph("swap",swap.x+17*s,swap.y+swap.h/2,15);
+    text("Swap",swap.x+31*s,swap.y+swap.h/2,12,C.text,500);
+    label("Snap Step",130,656);
+    field("snapStepDropdown",rect(130,665+extra,64,28),p.snapValue,{arrow:true});
 
     const rowsScale=[
         {radio:"upscaleRadio",btn:"scaleBtn",slider:"scaleSlider",value:"scaleValueArea",label:"Multiplier",mode:"manual",v:p.upscaleValue,min:p.scaling_slider_min,max:p.scaling_slider_max,display:Number(p.upscaleValue||0).toFixed(2)+"×"},
@@ -153,16 +184,17 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     rowsScale.forEach((r,i)=>{
         const y=482+i*63+extra;
         radio(r.radio,rect(217,y,17,20),p.rescaleMode===r.mode);
-        text(r.label,239*s,startY+(y+10)*s,11,C.text,650,"left",158*s);
+        text(r.label,239*s,startY+(y+10)*s,11,C.text,550,"left",(i===1?158:77)*s);
         const d=controller.calculateScalingPreview(r.mode);
         // Preview is the explicit one-shot apply action; radio affects only factor output.
-        const preview=rect(294,y+19,102,17);
+        const preview=rect(i===1?294:316,y+(i===1?19:0),i===1?102:80,18);
         register(r.btn,preview);
         text(d?"→ "+Math.round(d.width)+" × "+Math.round(d.height):"→ —",preview.x+preview.w,preview.y+preview.h/2,10,hovered(r.btn)?C.lavender:C.muted,500,"right",preview.w);
-        if(r.dropdown)field(r.dropdown,rect(222,y+38,108,24),p.targetResolution+"p",{arrow:true});
-        else slider(r.slider,rect(222,y+38,108,24),r.v,r.min,r.max);
-        field(r.value,rect(340,y+38,56,24),r.display);
-        if(i<2)line(220*s,startY+(y+64)*s,396*s,startY+(y+64)*s);
+        const controlY=y+(i===1?38:27);
+        if(r.dropdown)field(r.dropdown,rect(222,controlY,108,24),p.targetResolution+"p",{arrow:true});
+        else slider(r.slider,rect(222,controlY,108,24),r.v,r.min,r.max);
+        field(r.value,rect(340,controlY,56,24),r.display);
+        if(i<2)line(220*s,startY+(y+60)*s,396*s,startY+(y+60)*s);
     });
     const checkY=690+extra;
     check("preserveScalingRatioCheckbox",rect(219,checkY,17,18),p.preserveScalingRatio);
@@ -170,7 +202,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     check("preserveScalingSnapCheckbox",rect(311,checkY,17,18),p.preserveScalingSnap);
     text("Prioritize snap",331*s,startY+(checkY+9)*s,9,C.muted,400,"left",65*s);
 
-    label("Detect connected image",425,497);
+    text("Detect connected image",425*s,startY+(497+extra)*s,10,C.muted,400,"left",116*s);
     toggle("autoDetectToggle",rect(546,486+extra,33,18),p.autoDetect);
     chip(live?"detectedInfo":null,rect(423,517+extra,156,25),live?"✓ Detected: "+detected.width+" × "+detected.height:p.autoDetect?"Waiting for image":"Detection off",live);
     const rules=[
@@ -190,11 +222,11 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
 
     box(L.footer,gradient(L.footer,C.panel,C.panelBottom),C.border,8);
     const fy=L.footer.y+L.footer.h/2;
-    glyph("▧",27*s,fy,15);text("Output:",43*s,fy,12,C.text,650);text(factor.toFixed(2)+"×",91*s,fy,13,C.green,700);text("(rescale)",134*s,fy,11,C.muted);
+    glyph("image",27*s,fy,15);text("Output:",43*s,fy,11,C.text,650);text(factor.toFixed(2)+"×",97*s,fy,12,C.green,700,"left",45*s);text("(rescale)",145*s,fy,10,C.muted);
     line(218*s,L.footer.y+8*s,218*s,L.footer.y+L.footer.h-8*s);
     const status=workspaceStatus(p);
-    glyph("ϟ",236*s,fy,17);text("Automation:",250*s,fy,12,C.text,650);
-    text(status.auto,327*s,fy,11,p.autoDetect?C.green:C.muted,500,"left",176*s);
+    glyph("bolt",236*s,fy,17);text("Automation:",250*s,fy,11,C.text,650);
+    text(status.auto,337*s,fy,10,p.autoDetect?C.green:C.muted,500,"left",165*s);
     chip(null,{x:508*s,y:L.footer.y+9*s,w:69*s,h:24*s},p.autoDetect&&!live?"Waiting":"✓ Ready",!(p.autoDetect&&!live));
     ctx.restore();
     return L;
