@@ -1,4 +1,5 @@
 import { manualViewHeight } from "../drawing/section_layout.js";
+import { syncViewNavigation, removeViewNavigation } from "./vue_view_navigation.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
 
@@ -686,6 +687,7 @@ export const nodeLifecycleMethods = {
     },
 
     teardownVueCompatCanvasLayout() {
+        removeViewNavigation(this);
         const layout = this._vueCompatLayout;
         if (layout) {
             if (layout.bodyElement) {
@@ -1058,6 +1060,7 @@ export const nodeLifecycleMethods = {
                             ctx.restore();
                         }
                     }, isPrimaryCanvas ? drawingWidth : width, contentHeight);
+                    if (isPrimaryCanvas) syncViewNavigation(self, canvasElement, drawingWidth, contentHeight, 1 - y);
 
                     self._vueCompatSecondarySurfaces = self._vueCompatSecondarySurfaces || new WeakMap();
                     self._vueCompatSecondarySurfaceStates = self._vueCompatSecondarySurfaceStates || new Set();
@@ -1209,7 +1212,8 @@ export const nodeLifecycleMethods = {
         }
         currentY += manualViewHeight(this.activeManualView) + spacing;
         if (props.showCalcInfo && props.selectedCategory) {
-            currentY += this.measureCalcInfoMessage().boxHeight + spacing;
+            const height = this.measureCalcInfoMessage().boxHeight;
+            if (height > 0) currentY += height + spacing;
         }
 
         return currentY + 20;
@@ -1237,6 +1241,11 @@ export const nodeLifecycleMethods = {
 
     getManualCanvasHeight(currentY = this.getManualContentStartY(), useAvailableHeight = true) {
         if (!this.collapsedSections?.extraControls) {
+            // In classic mode, use explicitly retained extra height for the plot,
+            // not an empty tail below the workspace. Vue expanded mode is auto-sized.
+            if (useAvailableHeight && !this.isVueNodesMode()) {
+                return 200 + Math.max(0, (Number(this.node.size?.[1]) || 0) - this.calculateNeededHeight());
+            }
             return 200;
         }
 
@@ -1422,6 +1431,11 @@ export const nodeLifecycleMethods = {
             if (this.flags.collapsed || self.isVueNodesMode()) return;
             self.ensureMinimumSize();
             self.drawInterface(ctx);
+        };
+        const origOnKeyDown = node.onKeyDown;
+        node.onKeyDown = function(e) {
+            if (!self.isVueNodesMode() && self.handleManualViewKey(e)) return false;
+            return origOnKeyDown?.apply(this, arguments);
         };
         node.onMouseDown = function(e, pos, canvas) {
             const relX = e.canvasX - this.pos[0];
@@ -1612,13 +1626,7 @@ export const nodeLifecycleMethods = {
                 self.customPresetsManager.loadCustomPresets();
                 log.debug('Reloaded custom presets after graph configured');
 
-                self.collapsedSections = {
-                    actions: this.properties.section_actions_collapsed,
-                    scaling: this.properties.section_scaling_collapsed,
-                    autoDetect: this.properties.section_autoDetect_collapsed,
-                    presets: this.properties.section_presets_collapsed,
-                    extraControls: this.properties.section_extraControls_collapsed
-                };
+                self.collapsedSections = { extraControls: this.properties.section_extraControls_collapsed };
                 self.userPreferredHeight = self.getStoredPreferredHeight();
                 self.applyCompactSlotLabels();
 
