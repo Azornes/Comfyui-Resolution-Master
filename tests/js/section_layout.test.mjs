@@ -1,15 +1,48 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MANUAL_SECTIONS, SECTION_HEADER_HEIGHT, sectionHeight, sectionSummary } from "../../js/drawing/section_layout.js";
+import { MANUAL_VIEWS, VIEW_NAV_HEIGHT, VIEW_NAV_GAP, getManualView, manualViewHeight, manualViewTabs } from "../../js/drawing/section_layout.js";
+import { interactionMethods } from "../../js/interaction/resolution_master_interaction_methods.js";
 
-test("sections preserve workflow keys and use one source of height", () => {
-    assert.deepEqual(MANUAL_SECTIONS.map(s => s.key), ["presets", "actions", "scaling", "autoDetect"]);
-    for (const section of MANUAL_SECTIONS) {
-        assert.equal(sectionHeight(section, true), SECTION_HEADER_HEIGHT);
-        assert.equal(sectionHeight(section, false), SECTION_HEADER_HEIGHT + section.height);
+test("three task views replace the four accordion sections", () => {
+    assert.deepEqual(MANUAL_VIEWS.map(view => view.key), ["size", "scale", "auto"]);
+    assert.equal(getManualView(undefined).key, "size");
+    assert.equal(getManualView("invalid").key, "size");
+    for (const view of MANUAL_VIEWS) {
+        assert.equal(manualViewHeight(view.key), VIEW_NAV_HEIGHT + VIEW_NAV_GAP + view.height);
     }
 });
-test("collapsed summaries reflect active state without mutating it", () => {
-    const props = Object.freeze({ selectedPreset: "Portrait", selectedCategory: "Standard", snapValue: 64, rescaleMode: "megapixels", autoDetect: true });
-    assert.deepEqual(MANUAL_SECTIONS.map(s => sectionSummary(s.key, props)), ["Portrait", "Step 64 px", "Megapixels", "On"]);
+
+test("segmented navigation has disjoint, usable hit areas across widths", () => {
+    for (const width of [310, 380, 620]) {
+        const tabs = manualViewTabs(10, 250, width);
+        assert.equal(tabs.length, 3);
+        for (const [i, tab] of tabs.entries()) {
+            assert.ok(tab.w >= 95 && tab.h >= 26);
+            assert.ok(tab.x >= 10 && tab.x + tab.w <= width + 10);
+            assert.ok(tab.y >= 250 && tab.y + tab.h <= 250 + VIEW_NAV_HEIGHT);
+            if (i > 0) assert.ok(tabs[i - 1].x + tabs[i - 1].w < tab.x);
+        }
+    }
+});
+
+test("switching tabs never changes workflow properties, values or automation", () => {
+    const properties = Object.freeze({ autoDetect: true, section_scaling_collapsed: true, valueX: 1024, valueY: 768 });
+    const ctrl = {
+        node: { properties },
+        activeManualView: "size",
+        hoverElement: "view_scale",
+        updates: 0,
+        handleTooltipHover(element) { assert.equal(element, null); },
+        requestCanvasUpdate(force) { assert.equal(force, true); this.updates++; }
+    };
+    interactionMethods.selectManualView.call(ctrl, "scale");
+    assert.equal(ctrl.activeManualView, "scale");
+    assert.equal(ctrl.hoverElement, null);
+    interactionMethods.selectManualView.call(ctrl, "scale");
+    interactionMethods.selectManualView.call(ctrl, "bogus");
+    assert.equal(ctrl.updates, 1);
+    interactionMethods.selectManualView.call(ctrl, "auto");
+    assert.equal(ctrl.activeManualView, "auto");
+    assert.equal(ctrl.updates, 2);
+    assert.equal(ctrl.node.properties, properties);
 });
