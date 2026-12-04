@@ -37,6 +37,7 @@ export const DEFAULT_NODE_PROPERTIES = {
     megapixels_slider_max: 6.0,
     megapixels_slider_step: 0.1,
     snapValue: 64,
+    aspectLock: false,
     upscaleValue: 1.0,
     targetResolution: 1080,
     targetMegapixels: 2.0,
