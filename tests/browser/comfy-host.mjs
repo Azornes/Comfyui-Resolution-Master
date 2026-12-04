@@ -10,6 +10,20 @@ try{
     page.on("pageerror",error=>errors.push(error.message));
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
+    // Fresh ComfyUI profiles may open the Templates modal above the graph.
+    const dismissTemplates=async()=>{
+        await page.keyboard.press("Escape");
+        const close=page.getByRole("button",{name:/^close$/i});
+        if(await close.count()===1 && await close.isVisible()) await close.click();
+        await page.waitForTimeout(500);
+        if(await page.getByText("All Templates",{exact:true}).isVisible().catch(()=>false)) {
+            await page.mouse.click(1323,157); // close icon on the template dialog at this fixed viewport
+            await page.waitForTimeout(500);
+        }
+        assert.equal(await page.getByText("All Templates",{exact:true}).isVisible().catch(()=>false),false,"Template modal still obscures graph");
+    };
+    await page.waitForTimeout(1800);
+    await dismissTemplates();
     const nodeId=await page.evaluate(()=>{
         const app=window.app;
         app.graph.clear();
@@ -40,11 +54,13 @@ try{
             return c?.controls?.menuBtn&&c.controls?.autoResizeCheckbox&&c.controls?.scaleSlider;
         },nodeId,{timeout:30000});
         await page.waitForTimeout(1000);
+        await dismissTemplates();
         const state=await page.evaluate(id=>{
             const node=window.app.graph.getNodeById(id);
-            return {size:[...node.size],inputs:node.inputs.map(s=>({name:s.name,type:s.type})),outputs:node.outputs.length,controls:Object.keys(node.resolutionMaster.controls),width:node.resolutionMaster.widthWidget.value,height:node.resolutionMaster.heightWidget.value};
+            return {size:[...node.size],inputs:node.inputs.map(s=>({name:s.name,type:s.type,hidden:s.hidden,link:s.link})),outputs:node.outputs.length,controls:Object.keys(node.resolutionMaster.controls),width:node.resolutionMaster.widthWidget.value,height:node.resolutionMaster.heightWidget.value};
         },nodeId);
         assert.equal(state.outputs,5);
+        assert.deepEqual(state.inputs.filter(s=>!s.hidden).map(s=>s.name),["input_image","model"]);
         assert.ok(state.inputs.some(s=>s.name==="input_image"&&s.type==="IMAGE"));
         assert.ok(state.inputs.some(s=>s.name==="model"&&s.type==="MODEL"));
         assert.deepEqual([state.width,state.height],[1024,768]);

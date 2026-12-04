@@ -1272,7 +1272,7 @@ export const nodeLifecycleMethods = {
             if(active){if(!this._referenceOriginalSlotPositions)this._referenceOriginalSlotPositions=new WeakMap();if(!this._referenceOriginalSlotPositions.has(slot))this._referenceOriginalSlotPositions.set(slot,slot.pos);slot.pos=pos;}
             else if(this._referenceOriginalSlotPositions?.has(slot)){const old=this._referenceOriginalSlotPositions.get(slot);if(old===undefined)delete slot.pos;else slot.pos=old;this._referenceOriginalSlotPositions.delete(slot);}
         };
-        node.inputs?.forEach(slot=>update(slot,[0,y+(slot.name==="model"?176:119)*scale]));
+        node.inputs?.filter(slot=>slot.name==="input_image" || slot.name==="model").forEach(slot=>update(slot,[0,y+(slot.name==="model"?176:119)*scale]));
         node.outputs?.forEach((slot,index)=>update(slot,[node.size[0],y+(rows[index]??263)*scale]));
     },
 
@@ -1280,6 +1280,9 @@ export const nodeLifecycleMethods = {
         this.normalizeInputSlots();
         const compact=Boolean(this.collapsedSections?.extraControls);
         for(const input of this.node.inputs||[]){
+            const native = input.name==="input_image" || input.name==="model" || (!input.name && input.type==="IMAGE");
+            // V3 ComfyUI exposes widget-backed sockets too. Retain their indices and links.
+            if (!native) { input.hidden = input.link == null; continue; }
             input.hidden=false;
             const label=compact?" ":input.name==="model"?"model":"image";
             input.label=input.localized_name=input.displayName=label;
@@ -1290,7 +1293,10 @@ export const nodeLifecycleMethods = {
         }
         const controller=this;
         this.node.getInputLabel=function(slot){
-            return controller.collapsedSections?.extraControls?" ":this.inputs?.[slot]?.displayName||this.inputs?.[slot]?.name||"";
+            const input = this.inputs?.[slot];
+            if (!input) return "";
+            if (input.name==="input_image" || input.name==="model" || (!input.name && input.type==="IMAGE")) return controller.collapsedSections?.extraControls?" ":input.displayName||input.name;
+            return input.displayName || input.localized_name || input.name || "";
         };
         for(const output of this.node.outputs||[]){
             output.hidden=false;

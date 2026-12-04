@@ -17,6 +17,11 @@ const AUTO_DETECT_WIDGET_WATCHERS_PROP = "__resolutionMasterAutoDetectWatchers";
 const AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP = "__resolutionMasterAutoDetectOriginalCallback";
 const AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP = "__resolutionMasterAutoDetectPatchedCallback";
 
+export function getImageInputSlot(node) {
+    const inputs = node?.inputs || [];
+    return inputs.find(input => input.name === "input_image") || inputs.find(input => input.type === "IMAGE") || inputs.find(input => !input.name && !input.type);
+}
+
 export const autoDetectMethods = {
     startAutoDetect() {
         if (this.dimensionCheckInterval) {
@@ -410,7 +415,7 @@ export const autoDetectMethods = {
     },
 
     getAutoDetectLiveStatus() {
-        if (!this.node.inputs?.[0]?.link) {
+        if (!getImageInputSlot(this.node)?.link) {
             return {
                 text: "Live: no input",
                 color: [150, 150, 150],
@@ -465,7 +470,7 @@ export const autoDetectMethods = {
         this._isCheckingDimensions = true;
         try {
             this.refreshLivePreviewWatcher(false);
-            if (!node.inputs?.[0]?.link) {
+            if (!getImageInputSlot(node)?.link) {
                 if (this.detectedDimensions) {
                     log.debug('Auto-detect dimensions cleared because input is disconnected', {
                         nodeId: node.id ?? null
@@ -605,7 +610,7 @@ export const autoDetectMethods = {
     },
 
     getConnectedSourceNode() {
-        const inputLink = this.node.inputs?.[0]?.link;
+        const inputLink = getImageInputSlot(this.node)?.link;
         if (!inputLink || !this.app?.graph?.links) return null;
 
         const link = this.app.graph.links[inputLink];
