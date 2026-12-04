@@ -1260,6 +1260,22 @@ export const nodeLifecycleMethods = {
         }
     },
 
+    applyReferenceSlotPositions() {
+        if(!this.node.size) return;
+        // Slot positions are owned by LiteGraph, not painted fake ports. In Vue mode
+        // the host DOM owns geometry and must remain authoritative.
+        const node=this.node, active=node.properties.mode==="Manual"&&!this.collapsedSections?.extraControls&&!this.isVueNodesMode();
+        const scale=node.size[0]/REFERENCE_WIDTH, y=this.getManualContentStartY();
+        const rows=[108,147,185,225,263];
+        const update=(slot,pos)=>{
+            if(!slot)return;
+            if(active){if(!this._referenceOriginalSlotPositions)this._referenceOriginalSlotPositions=new WeakMap();if(!this._referenceOriginalSlotPositions.has(slot))this._referenceOriginalSlotPositions.set(slot,slot.pos);slot.pos=pos;}
+            else if(this._referenceOriginalSlotPositions?.has(slot)){const old=this._referenceOriginalSlotPositions.get(slot);if(old===undefined)delete slot.pos;else slot.pos=old;this._referenceOriginalSlotPositions.delete(slot);}
+        };
+        node.inputs?.forEach(slot=>update(slot,[0,y+(slot.name==="model"?176:119)*scale]));
+        node.outputs?.forEach((slot,index)=>update(slot,[node.size[0],y+(rows[index]??263)*scale]));
+    },
+
     applyCompactSlotLabels() {
         this.normalizeInputSlots();
         const compact=Boolean(this.collapsedSections?.extraControls);
@@ -1280,6 +1296,7 @@ export const nodeLifecycleMethods = {
             output.hidden=false;
             output.name=output.localized_name="";
         }
+        this.applyReferenceSlotPositions();
     },
 
     setupNode() {
@@ -1384,6 +1401,7 @@ export const nodeLifecycleMethods = {
         node.onDrawForeground = function(ctx) {
             if (this.flags.collapsed || self.isVueNodesMode()) return;
             self.ensureMinimumSize();
+            self.applyReferenceSlotPositions();
             self.drawInterface(ctx);
         };
         node.onMouseDown = function(e, pos, canvas) {
@@ -1578,6 +1596,7 @@ export const nodeLifecycleMethods = {
                 self.collapsedSections = { extraControls: this.properties.section_extraControls_collapsed };
                 if(this.properties.mode==="Manual") this.min_size[0]=REFERENCE_MIN_WIDTH;
                 self.userPreferredHeight = self.getStoredPreferredHeight();
+                if (Array.isArray(this.inputs) && !this.inputs.some(slot=>slot.name==="model") && typeof this.addInput==="function") this.addInput("model","MODEL");
                 self.applyCompactSlotLabels();
 
                 // Update internal position from saved properties.
