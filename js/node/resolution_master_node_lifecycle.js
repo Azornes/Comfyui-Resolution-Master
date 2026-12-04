@@ -1220,7 +1220,7 @@ export const nodeLifecycleMethods = {
     },
 
     getManualContentStartY() {
-        return this.collapsedSections?.extraControls ? 2 : (globalThis.LiteGraph?.NODE_TITLE_HEIGHT ?? 30) + 2;
+        return this.node.properties?.mode==="Manual" ? 2 : (globalThis.LiteGraph?.NODE_TITLE_HEIGHT ?? 30) + 2;
     },
 
     getManualSpacing() {
@@ -1409,6 +1409,15 @@ export const nodeLifecycleMethods = {
         this.rescaleValueWidget = rescaleValueWidget;
         this.batchSizeWidget = batchSizeWidget;
         // Latent type is manually controlled via LAT selector.
+        // Keep native collapse/drag behavior, but render a single visible title in expanded reference mode.
+        const originalTitleText=node.onDrawTitleText;
+        node.onDrawTitleText=function(...args){
+            if(this.properties?.mode==="Manual"&&!self.collapsedSections?.extraControls&&!this.flags?.collapsed)return;
+            if(originalTitleText)return originalTitleText.apply(this,args);
+            // Temporarily release the hook to call the host default renderer.
+            const hook=this.onDrawTitleText;this.onDrawTitleText=undefined;
+            try{this.drawTitleText?.(args[0],{scale:args[1],default_title_color:args[2],low_quality:args[3]});}finally{this.onDrawTitleText=hook;}
+        };
         node.onDrawForeground = function(ctx) {
             if (this.flags.collapsed || self.isVueNodesMode()) return;
             self.ensureMinimumSize();

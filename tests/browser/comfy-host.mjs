@@ -66,6 +66,23 @@ try{
         assert.deepEqual([state.width,state.height],[1024,768]);
         assert.ok(state.size[0]>=560);
         assert.ok(["categoryDropdown","scaleSlider","autoResizeCheckbox","canvas2d","menuBtn"].every(k=>state.controls.includes(k)));
+        const geometry=await page.evaluate(async(id)=>{
+            const node=window.app.graph.getNodeById(id),c=node.resolutionMaster;
+            const cy=k=>c.controls[k].y+c.controls[k].h/2;
+            const ys=[cy("widthValueArea"),cy("heightValueArea"),cy("batchSizeValueArea")-(cy("heightValueArea")-cy("widthValueArea")),cy("batchSizeValueArea"),cy("latValueArea")];
+            const l={outputs:ys.map(y=>({y}))};
+            if(!window.LiteGraph.vueNodesMode)return {classic:node.outputs.map((slot,i)=>Math.abs(slot.pos[1]-l.outputs[i].y))};
+            const host=document.querySelector('.lg-node[data-node-id="'+id+'"]'),canvas=c._vueCompatLayout?.canvasElement;
+            const rect=canvas?.getBoundingClientRect();
+            if(!rect)return {missing:true};
+            const dots=Array.from(host.querySelectorAll('[data-testid="slot-connection-dot"]')).map(x=>x.getBoundingClientRect()).filter(x=>x.width>0&&x.height>0);
+            const right=dots.filter(x=>x.left+x.width/2>rect.left+rect.width/2).sort((a,b)=>a.top-b.top);
+            const expected=["widthValueArea","heightValueArea",null,"batchSizeValueArea","latValueArea"].map((key,i)=>key?c.controls[key].y+c.controls[key].h/2:l.outputs[i].y);
+            return {right:right.length,errors:right.map((d,i)=>Math.abs((d.top+d.height/2)-(rect.top+expected[i]*rect.height/c._vueCompatWidgetHeight)))};
+        },nodeId);
+        console.log("Native reference port geometry",JSON.stringify(geometry));
+        if(geometry.classic)assert.ok(geometry.classic.every(x=>x<1));
+        else assert.equal(geometry.right,5);
         if(mode){
             const node=page.locator('.lg-node[data-node-id="'+nodeId+'"]');
             await node.waitFor({state:"visible",timeout:30000});

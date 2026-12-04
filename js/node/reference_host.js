@@ -28,6 +28,9 @@ export function syncReferenceHost(c,canvas,width,height,translateY=0){
         set(header,"overflow","hidden");
         set(header,"opacity","0");
     }
+    const frame=node.querySelector('[data-testid="node-inner-wrapper"]');
+    const body=node.querySelector('[data-part="node-body"]');
+    set(frame,"background","transparent");set(body,"background","transparent");
     set(node,"background","transparent");
     set(node,"borderColor","transparent");
     const rect=canvas.getBoundingClientRect(), sx=rect.width/width,sy=rect.height/height;
@@ -42,11 +45,13 @@ export function syncReferenceHost(c,canvas,width,height,translateY=0){
     const place=(items,rows)=>{
         if(items.length!==rows.length)return;
         items.forEach(({el},i)=>{
-            const old=state.styles.get(el)?.translate??el.style.translate??"";
-            set(el,"translate",old);
+            // Move the entire native slot row so its label, hit target and dot stay together.
+            const target=el.closest?.(".lg-slot")||el;
+            const old=state.styles.get(target)?.translate??target.style.translate??"";
+            set(target,"translate",old);
             const base=el.getBoundingClientRect();
             const dy=(rect.top+(rows[i].y+translateY)*sy-(base.top+base.height/2))/sy;
-            set(el,"translate","0px "+dy+"px");
+            set(target,"translate","0px "+dy+"px");
         });
     };
     place(left,layout.inputs);place(right,layout.outputs);

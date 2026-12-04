@@ -193,7 +193,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         text(d?Math.round(d.width)+" × "+Math.round(d.height):"—",preview.x+preview.w,preview.y+preview.h/2,10,C.muted,400,"right",preview.w);
         // Explicit apply affordance, separate from the preview and output radio.
         const applyRect=rect(370,y+27+(i===1?7:0),26,24);
-        button(r.btn,applyRect,"↵");
+        button(r.btn,applyRect,"Set");
         const controlY=y+(i===1?34:27);
         if(r.dropdown)field(r.dropdown,rect(222,controlY,97,24),p.targetResolution+"p",{arrow:true});
         else slider(r.slider,rect(222,controlY,108,24),r.v,r.min,r.max);
