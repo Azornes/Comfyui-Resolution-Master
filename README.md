@@ -154,7 +154,7 @@ For new image generation:
 
 ## 🎮 Understanding the Controls
 
-The canvas remains visible above three task views: **Size**, **Scale** and **Auto**. Select a view to access its controls without changing the configured values or active automation. The Size view contains both presets and swap/snap controls. The optional Canvas Only focus mode remains available.
+The canvas remains visible above three task views: **Size**, **Scale** and **Auto**. Select a view to access its controls without changing the configured values or active automation. All three views share a stable workspace height. The output mode, factor and configured automatic operations are always shown beneath the workspace. Size contains presets and swap/snap controls. In Nodes 2.0 the task navigation supports Tab, Left/Right, Home/End and native button activation; in classic canvas select a node and use Alt+Shift+1/2/3 (subject to host key routing). The optional Canvas Only focus mode remains available.
 
 ### Size – Swap & snap
 - **⇄ Swap Button**: Swaps width and height values
@@ -172,7 +172,7 @@ The canvas remains visible above three task views: **Size**, **Scale** and **Aut
 - **📷 Megapixels Button**: Scales to target megapixel count
 - **Prioritize Ratio Checkbox**: Preserves the current aspect ratio as the top priority when applying scaling. The final dimensions may be slightly above or below the selected scale, p-value, or megapixel target.
 - **Prioritize Snap Checkbox**: Rounds scaled width and height to multiples of the selected Snap step. Works with manual scale, p-resolution, megapixels, and auto-resize. When both priority checkboxes are enabled, the closest size preserving the exact aspect ratio and Snap divisibility is used. This may differ substantially from the scaling target for unusual aspect ratios. Disabled by default.
-- **Radio Buttons**: Select which scaling mode affects the `rescale_factor` output
+- **Out radio buttons**: Select which scaling mode affects the `rescale_factor` output. Set changes the dimensions immediately. The 16:9 pixel-equivalent resolution target preserves the existing area-based calculation; it is not a short-edge target.
 
 ### Auto – Detection and automation
 - **Auto-detect Toggle**: ON/OFF switch for automatic dimension detection from connected images
@@ -242,7 +242,7 @@ You can customize various parameters by accessing the node's Properties panel in
 ### Focus mode and legacy workflow properties
 - **`section_extraControls_collapsed`**: Canvas Only mode state. When enabled, all extra control sections below the 2D canvas are hidden (default: false)
   - Toggle it with the compact button in the top-right corner of the node title bar.
-- The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. View selection is session-local and defaults to Size.
+- The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. These flags are no longer created for new nodes; old workflows retain their serialized values. View selection is session-local and defaults to Size. Classic workspace height is stored separately as `preferred_workspace_height` after resizing so obsolete accordion heights do not inflate the new layout. Nodes 2.0 uses the fixed workspace height; Canvas Only retains its existing resize behavior.
 
 ### Example: Customizing for 8K Workflow
 1. Right-click on the ResolutionMaster node
