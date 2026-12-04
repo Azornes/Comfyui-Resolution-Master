@@ -17,8 +17,8 @@ test("scaling priority checkboxes share one row and have distinct hit areas", ()
         drawScalingRowBase() {}, calculateScaleFactor() { return 1; }, calculateScalingPreview() {},
         drawCheckbox(ctx, x, y, size, checked) { checkboxes.push({ x, y, size, checked }); }
     };
-    assert.equal(drawingMethods.drawScalingGrid.call(context, ctx, 0), 150);
-    assert.deepEqual(labels, ["Apply", "Target", "Preview", "Factor", "Prioritize ratio", "Prioritize snap"]);
+    assert.equal(drawingMethods.drawScalingGrid.call(context, ctx, 0), 192);
+    assert.deepEqual(labels, ["Prioritize ratio", "Prioritize snap"]);
     assert.equal(checkboxes.length, 2);
     assert.ok(checkboxes.every(box => box.checked && box.x >= 20 && box.x + box.size <= 310));
     assert.equal(checkboxes[0].y, checkboxes[1].y);
