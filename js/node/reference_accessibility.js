@@ -42,7 +42,7 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
             });
             if(!SLIDER[key])el.addEventListener("click",event=>{
                 event.stopPropagation();
-                const r=c.controls[key];if(!r||isManualControlDisabled(key,c.node.properties))return;
+                const r=c.controls[key];if(!r||c._disposed||c.hasLinkedParameter?.()||isManualControlDisabled(key,c.node.properties))return;
                 const box=el.getBoundingClientRect();
                 activateControl(c,key,{clientX:box.left+box.width/2,clientY:box.top+box.height/2});
             });

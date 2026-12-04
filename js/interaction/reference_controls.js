@@ -1,5 +1,6 @@
 export const LABELS=Object.freeze({
     compactToggleBtn:"Expand full workspace",compactHelpBtn:"Show Resolution Master help",
+    widthSlider:"Width",heightSlider:"Height",
     liveHeaderBtn:"Use detected image size",headerLatValueArea:"Select latent format",menuBtn:"Resolution Master options",
     widthValueArea:"Edit output width",heightValueArea:"Edit output height",batchSizeValueArea:"Edit batch size",latValueArea:"Select output latent format",
     categoryDropdown:"Select model profile",presetDropdown:"Select resolution preset",
@@ -14,7 +15,9 @@ export const LABELS=Object.freeze({
 });
 export const BOOLEAN={aspectLockBtn:"aspectLock",preserveScalingRatioCheckbox:"preserveScalingRatio",preserveScalingSnapCheckbox:"preserveScalingSnap",autoDetectToggle:"autoDetect",autoFitCheckbox:"autoFitOnChange",autoResizeCheckbox:"autoResizeOnChange",autoSnapCheckbox:"autoSnapOnChange",customCalcCheckbox:"useCustomCalc"};
 export const RADIO={upscaleRadio:"manual",resolutionRadio:"resolution",megapixelsRadio:"megapixels"};
-export const SLIDER={scaleSlider:["upscaleValue","scaling_slider_min","scaling_slider_max","scaling_slider_step"],megapixelsSlider:["targetMegapixels","megapixels_slider_min","megapixels_slider_max","megapixels_slider_step"]};
+export const SLIDER={scaleSlider:["upscaleValue","scaling_slider_min","scaling_slider_max","scaling_slider_step"],megapixelsSlider:["targetMegapixels","megapixels_slider_min","megapixels_slider_max","megapixels_slider_step"],
+    widthSlider:["valueX","manual_slider_min_w","manual_slider_max_w","manual_slider_step_w"],
+    heightSlider:["valueY","manual_slider_min_h","manual_slider_max_h","manual_slider_step_h"]};
 
 const ACTIONS = Object.freeze({
     menuBtn: ["showReferenceMenu"],

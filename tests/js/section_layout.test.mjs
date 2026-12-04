@@ -53,28 +53,27 @@ test("ratio lock, stepper, unlock and bounds operate on real dimension values",(
     c.setReferenceDimension("height",999999);
     assert.equal(c.heightWidget.value,32768);
 });
-test("legacy accordion preferred height does not inflate reference and resize is retained",()=>{
+test("rendered workspace size is independent of requested native node geometry",()=>{
     const c=Object.assign({},nodeLifecycleMethods,{
-        node:{size:[600,1600],min_size:[560,200],properties:{mode:"Manual",preferred_expanded_height:1600,preferred_workspace_height:900}},
-        collapsedSections:{extraControls:false},isVueNodesMode:()=>false,getManualContentStartY:()=>32
+        node:{size:[600,1600],properties:{mode:"Manual",preferred_expanded_height:1600}},
+        collapsedSections:{extraControls:false},_workspaceSize:[580,770]
     });
     const h=c.calculateNeededHeight();
-    c.ensureMinimumSize();assert.equal(c.node.size[1],h);
-    c.storePreferredHeight(h+60,false);c.ensureMinimumSize();
-    assert.equal(c.node.size[1],h+60);
-    assert.equal(c.node.properties.preferred_reference_height,h+60);
-    assert.equal(c.node.properties.preferred_expanded_height,1600);
+    assert.equal(h,Math.ceil(referenceMinimumHeight(580,2)));
+    assert.deepEqual(c.node.size,[600,1600]);
+    assert.deepEqual(c.getWorkspaceSize(),[580,770]);
+    c.collapsedSections.extraControls=true;
+    assert.equal(c.calculateNeededHeight(),270);
 });
-test("presentation changes preserve every native input index and output name",()=>{
-    const model={name:"model",type:"MODEL",link:7};
-    const image={name:"input_image",type:"IMAGE",link:6};
-    const inputs=[{name:"input_image",type:"IMAGE",link:null},image,model];
-    const outputs=[{name:"width"},{name:""},{name:"rescale_factor"}];
-    const c=Object.assign({},nodeLifecycleMethods,{node:{inputs,outputs,properties:{}},collapsedSections:{}});
-    c.applyCompactSlotLabels();
+test("legacy slot migration repairs names without changing links or slot indexes",()=>{
+    const inputs=[{name:"input_image",type:"IMAGE",link:null},{name:"input_image",type:"IMAGE",link:6},{name:"model",type:"MODEL",link:7}];
+    const outputs=[{name:"width",pos:[600,99]},{name:"",label:" ",pos:[600,139]},{name:"rescale_factor"}];
+    const c=Object.assign({},nodeLifecycleMethods,{node:{inputs,outputs,properties:{}}});
+    c.restoreNativeSlotNames();
     assert.equal(c.node.inputs,inputs);
     assert.deepEqual(c.node.inputs.map(i=>i.link),[null,6,7]);
     assert.deepEqual(outputs.map(o=>o.name),["width","height","rescale_factor"]);
+    assert.ok(outputs.every(o=>!o.pos));
 });
 
 test("metric row anchors map only real outputs, not ratio or megapixels",()=>{

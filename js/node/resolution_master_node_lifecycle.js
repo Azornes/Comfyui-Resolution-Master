@@ -104,9 +104,11 @@ export const nodeLifecycleMethods = {
         const linked=this.hasLinkedParameter();
         const custom=this.workspaceSurface.widget;
         if (custom.hidden!==linked) custom.hidden=linked;
-        for(const widget of this.node.widgets??[]) {
-            if(widget===custom)continue;
-            if(widget.hidden!==!linked)widget.hidden=!linked;
+        const owned=[this.widthWidget,this.heightWidget,this.modeWidget,this.latentTypeWidget,
+            this.autoDetectWidget,this.autoDetectSourceWidget,this.autoDetectWidthWidget,this.autoDetectHeightWidget,
+            this.rescaleModeWidget,this.rescaleValueWidget,this.batchSizeWidget,...Object.values(this.backendFallbackWidgets??{})];
+        for(const widget of owned) {
+            if(widget && widget.hidden!==!linked)widget.hidden=!linked;
         }
         if(linked) {
             this.cancelBackendCalculation?.();
@@ -181,6 +183,7 @@ export const nodeLifecycleMethods = {
 
         chain(node,"onAdded",()=>{
             this._disposed=false;
+            this.workspaceSurface?.resume();
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
@@ -190,6 +193,7 @@ export const nodeLifecycleMethods = {
             this.restoreNativeSlotNames();
             // The host has restored native widget values before this hook.
             this.restoreWidgetState();
+            if(!this.hasLinkedParameter())this.updateRescaleValue?.();
             this.collapsedSections.extraControls=Boolean(node.properties.section_extraControls_collapsed);
             this.prepareAutoDetectWorkflowRestore?.();
             this.customPresetsManager?.loadCustomPresets();
@@ -208,6 +212,7 @@ export const nodeLifecycleMethods = {
             this.cancelBackendCalculation?.();
             this.restoreWidgetState();
             if(this.workspaceSurface&&!this.hasLinkedParameter()) {
+                this.updateRescaleValue?.();
                 if(node.properties.autoDetect)this.startAutoDetect?.();
                 else this.stopAutoDetect?.();
             }
@@ -221,9 +226,9 @@ export const nodeLifecycleMethods = {
         const previous=node.onRemoved;
         node.onRemoved=(...args)=>{
             try {this.disposeWorkspace();}
-            finally {return previous?.apply(node,args);}
+            finally {previous?.apply(node,args);}
         };
-        this.syncBackendFallbackWidgets?.();
+        if(this.workspaceSurface)this.syncBackendFallbackWidgets?.();
     },
     disposeWorkspace() {
         if(this._disposed)return;
@@ -232,11 +237,12 @@ export const nodeLifecycleMethods = {
         this.cancelBackendCalculation?.();
         if(this._canvasUpdateFrame!=null)globalThis.cancelAnimationFrame?.(this._canvasUpdateFrame);
         this._canvasUpdateFrame=null;
+        this._canvasUpdateScheduled=false;
         this.workspaceSurface?.dispose();
         this.closeHelpDialog?.();
         this.searchableDropdown?.hide?.();
         this.aspectRatioSelector?.hide?.();
         this.customValueDialogManager?.closeCustomInputDialog?.();
-        this.presetManagerDialog?.close?.();
+        this.presetManagerDialog?.hide?.();
     }
 };

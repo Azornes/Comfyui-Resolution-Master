@@ -124,6 +124,7 @@ export const canvasMethods = {
     setDimensions(width, height, options = {}) {
         const diagnosticsToken = performanceDiagnostics.start("setDimensions");
         try {
+            if (this._disposed||this.hasLinkedParameter?.()) return false;
             if (!this.validateWidgets()) {
                 this.reportMissingDimensionWidgets('setDimensions');
                 return;

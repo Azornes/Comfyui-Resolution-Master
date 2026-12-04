@@ -37,7 +37,7 @@ export function installWorkspaceWidget(controller) {
     };
     const render = () => {
         frame = null;
-        if (disposed || controller._disposed || !root.isConnected || node.flags?.collapsed) return;
+        if (disposed || controller._disposed || !root.isConnected || node.flags?.collapsed || widget.hidden) return;
         width = currentWidth();
         height = getHeight();
         const scale = Math.max(1, Math.min(3, globalThis.devicePixelRatio || 1));
@@ -99,18 +99,14 @@ export function installWorkspaceWidget(controller) {
         canvas.title = "";
         requestDraw();
     };
-    canvas.addEventListener("pointerdown",onDown);
-    canvas.addEventListener("pointermove",onMove);
-    canvas.addEventListener("pointerup",onUp);
-    canvas.addEventListener("pointercancel",onCancel);
-    canvas.addEventListener("lostpointercapture",onCancel);
-    canvas.addEventListener("pointerleave",onLeave);
+    const listeners={pointerdown:onDown,pointermove:onMove,pointerup:onUp,pointercancel:onCancel,lostpointercapture:onCancel,pointerleave:onLeave};
+    for(const [type,handler] of Object.entries(listeners))canvas.addEventListener(type,handler);
     root.style.height = getHeight()+"px";
     const widget = node.addDOMWidget(WORKSPACE_WIDGET_NAME,WORKSPACE_WIDGET_NAME,root,{
         serialize:false, hideOnZoom:true, margin:0, vueNodeRenderer:"dom",
         getValue:()=>"", setValue:()=>{}, getMinHeight:getHeight, getHeight,
         getMaxHeight:getHeight, onDraw:requestDraw, afterResize:requestDraw,
-        onHide:()=>finish(null)
+        onHide:()=>{finish(null);removeReferenceAccessibility(controller);}
     });
     if (!widget) return null;
     widget.serialize = false;
@@ -119,18 +115,21 @@ export function installWorkspaceWidget(controller) {
     requestDraw();
     return {
         widget,root,requestDraw,
+        resume() {
+            if(!disposed)return;
+            disposed=false;
+            for(const [type,handler] of Object.entries(listeners))canvas.addEventListener(type,handler);
+            observer?.observe(root);
+            requestDraw();
+        },
         dispose() {
             if (disposed) return;
             finish(null);
             disposed=true;
             if (frame !== null) cancelAnimationFrame(frame);
+            frame=null;
             observer?.disconnect();
-            canvas.removeEventListener("pointerdown",onDown);
-            canvas.removeEventListener("pointermove",onMove);
-            canvas.removeEventListener("pointerup",onUp);
-            canvas.removeEventListener("pointercancel",onCancel);
-            canvas.removeEventListener("lostpointercapture",onCancel);
-            canvas.removeEventListener("pointerleave",onLeave);
+            for(const [type,handler] of Object.entries(listeners))canvas.removeEventListener(type,handler);
             removeReferenceAccessibility(controller);
             controller._workspaceSize=null;
         }
