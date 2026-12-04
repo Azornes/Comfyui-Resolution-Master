@@ -31,7 +31,7 @@ export const drawingMethods = {
                 const canvasPadding = this.collapsedSections.extraControls ? 8 : 20;
                 const focus = this.collapsedSections.extraControls;
                 // Keep the output values and the draggable plot in separate columns.
-                const plotWidth = node.size[0] - margin * 2 - (focus ? 0 : 76);
+                const plotWidth = node.size[0] - margin * 2 - (focus ? 0 : 112);
                 this.draw2DCanvas(ctx, margin, currentY, plotWidth, canvasHeight, canvasPadding);
                 currentY += canvasHeight + this.getCanvasInfoGap();
 
@@ -262,6 +262,19 @@ export const drawingMethods = {
             const outputValueRight = node.size[0] - OUTPUT_VALUE_VISUAL_RIGHT_INSET;
             const valueAreaX = outputValueRight - valueAreaWidth;
             const outputValueCenterX = valueAreaX + valueAreaWidth / 2;
+            const labelX = valueAreaX - 6;
+            const lastSlotBottom = y_offset_5 + 18;
+            ctx.save();
+            ctx.fillStyle = UI.inset;
+            ctx.beginPath();
+            ctx.roundRect(Math.max(0, valueAreaX - 49), Math.max(0, y_offset_1 - valueAreaHeight / 2 - 1), valueAreaWidth + 49, lastSlotBottom - Math.max(0, y_offset_1 - valueAreaHeight / 2 - 1), UI.radius);
+            ctx.fill();
+            ctx.font = "10px system-ui, sans-serif";
+            ctx.fillStyle = UI.muted;
+            ctx.textAlign = "right";
+            ctx.textBaseline = "middle";
+            ["Width", "Height", "Factor", "Batch", "Latent"].forEach((label, index) => ctx.fillText(label, labelX, slotCenters[index], 42));
+            ctx.restore();
             this.drawOutputValueArea(ctx, 'widthValueArea', valueAreaX, y_offset_1 - valueAreaHeight/2,
                 valueAreaWidth, valueAreaHeight, this.widthWidget.value.toString(), y_offset_1,
                 [136, 153, 255], "#89F", "#89F");
