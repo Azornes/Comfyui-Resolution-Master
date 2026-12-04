@@ -52,9 +52,9 @@ export const tooltips = {
     compactHelpBtn: "Open shortcuts and the project link.",
     
     // Task navigation
-    view_size: "Choose a model or size preset, swap dimensions, and configure the snap step.",
-    view_scale: "Apply scaling targets or select the Rescale Factor output.",
-    view_auto: "Configure image detection and automatic processing.",
+    view_size: "Choose a model or size preset, swap dimensions, and configure the snap step. Classic canvas: Alt+Shift+1.",
+    view_scale: "Set applies dimensions; Out selects the Rescale Factor output. Resolution uses a 16:9 pixel equivalent. Classic canvas: Alt+Shift+2.",
+    view_auto: "Configure image detection and automatic processing. Classic canvas: Alt+Shift+3.",
     extraControlsHeader: "Switch between workspace and canvas-only focus view."
 };
 
