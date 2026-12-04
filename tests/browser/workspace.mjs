@@ -1,3 +1,4 @@
+import { compareReference } from "./approved-reference.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -69,6 +70,26 @@ try {
         }
         assert.ok(c.canvas2d.x+c.canvas2d.w+8<c.widthValueArea.x);
         assert.ok(c.categoryDropdown.x<c.scaleSlider.x&&c.scaleSlider.x<c.autoFitBtn.x);
+        // Compare the actual rendered pixels with the owner-approved reference's
+        // sampled visual fingerprint at every supported width, not just hit boxes.
+        const samples=await page.evaluate(()=>{
+            const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
+            const scale=canvas.width/ctrl.node.size[0],start=(ctrl.getManualContentStartY()+1)*scale;
+            const crop={x:Math.round(scale),y:Math.round(start),w:canvas.width-2*Math.round(scale),h:canvas.height-Math.round(start)-Math.round(scale)};
+            const {data}=ctx.getImageData(crop.x,crop.y,crop.w,crop.h);
+            const out=[];
+            for(let y=0;y<21;y++)for(let x=0;x<16;x++){
+                const sum=[0,0,0];let count=0;
+                for(let py=Math.floor(y*crop.h/21);py<Math.floor((y+1)*crop.h/21);py++)for(let px=Math.floor(x*crop.w/16);px<Math.floor((x+1)*crop.w/16);px++){
+                    const i=(py*crop.w+px)*4;for(let c=0;c<3;c++)sum[c]+=data[i+c];count++;
+                }
+                out.push(...sum.map(v=>v/count));
+            }
+            return out;
+        });
+        const comparison=compareReference(samples);
+        console.log("Approved reference fingerprint",width,comparison);
+        assert.ok(comparison.mean<8 && comparison.regions.every(v=>v<12),JSON.stringify(comparison));
         await page.locator("canvas").screenshot({path:"browser-artifacts/reference-"+width+".png"});
     }
     await page.evaluate(()=>{ctrl.node.size[0]=600;render();});

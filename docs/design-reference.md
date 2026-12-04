@@ -23,3 +23,5 @@ M04 first live host: pinned ComfyUI started, backend schema and classic renderer
 
 ## Follow-up review remediation
 R01–R10 are tracked as open until a new full host run and screenshot inspection. Shared metric-row geometry, explicit scale apply control, persistent ratio math, truthful status (including unverified model), typography and tooltip cleanup are implemented in the first remediation batch. The exact original PNG remains in the owner's Library; do not replace it with a synthesized copy.
+
+R08: removed retired tab renderer, navigation module, obsolete drawing helpers and their tests; retained active focus/slider rendering. R09/R10: committed a compact 16×21 RGB fingerprint derived directly from the original PNG, with its verified SHA-256 and crop. Browser tests now compare actual pixel samples by region at each supported width. This is a coarse layout/palette regression gate, not a claim of full pixel parity. The original 1.6MB PNG cannot be transferred through the current GitHub connector's file-bytes interface; it remains in the owner's Library. A full reference PNG commit is still required.
