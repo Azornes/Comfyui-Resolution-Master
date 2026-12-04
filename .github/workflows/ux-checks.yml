@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-default-type=module --test tests/js/*.test.mjs
+      - run: node --experimental-default-type=module --experimental-test-module-mocks --test tests/js/*.test.mjs
   python:
     runs-on: ubuntu-latest
     steps:
