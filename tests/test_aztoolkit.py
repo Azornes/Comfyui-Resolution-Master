@@ -95,6 +95,16 @@ class ResolutionMasterTests(unittest.TestCase):
         values.update(overrides)
         return values
 
+    def test_connected_model_checks_actual_latent_format(self):
+        compatible = SimpleNamespace(model=SimpleNamespace(latent_format=SimpleNamespace(latent_channels=4, spacial_downscale_ratio=8)))
+        result = self.node_class.execute(**self.execute_kwargs(model=compatible))
+        self.assertEqual(result.values[-1]["samples"]["shape"], [2, 4, 96, 128])
+        incompatible = SimpleNamespace(model=SimpleNamespace(latent_format=SimpleNamespace(latent_channels=128, spacial_downscale_ratio=16)))
+        with self.assertRaisesRegex(ValueError, "128 latent channels"):
+            self.node_class.execute(**self.execute_kwargs(model=incompatible))
+        result = self.node_class.execute(**self.execute_kwargs(model=incompatible, latent_type="latent_128x16"))
+        self.assertEqual(result.values[-1]["samples"]["shape"], [2, 128, 48, 64])
+
     def test_detect_image_dimensions_supports_hwc_and_bhwc(self):
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((600, 800, 3))), (800, 600))
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((2, 600, 800, 3))), (800, 600))
