@@ -360,11 +360,11 @@ export const drawingMethods = {
         let x = margin;
 
         this.controls.swapBtn = { x, y, w: buttonWidth, h: 28 };
-        this.drawButton(ctx, x, y, buttonWidth, 28, this.icons.swap, this.hoverElement === 'swapBtn', false, "Swap", true);
+        this.drawButton(ctx, x, y, buttonWidth, 28, "Swap", this.hoverElement === 'swapBtn');
         x += buttonWidth + gap;
 
         this.controls.snapBtn = { x, y, w: buttonWidth, h: 28 };
-        this.drawButton(ctx, x, y, buttonWidth, 28, this.icons.snap, this.hoverElement === 'snapBtn', false, "Snap", true);
+        this.drawButton(ctx, x, y, buttonWidth, 28, "Snap", this.hoverElement === 'snapBtn');
         x += buttonWidth + snapSliderGap;
 
         const sliderX = x;
@@ -735,11 +735,12 @@ export const drawingMethods = {
     drawPresetSection(ctx, y) {
         const props = this.node.properties;
         const x = 20, w = this.node.size[0] - 40, gap = 8, h = 28;
-        const manageX = x + w - h;
-        this.controls.categoryDropdown = { x, y, w: w - h - gap, h };
-        this.drawDropdown(ctx, x, y, w - h - gap, h, props.selectedCategory || "Choose model profile", this.hoverElement === "categoryDropdown");
-        this.controls.managePresetsBtn = { x: manageX, y, w: h, h };
-        this.drawButton(ctx, manageX, y, h, h, this.icons.settings, this.hoverElement === "managePresetsBtn");
+        const manageWidth = 58;
+        const manageX = x + w - manageWidth;
+        this.controls.categoryDropdown = { x, y, w: w - manageWidth - gap, h };
+        this.drawDropdown(ctx, x, y, w - manageWidth - gap, h, props.selectedCategory || "Choose model profile", this.hoverElement === "categoryDropdown");
+        this.controls.managePresetsBtn = { x: manageX, y, w: manageWidth, h };
+        this.drawButton(ctx, manageX, y, manageWidth, h, "Manage", this.hoverElement === "managePresetsBtn");
         if (props.selectedCategory) {
             this.controls.presetDropdown = { x, y: y + 50, w, h };
             this.drawDropdown(ctx, x, y + 50, w, h, props.selectedPreset || "Choose resolution preset", this.hoverElement === "presetDropdown");
@@ -914,7 +915,7 @@ export const drawingMethods = {
                     ctx.fillText(text, textX, y + h / 2 + 1);
                 } else {
                     ctx.textAlign = "center";
-                    ctx.fillText(text, x + w / 2 + textOffset, y + h / 2 + 1);
+                    ctx.fillText(text, x + w / 2 + textOffset, y + h / 2, Math.max(1, w - h - 8));
                 }
             }
         }
@@ -1007,12 +1008,11 @@ export const drawingMethods = {
         ctx.stroke();
 
         if (checked) {
-            ctx.fillStyle = disabled ? UI.disabled : UI.accent;
             ctx.beginPath();
             ctx.moveTo(x + 4, y + size / 2);
             ctx.lineTo(x + size / 2 - 1, y + size - 4);
             ctx.lineTo(x + size - 4, y + 4);
-            ctx.strokeStyle = "#fff";
+            ctx.strokeStyle = disabled ? UI.disabled : UI.accent;
             ctx.lineWidth = 2;
             ctx.stroke();
         }
@@ -1025,7 +1025,7 @@ export const drawingMethods = {
         ctx.fillStyle = isOn ? UI.accentSurface : hover ? UI.hover : UI.control;
         ctx.fill();
 
-        ctx.strokeStyle = hover ? "rgba(255, 255, 255, 0.32)" : "rgba(0, 0, 0, 0.36)";
+        ctx.strokeStyle = hover ? UI.accent : UI.border;
         ctx.stroke();
 
         const knobX = isOn ? x + w - h + 2 : x + 2;
@@ -1036,7 +1036,7 @@ export const drawingMethods = {
         ctx.fill();
 
         ctx.fillStyle = "#fff";
-        ctx.font = "bold 11px Arial";
+        ctx.font = UI.label;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const textOffset = isOn ? -(h * 0.25) : (h * 0.25);
