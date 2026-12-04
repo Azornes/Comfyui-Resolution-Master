@@ -1,3 +1,4 @@
+import { activateControl, isSliderControl } from "./reference_controls.js";
 import { editDimensions } from "../canvas/reference_dimensions.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
@@ -199,47 +200,13 @@ export const interactionMethods = {
                 log.debug(`Mouse down on control: ${key} at (${relX}, ${relY})`);
 
                 if (isManualControlDisabled(key, props)) return true;
-                if(key==="menuBtn"){this.showReferenceMenu(e);return true;}
-                if(key==="snapStepDropdown"){this.showReferenceSnapMenu(e);return true;}
-                if (key.endsWith('Btn') || key === 'detectedInfo') {
-                    this.handleButtonClick(key);
-                    return true;
-                }
-                if (key.endsWith('Slider')) {
+                if (isSliderControl(key)) {
                     node.capture = key;
                     this.captureNodePointer(canvas);
                     this.updateSliderValue(key, relX - this.controls[key].x, this.controls[key].w);
                     return true;
                 }
-                if (key.endsWith('Dropdown')) {
-                    this.showDropdownMenu(key, e);
-                    return true;
-                }
-                if (key.endsWith('Toggle')) {
-                    this.handleToggleClick(key);
-                    return true;
-                }
-                if (key.endsWith('Checkbox')) {
-                    this.handleCheckboxClick(key);
-                    return true;
-                }
-                if (key.endsWith('Radio')) {
-                    this.handleRadioClick(key);
-                    return true;
-                }
-                if (key.endsWith('ValueArea')) {
-                    log.debug(`Detected ValueArea click: ${key}`);
-                    if (key === 'latValueArea' || key === 'headerLatValueArea') {
-                        this.showLatentTypeSelector(e);
-                    } else {
-                        this.customValueDialogManager.showCustomValueDialog(({baseWidthValueArea:"widthValueArea",baseHeightValueArea:"heightValueArea"})[key]||key, e);
-                    }
-                    return true;
-                }
-                if (key === 'extraControlsHeader') {
-                    this.handleSectionHeaderClick(key);
-                    return true;
-                }
+                if (activateControl(this,key,e)) return true;
             }
         }
 
@@ -287,7 +254,7 @@ export const interactionMethods = {
                 return true;
             }
 
-            if (node.capture.endsWith('Slider')) {
+            if (isSliderControl(node.capture)) {
                 const control = this.controls[node.capture];
                 if (control) {
                     this.updateSliderValue(node.capture, relX - control.x, control.w);
@@ -320,7 +287,7 @@ export const interactionMethods = {
             }
             for (const element in this.controls) {
                 if (!newHover
-                    && !element.endsWith('Slider')
+                    && !isSliderControl(element)
                     && element !== 'canvas2dRightHandle' && element !== 'canvas2dTopHandle' &&
                     this.isPointInControl(relX, relY, this.controls[element])) {
                     newHover = element;

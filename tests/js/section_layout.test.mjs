@@ -96,11 +96,11 @@ test("coprime sizes can grow under persistent lock without ratio drift",async()=
 });
 test("status is not ready for stale detection or unverified connected model",async()=>{
     const {referenceStatus}=await import("../../js/drawing/reference_status.js");
-    const c={node:{properties:{autoDetect:true,rescaleValue:1},inputs:[]},detectedDimensions:{width:1024,height:768},getAutoDetectLiveStatus:()=>({text:"Live: no input"})};
+    const c={node:{properties:{autoDetect:true,rescaleValue:1},inputs:[]},detectedDimensions:{width:1024,height:768},getAutoDetectLiveStatus:()=>({code:"disconnected",text:"irrelevant"})};
     assert.equal(referenceStatus(c,1024,768).available,false);
     c.node.inputs=[{name:"model",link:0}];
     assert.equal(referenceStatus(c,1024,768).footer,"Model unchecked");
-    c.node.inputs=[{name:"input_image",link:0}];c.getAutoDetectLiveStatus=()=>({text:"Live: backend cache"});
+    c.node.inputs=[{name:"input_image",link:0}];c.getAutoDetectLiveStatus=()=>({code:"cached",text:"localized label"});
     assert.equal(referenceStatus(c,1024,768).label,"Cached");
     assert.equal(referenceStatus(c,1024,768).live,false);
 });
@@ -111,4 +111,15 @@ test("odd image dimensions keep their output values but report latent flooring",
     assert.equal(referenceStatus(c,1025,769).footer,"Latent floor");
     assert.equal(referenceStatus(c,1025,769).green,false);
     assert.equal(referenceStatus(c,8,8).valid,false);
+});
+
+test("semantic control actions do not require mouse coordinates or hit testing",async()=>{
+    const {activateControl}=await import("../../js/interaction/reference_controls.js");
+    const calls=[];
+    const c={handleButtonClick:key=>calls.push(key),handleRadioClick:key=>calls.push(key),customValueDialogManager:{showCustomValueDialog:key=>calls.push(key)}};
+    assert.equal(activateControl(c,"aspectLockBtn"),true);
+    assert.equal(activateControl(c,"resolutionRadio"),true);
+    assert.equal(activateControl(c,"baseWidthValueArea"),true);
+    assert.equal(activateControl(c,"notAControl"),false);
+    assert.deepEqual(calls,["aspectLockBtn","resolutionRadio","widthValueArea"]);
 });

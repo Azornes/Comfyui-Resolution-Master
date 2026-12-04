@@ -421,6 +421,7 @@ export const autoDetectMethods = {
     getAutoDetectLiveStatus() {
         if (!isInputConnected(this.node, findInputIndex(this.node, "input_image"))) {
             return {
+                code: "disconnected",
                 text: "Live: no input",
                 color: [150, 150, 150],
                 textColor: "#999"
@@ -431,6 +432,7 @@ export const autoDetectMethods = {
         const previewDimensions = getSourceDimensions(sourceNode);
         if (shouldSuppressBackendFallback(sourceNode)) {
             return {
+                code: "empty",
                 text: "Live: no selection",
                 color: [150, 150, 150],
                 textColor: "#aaa"
@@ -438,6 +440,7 @@ export const autoDetectMethods = {
         }
         if (previewDimensions?.liveChangeTracking) {
             return {
+                code: "live",
                 text: "Live: supported",
                 color: [95, 255, 95],
                 textColor: "#5f5"
@@ -445,6 +448,7 @@ export const autoDetectMethods = {
         }
         if (previewDimensions) {
             return {
+                code: "size",
                 text: "Live: size only",
                 color: [255, 205, 95],
                 textColor: "#fc5"
@@ -452,13 +456,15 @@ export const autoDetectMethods = {
         }
         if (this.detectedDimensions?.source === "backend") {
             return {
+                code: "cached",
                 text: "Live: backend cache",
                 color: [120, 190, 255],
                 textColor: "#8cf"
             };
         }
         return {
-            text: "Live: after run",
+            code: "waiting",
+                text: "Live: after run",
             color: [150, 150, 150],
             textColor: "#aaa"
         };

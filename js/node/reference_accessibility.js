@@ -1,20 +1,5 @@
 import { isManualControlDisabled } from "../drawing/section_layout.js";
-const LABELS=Object.freeze({
-    liveHeaderBtn:"Use detected image size",headerLatValueArea:"Select latent format",menuBtn:"Resolution Master options",
-    widthValueArea:"Edit output width",heightValueArea:"Edit output height",batchSizeValueArea:"Edit batch size",latValueArea:"Select output latent format",
-    categoryDropdown:"Select model profile",presetDropdown:"Select resolution preset",
-    baseWidthValueArea:"Edit base width",baseHeightValueArea:"Edit base height",baseWidthUpBtn:"Increase width",baseWidthDownBtn:"Decrease width",baseHeightUpBtn:"Increase height",baseHeightDownBtn:"Decrease height",
-    aspectLockBtn:"Lock aspect ratio",swapBtn:"Swap dimensions",snapStepDropdown:"Select snap step or apply snap",
-    upscaleRadio:"Use multiplier for output factor",resolutionRadio:"Use target resolution for output factor",megapixelsRadio:"Use megapixels for output factor",
-    scaleSlider:"Multiplier",megapixelsSlider:"Target megapixels",resolutionDropdown:"Target resolution",scaleValueArea:"Edit multiplier",resolutionValueArea:"Edit resolution factor",megapixelsValueArea:"Edit target megapixels",
-    scaleBtn:"Apply multiplier",resolutionBtn:"Apply target resolution",megapixelsBtn:"Apply target megapixels",
-    preserveScalingRatioCheckbox:"Prioritize ratio during scaling",preserveScalingSnapCheckbox:"Prioritize snap during scaling",
-    autoDetectToggle:"Detect connected image",detectedInfo:"Apply detected dimensions",
-    autoFitBtn:"Fit to preset now",autoFitCheckbox:"Automatically fit to preset",autoResizeBtn:"Resize now",autoResizeCheckbox:"Automatically resize",autoSnapBtn:"Snap now",autoSnapCheckbox:"Automatically snap",autoCalcBtn:"Apply model rules now",customCalcCheckbox:"Automatically apply model rules"
-});
-const BOOLEAN={aspectLockBtn:"aspectLock",preserveScalingRatioCheckbox:"preserveScalingRatio",preserveScalingSnapCheckbox:"preserveScalingSnap",autoDetectToggle:"autoDetect",autoFitCheckbox:"autoFitOnChange",autoResizeCheckbox:"autoResizeOnChange",autoSnapCheckbox:"autoSnapOnChange",customCalcCheckbox:"useCustomCalc"};
-const RADIO={upscaleRadio:"manual",resolutionRadio:"resolution",megapixelsRadio:"megapixels"};
-const SLIDER={scaleSlider:["upscaleValue","scaling_slider_min","scaling_slider_max","scaling_slider_step"],megapixelsSlider:["targetMegapixels","megapixels_slider_min","megapixels_slider_max","megapixels_slider_step"]};
+import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/reference_controls.js";
 export function removeReferenceAccessibility(c){
     const state=c._referenceAccessibility;if(!state)return;
     state.root.remove();
@@ -23,7 +8,7 @@ export function removeReferenceAccessibility(c){
 }
 export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
     const host=canvas?.parentElement,doc=canvas?.ownerDocument;
-    if(!host?.append||!doc?.createElement||!c.controls?.menuBtn||c.node.flags?.collapsed){removeReferenceAccessibility(c);return;}
+    if(!host?.append||!doc?.createElement||!Object.keys(c.controls??{}).length||c.node.flags?.collapsed){removeReferenceAccessibility(c);return;}
     let state=c._referenceAccessibility;
     if(!state||state.host!==host||state.canvas!==canvas){
         removeReferenceAccessibility(c);
@@ -58,10 +43,8 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
             if(!SLIDER[key])el.addEventListener("click",event=>{
                 event.stopPropagation();
                 const r=c.controls[key];if(!r||isManualControlDisabled(key,c.node.properties))return;
-                const box=canvas.getBoundingClientRect();
-                const clientX=box.left+(r.x+r.w/2)*box.width/state.width;
-                const clientY=box.top+(r.y+r.h/2+state.translateY)*box.height/state.height;
-                c.handleMouseDown({canvasX:c.node.pos[0]+r.x+r.w/2,canvasY:c.node.pos[1]+r.y+r.h/2,clientX,clientY,preventDefault(){},stopPropagation(){}},null,c.app?.canvas);
+                const box=el.getBoundingClientRect();
+                activateControl(c,key,{clientX:box.left+box.width/2,clientY:box.top+box.height/2});
             });
             state.root.append(el);state.items.set(key,el);
         }

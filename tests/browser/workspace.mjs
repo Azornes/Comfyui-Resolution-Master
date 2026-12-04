@@ -27,7 +27,7 @@ try {
             widthWidget: {value:1024}, heightWidget: {value:768}, batchSizeWidget:{value:1}, latentTypeWidget:{value:"latent_4x8"},
             collapsedSections:{extraControls:false}, controls:{}, icons:{}, tooltips,
             detectedDimensions:{width:1024,height:768},
-            getAutoDetectLiveStatus(){return {text:"Live: supported",textColor:"#9bd5bb"};},
+            getAutoDetectLiveStatus(){return {code:"live",text:"Live: supported",textColor:"#9bd5bb"};},
             syncBackendFallbackWidgets(){},
             calculateScaleFactor(mode){return calculateScaleFactor(this.widthWidget.value,this.heightWidget.value,this.node.properties,mode);},
             calculateScalingPreview(mode){const p=this.node.properties;return calculateScaledDimensions(this.widthWidget.value,this.heightWidget.value,this.calculateScaleFactor(mode),p.preserveScalingRatio,p.preserveScalingSnap,p.snapValue);},
