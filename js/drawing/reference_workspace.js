@@ -190,7 +190,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         const preview=rect(i===1?294:316,y+(i===1?19:0),i===1?102:80,18);
         register(r.btn,preview);
         text(d?"→ "+Math.round(d.width)+" × "+Math.round(d.height):"→ —",preview.x+preview.w,preview.y+preview.h/2,10,hovered(r.btn)?C.lavender:C.muted,500,"right",preview.w);
-        const controlY=y+(i===1?38:27);
+        const controlY=y+(i===1?34:27);
         if(r.dropdown)field(r.dropdown,rect(222,controlY,108,24),p.targetResolution+"p",{arrow:true});
         else slider(r.slider,rect(222,controlY,108,24),r.v,r.min,r.max);
         field(r.value,rect(340,controlY,56,24),r.display);
