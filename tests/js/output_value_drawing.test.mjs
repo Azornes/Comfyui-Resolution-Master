@@ -112,7 +112,9 @@ test("editable outputs have persistent pills while rescale factor remains plain 
         for (const control of Object.values(controller.controls)) {
             assert.equal(control.x + control.w, 318);
         }
-        for (const entry of ctx.text) {
+        const outputLabels = ["Width", "Height", "Factor", "Batch", "Latent"];
+        assert.deepEqual(ctx.text.filter(entry => outputLabels.includes(entry.value)).map(entry => entry.value), outputLabels);
+        for (const entry of ctx.text.filter(entry => !outputLabels.includes(entry.value))) {
             assert.equal(entry.x, 297);
         }
         const widthText = ctx.text.find(entry => entry.value === "1216");
