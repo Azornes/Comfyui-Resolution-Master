@@ -526,7 +526,7 @@ export const drawingMethods = {
             checkboxX += widths[index] + optionGap;
         });
 
-        return VIEW_BODY_HEIGHT;
+        return 192;
     },
 
     drawAutoDetectSection(ctx, y) {
