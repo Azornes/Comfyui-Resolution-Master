@@ -294,11 +294,13 @@ export class CustomValueDialogManager {
         } else if (propertyName === 'width') {
             const newWidth = Math.round(value);
             const currentHeight = this.rm.heightWidget ? this.rm.heightWidget.value : props.valueY;
-            this.rm.setDimensions(newWidth, currentHeight);
+            if(this.rm.setReferenceDimension) this.rm.setReferenceDimension("width",newWidth);
+            else this.rm.setDimensions(newWidth,currentHeight);
         } else if (propertyName === 'height') {
             const newHeight = Math.round(value);
             const currentWidth = this.rm.widthWidget ? this.rm.widthWidget.value : props.valueX;
-            this.rm.setDimensions(currentWidth, newHeight);
+            if(this.rm.setReferenceDimension) this.rm.setReferenceDimension("height",newHeight);
+            else this.rm.setDimensions(currentWidth,newHeight);
         } else if (propertyName === 'batch_size') {
             const newBatchSize = Math.max(1, Math.min(4096, Math.round(value)));
             props.batch_size = newBatchSize;
@@ -308,6 +310,8 @@ export class CustomValueDialogManager {
         }
         
         this.closeCustomInputDialog();
+        this.rm.syncBackendFallbackWidgets?.();
+        this.rm.updateRescaleValue?.();
         this.rm.requestCanvasUpdate(true);
         
         log.debug(`Applied custom ${valueType}: ${value}`);
