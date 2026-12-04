@@ -1,3 +1,4 @@
+import { MANUAL_SECTIONS, SECTION_HEADER_HEIGHT, sectionSummary } from "./section_layout.js";
 import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
 import { formatClosestPResolution } from "../scaling/scaling_math.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
@@ -27,12 +28,12 @@ export const drawingMethods = {
             if (props.mode === "Manual") {
                 this.controls = {};
 
-                const collapsibleSection = (title, sectionKey, drawContent) => {
-                    const contentHeight = drawContent(ctx, currentY + 25, true);
-                    const sectionInfo = this.drawCollapsibleSection(ctx, title, sectionKey, margin, currentY, node.size[0] - margin * 2, contentHeight);
+                const collapsibleSection = (section) => {
+                    const sectionInfo = this.drawCollapsibleSection(ctx, section.title, section.key,
+                        margin, currentY, node.size[0] - margin * 2, section.height);
 
                     if (!sectionInfo.isCollapsed) {
-                        drawContent(ctx, sectionInfo.contentStartY, false);
+                        this[section.draw](ctx, sectionInfo.contentStartY);
                     }
 
                     currentY += sectionInfo.totalHeight + spacing;
@@ -55,27 +56,8 @@ export const drawingMethods = {
                 this.drawInfoText(ctx, infoY);
                 currentY += 15 + spacing;
 
-                if (this.collapsedSections.extraControls) {
-                } else {
-                    collapsibleSection("Actions", "actions", (ctx, y, preview) => {
-                        if (!preview) this.drawPrimaryControls(ctx, y);
-                        return 30;
-                    });
-
-                    collapsibleSection("Scaling", "scaling", (ctx, y, preview) => {
-                        if (!preview) return this.drawScalingGrid(ctx, y);
-                        return 130;
-                    });
-
-                    collapsibleSection("Auto-Detect", "autoDetect", (ctx, y, preview) => {
-                        if (!preview) return this.drawAutoDetectSection(ctx, y);
-                        return 110;
-                    });
-
-                    collapsibleSection("Presets", "presets", (ctx, y, preview) => {
-                        if (!preview) return this.drawPresetSection(ctx, y);
-                        return 30;
-                    });
+                if (!this.collapsedSections.extraControls) {
+                    MANUAL_SECTIONS.forEach(collapsibleSection);
                     if (props.showCalcInfo && props.selectedCategory) {
                         const messageHeight = this.drawInfoMessage(ctx, currentY);
                         if (messageHeight > 0) {
@@ -118,7 +100,7 @@ export const drawingMethods = {
 
     drawCollapsibleSection(ctx, title, sectionKey, x, y, w, contentHeight) {
         const isCollapsed = this.collapsedSections[sectionKey] || false;
-        const headerHeight = 25;
+        const headerHeight = SECTION_HEADER_HEIGHT;
         const totalHeight = isCollapsed ? headerHeight : headerHeight + contentHeight;
         ctx.fillStyle = SECTION_BACKGROUND_COLOR;
         ctx.strokeStyle = "rgba(255,255,255,0.1)";
@@ -136,15 +118,21 @@ export const drawingMethods = {
             ctx.roundRect(x, y, w, headerHeight, 6);
             ctx.fill();
         }
-        const arrow = isCollapsed ? "▶" : "▼";
-        const titleText = `${arrow} ${title}`;
-
-        ctx.fillStyle = this.hoverElement === headerControl ? "#fff" : "#ccc";
-        ctx.font = "bold 12px Arial";
-        ctx.textAlign = "center";
+        const arrow = isCollapsed ? "▸" : "▾";
+        const summary = isCollapsed ? sectionSummary(sectionKey, this.node.properties) : "";
+        const titleWidth = w - 24 - (summary ? 96 : 0);
+        ctx.fillStyle = this.hoverElement === headerControl ? "#fff" : "#e4e4e7";
+        ctx.font = "600 12px system-ui, sans-serif";
+        ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-
-        ctx.fillText(titleText, x + w / 2, y + headerHeight / 2);
+        ctx.fillText(arrow, x + 8, y + headerHeight / 2);
+        ctx.fillText(title, x + 24, y + headerHeight / 2, titleWidth - 8);
+        if (summary) {
+            ctx.fillStyle = "#b5bac5";
+            ctx.font = "11px system-ui, sans-serif";
+            ctx.textAlign = "right";
+            ctx.fillText(summary, x + w - 9, y + headerHeight / 2, 88);
+        }
 
         return { totalHeight, isCollapsed, contentStartY: y + headerHeight };
     },
@@ -560,7 +548,7 @@ export const drawingMethods = {
         const margin = 20;
         const availableWidth = this.node.size[0] - margin * 2;
         const gap = 8;
-        const btnWidth = 50;
+        const btnWidth = 64;
         const valueWidth = 45;
         const previewWidth = 70;
         const radioWidth = 18;
@@ -581,9 +569,22 @@ export const drawingMethods = {
     drawScalingGrid(ctx, y) {
         const margin = 20;
         const props = this.node.properties;
+        const layout = this.getScalingRowLayout();
+        const targetX = margin + layout.btnWidth + layout.gap;
+        const previewX = targetX + layout.sliderWidth + layout.valueWidth + 2 * layout.gap;
+        ctx.font = "10px system-ui, sans-serif";
+        ctx.fillStyle = "#b5bac5";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Apply", margin, y + 9);
+        ctx.fillText("Target", targetX, y + 9);
+        ctx.fillText("Preview", previewX, y + 9);
+        ctx.textAlign = "center";
+        ctx.fillText("Use", margin + layout.availableWidth - layout.radioWidth / 2, y + 9);
+        y += 20;
         this.drawScalingRowBase(ctx, margin, y, {
             buttonControl: 'scaleBtn', mainControl: 'scaleSlider', radioControl: 'upscaleRadio',
-            controlType: 'slider', icon: this.icons.upscale, valueProperty: 'upscaleValue',
+            controlType: 'slider', label: 'Scale ×', icon: this.icons.upscale, valueProperty: 'upscaleValue',
             min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step,
             displayValue: formatScaling(props.upscaleValue, props.scaling_slider_step),
             previewDimensions: this.calculateScalingPreview('manual'),
@@ -592,7 +593,7 @@ export const drawingMethods = {
         const resScale = this.calculateScaleFactor('resolution');
         this.drawScalingRowBase(ctx, margin, y + 35, {
             buttonControl: 'resolutionBtn', mainControl: 'resolutionDropdown', radioControl: 'resolutionRadio',
-            controlType: 'dropdown', icon: this.icons.resolution, selectedText: `${props.targetResolution}p`,
+            controlType: 'dropdown', label: 'Scale p', icon: this.icons.resolution, selectedText: `${props.targetResolution}p`,
             displayValue: `×${resScale.toFixed(2)}`,
             previewDimensions: this.calculateScalingPreview('resolution'),
             rescaleMode: 'resolution'
@@ -600,7 +601,7 @@ export const drawingMethods = {
         const mpScale = this.calculateScaleFactor('megapixels');
         this.drawScalingRowBase(ctx, margin, y + 70, {
             buttonControl: 'megapixelsBtn', mainControl: 'megapixelsSlider', radioControl: 'megapixelsRadio',
-            controlType: 'slider', icon: this.icons.megapixels, valueProperty: 'targetMegapixels',
+            controlType: 'slider', label: 'Scale MP', icon: this.icons.megapixels, valueProperty: 'targetMegapixels',
             min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step,
             displayValue: formatMegapixels(props.targetMegapixels, props.megapixels_slider_step),
             previewDimensions: this.calculateScalingPreview('megapixels'),
@@ -620,7 +621,7 @@ export const drawingMethods = {
         const groupWidth = widths[0] + widths[1] + optionGap;
         let checkboxX = margin + (this.node.size[0] - margin * 2 - groupWidth) / 2;
         options.forEach((option, index) => {
-            this.controls[option.control] = { x: checkboxX, y: ratioY + 3, w: checkboxSize, h: checkboxSize };
+            this.controls[option.control] = { x: checkboxX, y: ratioY + 3, w: widths[index], h: checkboxSize };
             this.drawCheckbox(ctx, checkboxX, ratioY + 3, checkboxSize, option.checked, this.hoverElement === option.control);
             ctx.fillStyle = this.hoverElement === option.control ? "#5af" : "#ccc";
             ctx.textAlign = "left";
@@ -629,7 +630,7 @@ export const drawingMethods = {
             checkboxX += widths[index] + optionGap;
         });
 
-        return 130;
+        return 150;
     },
 
     drawAutoDetectSection(ctx, y) {
@@ -680,61 +681,44 @@ export const drawingMethods = {
 
         currentY += 35;
 
-        const actionGap = 8;
-        const rowGap = 6;
-        const actionWidth = (availableWidth - actionGap) / 2;
-        const actionButtonWidth = actionWidth - checkboxWidth - 4;
-        const smartToggleWidth = 56;
-        const showToggleWidth = 56;
-        const actionTextOffset = 8;
-        const calcEnabled = !!props.selectedCategory;
+        // A button performs an operation now; the right column configures future detections.
+        const buttonWidth = Math.floor(availableWidth * 0.39);
+        const autoWidth = 42;
+        const autoX = margin + availableWidth - autoWidth;
+        const optionX = margin + buttonWidth + 8;
+        const optionWidth = autoX - optionX - 8;
+        ctx.font = "10px system-ui, sans-serif";
+        ctx.fillStyle = "#b5bac5";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Run now", margin, currentY + 9);
+        ctx.fillText("Options", optionX, currentY + 9);
+        ctx.textAlign = "center";
+        ctx.fillText("Auto", autoX + autoWidth / 2, currentY + 9);
+        currentY += 20;
+
         const actions = [
-            { button: 'autoFitBtn', checkbox: 'autoFitCheckbox', icon: this.icons.autoFit, label: 'Fit', checked: props.autoFitOnChange, disabled: !props.selectedCategory, col: 0, row: 0, showSmartToggle: true },
-            { button: 'autoResizeBtn', checkbox: 'autoResizeCheckbox', icon: this.icons.autoResize, label: 'Resize', checked: props.autoResizeOnChange, disabled: false, col: 0, row: 1 },
-            { button: 'autoSnapBtn', checkbox: 'autoSnapCheckbox', icon: this.icons.snap, label: 'Snap', checked: props.autoSnapOnChange, disabled: false, col: 1, row: 0 },
-            { button: 'autoCalcBtn', checkbox: 'customCalcCheckbox', icon: this.icons.autoCalculate, label: 'Calc', checked: props.useCustomCalc, disabled: !calcEnabled, col: 1, row: 1, showInfoToggle: true }
+            { button: 'autoFitBtn', checkbox: 'autoFitCheckbox', label: 'Fit to preset', checked: props.autoFitOnChange, disabled: !props.selectedCategory, toggle: 'smartFitToggle', toggleLabel: 'Smart', toggleValue: props.smartFit },
+            { button: 'autoResizeBtn', checkbox: 'autoResizeCheckbox', label: 'Resize', checked: props.autoResizeOnChange, disabled: false },
+            { button: 'autoSnapBtn', checkbox: 'autoSnapCheckbox', label: 'Snap to step', checked: props.autoSnapOnChange, disabled: false },
+            { button: 'autoCalcBtn', checkbox: 'customCalcCheckbox', label: 'Model rules', checked: props.useCustomCalc, disabled: !props.selectedCategory, toggle: 'calcInfoToggle', toggleLabel: 'Show info', toggleValue: props.showCalcInfo }
         ];
 
-        actions.forEach((action) => {
-            const x = margin + action.col * (actionWidth + actionGap);
-            const actionY = currentY + action.row * (28 + rowGap);
-            const buttonWidth = action.showInfoToggle
-                ? actionWidth - checkboxWidth - showToggleWidth - 8
-                : action.showSmartToggle
-                    ? actionWidth - checkboxWidth - smartToggleWidth - 8
-                    : actionButtonWidth;
-            this.controls[action.button] = { x, y: actionY, w: buttonWidth, h: 28 };
-            this.drawButton(ctx, x, actionY, buttonWidth, 28, action.icon, this.hoverElement === action.button, action.disabled, action.label, false, actionTextOffset);
-
-            if (action.showSmartToggle) {
-                const toggleX = x + buttonWidth + 4;
-                this.controls.smartFitToggle = { x: toggleX, y: actionY + 3, w: smartToggleWidth, h: 22 };
+        actions.forEach((action, index) => {
+            const actionY = currentY + index * 34;
+            this.controls[action.button] = { x: margin, y: actionY, w: buttonWidth, h: 28 };
+            this.drawButton(ctx, margin, actionY, buttonWidth, 28, action.label, this.hoverElement === action.button, action.disabled);
+            if (action.toggle) {
+                this.controls[action.toggle] = { x: optionX, y: actionY + 3, w: optionWidth, h: 22 };
                 const previousAlpha = ctx.globalAlpha;
                 if (action.disabled) ctx.globalAlpha = 0.5;
-                this.drawToggle(ctx, toggleX, actionY + 3, smartToggleWidth, 22, props.smartFit, "Smart", this.hoverElement === 'smartFitToggle');
+                this.drawToggle(ctx, optionX, actionY + 3, optionWidth, 22, action.toggleValue, action.toggleLabel, this.hoverElement === action.toggle);
                 ctx.globalAlpha = previousAlpha;
-
-                this.drawAutoDetectActionCheckbox(ctx, action, toggleX + smartToggleWidth + 4, actionY, checkboxWidth);
-            } else if (action.showInfoToggle) {
-                const toggleX = x + buttonWidth + 4;
-                this.controls.calcInfoToggle = { x: toggleX, y: actionY + 3, w: showToggleWidth, h: 22 };
-                const previousAlpha = ctx.globalAlpha;
-                if (action.disabled) ctx.globalAlpha = 0.5;
-                this.drawToggle(ctx, toggleX, actionY + 3, showToggleWidth, 22, props.showCalcInfo, "Show", this.hoverElement === 'calcInfoToggle');
-                ctx.globalAlpha = previousAlpha;
-
-                this.drawAutoDetectActionCheckbox(ctx, action, toggleX + showToggleWidth + 4, actionY, checkboxWidth);
-            } else {
-                this.drawAutoDetectActionCheckbox(ctx, action, x + buttonWidth + 4, actionY, checkboxWidth);
             }
+            this.controls[action.checkbox] = { x: autoX, y: actionY, w: autoWidth, h: 28 };
+            this.drawCheckbox(ctx, autoX + (autoWidth - checkboxWidth) / 2, actionY + 5, checkboxWidth, action.checked, this.hoverElement === action.checkbox, action.disabled);
         });
-
-        return 110;
-    },
-
-    drawAutoDetectActionCheckbox(ctx, action, x, y, size) {
-        this.controls[action.checkbox] = { x, y: y + 5, w: size, h: 18 };
-        this.drawCheckbox(ctx, x, y + 5, size, action.checked, this.hoverElement === action.checkbox, action.disabled);
+        return 192;
     },
 
     drawPresetSection(ctx, y) {
@@ -1190,7 +1174,7 @@ export const drawingMethods = {
         const layout = this.getScalingRowLayout();
         let currentX = x;
         this.controls[config.buttonControl] = { x: currentX, y, w: layout.btnWidth, h: 28 };
-        this.drawButton(ctx, currentX, y, layout.btnWidth, 28, config.icon, this.hoverElement === config.buttonControl);
+        this.drawButton(ctx, currentX, y, layout.btnWidth, 28, config.label || config.icon, this.hoverElement === config.buttonControl);
         currentX += layout.btnWidth + layout.gap;
         if (config.controlType === 'slider') {
             this.controls[config.mainControl] = { x: currentX, y, w: layout.sliderWidth, h: 28 };
@@ -1215,8 +1199,8 @@ export const drawingMethods = {
         if (this.validateWidgets() && config.previewDimensions) {
             const newW = Math.round(Number(config.previewDimensions.width) || 0);
             const newH = Math.round(Number(config.previewDimensions.height) || 0);
-            this.setCanvasTextStyle(ctx, { fillStyle: "#888", font: "11px Arial", textAlign: "left" });
-            ctx.fillText(`${newW}×${newH}`, currentX, y + 14);
+            this.setCanvasTextStyle(ctx, { fillStyle: "#b5bac5", font: "11px Arial", textAlign: "left" });
+            ctx.fillText(`${newW}×${newH}`, currentX, y + 14, layout.previewWidth);
         }
         currentX += layout.previewWidth + layout.gap;
         this.controls[config.radioControl] = { x: currentX, y: y + 5, w: layout.radioWidth, h: 18 };
