@@ -271,7 +271,7 @@ export const drawingMethods = {
         this.drawVerticallyCenteredText(ctx, props.snapValue.toString(), snapValueX + valueWidth / 2, y + 14);
     },
 
-    draw2DCanvas(ctx, x, y, w, h, padding = 20) {
+    draw2DCanvas(ctx, x, y, w, h, padding = 20, hideOuterFrame = false) {
         const diagnosticsToken = performanceDiagnostics.start("draw2DCanvas");
         try {
             const node = this.node;
@@ -298,13 +298,15 @@ export const drawingMethods = {
             this.controls.canvas2d = { x: offsetX, y: offsetY, w: canvasW, h: canvasH };
             this.lastCanvasBounds = this.controls.canvas2d;
 
-            ctx.fillStyle = PALETTE.inset;
-            ctx.strokeStyle = PALETTE.border;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.roundRect(offsetX - 4, offsetY - 4, canvasW + 8, canvasH + 8, 6);
-            ctx.fill();
-            ctx.stroke();
+            if (!hideOuterFrame) {
+                ctx.fillStyle = PALETTE.inset;
+                ctx.strokeStyle = PALETTE.border;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.roundRect(offsetX - 4, offsetY - 4, canvasW + 8, canvasH + 8, 6);
+                ctx.fill();
+                ctx.stroke();
+            }
 
             if (props.canvas_dots) {
                 this.drawCachedCanvasDots(ctx, offsetX, offsetY, canvasW, canvasH, rangeX, rangeY);
