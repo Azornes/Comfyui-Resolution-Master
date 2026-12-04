@@ -1,4 +1,4 @@
-import { getManualView, MANUAL_VIEWS, isManualControlDisabled } from "../drawing/section_layout.js";
+import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { inlineSvgIcons } from "../utils/icon_utils.js";
 import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
@@ -395,7 +395,7 @@ export const interactionMethods = {
                 this.canvasDragAspectLock = this.createAspectLock();
                 this.captureNodePointer(canvas);
                 const modifiers = getMouseModifiers(e);
-                this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, modifiers.shiftKey, modifiers.ctrlKey);
+                this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, modifiers.shiftKey || props.aspectLock, modifiers.ctrlKey);
                 return true;
             }
         }
@@ -405,10 +405,8 @@ export const interactionMethods = {
                 log.debug(`Mouse down on control: ${key} at (${relX}, ${relY})`);
 
                 if (isManualControlDisabled(key, props)) return true;
-                if (key.startsWith('view_')) {
-                    this.selectManualView(key.slice(5));
-                    return true;
-                }
+                if(key==="menuBtn"){this.showReferenceMenu(e);return true;}
+                if(key==="snapStepDropdown"){this.showReferenceSnapMenu(e);return true;}
                 if (key.endsWith('Btn') || key === 'detectedInfo') {
                     this.handleButtonClick(key);
                     return true;
@@ -437,10 +435,10 @@ export const interactionMethods = {
                 }
                 if (key.endsWith('ValueArea')) {
                     log.debug(`Detected ValueArea click: ${key}`);
-                    if (key === 'latValueArea') {
+                    if (key === 'latValueArea' || key === 'headerLatValueArea') {
                         this.showLatentTypeSelector(e);
                     } else {
-                        this.customValueDialogManager.showCustomValueDialog(key, e);
+                        this.customValueDialogManager.showCustomValueDialog(({baseWidthValueArea:"widthValueArea",baseHeightValueArea:"heightValueArea"})[key]||key, e);
                     }
                     return true;
                 }
@@ -474,7 +472,7 @@ export const interactionMethods = {
             if (node.capture === 'canvas2d') {
                 const c2d = this.controls.canvas2d;
                 if (c2d) {
-                    this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, e.shiftKey, e.ctrlKey);
+                    this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, e.shiftKey || node.properties.aspectLock, e.ctrlKey);
                 }
                 return true;
             }
@@ -654,6 +652,12 @@ export const interactionMethods = {
         if (isManualControlDisabled(buttonName, this.node.properties)) return;
         const actions = {
             swapBtn: () => this.handleSwap(),
+            aspectLockBtn: () => {this.node.properties.aspectLock=!this.node.properties.aspectLock;this.requestCanvasUpdate(true);},
+            baseWidthUpBtn: () => this.stepReferenceDimension("width",1),
+            baseWidthDownBtn: () => this.stepReferenceDimension("width",-1),
+            baseHeightUpBtn: () => this.stepReferenceDimension("height",1),
+            baseHeightDownBtn: () => this.stepReferenceDimension("height",-1),
+            liveHeaderBtn: () => this.handleDetectedClick(),
             snapBtn: () => this.handleSnap(),
             scaleBtn: () => this.handleScaleMode('manual'),
             resolutionBtn: () => this.handleScaleMode('resolution'),
@@ -832,28 +836,54 @@ export const interactionMethods = {
         this.requestCanvasUpdate(true);
     },
 
-    handleManualViewKey(event) {
-        if (this.node.properties.mode !== "Manual" || this.collapsedSections?.extraControls ||
-            this.node.flags?.collapsed || this.node.capture || !event.altKey || !event.shiftKey ||
-            event.ctrlKey || event.metaKey || event.repeat) return false;
-        const target = event.target;
-        if (target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target?.tagName || "")) return false;
-        const view = MANUAL_VIEWS[Number(event.code?.match(/^Digit([123])$/)?.[1]) - 1];
-        if (!view) return false;
-        this.selectManualView(view.key);
-        event.preventDefault?.();
-        event.stopPropagation?.();
-        return true;
+    stepReferenceDimension(axis, direction) {
+        const p=this.node.properties;
+        const current=axis==="width"?this.widthWidget?.value??p.valueX:this.heightWidget?.value??p.valueY;
+        this.setReferenceDimension(axis,Number(current)+direction*Math.max(1,Number(p.snapValue)||1));
     },
 
-    selectManualView(key) {
-        const view = getManualView(key);
-        if (view.key !== key || getManualView(this.activeManualView).key === key) return;
-        this.activeManualView = key;
-        this.hoverElement = null;
-        this.handleTooltipHover(null);
-        // No change to calculation state or serialized widgets.
-        this.requestCanvasUpdate(true);
+    setReferenceDimension(axis, value) {
+        const p=this.node.properties;
+        const w=Math.max(1,Math.round(Number(this.widthWidget?.value??p.valueX)||1));
+        const h=Math.max(1,Math.round(Number(this.heightWidget?.value??p.valueY)||1));
+        const target=Math.max(64,Math.min(32768,Math.round(Number(value)||64)));
+        if(!p.aspectLock){
+            this.setDimensions(axis==="width"?target:w,axis==="height"?target:h);
+            return;
+        }
+        let a=w,b=h;
+        while(b){const t=a%b;a=b;b=t;}
+        const rw=w/a,rh=h/a;
+        const max=Math.floor(32768/Math.max(rw,rh));
+        const min=Math.max(1,Math.ceil(64/Math.min(rw,rh)));
+        if(max<min)return;
+        const n=Math.max(min,Math.min(max,Math.round(target/(axis==="width"?rw:rh))));
+        this.setDimensions(rw*n,rh*n);
+    },
+
+    showReferenceSnapMenu(e) {
+        const p=this.node.properties;
+        const steps=[1,8,16,32,64,128,256,512,1024];
+        const items=[...new Set([...steps,Number(p.snapValue)||64])].sort((a,b)=>a-b).map(String);
+        items.push("Custom…","Apply snap now");
+        this.searchableDropdown.show(items,{event:e,title:"Snap step (px)",callback:value=>{
+            if(value==="Custom…")this.customValueDialogManager.showCustomValueDialog("snapValueArea",e);
+            else if(value==="Apply snap now")this.handleSnap();
+            else {p.snapValue=Number(value);this.syncBackendFallbackWidgets();this.updateRescaleValue();this.requestCanvasUpdate(true);}
+        }});
+    },
+
+    showReferenceMenu(e) {
+        const p=this.node.properties;
+        const commands=new Map([
+            ["Manage presets",()=>this.handleManagePresets()],
+            ["Apply snap now",()=>this.handleSnap()],
+            [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
+            [p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
+            ["Canvas only",()=>this.handleSectionHeaderClick("extraControlsHeader")],
+            ["Help",()=>this.showHelpDialog()]
+        ]);
+        this.searchableDropdown.show([...commands.keys()],{event:e,title:"Resolution Master",callback:value=>commands.get(value)?.()});
     },
 
     handleSectionHeaderClick(headerKey) {
