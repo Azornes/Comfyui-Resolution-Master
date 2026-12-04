@@ -425,7 +425,7 @@ export const drawingMethods = {
             this.controls.canvas2d = { x: offsetX, y: offsetY, w: canvasW, h: canvasH };
             this.lastCanvasBounds = this.controls.canvas2d;
 
-            ctx.fillStyle = "rgba(20,20,20,0.8)";
+            ctx.fillStyle = UI.inset;
             ctx.strokeStyle = "rgba(0,0,0,0.5)";
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -668,7 +668,7 @@ export const drawingMethods = {
         let currentY = y;
         this.controls.autoDetectToggle = { x: margin, y: currentY, w: toggleWidth, h: 28 };
         this.drawToggle(ctx, margin, currentY, toggleWidth, 28, props.autoDetect,
-                       props.autoDetect ? "Auto-detect ON" : "Auto-detect OFF",
+                       props.autoDetect ? "Detection on" : "Detection off",
                        this.hoverElement === 'autoDetectToggle');
 
         const liveStatus = this.getAutoDetectLiveStatus();
@@ -695,7 +695,7 @@ export const drawingMethods = {
 
             this.drawValueAreaHoverBackground(ctx, 'detectedInfo', detectedX, currentY + 13, detectedWidth, 12, [95, 255, 95], 3);
 
-            ctx.fillStyle = this.hoverElement === 'detectedInfo' ? "#7f7" : "#5f5";
+            ctx.fillStyle = this.hoverElement === 'detectedInfo' ? UI.text : UI.success;
             ctx.font = UI.small;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
@@ -1049,7 +1049,7 @@ export const drawingMethods = {
         ctx.fill();
 
         ctx.fillStyle = "#fff";
-        ctx.font = UI.label;
+        ctx.font = UI.small;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const textOffset = isOn ? -(h * 0.25) : (h * 0.25);
