@@ -277,6 +277,10 @@ export const canvasMethods = {
                 shouldSnap: !ctrlKey
             });
 
+            if(props.aspectLock&&this.setReferenceDimension){
+                this.setReferenceDimension(isX?"width":"height",res.value);
+                return;
+            }
             node.intpos[axis] = res.normalizedPos;
 
             const propName = isX ? 'valueX' : 'valueY';
