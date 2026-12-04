@@ -23,13 +23,7 @@ class ResolutionMasterCanvas {
         this.app = app;
         this.node.properties = this.node.properties || {};
         this.initializeProperties();
-        this.collapsedSections = {
-            actions: this.node.properties.section_actions_collapsed,
-            scaling: this.node.properties.section_scaling_collapsed,
-            autoDetect: this.node.properties.section_autoDetect_collapsed,
-            presets: this.node.properties.section_presets_collapsed,
-            extraControls: this.node.properties.section_extraControls_collapsed
-        };
+        this.collapsedSections = { extraControls: this.node.properties.section_extraControls_collapsed };
         this.node.intpos = { x: 0.5, y: 0.5 };
         this.node.capture = false;
         this.node.configured = false;
