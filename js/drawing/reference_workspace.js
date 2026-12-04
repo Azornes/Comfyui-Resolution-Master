@@ -8,7 +8,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     const node = controller.node, p = node.properties;
     const L = referenceLayout(node.size[0], startY, extraHeight), s = L.scale;
     const { rect } = L;
-    const extra = extraHeight / s;
+    const extra = Math.max(0,extraHeight) / s;
     const width = Number(controller.widthWidget?.value ?? p.valueX) || 0;
     const height = Number(controller.heightWidget?.value ?? p.valueY) || 0;
     const factor = Number(p.rescaleValue) || 0;
@@ -89,7 +89,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     glyph("⌑",icon.x+icon.w/2,icon.y+icon.h/2,25);
     text("Resolution Master",67*s,startY+30*s,22,C.text,700,"left",285*s);
     text("Control image resolution, aspect ratio, and scaling",67*s,startY+52*s,11,C.muted,400,"left",280*s);
-    chip("liveHeaderBtn",rect(353,26,118,26),live?"◉ Live: "+detected.width+" × "+detected.height:p.autoDetect?"◉ Waiting for image":"◉ Manual",live);
+    chip(live?"liveHeaderBtn":null,rect(353,26,118,26),live?"◉ Live: "+detected.width+" × "+detected.height:p.autoDetect?"◉ Waiting for image":"◉ Manual",live);
     chip("headerLatValueArea",rect(482,26,67,26),latent);
     button("menuBtn",rect(560,23,23,31),"⋮");
 
