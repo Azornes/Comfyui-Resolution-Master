@@ -1,5 +1,5 @@
-import { manualViewHeight } from "../drawing/section_layout.js";
-import { syncViewNavigation, removeViewNavigation } from "./vue_view_navigation.js";
+import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH, referenceMinimumHeight, referenceLayout } from "../drawing/reference_layout.js";
+
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
 
@@ -687,7 +687,6 @@ export const nodeLifecycleMethods = {
     },
 
     teardownVueCompatCanvasLayout() {
-        removeViewNavigation(this);
         const layout = this._vueCompatLayout;
         if (layout) {
             if (layout.bodyElement) {
@@ -1060,7 +1059,6 @@ export const nodeLifecycleMethods = {
                             ctx.restore();
                         }
                     }, isPrimaryCanvas ? drawingWidth : width, contentHeight);
-                    if (isPrimaryCanvas) syncViewNavigation(self, canvasElement, drawingWidth, contentHeight, 1 - y);
 
                     self._vueCompatSecondarySurfaces = self._vueCompatSecondarySurfaces || new WeakMap();
                     self._vueCompatSecondarySurfaceStates = self._vueCompatSecondarySurfaceStates || new Set();
@@ -1184,9 +1182,8 @@ export const nodeLifecycleMethods = {
     },
 
     ensureMinimumSize() {
-        if (this.node.size[0] < 330) {
-            this.node.size[0] = 330;
-        }
+        const minWidth = this.getVueCompatMinimumWidth();
+        if (this.node.size[0] < minWidth) this.node.size[0] = minWidth;
         const neededHeight = this.calculateNeededHeight();
         const preferredHeight = this.userPreferredHeight ?? this.getStoredPreferredHeight() ?? 0;
         const targetHeight = Math.max(neededHeight, preferredHeight, this.node.min_size[1]);
@@ -1202,21 +1199,16 @@ export const nodeLifecycleMethods = {
         const props = this.node.properties;
         if (!props || props.mode !== "Manual") return 0;
 
-        let currentY = this.getManualContentStartY();
-        const spacing = this.getManualSpacing();
-        const canvasHeight = this.getManualCanvasHeight(currentY, false);
-        currentY += canvasHeight + this.getCanvasInfoGap();
-        currentY += 15 + spacing;
+        const currentY = this.getManualContentStartY();
         if (this.collapsedSections?.extraControls) {
-            return currentY + 20;
+            return currentY + 200 + this.getCanvasInfoGap() + 15 + this.getManualSpacing() + 20;
         }
-        currentY += manualViewHeight(this.activeManualView) + spacing;
+        let h = referenceMinimumHeight(this.node.size[0], currentY);
         if (props.showCalcInfo && props.selectedCategory) {
-            const height = this.measureCalcInfoMessage().boxHeight;
-            if (height > 0) currentY += height + spacing;
+            const info = this.measureCalcInfoMessage().boxHeight;
+            if (info > 0) h += info + 8;
         }
-
-        return currentY + 20;
+        return Math.ceil(h);
     },
 
     getManualContentStartY() {
@@ -1240,14 +1232,7 @@ export const nodeLifecycleMethods = {
     },
 
     getManualCanvasHeight(currentY = this.getManualContentStartY(), useAvailableHeight = true) {
-        if (!this.collapsedSections?.extraControls) {
-            // In classic mode, use explicitly retained extra height for the plot,
-            // not an empty tail below the workspace. Vue expanded mode is auto-sized.
-            if (useAvailableHeight && !this.isVueNodesMode()) {
-                return 200 + Math.max(0, (Number(this.node.size?.[1]) || 0) - this.calculateNeededHeight());
-            }
-            return 200;
-        }
+        if (!this.collapsedSections?.extraControls) return referenceLayout(this.node.size[0], currentY).plot.h;
 
         if (!useAvailableHeight) {
             return 200;
@@ -1262,71 +1247,36 @@ export const nodeLifecycleMethods = {
     },
 
     normalizeInputSlots() {
-        if (!Array.isArray(this.node.inputs) || this.node.inputs.length <= 1) {
-            return;
-        }
-
-        const inputCount = this.node.inputs.length;
-        const keepIndex = this.node.inputs.findIndex(input => input?.link != null);
-        const canonicalInput = this.node.inputs[keepIndex >= 0 ? keepIndex : 0];
-        canonicalInput.name = canonicalInput.localized_name = "input_image";
-        canonicalInput.hidden = false;
-        this.node.inputs = [canonicalInput];
-
-        const nodeId = this.node.id ?? null;
-        if (nodeId !== -1 && !this.node._resolutionMasterLoggedInputSlotNormalization) {
-            this.node._resolutionMasterLoggedInputSlotNormalization = true;
-            log.debug('Normalized duplicate ResolutionMaster input slots', {
-                nodeId,
-                inputCount,
-                keptIndex: keepIndex >= 0 ? keepIndex : 0
-            });
+        if (!Array.isArray(this.node.inputs)) return;
+        // Only deduplicate historical image slots. Never remove the new MODEL slot.
+        const inputs=this.node.inputs;
+        const images=inputs.filter(input=>input.name==="input_image" || input.type==="IMAGE");
+        if(images.length>1){
+            const keep=images.find(input=>input.link!=null)||images[0];
+            this.node.inputs=inputs.filter(input=>!images.includes(input)||input===keep);
         }
     },
 
     applyCompactSlotLabels() {
         this.normalizeInputSlots();
-        const isCompact = this.collapsedSections?.extraControls || false;
-
-        this.node.inputs?.forEach(input => {
-            input.name = "input_image";
-            input.hidden = false;
-
-            if (isCompact) {
-                input.label = " ";
-                input.localized_name = " ";
-                input.displayName = " ";
-            } else {
-                input.label = "input_image";
-                input.localized_name = "input_image";
-                input.displayName = "input_image";
-            }
-        });
-
-        if (!this.node._resolutionMasterHasStoredGetInputLabel) {
-            this.node._resolutionMasterOriginalGetInputLabel = this.node.getInputLabel;
-            this.node._resolutionMasterHasStoredGetInputLabel = true;
+        const compact=Boolean(this.collapsedSections?.extraControls);
+        for(const input of this.node.inputs||[]){
+            input.hidden=false;
+            const label=compact?" ":input.name==="model"?"model":"image";
+            input.label=input.localized_name=input.displayName=label;
         }
-        if (isCompact) {
-            this.node.getInputLabel = function(slot) {
-                if (slot === 0) return " ";
-                return this._resolutionMasterOriginalGetInputLabel
-                    ? this._resolutionMasterOriginalGetInputLabel.call(this, slot)
-                    : this.inputs?.[slot]?.localized_name || this.inputs?.[slot]?.name || " ";
-            };
-        } else if (this.node._resolutionMasterHasStoredGetInputLabel) {
-            this.node.getInputLabel = function(slot) {
-                if (slot === 0) return "input_image";
-                return this._resolutionMasterOriginalGetInputLabel
-                    ? this._resolutionMasterOriginalGetInputLabel.call(this, slot)
-                    : this.inputs?.[slot]?.localized_name || this.inputs?.[slot]?.name || "";
-            };
+        if(!this.node._resolutionMasterHasStoredGetInputLabel){
+            this.node._resolutionMasterOriginalGetInputLabel=this.node.getInputLabel;
+            this.node._resolutionMasterHasStoredGetInputLabel=true;
         }
-
-        this.node.outputs?.forEach(output => {
-            output.hidden = false;
-            output.name = output.localized_name = "";
-        });
+        const controller=this;
+        this.node.getInputLabel=function(slot){
+            return controller.collapsedSections?.extraControls?" ":this.inputs?.[slot]?.displayName||this.inputs?.[slot]?.name||"";
+        };
+        for(const output of this.node.outputs||[]){
+            output.hidden=false;
+            output.name=output.localized_name="";
+        }
     },
 
     setupNode() {
@@ -1334,8 +1284,9 @@ export const nodeLifecycleMethods = {
         const self = this;
         node.resolutionMaster = this;
         this.installCanvasDragZoomBypass();
-        node.size = [330, 400];
-        node.min_size = [330, 200];
+        const referenceMode=node.properties.mode==="Manual";
+        node.size = referenceMode?[REFERENCE_WIDTH, referenceMinimumHeight(REFERENCE_WIDTH, this.getManualContentStartY())]:[330,400];
+        node.min_size = [referenceMode?REFERENCE_MIN_WIDTH:330,200];
         this.applyCompactSlotLabels();
         this.installVueNodesCompatibilityWidget();
         if (node.outputs) {
@@ -1431,11 +1382,6 @@ export const nodeLifecycleMethods = {
             if (this.flags.collapsed || self.isVueNodesMode()) return;
             self.ensureMinimumSize();
             self.drawInterface(ctx);
-        };
-        const origOnKeyDown = node.onKeyDown;
-        node.onKeyDown = function(e) {
-            if (!self.isVueNodesMode() && self.handleManualViewKey(e)) return false;
-            return origOnKeyDown?.apply(this, arguments);
         };
         node.onMouseDown = function(e, pos, canvas) {
             const relX = e.canvasX - this.pos[0];
@@ -1627,6 +1573,7 @@ export const nodeLifecycleMethods = {
                 log.debug('Reloaded custom presets after graph configured');
 
                 self.collapsedSections = { extraControls: this.properties.section_extraControls_collapsed };
+                if(this.properties.mode==="Manual") this.min_size[0]=REFERENCE_MIN_WIDTH;
                 self.userPreferredHeight = self.getStoredPreferredHeight();
                 self.applyCompactSlotLabels();
 
@@ -1675,7 +1622,7 @@ export const nodeLifecycleMethods = {
         if (isCompact) return 'preferred_compact_height';
         // Old expanded heights included all four accordion bodies. Keep the serialized
         // legacy value for downgrade, but do not inflate the new classic workspace.
-        if (this.node.properties?.mode === "Manual" && !this.isVueNodesMode()) return 'preferred_workspace_height';
+        if (this.node.properties?.mode === "Manual" && !this.isVueNodesMode()) return 'preferred_reference_height';
         return 'preferred_expanded_height';
     },
 
