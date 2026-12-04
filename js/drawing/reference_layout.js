@@ -1,0 +1,33 @@
+// Owner-approved reference, 2026-12-04. See docs/design-reference.md.
+// Layout is expressed in a 600-unit design space; input hit areas use real graph coordinates.
+export const REFERENCE_WIDTH = 600;
+export const REFERENCE_MIN_WIDTH = 560;
+export const REFERENCE_HEIGHT = 792;
+export const PALETTE = Object.freeze({
+    background: "#1d2029", backgroundBottom: "#171921", rim: "#9690f5",
+    panel: "#272b35", panelBottom: "#20242d", inset: "#13161e",
+    border: "#464d60", divider: "#3d4353", field: "#343946", fieldBottom: "#2b303c",
+    text: "#edf0f9", muted: "#c5cee0", quiet: "#a9b4c9",
+    lavender: "#a299ff", width: "#8299fb", height: "#f18bb9", green: "#99efb8",
+    blue: "#76a6fa", active: "#3d527b", disabled: "#747c8e",
+});
+export function referenceLayout(width, startY = 0, extraHeight = 0) {
+    const scale = width / REFERENCE_WIDTH;
+    const rect = (x,y,w,h) => ({x:x*scale,y:startY+y*scale,w:w*scale,h:h*scale});
+    const extra = Math.max(0, extraHeight) / scale;
+    return {
+        scale, rect, height: REFERENCE_HEIGHT*scale + Math.max(0, extraHeight),
+        shell: rect(1,1,598,790+extra),
+        header: rect(21,16,558,47),
+        plot: rect(21,76,347,323+extra),
+        metrics: rect(382,76,197,323+extra),
+        cards: [rect(13,415+extra,190,299),rect(210,415+extra,197,299),rect(414,415+extra,173,299)],
+        footer: rect(13,738+extra,574,42),
+    };
+}
+export function referenceMinimumHeight(width, startY = 0) {
+    return startY + referenceLayout(width).height;
+}
+export function latentLabel(value) {
+    return value === "latent_128x16" ? "LAT 128×16" : "LAT 4×8";
+}
