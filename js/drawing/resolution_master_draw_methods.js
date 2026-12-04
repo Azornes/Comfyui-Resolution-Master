@@ -579,8 +579,8 @@ export const drawingMethods = {
         ctx.fillText("Apply", margin, y + 9);
         ctx.fillText("Target", targetX, y + 9);
         ctx.fillText("Preview", previewX, y + 9);
-        ctx.textAlign = "center";
-        ctx.fillText("Use", margin + layout.availableWidth - layout.radioWidth / 2, y + 9);
+        ctx.textAlign = "right";
+        ctx.fillText("Factor", margin + layout.availableWidth, y + 9);
         y += 20;
         this.drawScalingRowBase(ctx, margin, y, {
             buttonControl: 'scaleBtn', mainControl: 'scaleSlider', radioControl: 'upscaleRadio',
@@ -662,7 +662,7 @@ export const drawingMethods = {
         ctx.font = statusOnly ? "11px Arial" : "10px Arial";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(liveStatus.text, infoX + infoWidth / 2, currentY + (statusOnly ? 14 : 8));
+        ctx.fillText(liveStatus.text, infoX + infoWidth / 2, currentY + (statusOnly ? 14 : 8), infoWidth);
 
         if (props.autoDetect && this.detectedDimensions) {
             const detectedText = `Detected: ${this.detectedDimensions.width}x${this.detectedDimensions.height}`;
@@ -676,7 +676,7 @@ export const drawingMethods = {
             ctx.font = "11px Arial";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText(detectedText, detectedX + detectedWidth / 2, currentY + 21);
+            ctx.fillText(detectedText, detectedX + detectedWidth / 2, currentY + 21, detectedWidth);
         }
 
         currentY += 35;
