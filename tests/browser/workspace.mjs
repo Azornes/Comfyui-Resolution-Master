@@ -21,12 +21,12 @@ try {
         globalThis.LiteGraph = { NODE_TITLE_HEIGHT: 30, NODE_SLOT_HEIGHT: 20, vueNodesMode: false };
         const canvas = document.querySelector("canvas");
         const ctrl = Object.assign({}, drawingMethods, nodeLifecycleMethods, canvasMethods, interactionMethods, {
-            node: { size: [600, 830], min_size: [560, 200], pos: [0,0], flags: {}, intpos: {x:.5,y:.375},
+            node: { size: [600, 830], min_size: [560, 200], pos: [0,0], flags: {}, inputs:[{name:"input_image",link:1}], intpos: {x:.5,y:.375},
                 properties: {...DEFAULT_NODE_PROPERTIES, valueX:1024, valueY:768, autoDetect:true, autoResizeOnChange:true} },
             widthWidget: {value:1024}, heightWidget: {value:768}, batchSizeWidget:{value:1}, latentTypeWidget:{value:"latent_4x8"},
             collapsedSections:{extraControls:false}, controls:{}, icons:{}, tooltips,
             detectedDimensions:{width:1024,height:768},
-            getAutoDetectLiveStatus(){return {text:"Live input",textColor:"#9bd5bb"};},
+            getAutoDetectLiveStatus(){return {text:"Live: supported",textColor:"#9bd5bb"};},
             syncBackendFallbackWidgets(){},
             calculateScaleFactor(mode){return calculateScaleFactor(this.widthWidget.value,this.heightWidget.value,this.node.properties,mode);},
             calculateScalingPreview(mode){const p=this.node.properties;return calculateScaledDimensions(this.widthWidget.value,this.heightWidget.value,this.calculateScaleFactor(mode),p.preserveScalingRatio,p.preserveScalingSnap,p.snapValue);},

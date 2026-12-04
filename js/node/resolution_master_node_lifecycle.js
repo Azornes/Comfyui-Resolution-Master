@@ -1,4 +1,5 @@
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH, referenceMinimumHeight, referenceLayout } from "../drawing/reference_layout.js";
+import { syncReferenceHost, restoreReferenceHost } from "./reference_host.js";
 import { syncReferenceAccessibility, removeReferenceAccessibility } from "./reference_accessibility.js";
 
 import { createModuleLogger } from "../log_system/log_funcs.js";
@@ -689,6 +690,7 @@ export const nodeLifecycleMethods = {
 
     teardownVueCompatCanvasLayout() {
         removeReferenceAccessibility(this);
+        restoreReferenceHost(this);
         const layout = this._vueCompatLayout;
         if (layout) {
             if (layout.bodyElement) {
@@ -1061,7 +1063,10 @@ export const nodeLifecycleMethods = {
                             ctx.restore();
                         }
                     }, isPrimaryCanvas ? drawingWidth : width, contentHeight);
-                    if(isPrimaryCanvas) syncReferenceAccessibility(self,canvasElement,drawingWidth,contentHeight,1-y);
+                    if(isPrimaryCanvas) {
+                        syncReferenceHost(self,canvasElement,drawingWidth,contentHeight,1-y);
+                        syncReferenceAccessibility(self,canvasElement,drawingWidth,contentHeight,1-y);
+                    }
 
                     self._vueCompatSecondarySurfaces = self._vueCompatSecondarySurfaces || new WeakMap();
                     self._vueCompatSecondarySurfaceStates = self._vueCompatSecondarySurfaceStates || new Set();
@@ -1266,14 +1271,14 @@ export const nodeLifecycleMethods = {
         // the host DOM owns geometry and must remain authoritative.
         const node=this.node, active=node.properties.mode==="Manual"&&!this.collapsedSections?.extraControls&&!this.isVueNodesMode();
         const scale=node.size[0]/REFERENCE_WIDTH, y=this.getManualContentStartY();
-        const rows=[108,147,185,225,263];
+        const layout=referenceLayout(node.size[0],y);
         const update=(slot,pos)=>{
             if(!slot)return;
             if(active){if(!this._referenceOriginalSlotPositions)this._referenceOriginalSlotPositions=new WeakMap();if(!this._referenceOriginalSlotPositions.has(slot))this._referenceOriginalSlotPositions.set(slot,slot.pos);slot.pos=pos;}
             else if(this._referenceOriginalSlotPositions?.has(slot)){const old=this._referenceOriginalSlotPositions.get(slot);if(old===undefined)delete slot.pos;else slot.pos=old;this._referenceOriginalSlotPositions.delete(slot);}
         };
-        node.inputs?.filter(slot=>slot.name==="input_image" || slot.name==="model").forEach(slot=>update(slot,[0,y+(slot.name==="model"?176:119)*scale]));
-        node.outputs?.forEach((slot,index)=>update(slot,[node.size[0],y+(rows[index]??263)*scale]));
+        node.inputs?.filter(slot=>slot.name==="input_image" || slot.name==="model").forEach(slot=>update(slot,[0,layout.inputs.find(row=>row.key===slot.name).y]));
+        node.outputs?.forEach((slot,index)=>update(slot,[node.size[0],layout.outputs[index]?.y??y]));
     },
 
     applyCompactSlotLabels() {

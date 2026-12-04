@@ -15,7 +15,7 @@ export function editDimensions({width,height,axis,value,locked=false,ratio,props
     const aspect=Number.isFinite(ratio)&&ratio>0?ratio:Math.max(1,w)/Math.max(1,h);
     const lo=axis==="width"?Math.max(minW,minH*aspect):Math.max(minH,minW/aspect);
     const hi=axis==="width"?Math.min(maxW,maxH*aspect):Math.min(maxH,maxW/aspect);
-    if(lo>hi)return {width:limit(w,minW,maxW),height:limit(h,minH,maxH)};
+    if(Math.ceil(lo)>Math.floor(hi))return {width:limit(w,minW,maxW),height:limit(h,minH,maxH)};
     const a=limit(target,Math.ceil(lo),Math.floor(hi));
     // Preserve simple ratios exactly when the adjustment is at most one pixel.
     const companion=axis==="width"?a/aspect:a*aspect;
@@ -23,8 +23,9 @@ export function editDimensions({width,height,axis,value,locked=false,ratio,props
     for(const delta of [0,-1,1]){
         const v=a+delta;
         if(v<lo||v>hi)continue;
-        if(Math.abs((axis==="width"?v/aspect:v*aspect)-c)<1e-8)
-            return axis==="width"?{width:v,height:c}:{width:c,height:v};
+        const other=axis==="width"?v/aspect:v*aspect;
+        if(Math.abs(other-Math.round(other))<1e-8)
+            return axis==="width"?{width:v,height:Math.round(other)}:{width:Math.round(other),height:v};
     }
     return axis==="width"?{width:a,height:c}:{width:c,height:a};
 }

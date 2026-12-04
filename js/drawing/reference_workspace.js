@@ -143,7 +143,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         text(value,L.metrics.x+L.metrics.w-16*s,y,16,color,650,"right",L.metrics.w-100*s);
         if(key)register(key,{x:L.metrics.x+8*s,y:y-15*s,w:L.metrics.w-16*s,h:30*s});
     });
-    if(modelConnected)text("Model: checked on execution",L.metrics.x+16*s,L.metrics.y+L.metrics.h-12*s,9,C.green);
+    if(modelConnected)text("Model: checked on execution",L.metrics.x+16*s,L.metrics.y+L.metrics.h-12*s,9,C.muted);
 
     // All three panels are visible at the same time: no tabs or accordion behavior.
     L.cards.forEach(r=>box(r,gradient(r,C.panel,C.panelBottom),C.border,9));

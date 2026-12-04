@@ -846,7 +846,7 @@ export const interactionMethods = {
     setReferenceDimension(axis,value,options={}) {
         const p=this.node.properties;
         const next=editDimensions({width:this.widthWidget?.value??p.valueX,height:this.heightWidget?.value??p.valueY,axis,value,locked:p.aspectLock,ratio:p.aspectLockRatio,props:p,canvas:!!options.canvas});
-        this.setDimensions(next.width,next.height);
+        this.setDimensions(next.width,next.height,{keepAspectLock:true});
     },
 
     showReferenceSnapMenu(e) {

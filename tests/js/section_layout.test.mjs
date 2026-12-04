@@ -72,3 +72,31 @@ test("new native MODEL port is never discarded by old image deduplication",()=>{
     c.normalizeInputSlots();
     assert.deepEqual(c.node.inputs,[image,model]);
 });
+
+test("metric row anchors map only real outputs, not ratio or megapixels",()=>{
+    for(const width of [560,600,720]){
+        const l=referenceLayout(width,32);
+        assert.deepEqual(l.outputs.map(r=>r.key),["width","height","rescale_factor","batch_size","latent"]);
+        for(const row of l.outputs)assert.equal(row.y,l.metricRows.find(r=>r.key===row.key).y);
+    }
+});
+test("coprime sizes can grow under persistent lock without ratio drift",async()=>{
+    const {editDimensions}=await import("../../js/canvas/reference_dimensions.js");
+    const ratio=1025/769;
+    const next=editDimensions({width:1025,height:769,axis:"width",value:1089,locked:true,ratio});
+    assert.equal(next.width,1089);
+    assert.ok(Math.abs(next.height-next.width/ratio)<=0.5);
+    const bounded=editDimensions({...next,axis:"width",value:8192,locked:true,ratio,canvas:true,props:{canvas_max_x:2048,canvas_max_y:1024}});
+    assert.ok(bounded.width<=2048&&bounded.height<=1024);
+    assert.ok(Math.abs(bounded.height-bounded.width/ratio)<=1);
+});
+test("status is not ready for stale detection or unverified connected model",async()=>{
+    const {referenceStatus}=await import("../../js/drawing/reference_status.js");
+    const c={node:{properties:{autoDetect:true,rescaleValue:1},inputs:[]},detectedDimensions:{width:1024,height:768},getAutoDetectLiveStatus:()=>({text:"Live: no input"})};
+    assert.equal(referenceStatus(c,1024,768).available,false);
+    c.node.inputs=[{name:"model",link:0}];
+    assert.equal(referenceStatus(c,1024,768).footer,"Model unchecked");
+    c.node.inputs=[{name:"input_image",link:0}];c.getAutoDetectLiveStatus=()=>({text:"Live: backend cache"});
+    assert.equal(referenceStatus(c,1024,768).label,"Cached");
+    assert.equal(referenceStatus(c,1024,768).live,false);
+});
