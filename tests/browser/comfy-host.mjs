@@ -30,6 +30,7 @@ try {
         if(!node?.resolutionMaster?.workspaceSurface)throw new Error("Native workspace not registered");
         node.pos=[400,100];app.graph.add(node);
         const c=node.resolutionMaster;
+        if(!c.isCompactWorkspace())throw new Error("New nodes must start in Compact mode");
         c.setDimensions(1024,768);
         node.properties.selectedCategory="Standard";
         node.properties.aspectLock=true;
@@ -73,6 +74,11 @@ try {
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
         assert.deepEqual(s.dims,[1024,768]);
         assert.equal(s.customCount,1);
+        if(!mode){
+            assert.ok(s.controlKeys.includes("baseMPSlider")&&!s.controlKeys.includes("tab_resolution"),"New node must render Compact controls");
+            await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+            await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
+        }
         await surface.getByRole("tab",{name:"Resolution",exact:true}).focus();
         await surface.getByRole("tab",{name:"Resolution",exact:true}).press("Enter");
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.baseMPSlider,nodeId);

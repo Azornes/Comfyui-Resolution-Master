@@ -64,7 +64,7 @@ export const DEFAULT_NODE_PROPERTIES = {
     manual_slider_min_h: 64,
     manual_slider_max_h: 2048,
     manual_slider_step_h: 64,
-    section_extraControls_collapsed: false,
+    section_extraControls_collapsed: true,
     workspaceExpandedHeight: null,
     dropdown_resolution_expanded: false,
     dropdown_category_expanded: false,

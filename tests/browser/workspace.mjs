@@ -60,6 +60,11 @@ try {
         return {x:box.x+(hit.x+hit.w/2)*box.width/size[0],y:box.y+(hit.y+hit.h/2)*box.height/size[1]};
     };
     async function clickControl(name){const p=await pointFor(name);await page.mouse.click(p.x,p.y);}
+    const startup=await snapshot();
+    assert.equal(startup.properties.section_extraControls_collapsed,true);
+    assert.ok(startup.controls.baseMPSlider&&!startup.controls.tab_resolution);
+    await page.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+    assert.equal((await snapshot()).properties.section_extraControls_collapsed,false);
     const permanent=["formatHandleX","formatHandleY","format_1:1","format_4:3","format_9:16","formatCustomBtn","swapBtn","megapixelLockBtn","tab_resolution","tab_scaling","tab_automation","widthValueArea","heightValueArea","batchSizeValueArea","latValueArea","menuBtn"];
     const perTab={
         resolution:["baseMPValueArea","baseMPSlider","baseMP_20","baseMP_30","categoryDropdown","presetDropdown","baseAlignmentDropdown","aspectLockBtn"],

@@ -26,6 +26,18 @@ test("initialization keeps saved properties and canonical package metadata",()=>
     assert.equal(c.node.properties.aux_id,undefined);
 });
 
+test("new nodes default to Compact and saved explicit view preferences are preserved",()=>{
+    const fresh=fixture();
+    assert.equal(fresh.isCompactWorkspace(),true);
+    assert.equal(fresh.calculateNeededHeight(),474);
+    for(const compact of [false,true]){
+        const c=fixture({properties:{section_extraControls_collapsed:compact}});
+        assert.equal(c.isCompactWorkspace(),compact);
+        c.initializeProperties();
+        assert.equal(c.isCompactWorkspace(),compact);
+    }
+});
+
 test("native fallback does not hide schema widgets or replace existing callbacks",()=>{
     const calls=[];
     const c=fixture({onConfigure(){calls.push("configure");},onSerialize(data){data.original=true;},onRemoved(){calls.push("removed");}});
@@ -69,7 +81,7 @@ test("linked schema parameters use native controls and preserve unrelated extens
 });
 
 test("mode and focus controls request native sizing only on explicit changes",()=>{
-    const c=fixture();
+    const c=fixture({properties:{section_extraControls_collapsed:false}});
     c.bindBackendWidgets();
     let draws=0;
     c.workspaceSurface={requestDraw(){draws++;}};
@@ -107,7 +119,7 @@ test("cleanup is idempotent and stops async work before releasing the DOM surfac
 
 test("view transition has one persisted state, preserves requested expanded size and brackets history",()=>{
     const calls=[];
-    const c=fixture({size:[700,1200],graph:{beforeChange(){calls.push("before");},afterChange(){calls.push("after");}},updateArea(){calls.push("area");}});
+    const c=fixture({size:[700,1200],properties:{section_extraControls_collapsed:false},graph:{beforeChange(){calls.push("before");},afterChange(){calls.push("after");}},updateArea(){calls.push("area");}});
     c.workspaceSurface={requestDraw(){},cancelGesture(){calls.push("cancel");}};
     assert.equal(c.setFocusMode(true),true);
     assert.equal(c.isCompactWorkspace(),true);
