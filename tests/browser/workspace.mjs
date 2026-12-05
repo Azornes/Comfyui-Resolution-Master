@@ -65,7 +65,7 @@ try {
             };
             ctx.createLinearGradient=ctx.createRadialGradient=ctx.createConicGradient=()=>{throw Error("Workspace must use flat fills");};
             ctrl.drawInterface(ctx);
-            if(ctrl.node.properties.mode!=="Manual Sliders"&&shellFills!==1)throw Error("Expected one filled, unbordered workspace shell");
+            if(shellFills!==0)throw Error("Workspace must leave the native node body visible");
             globalThis.syncAccessibility?.();
         }
         ctrl.workspaceSurface={requestDraw:render};
