@@ -12,7 +12,6 @@ export const tooltips = {
     widthValueArea: "Click to enter width manually.",
     heightValueArea: "Click to enter height manually.",
     batchSizeValueArea: "Click to set how many images to create in one batch.",
-    latValueArea: "Choose latent type: 4x8 or Flux.2 128x16. Like native ComfyUI nodes, the tensor floors non-divisible dimensions; Width and Height outputs keep the requested size.",
     
     // Scaling controls (buttons and dropdowns only)
     scaleBtn: "Apply the multiplier to current dimensions. The radio selects only the output factor.",
@@ -64,7 +63,7 @@ export const tooltips = {
     formatHandleBottom: "Drag vertically to change aspect ratio.",
     snapStepDropdown: "Choose the snap step or apply snapping now.",
     menuBtn: "Open preset management, model rules, focus mode and help.",
-    headerLatValueArea: "Choose latent format.",
+    headerLatValueArea: "Choose latent type: 4x8 or Flux.2 128x16. Like native ComfyUI nodes, the tensor floors non-divisible dimensions; Width and Height outputs keep the requested size.",
     liveHeaderBtn: "Apply detected dimensions.",
     extraControlsHeader: "Switch between workspace and canvas-only focus view."
 };

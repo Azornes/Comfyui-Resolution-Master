@@ -29,7 +29,6 @@ function iconPath(name) {
 export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0, compact = false) {
     const node = controller.node, p = node.properties;
     const L = referenceLayout((controller.getWorkspaceSize?.()??node.size)[0], startY, extraHeight, compact), s = L.scale;
-    const { rect } = L;
     const within=L.within;
     const width = Number(controller.widthWidget?.value ?? p.valueX) || 0;
     const height = Number(controller.heightWidget?.value ?? p.valueY) || 0;
@@ -39,7 +38,6 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     const detected = controller.detectedDimensions;
     const statusInfo=referenceStatus(controller,width,height);
     const live=statusInfo.available;
-    const modelConnected=statusInfo.modelConnected;
     const controls = controller.controls;
     const state=controller.getFormatState?.()??formatState(p,width,height);
     const tab=TABS.includes(controller.activeFormatTab)?controller.activeFormatTab:"resolution";

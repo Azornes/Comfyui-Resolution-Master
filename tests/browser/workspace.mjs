@@ -40,13 +40,32 @@ try {
             canvas.width=w*2;canvas.height=h*2;canvas.style.width=w+"px";canvas.style.height=h+"px";
             const ctx=canvas.getContext("2d");ctx.scale(2,2);
             ctx.fillStyle=globalThis.lightBackground?"#f0f0f0":"#303238";ctx.fillRect(0,0,w,h);
-            // A flat workspace must never request a gradient. Check every rendered tab and mode.
+            // Observe real canvas calls in logical coordinates, independent of DPR,
+            // fractional edges and antialiasing. Keep all actual painting intact.
+            const proto=CanvasRenderingContext2D.prototype;
+            const scale=w/600, top=ctrl.getManualContentStartY()+scale;
+            const same=(a,b)=>Math.abs(a-b)<1e-6;
+            let shellPath=false,shellFills=0;
+            ctx.beginPath=function(){shellPath=false;return proto.beginPath.call(this);};
+            ctx.roundRect=function(x,y,rw,rh,radii){
+                shellPath=same(x,scale)&&same(y,top)&&same(rw,598*scale);
+                return proto.roundRect.call(this,x,y,rw,rh,radii);
+            };
+            ctx.fill=function(...args){
+                if(shellPath&&!(args[0] instanceof Path2D))shellFills++;
+                return proto.fill.apply(this,args);
+            };
+            ctx.stroke=function(...args){
+                if(shellPath&&!(args[0] instanceof Path2D))throw Error("Workspace shell must not be stroked");
+                return proto.stroke.apply(this,args);
+            };
+            ctx.fillText=function(text,...args){
+                if(text==="Resolution Master"||text==="Control image resolution, aspect ratio, and scaling")throw Error("Native title must not be duplicated");
+                return proto.fillText.call(this,text,...args);
+            };
             ctx.createLinearGradient=ctx.createRadialGradient=ctx.createConicGradient=()=>{throw Error("Workspace must use flat fills");};
             ctrl.drawInterface(ctx);
-            const pixel=(y)=>Array.from(ctx.getImageData(Math.floor(canvas.width/2),y,1,1).data).join(",");
-            if(ctrl.node.properties.mode!=="Manual Sliders"){
-                if(pixel(6)!==pixel(16))throw Error("Workspace must not draw an outer border");
-            }
+            if(ctrl.node.properties.mode!=="Manual Sliders"&&shellFills!==1)throw Error("Expected one filled, unbordered workspace shell");
             globalThis.syncAccessibility?.();
         }
         ctrl.workspaceSurface={requestDraw:render};
@@ -235,6 +254,25 @@ try {
     assert.equal((await snapshot()).format.targetMP,.1);
     assert.ok((await snapshot()).controls.baseMP_20);
     assert.equal(await page.getByRole("slider",{name:"Base target megapixels",exact:true}).count(),1);
+    // The alternate slider renderer also uses the native title and keeps its actions.
+    await page.evaluate(()=>{ctrl.node.properties.mode="Manual Sliders";render();});
+    const sliderControls=await page.evaluate(()=>Object.keys(ctrl.controls));
+    for(const key of ["widthSlider","heightSlider","menuBtn","compactHelpBtn"])assert.ok(sliderControls.includes(key),key);
+    await page.locator("canvas").screenshot({path:"browser-artifacts/manual-sliders.png"});
+    // Check actual rendered CSS rather than just searching source strings.
+    const dialogs=await page.evaluate(async()=>{
+        const flat=root=>[root,...root.querySelectorAll("*")].every(el=>!getComputedStyle(el).backgroundImage.includes("gradient("));
+        ctrl.showHelpDialog();
+        const help=flat(ctrl.helpDialog);
+        ctrl.closeHelpDialog();
+        const {CustomValueDialogManager}=await import("/js/dialogs/custom_value_dialog_manager.js");
+        const manager=new CustomValueDialogManager(ctrl,{});
+        manager.showCustomValueDialog("widthValueArea",{clientX:100,clientY:100});
+        const numeric=flat(manager.customInputDialog);
+        manager.closeCustomInputDialog();
+        return {help,numeric};
+    });
+    assert.deepEqual(dialogs,{help:true,numeric:true});
     assert.deepEqual(errors,[]);
     console.log("Chromium: all tabs, stable geometry, 25 aspect ratios, 0.1–30 MP, independent format, lock, swap, drag, keyboard and zoom passed.");
 } finally {

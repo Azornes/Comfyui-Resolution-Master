@@ -118,6 +118,9 @@ test("semantic control actions do not require mouse coordinates or hit testing",
     assert.equal(activateControl(c,"resolutionRadio"),true);
     assert.equal(activateControl(c,"widthValueArea"),true);
     assert.equal(activateControl(c,"notAControl"),false);
+    c.showLatentTypeSelector=anchor=>assert.equal(anchor,"anchor");
+    assert.equal(activateControl(c,"headerLatValueArea","anchor"),true);
+    assert.equal(activateControl(c,"latValueArea","anchor"),false);
     assert.deepEqual(calls,["aspectLockBtn","resolutionRadio","widthValueArea"]);
 });
 
