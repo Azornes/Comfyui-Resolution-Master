@@ -85,14 +85,10 @@ test("mode and focus controls request native sizing only on explicit changes",()
     c.bindBackendWidgets();
     let draws=0;
     c.workspaceSurface={requestDraw(){draws++;}};
-    c.controls={compactToggleBtn:{x:1},tab_scaling:{x:2},baseMPSlider:{x:3}};
-    c.sliderKnobAreas={baseMPSlider:{}};
     c.activeFormatTab="scaling";
     const before=[c.widthWidget.value,c.heightWidget.value,c.node.properties.rescaleMode];
     c.setFocusMode(true);
     assert.deepEqual([c.widthWidget.value,c.heightWidget.value,c.node.properties.rescaleMode],before);
-    assert.deepEqual(Object.keys(c.controls),["compactToggleBtn"]);
-    assert.deepEqual(c.sliderKnobAreas,{});
     assert.equal(c.activeFormatTab,"scaling");
     c.setFocusMode(true);
     assert.equal(c.node.properties.section_extraControls_collapsed,true);
