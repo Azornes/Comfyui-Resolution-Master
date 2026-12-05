@@ -1,3 +1,4 @@
+import { parseRatio } from "../canvas/format_model.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/reference_controls.js";
 export function removeReferenceAccessibility(c){
@@ -36,7 +37,7 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
                 if(!SLIDER[key])return;
                 const p=c.node.properties,[value,min,max,step]=SLIDER[key],lo=Number(p[min]),hi=Number(p[max]),delta=Number(p[step])||1;
                 if(!(hi>lo))return;
-                const next=event.key==="Home"?lo:event.key==="End"?hi:["ArrowRight","ArrowUp"].includes(event.key)?Number(p[value])+delta:["ArrowLeft","ArrowDown"].includes(event.key)?Number(p[value])-delta:null;
+                const next=event.key==="Home"?lo:event.key==="End"?hi:["ArrowRight","ArrowUp"].includes(event.key)?Number(key==="baseMPSlider"?c.getFormatState().targetMP:p[value])+delta:["ArrowLeft","ArrowDown"].includes(event.key)?Number(key==="baseMPSlider"?c.getFormatState().targetMP:p[value])-delta:null;
                 if(next==null)return;event.preventDefault();
                 const r=c.controls[key];if(r)c.updateSliderValue(key,Math.max(0,Math.min(1,(next-lo)/(hi-lo)))*r.w,r.w);
             });
@@ -52,9 +53,11 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
         el.style.left=((canvas.offsetLeft||0)+rect.x*sx)+"px";el.style.top=((canvas.offsetTop||0)+(rect.y+translateY)*sy)+"px";
         el.style.width=rect.w*sx+"px";el.style.height=rect.h*sy+"px";
         if(BOOLEAN[key])el.setAttribute("aria-pressed",String(Boolean(p[BOOLEAN[key]])));
+        if(key.startsWith("tab_"))el.setAttribute("aria-pressed",String(key.slice(4)===(c.activeFormatTab||"resolution")));
+        if(key.startsWith("format_"))el.setAttribute("aria-pressed",String(Math.abs(parseRatio(key.slice(7))/c.getFormatState().ratio-1)<1e-6));
         if(RADIO[key])el.setAttribute("aria-pressed",String(p.rescaleMode===RADIO[key]));
         if(SLIDER[key]){
-            const [value,min,max]=SLIDER[key];el.setAttribute("aria-valuenow",String(p[value]));el.setAttribute("aria-valuemin",String(p[min]));el.setAttribute("aria-valuemax",String(p[max]));
+            const [value,min,max]=SLIDER[key];el.setAttribute("aria-valuenow",String(key==="baseMPSlider"?c.getFormatState().targetMP:p[value]));el.setAttribute("aria-valuemin",String(p[min]));el.setAttribute("aria-valuemax",String(p[max]));
         }else el.disabled=isManualControlDisabled(key,p);
     }
 }

@@ -62,6 +62,6 @@ export const formatEditorMethods = {
         if(!drag)return;
         const ratio=ratioFromDrag(drag.axis,drag.frame,drag.plot,x,y);
         // Use the initial budget/long edge throughout one gesture; no rounding drift.
-        this.selectFormatRatio(ratio,drag.state);
+        if(Math.abs(ratio/this.getFormatState().ratio-1)>1e-8)this.applyFormat(ratio,targetForRatio(drag.state,ratio));
     }
 };
