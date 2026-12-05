@@ -133,3 +133,12 @@ test("native parameter fallback preserves the persisted compact preference",()=>
     assert.equal(c.workspaceSurface.widget.hidden,false);assert.equal(c.node.size[1],474);
     assert.ok(c.isCompactWorkspace());
 });
+
+ test("modern host canvas transaction events are paired on the owning graph",()=>{
+    const c=fixture(),calls=[];const graph={beforeChange(){calls.push("graph-before");},afterChange(){calls.push("graph-after");}};
+    c.node.graph=graph;c.app={canvas:{graph,emitBeforeChange(){calls.push("canvas-before");},emitAfterChange(){calls.push("canvas-after");}}};
+    c.withWorkspaceChange(()=>calls.push("change"));
+    assert.deepEqual(calls,["graph-before","canvas-before","change","canvas-after","graph-after"]);
+    calls.length=0;c.app.canvas.graph={};c.withWorkspaceChange(()=>calls.push("change"));
+    assert.deepEqual(calls,["graph-before","change","graph-after"]);
+ });

@@ -188,16 +188,19 @@ try {
     assert.equal(restored.customCount,1);
     // Real user history commands. Establish a normal expanded state, toggle
     // using the public action, then use ComfyUI's own keyboard commands.
-    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.graph.beforeChange();c.node.title="Resolution Master";c.node.graph.afterChange();},nodeId);
+    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.withWorkspaceChange(()=>{c.node.title="Resolution Master — history baseline";});},nodeId);
     await surface.getByRole("button",{name:"Compact workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.isCompactWorkspace(),nodeId);
     await page.evaluate(()=>document.activeElement?.blur());
     await page.keyboard.press("Control+z");
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c&&!c.isCompactWorkspace();},nodeId,{timeout:15000});
-    await page.keyboard.press("Control+Shift+z");
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Control+y");
     await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.isCompactWorkspace(),nodeId,{timeout:15000});
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
+    assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).title,nodeId),"Resolution Master — history baseline");
     console.log("Compact regression: native undo/redo passed.");
     // Two independent native nodes; a linked widget parameter must expose
     // the native controls without losing the compact preference.
@@ -225,6 +228,30 @@ try {
         c.handleToggleClick("autoDetectToggle");
     },nodeId);
     console.log("Compact regression: native rendered bounds, pointer actions, independent nodes, linked widget fallback and active auto detection passed.");
+    // Real subgraph conversion uses the host's own public graph/canvas API.
+    // Use a separate unconnected node so the primary regression graph stays intact.
+    const nested=await page.evaluate(()=>{
+        const app=window.app,graph=app.graph;
+        const n=window.LiteGraph.createNode("ResolutionMaster");n.pos=[300,100];graph.add(n);
+        n.resolutionMaster.setBaseTargetMP(2);
+        n.resolutionMaster.setFocusMode(true);
+        const result=graph.convertToSubgraph(new Set([n]));
+        const inner=result.subgraph.nodes.find(x=>x.type==="ResolutionMaster");
+        if(!inner)throw Error("Resolution Master missing inside subgraph");
+        app.canvas.openSubgraph(result.subgraph,result.node);
+        return {id:inner.id,hostId:result.node.id};
+    });
+    await page.waitForFunction(id=>{
+        const c=window.app.canvas.graph?.getNodeById(id)?.resolutionMaster;
+        return c?.isCompactWorkspace()&&c.controls?.baseMPSlider&&!c.controls.tab_resolution;
+    },nested.id);
+    assert.equal(await page.evaluate(id=>window.app.canvas.graph.getNodeById(id).resolutionMaster.getFormatState().targetMP,nested.id),2);
+    const nestedSurface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
+    await nestedSurface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+    await page.waitForFunction(id=>!!window.app.canvas.graph?.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nested.id);
+    console.log("Compact regression: native subgraph conversion, persistence and expansion passed.");
+    await page.evaluate(()=>window.app.canvas.graph.remove(window.app.canvas.graph.nodes.find(x=>x.type==="ResolutionMaster")));
+    await nestedSurface.waitFor({state:"hidden",timeout:30000});
     await page.evaluate(id=>{
         const n=window.app.graph.getNodeById(id);
         window.app.graph.remove(n);
