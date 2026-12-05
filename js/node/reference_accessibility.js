@@ -69,8 +69,12 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
                 const box=el.getBoundingClientRect();
                 activateControl(c,key,{clientX:box.left+box.width/2,clientY:box.top+box.height/2});
             });
-            (key.startsWith("tab_")?state.tablist:rect.tab?state.panels[rect.tab]:state.permanent).append(el);state.items.set(key,el);
+            state.items.set(key,el);
         }
+        // Shared controls move between permanent compact content and expanded tabs.
+        // Reparent only when necessary so an unchanged toggle keeps keyboard focus.
+        const parent=key.startsWith("tab_")?state.tablist:rect.tab?state.panels[rect.tab]:state.permanent;
+        if(el.parentElement!==parent)parent.append(el);
         const p=c.node.properties;
         el.style.left=((canvas.offsetLeft||0)+rect.x*sx)+"px";el.style.top=((canvas.offsetTop||0)+(rect.y+translateY)*sy)+"px";
         el.style.width=rect.w*sx+"px";el.style.height=rect.h*sy+"px";

@@ -153,6 +153,10 @@ For new image generation:
 
 The format-first workspace separates the requested aspect ratio, base pixel budget and downstream scaling factor. The graphite/lavender style and native ComfyUI ports remain. The three tabs share one stable content area; the aspect editor and footer are always visible. See [format-first design contract](docs/format-first-goal.md).
 
+### Compact workspace
+
+Use **Compact** in the header to keep the aspect frame, six output metrics, all 25 aspect ratios, numeric MP target, nonlinear MP slider, lock and automation status/toggle. The latent selector is in the header only. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode.
+
 ### Format editor
 - Drag the colored handles to change **only the requested aspect ratio**; hold Shift to snap to a standard ratio. The centered frame is normalized and does not grow with megapixels.
 - Select the rounded Landscape/Portrait pills (all Standard ratios and their reciprocals), Square, or Custom.
@@ -231,9 +235,9 @@ You can customize various parameters by accessing the node's Properties panel in
 - **`megapixels_slider_step`**: Step increment for megapixels slider (default: 0.1)
 
 ### Focus mode and legacy workflow properties
-- **`section_extraControls_collapsed`**: Canvas Only mode state. When enabled, all extra control sections below the 2D canvas are hidden (default: false)
+- **`section_extraControls_collapsed`**: Compact workspace state. When enabled, essential format and MP controls remain, advanced tabs are hidden (default: false)
   - Toggle it with the compact button in the top-right corner of the node title bar.
-- The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. These flags are no longer created for new nodes; old workflows retain their serialized values. Classic workspace height is stored separately as `preferred_reference_height` after resizing so obsolete accordion heights do not inflate the new layout. Nodes 2.0 uses the fixed workspace height; Canvas Only retains its existing resize behavior.
+- The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. These flags are no longer created for new nodes; old workflows retain their serialized values. Classic workspace height is stored separately as `preferred_reference_height` after resizing so obsolete accordion heights do not inflate the new layout. Nodes 2.0 uses the fixed workspace height; Compact uses a shorter measured workspace.
 
 ### Example: High-resolution workflow
 Choose the desired aspect ratio and a target up to 30 MP. For an exact larger size, edit the width and height directly or select an exact-size preset. High resolutions can require substantial VRAM; the node does not guarantee model support.

@@ -43,6 +43,7 @@ try {
             ctrl.drawInterface(ctx);
             globalThis.syncAccessibility?.();
         }
+        ctrl.workspaceSurface={requestDraw:render};
         const point=e=>{const rect=canvas.getBoundingClientRect();return {canvasX:(e.clientX-rect.left)*ctrl.node.size[0]/rect.width,canvasY:(e.clientY-rect.top)*ctrl.node.size[1]/rect.height,buttons:e.buttons,clientX:e.clientX,clientY:e.clientY};};
         canvas.addEventListener("pointerdown",e=>{ctrl.handleMouseDown(point(e),null,null);if(ctrl.activeDrag)canvas.setPointerCapture(e.pointerId);});
         canvas.addEventListener("pointermove",e=>{if(ctrl.activeDrag)ctrl.handleMouseMove(point(e),null,null);});
@@ -149,6 +150,52 @@ try {
     assert.match(await page.getByRole("status").textContent(),/Incompatible/);
     await page.getByRole("slider",{name:"Base target megapixels",exact:true}).press("End");
     assert.equal((await snapshot()).format.targetMP,30);
+    // Compact shares controls and state; exercise both pointer and keyboard.
+    await page.evaluate(()=>{document.querySelector("#host").style.transform="none";ctrl.setBaseTargetMP(2);ctrl.selectFormatRatio(4/3);render();});
+    for(const width of [560,600,720]){
+        await page.evaluate(w=>{ctrl.node.size[0]=w;render();},width);
+        await clickControl("tab_scaling");
+        const full=await snapshot(),fullToggle=full.controls.compactToggleBtn;
+        await clickControl("compactToggleBtn");
+        const short=await snapshot();
+        assert.ok(short.size[1]<full.size[1]*.60);
+        assert.deepEqual(short.controls.compactToggleBtn,fullToggle);
+        assert.deepEqual(short.format,full.format);
+        for(const [key,value] of Object.entries(full.properties))if(key!=="section_extraControls_collapsed")assert.deepEqual(short.properties[key],value,key);
+        assert.equal(Object.keys(short.controls).filter(k=>k.startsWith("format_")).length,25);
+        assert.ok(["baseMPSlider","baseMPValueArea","megapixelLockBtn","headerLatValueArea","formatHandleX","formatHandleY","autoDetectToggle","swapBtn","formatCustomBtn"].every(k=>short.controls[k]));
+        assert.ok(!Object.keys(short.controls).some(k=>k.startsWith("tab_")||k.startsWith("baseMP_")||["latValueArea","scaleSlider","categoryDropdown","baseAlignmentDropdown"].includes(k)));
+        for(const [name,r] of Object.entries(short.controls))assert.ok(r.w>0&&r.h>0&&r.x>=0&&r.y>=0&&r.x+r.w<=width+1&&r.y+r.h<=short.size[1]+1,name);
+        assert.equal(await page.getByRole("tablist").count(),0);
+        await page.locator("canvas").screenshot({path:"browser-artifacts/compact-"+width+".png"});
+        const expand=page.getByRole("button",{name:"Expand workspace",exact:true});
+        await expand.focus();await expand.press("Enter");
+        const restored=await snapshot();
+        assert.equal(restored.size[1],full.size[1]);
+        assert.deepEqual(restored.format,full.format);
+        assert.ok(restored.controls.scaleSlider);
+        assert.equal(await page.getByRole("tab",{name:"Scaling"}).getAttribute("aria-selected"),"true");
+        assert.equal(await page.getByRole("button",{name:"Compact workspace",exact:true}).getAttribute("aria-expanded"),"true");
+    }
+    await clickControl("tab_resolution");
+    await page.getByRole("button",{name:"Compact workspace",exact:true}).press("Enter");
+    await page.getByRole("slider",{name:"Base target megapixels",exact:true}).press("End");
+    const compactLarge=await snapshot();
+    assert.equal(compactLarge.format.targetMP,30);
+    await page.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
+    assert.equal((await snapshot()).format.targetMP,.1);
+    assert.deepEqual((await snapshot()).frame,compactLarge.frame);
+    await clickControl("megapixelLockBtn");
+    await clickControl("format_9:16");
+    const compactPortrait=await snapshot();
+    assert.equal(compactPortrait.format.ratio,9/16);
+    assert.equal(compactPortrait.format.targetMP,.1);
+    await clickControl("swapBtn");
+    assert.equal((await snapshot()).format.ratio,16/9);
+    await clickControl("compactToggleBtn");
+    assert.equal((await snapshot()).format.targetMP,.1);
+    assert.ok((await snapshot()).controls.baseMP_20);
+    assert.equal(await page.getByRole("slider",{name:"Base target megapixels",exact:true}).count(),1);
     assert.deepEqual(errors,[]);
     console.log("Chromium: all tabs, stable geometry, 25 aspect ratios, 0.1–30 MP, independent format, lock, swap, drag, keyboard and zoom passed.");
 } finally {

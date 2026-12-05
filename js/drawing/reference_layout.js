@@ -27,7 +27,7 @@ export function referenceLayout(width, startY = 0, extraHeight = 0, compact = fa
         shell:rect(1,1,598,470),header:rect(21,16,558,47),
         plot:rect(21,76,347,184),metrics:rect(382,76,197,184),
         formats:rect(13,268,574,92),mp:rect(13,366,574,64),
-        feedback:rect(13,434,574,0),footer:rect(13,434,574,30)
+        footer:rect(13,434,574,30)
     };
     return {
         metricRows,inputs,outputs,scale, rect, height: REFERENCE_HEIGHT*scale + Math.max(0, extraHeight),

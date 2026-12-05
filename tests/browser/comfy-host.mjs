@@ -93,6 +93,27 @@ try {
             await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.[key],{id:nodeId,key:marker});
             await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-"+tab.toLowerCase()+".png"});
         }
+        const full=await inspect();
+        await activate("Compact workspace");
+        await page.waitForFunction(({id,height})=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.controls?.baseMPSlider&&!c.controls.tab_resolution&&c.getWorkspaceSize()[1]<height*.65;},{id:nodeId,height:full.workspace[1]});
+        const compact=await inspect();
+        assert.ok(compact.workspace[1]<full.workspace[1]*.65);
+        assert.ok(compact.size[1]<full.size[1],"native node height must shrink");
+        assert.ok(compact.image&&compact.model&&compact.downstream);
+        assert.deepEqual(compact.dims,full.dims);
+        assert.ok(!compact.controlKeys.includes("latValueArea")&&!compact.controlKeys.includes("baseMP_20"));
+        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact.png"});
+        await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact-graph.png"});
+        await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
+        const min=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+        assert.equal(min.targetMP,.1);
+        await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("End");
+        await activate("Expand workspace");
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_automation,nodeId);
+        const expanded=await inspect();
+        assert.ok(expanded.workspace[1]>compact.workspace[1]);
+        assert.ok(expanded.image&&expanded.model&&expanded.downstream);
+        assert.equal(await surface.getByRole("tab",{name:"Automation",exact:true}).getAttribute("aria-selected"),"true");
         await page.evaluate(id=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
             c.node.properties.megapixelLock=false;c.setDimensions(1024,768);c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
@@ -102,7 +123,7 @@ try {
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
     }
     // Real workflow serialization/configuration, including independent format intent.
-    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.properties.megapixelLock=true;c.setBaseTargetMP(2);c.selectFormatRatio(13/19);},nodeId);
+    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.properties.megapixelLock=true;c.setBaseTargetMP(2);c.selectFormatRatio(13/19);c.setFocusMode(true);},nodeId);
     const saved=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
     nodeId=await page.evaluate(id=>{
         const app=window.app;
@@ -118,6 +139,9 @@ try {
     assert.deepEqual(restored.dims,[saved.width,saved.height]);
     const intent=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
     assert.deepEqual(intent,saved);
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.collapsedSections?.extraControls&&c.controls.baseMPSlider&&!c.controls.tab_resolution;},nodeId);
+    await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
     assert.equal(restored.customCount,1);
     await page.evaluate(id=>{
         const n=window.app.graph.getNodeById(id);

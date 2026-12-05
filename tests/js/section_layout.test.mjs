@@ -57,7 +57,7 @@ test("rendered workspace size is independent of requested native node geometry",
     assert.deepEqual(c.node.size,[600,1600]);
     assert.deepEqual(c.getWorkspaceSize(),[580,770]);
     c.collapsedSections.extraControls=true;
-    assert.equal(c.calculateNeededHeight(),270);
+    assert.equal(c.calculateNeededHeight(),Math.ceil(referenceMinimumHeight(580,2,true)));
 });
 test("legacy slot migration repairs names without changing links or slot indexes",()=>{
     const inputs=[{name:"input_image",type:"IMAGE",link:null},{name:"input_image",type:"IMAGE",link:6},{name:"model",type:"MODEL",link:7}];
@@ -121,4 +121,20 @@ test("semantic control actions do not require mouse coordinates or hit testing",
     const c=Object.assign({},interactionMethods,{controls:{swapBtn:{x:1},baseMPSlider:{tab:"resolution"}},sliderKnobAreas:{baseMPSlider:{}},requestCanvasUpdate(){this.redraws=(this.redraws||0)+1;}});
     c.selectWorkspaceTab("resolution");assert.ok(c.controls.baseMPSlider);assert.equal(c.redraws,undefined);
     c.selectWorkspaceTab("scaling");assert.equal(c.activeFormatTab,"scaling");assert.equal(c.controls.baseMPSlider,undefined);assert.ok(c.controls.swapBtn);assert.equal(c.redraws,1);
+});
+
+test("compact geometry retains essential regions and saves at least 40% of workspace height",()=>{
+    for(const width of [560,600,720]){
+        const full=referenceLayout(width,2),short=referenceLayout(width,2,0,true);
+        assert.ok(short.height/full.height<.60);
+        assert.equal(short.plot.w,full.plot.w);
+        assert.deepEqual(short.header,full.header);
+        assert.equal(short.plot.y,short.metrics.y);
+        assert.equal(short.plot.h,short.metrics.h);
+        assert.equal(short.metricRows.length,6);
+        assert.ok(!short.metricRows.some(row=>row.key==="latent"));
+        for(const [a,b] of [[short.plot,short.formats],[short.formats,short.mp],[short.mp,short.footer]])assert.ok(a.y+a.h<b.y);
+        assert.ok(short.footer.y+short.footer.h<2+short.height);
+        assert.equal(short.tabs,undefined);
+    }
 });

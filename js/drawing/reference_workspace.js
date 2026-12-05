@@ -208,7 +208,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         text("Auto",43*s,fy,11,C.muted,600);
         toggle("autoDetectToggle",rect(77,439,34,20),p.autoDetect);
         text(warning||workspaceStatus(p).auto,125*s,fy,11,warning?"#f1cf94":p.autoDetect?C.green:C.muted,500,"left",372*s);
-        chip(null,rect(508,438,69,22),statusInfo.footer,statusInfo.green&&!warning);
+        chip(null,rect(508,438,69,22),warning&&statusInfo.green?"Check":statusInfo.footer,statusInfo.green&&!warning);
         ctx.restore();
         return L;
     }

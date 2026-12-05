@@ -8,3 +8,8 @@ M02 Renderer and interaction: same header with explicit Compact/Expand button ne
 M03 Host / regression: check compact bounds, controls, size reduction, pointer/keyboard toggle, format and MP operations, active tab restore, no advanced state changes, compact workflow reload, both native host renderers with connections; capture actual screenshots. Review all gates, report limitations. No merge without user request.
 ## M01 design review
 Existing compact flag currently renders a frame-only legacy branch. Replace that branch entirely; retain only the serialized flag and use the native DOM widget with dynamic measured height. Preserve width to avoid cramming 25 format pills. Place mode action in the header adjacent to the existing menu, not the footer. The header must not move when mode changes. No new backend widget or mode.
+
+## M02 review
+The frame-only branch was replaced with the same renderer. Compact height is 472 vs 794 at equal width (-40.6% workspace). Header, palette, output colors, aspect model, MP calculation and native graph interfaces are shared. Compact-specific geometry is limited to the shorter plot, six metric rows, tighter pill rows, MP block and footer. The header toggle stays at identical coordinates. Found and fixed a shared accessibility-control parent issue: controls move from tab panels to permanent content and back; toggle focus is retained. The existing Manual Sliders variant stays independent. No extra backend fields.
+## M03 test tasks
+Unit geometry and state transition; browser pointer/keyboard, 560/600/720 widths, 25 pills, no stale controls, MP range, retained tab and values; native Classic/Vue height, connectivity and saved compact workflow restoration. Capture actual compact screenshots. CI verification required.
