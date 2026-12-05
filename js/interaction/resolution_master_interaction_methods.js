@@ -131,10 +131,6 @@ export const interactionMethods = {
             swapBtn: () => this.swapFormat(),
             megapixelLockBtn: () => this.toggleMegapixelLock(),
             aspectLockBtn: () => {const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
-            baseWidthUpBtn: () => this.stepReferenceDimension("width",1),
-            baseWidthDownBtn: () => this.stepReferenceDimension("width",-1),
-            baseHeightUpBtn: () => this.stepReferenceDimension("height",1),
-            baseHeightDownBtn: () => this.stepReferenceDimension("height",-1),
             liveHeaderBtn: () => this.handleDetectedClick(),
             snapBtn: () => this.handleSnap(),
             scaleBtn: () => this.handleScaleMode('manual'),
@@ -279,12 +275,6 @@ export const interactionMethods = {
         props.rescaleMode = radioMap[radioName];
         this.updateRescaleValue();
         this.requestCanvasUpdate(true);
-    },
-
-    stepReferenceDimension(axis, direction) {
-        const p=this.node.properties;
-        const current=axis==="width"?this.widthWidget?.value??p.valueX:this.heightWidget?.value??p.valueY;
-        this.setReferenceDimension(axis,Number(current)+direction*Math.max(1,Number(p.snapValue)||1));
     },
 
     setReferenceDimension(axis,value,options={}) {
@@ -470,14 +460,6 @@ export const interactionMethods = {
                 }
             });
         }
-    },
-
-    handleSwap() {
-        if (!this.validateWidgets()) return;
-
-        const newWidth = this.heightWidget.value;
-        const newHeight = this.widthWidget.value;
-        this.setDimensions(newWidth, newHeight);
     },
 
     handleDetectedClick() {

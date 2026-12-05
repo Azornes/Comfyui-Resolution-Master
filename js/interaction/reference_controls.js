@@ -9,7 +9,6 @@ export const LABELS=Object.freeze({
     liveHeaderBtn:"Use detected image size",headerLatValueArea:"Select latent format",menuBtn:"Resolution Master options",
     widthValueArea:"Edit output width",heightValueArea:"Edit output height",batchSizeValueArea:"Edit batch size",latValueArea:"Select output latent format",
     categoryDropdown:"Select model profile",presetDropdown:"Select resolution preset",
-    baseWidthValueArea:"Edit base width",baseHeightValueArea:"Edit base height",baseWidthUpBtn:"Increase width",baseWidthDownBtn:"Decrease width",baseHeightUpBtn:"Increase height",baseHeightDownBtn:"Decrease height",
     aspectLockBtn:"Lock aspect ratio",swapBtn:"Swap dimensions",snapStepDropdown:"Select snap step or apply snap",
     upscaleRadio:"Use multiplier for output factor",resolutionRadio:"Use target resolution for output factor",megapixelsRadio:"Use megapixels for output factor",
     scaleSlider:"Multiplier",megapixelsSlider:"Target megapixels",resolutionDropdown:"Target resolution",scaleValueArea:"Edit multiplier",resolutionValueArea:"Edit resolution factor",megapixelsValueArea:"Edit target megapixels",
@@ -36,11 +35,11 @@ const ACTIONS = Object.freeze({
     compactHelpBtn: ["showHelpDialog"],
     detectedInfo: ["handleButtonClick", "detectedInfo"],
 });
-const BUTTONS = new Set(["baseWidthUpBtn","baseWidthDownBtn","baseHeightUpBtn","baseHeightDownBtn","swapBtn","scaleBtn","resolutionBtn","megapixelsBtn","autoFitBtn","autoResizeBtn","autoSnapBtn","autoCalcBtn","liveHeaderBtn","snapBtn","managePresetsBtn"]);
+const BUTTONS = new Set(["swapBtn","scaleBtn","resolutionBtn","megapixelsBtn","autoFitBtn","autoResizeBtn","autoSnapBtn","autoCalcBtn","liveHeaderBtn","snapBtn","managePresetsBtn"]);
 const DROPDOWNS = new Set(["categoryDropdown","presetDropdown","resolutionDropdown"]);
 const VALUES = Object.freeze({
     baseMPValueArea:"baseMPValueArea",
-    widthValueArea:"widthValueArea",heightValueArea:"heightValueArea",baseWidthValueArea:"widthValueArea",baseHeightValueArea:"heightValueArea",
+    widthValueArea:"widthValueArea",heightValueArea:"heightValueArea",
     scaleValueArea:"scaleValueArea",resolutionValueArea:"resolutionValueArea",megapixelsValueArea:"megapixelsValueArea",batchSizeValueArea:"batchSizeValueArea",snapValueArea:"snapValueArea"
 });
 const TOGGLES = new Set(["autoDetectToggle","smartFitToggle","calcInfoToggle"]);

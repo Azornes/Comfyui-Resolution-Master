@@ -116,7 +116,6 @@ export const nodeLifecycleMethods = {
             this.stopAutoDetect?.();
             this.closeHelpDialog?.();
             this.searchableDropdown?.hide?.();
-            this.aspectRatioSelector?.hide?.();
             this.customValueDialogManager?.closeCustomInputDialog?.();
             this.presetManagerDialog?.hide?.();
         } else if(this.node.properties.autoDetect && this.node.graph) {
@@ -135,6 +134,7 @@ export const nodeLifecycleMethods = {
         if(this.batchSizeWidget?.value!=null)p.batch_size=this.batchSizeWidget.value;
         const w=this.widthWidget?.value??p.valueX,h=this.heightWidget?.value??p.valueY;
         dimensionIntent(p,w,h);
+        this.reconcileExactPreset?.();
         p.valueX=w;p.valueY=h;
         // Old saved slider limits are migrated to the new supported range.
         if(p.megapixels_slider_min===.5&&p.megapixels_slider_max===6){p.megapixels_slider_min=.1;p.megapixels_slider_max=30;}
@@ -142,7 +142,6 @@ export const nodeLifecycleMethods = {
         if(this.autoDetectSourceWidget?.value!=null)p.autoDetectSource=this.autoDetectSourceWidget.value;
         if(this.autoDetectWidthWidget?.value!=null)p.autoDetectWidth=this.autoDetectWidthWidget.value;
         if(this.autoDetectHeightWidget?.value!=null)p.autoDetectHeight=this.autoDetectHeightWidget.value;
-        this.syncCanvasPositionFromDimensions?.(p.valueX,p.valueY);
     },
     resizeWorkspace(fit = false) {
         if(!this.workspaceSurface||this._disposed)return;
@@ -173,7 +172,6 @@ export const nodeLifecycleMethods = {
         if(property==="mode") this.setWorkspaceMode(this.node.properties.mode);
         else if(property==="section_extraControls_collapsed")this.setFocusMode(this.node.properties.section_extraControls_collapsed);
         else {
-            this.syncCanvasPositionFromDimensions?.();
             this.requestCanvasUpdate?.(true);
         }
     },
@@ -263,7 +261,6 @@ export const nodeLifecycleMethods = {
         this.workspaceSurface?.dispose();
         this.closeHelpDialog?.();
         this.searchableDropdown?.hide?.();
-        this.aspectRatioSelector?.hide?.();
         this.customValueDialogManager?.closeCustomInputDialog?.();
         this.presetManagerDialog?.hide?.();
     }

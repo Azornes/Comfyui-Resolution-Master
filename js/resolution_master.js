@@ -5,7 +5,6 @@ import { tooltips } from "./config/resolution_master_tooltips.js";
 import { presetCategories } from "./presets/preset_categories.js";
 import { CustomValueDialogManager } from "./dialogs/custom_value_dialog_manager.js";
 import { SearchableDropdown } from "./components/searchable_dropdown.js";
-import { AspectRatioSelector } from "./components/aspect_ratio_selector.js";
 import { CustomPresetsManager } from "./presets/custom_presets_manager.js";
 import { PresetManagerDialog } from "./presets/preset_manager/preset_manager_dialog.js";
 import { RESOLUTION_OPTIONS } from "./node/default_node_properties.js";
@@ -24,7 +23,6 @@ class ResolutionMasterCanvas {
         this.node.properties = this.node.properties || {};
         this.initializeProperties();
         this.collapsedSections = { extraControls: this.node.properties.section_extraControls_collapsed };
-        this.node.intpos = { x: 0.5, y: 0.5 };
         this.activeDrag = null;
         this.node.configured = false;
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init
@@ -35,7 +33,6 @@ class ResolutionMasterCanvas {
         this.dropdownOpen = null;
         this.customValueDialogManager = new CustomValueDialogManager(this, app);
         this.searchableDropdown = new SearchableDropdown();
-        this.aspectRatioSelector = new AspectRatioSelector();
         this.customPresetsManager = new CustomPresetsManager(this);
         this.presetManagerDialog = new PresetManagerDialog(this.customPresetsManager);
         this.tooltipElement = null;
@@ -61,8 +58,6 @@ class ResolutionMasterCanvas {
         this.awaitingLivePreviewUntilMs = null;
         this.awaitingLivePreviewReason = null;
         this.manuallySetByAutoFit = false;
-        this.canvasDragAspectLock = null;
-        this.canvasDotsCache = null;
         this.controls = {};
         this.resolutions = [...RESOLUTION_OPTIONS];
 

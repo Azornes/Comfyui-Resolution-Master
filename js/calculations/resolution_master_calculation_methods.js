@@ -143,6 +143,12 @@ export const calculationMethods = {
         return calculateScaledDimensions(width, height, scale, props.preserveScalingRatio, props.preserveScalingSnap, props.snapValue);
     },
 
+    reconcileExactPreset(name=this.node.properties.selectedPreset) {
+        const p=this.node.properties;
+        const preset=name&&this.getAllPresets?.()?.[p.selectedCategory]?.[name];
+        p.selectedPreset=preset&&!preset.isHidden&&preset.width===this.widthWidget?.value&&preset.height===this.heightWidget?.value?name:null;
+    },
+
     applyBackendCalculationResult(result, options = {}) {
         if (!result || result === STALE_CALCULATION || this._disposed || this.hasLinkedParameter?.()) return false;
 
@@ -153,7 +159,7 @@ export const calculationMethods = {
             if(this.setDimensions(Math.round(width),Math.round(height),{updateBackend:false})===false)return false;
         }
         if (options.updatePreset !== false && result.selected_preset) {
-            this.node.properties.selectedPreset = result.selected_preset;
+            this.reconcileExactPreset(result.selected_preset);
         }
         if (options.applyRescale !== false) {
             this.applyRescaleResult(result);
@@ -290,7 +296,7 @@ export const calculationMethods = {
         // calculation has finished. The last user action wins atomically.
         if(await this.applyDimensionChange(preset.width,preset.height,category)===false)return false;
         this.node.properties.selectedCategory=category;
-        this.node.properties.selectedPreset=presetName;
+        this.reconcileExactPreset(presetName);
         this.syncBackendFallbackWidgets();
         this.requestCanvasUpdate(true);
         return true;
