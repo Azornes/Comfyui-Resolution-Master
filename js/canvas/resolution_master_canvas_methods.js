@@ -76,7 +76,7 @@ export const canvasMethods = {
             [width,height]=normalized;
             this.cancelBackendCalculation?.();
             const p=this.node.properties;
-            dimensionIntent(p,width,height,options.formatIntent);
+            dimensionIntent(p,width,height,options.formatIntent,!options.formatIntent);
             if(options.exactIntent)p.formatSizing="exact";
             if(!options.formatIntent)this.formatNotice=null;
             if(p.aspectLock&&!options.keepAspectLock)p.aspectLockRatio=p.formatRatio;

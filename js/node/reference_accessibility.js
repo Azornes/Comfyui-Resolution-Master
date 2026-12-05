@@ -19,20 +19,23 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
         const oldPosition=host.style.position,changedPosition=(doc.defaultView?.getComputedStyle(host).position||oldPosition||"static")==="static";
         if(changedPosition)host.style.position="relative";
         const id="rm-workspace-"+(++sequence);
-        const permanent=doc.createElement("div"),tablist=doc.createElement("div"),panel=doc.createElement("div"),notice=doc.createElement("div");
-        for(const e of [permanent,tablist,panel])e.style.cssText="position:absolute;inset:0;pointer-events:none";
+        const permanent=doc.createElement("div"),tablist=doc.createElement("div"),notice=doc.createElement("div");
+        const panels=Object.fromEntries(TABS.map(tab=>[tab,doc.createElement("div")]));
+        for(const e of [permanent,tablist,...Object.values(panels)])e.style.cssText="position:absolute;inset:0;pointer-events:none";
         tablist.setAttribute("role","tablist");tablist.setAttribute("aria-label","Workspace sections");
-        panel.setAttribute("role","tabpanel");panel.id=id+"-panel";
+        for(const [tab,panel] of Object.entries(panels)){
+            panel.setAttribute("role","tabpanel");panel.id=id+"-panel-"+tab;panel.setAttribute("aria-labelledby",id+"-"+tab);
+        }
         notice.setAttribute("role","status");notice.style.cssText="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)";
-        root.append(permanent,tablist,panel,notice);
-        host.append(root);state=c._referenceAccessibility={root,host,canvas,oldPosition,changedPosition,items:new Map(),id,permanent,tablist,panel,notice};
+        root.append(permanent,tablist,...Object.values(panels),notice);
+        host.append(root);state=c._referenceAccessibility={root,host,canvas,oldPosition,changedPosition,items:new Map(),id,permanent,tablist,panels,notice};
     }
     state.width=width;state.height=height;state.translateY=translateY;
     const sx=(canvas.clientWidth||width)/width,sy=(canvas.clientHeight||height)/height;
     for(const [key,element] of state.items)if(!c.controls[key]){element.remove();state.items.delete(key);}
     const active=c.activeFormatTab||"resolution",hasTabs=!!c.controls.tab_resolution;
-    state.tablist.hidden=state.panel.hidden=!hasTabs;
-    state.panel.setAttribute("aria-labelledby",state.id+"-"+active);
+    state.tablist.hidden=!hasTabs;
+    for(const [tab,panel] of Object.entries(state.panels))panel.hidden=!hasTabs||tab!==active;
     const notice=c.formatNotice||"";if(state.notice.textContent!==notice)state.notice.textContent=notice;
     for(const [key,rect] of Object.entries(c.controls)){
         const label=LABELS[key];if(!label)continue;
@@ -66,20 +69,20 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
                 const box=el.getBoundingClientRect();
                 activateControl(c,key,{clientX:box.left+box.width/2,clientY:box.top+box.height/2});
             });
-            (key.startsWith("tab_")?state.tablist:rect.tab?state.panel:state.permanent).append(el);state.items.set(key,el);
+            (key.startsWith("tab_")?state.tablist:rect.tab?state.panels[rect.tab]:state.permanent).append(el);state.items.set(key,el);
         }
         const p=c.node.properties;
         el.style.left=((canvas.offsetLeft||0)+rect.x*sx)+"px";el.style.top=((canvas.offsetTop||0)+(rect.y+translateY)*sy)+"px";
         el.style.width=rect.w*sx+"px";el.style.height=rect.h*sy+"px";
         if(BOOLEAN[key])el.setAttribute("aria-pressed",String(Boolean(p[BOOLEAN[key]])));
         if(key.startsWith("tab_")){
-            const selected=key.slice(4)===active;el.id=state.id+"-"+key.slice(4);el.setAttribute("role","tab");el.setAttribute("aria-controls",state.panel.id);el.setAttribute("aria-selected",String(selected));el.tabIndex=selected?0:-1;
+            const selected=key.slice(4)===active;el.id=state.id+"-"+key.slice(4);el.setAttribute("role","tab");el.setAttribute("aria-controls",state.panels[key.slice(4)].id);el.setAttribute("aria-selected",String(selected));el.tabIndex=selected?0:-1;
         }
         if(key.startsWith("format_"))el.setAttribute("aria-pressed",String(Math.abs(parseRatio(key.slice(7))/c.getFormatState().ratio-1)<1e-6));
         if(key.startsWith("baseMP_"))el.setAttribute("aria-pressed",String(Math.abs(Number(key.slice(7))-c.getFormatState().targetMP)<.005));
         if(RADIO[key])el.setAttribute("aria-pressed",String(p.rescaleMode===RADIO[key]));
         if(SLIDER[key]){
-            const [value,min,max]=SLIDER[key];el.setAttribute("aria-valuenow",String(key==="baseMPSlider"?c.getFormatState().targetMP:p[value]));el.setAttribute("aria-valuemin",String(p[min]));el.setAttribute("aria-valuemax",String(p[max]));
+            const [value,min,max]=SLIDER[key];const raw=key==="baseMPSlider"?c.getFormatState().targetMP:p[value];el.setAttribute("aria-valuenow",String(Math.max(Number(p[min]),Math.min(Number(p[max]),Number(raw)))));if(key==="baseMPSlider")el.setAttribute("aria-valuetext",String(raw)+" MP");el.setAttribute("aria-valuemin",String(p[min]));el.setAttribute("aria-valuemax",String(p[max]));
         }else el.disabled=isManualControlDisabled(key,p);
     }
 }

@@ -97,6 +97,7 @@ export class CustomPresetsManager {
                 hiddenBuiltInPresets: this.hiddenBuiltInPresets
             };
             this.rm.node.properties.customPresetsJSON = JSON.stringify(data);
+            this.rm.reconcileExactPreset?.();
             log.debug('Saved custom presets and hidden built-in presets to node properties');
         } catch (error) {
             log.error('Error saving custom presets:', error);

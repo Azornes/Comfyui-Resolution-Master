@@ -53,7 +53,8 @@ export const tooltips = {
     
     // Reference workspace
     aspectLockBtn: "Keep the aspect ratio during numeric width/height edits only.",
-    megapixelLockBtn: "Keep the requested pixel budget when changing the aspect ratio. Unlocked keeps the long edge.",
+    megapixelLockBtn: "Keep the requested pixel budget when changing the aspect ratio. Unlocked keeps the requested long edge. Exact size edits and automation reset the budget.",
+    baseAlignmentDropdown: "Base dimensions use the latent divisor by default. Choose a stricter alignment if needed; incompatible targets are rejected without changing dimensions.",
     baseMPValueArea: "Enter the base resolution target (0.1–30 MP). This does not change the scaling target.",
     baseMPSlider: "Adjust the base pixel count independently of aspect ratio.",
     formatCustomBtn: "Enter a custom aspect ratio, for example 5:4.",
@@ -63,8 +64,6 @@ export const tooltips = {
     formatHandleBottom: "Drag vertically to change aspect ratio.",
     snapStepDropdown: "Choose the snap step or apply snapping now.",
     menuBtn: "Open preset management, model rules, focus mode and help.",
-    baseWidthValueArea: "Edit width.",
-    baseHeightValueArea: "Edit height.",
     headerLatValueArea: "Choose latent format.",
     liveHeaderBtn: "Apply detected dimensions.",
     extraControlsHeader: "Switch between workspace and canvas-only focus view."

@@ -184,7 +184,7 @@ export const interactionMethods = {
                 <section style="margin-bottom:30px;font-size:18px;line-height:1.55;">
                     <h2>Format editor</h2>
                     <p>Drag any colored handle to change only the requested aspect ratio. Choose Landscape or Portrait pills, Custom for a numeric ratio, or Swap to rotate the format.</p>
-                    <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the longer edge when possible. The Resolution tab sets 0.1–30 MP. Actual integer dimensions may differ because of alignment.</p>
+                    <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the requested long edge when possible. Exact size edits and automation reset the budget even while locked. The Resolution tab sets 0.1–30 MP. Base alignment defaults to the latent divisor and is separate from scaling/automation snap. Incompatible target requests retain the previous dimensions.</p>
                     <p>Scaling controls the separate rescale factor. Apply explicitly changes base dimensions. Automation and exact presets may replace the base dimensions.</p>
                     <p>Use Tab to focus controls and Enter or Space to activate them; use arrow keys to adjust sliders.</p>
                 </section>
@@ -277,9 +277,9 @@ export const interactionMethods = {
         this.requestCanvasUpdate(true);
     },
 
-    setReferenceDimension(axis,value,options={}) {
+    setReferenceDimension(axis,value) {
         const p=this.node.properties;
-        const next=editDimensions({width:this.widthWidget?.value??p.valueX,height:this.heightWidget?.value??p.valueY,axis,value,locked:p.aspectLock,ratio:p.aspectLockRatio,props:p,canvas:!!options.canvas});
+        const next=editDimensions({width:this.widthWidget?.value??p.valueX,height:this.heightWidget?.value??p.valueY,axis,value,locked:p.aspectLock,ratio:p.aspectLockRatio});
         this.setDimensions(next.width,next.height,{keepAspectLock:true});
     },
 
@@ -331,7 +331,12 @@ export const interactionMethods = {
         const config = sliderConfig[sliderName];
         if (config) {
             let newValue = config.min + value * (config.max - config.min);
-            props[config.prop] = Math.round(newValue / config.step) * config.step;
+            newValue=Math.round(newValue / config.step)*config.step;
+            if(sliderName==="widthSlider"||sliderName==="heightSlider"){
+                this.setReferenceDimension(sliderName==="widthSlider"?"width":"height",newValue);
+                return;
+            }
+            props[config.prop] = newValue;
 
             if (sliderName === 'megapixelsSlider' || sliderName === 'scaleSlider') {
                 props[config.prop] = roundSliderValue(props[config.prop], config.step);
@@ -341,13 +346,7 @@ export const interactionMethods = {
                 this.updateRescaleValue();
             }
 
-            if (sliderName === 'widthSlider') {
-                this.setDimensions(props.valueX, this.heightWidget.value);
-            } else if (sliderName === 'heightSlider') {
-                this.setDimensions(this.widthWidget.value, props.valueY);
-            } else if (sliderName.includes('Slider')) {
-                this.handlePropertyChange();
-            }
+            if(sliderName.includes('Slider'))this.handlePropertyChange();
         }
 
         this.requestCanvasUpdate(true);

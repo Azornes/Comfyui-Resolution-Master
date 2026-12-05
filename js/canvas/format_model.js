@@ -79,17 +79,18 @@ export function mpPosition(mp){
     mp=clamp(mp,MP_MIN,MP_MAX);
     return mp<=4?(mp-MP_MIN)/(4-MP_MIN)/2:.5+(mp-4)/(MP_MAX-4)/2;
 }
-export function dimensionIntent(props,width,height,intent=null){
+export function dimensionIntent(props,width,height,intent=null,forceExact=false){
     const changed=width!==props.valueX||height!==props.valueY;
     if(intent){
         props.formatRatio=intent.ratio;
         props.baseTargetMegapixels=intent.targetMP;
         props.formatLongEdge=intent.longEdge??Math.sqrt(intent.targetMP*1e6*Math.max(intent.ratio,1/intent.ratio));
         props.formatSizing="target";
-    }else if(changed||!props.formatRatio||!props.baseTargetMegapixels){
+    }else if(forceExact||changed||!props.formatRatio||!props.baseTargetMegapixels){
         props.formatRatio=width/height;props.baseTargetMegapixels=width*height/1e6;
         props.formatLongEdge=Math.max(width,height);props.formatSizing="exact";
     }
+    if(!props.formatLongEdge)props.formatLongEdge=props.formatSizing==="target"?Math.sqrt(props.baseTargetMegapixels*1e6*Math.max(props.formatRatio,1/props.formatRatio)):Math.max(width,height);
     if(changed)props.selectedPreset=null;
 }
 export function formatFrame(plot,ratio,padding){

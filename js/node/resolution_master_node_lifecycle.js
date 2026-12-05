@@ -28,6 +28,10 @@ function chain(node,name,callback) {
 export const nodeLifecycleMethods = {
     initializeProperties() {
         this.node.properties ??= {};
+        const p=this.node.properties;
+        if(p.formatSizing==null&&Number.isFinite(p.formatRatio)&&p.formatRatio>0&&Number.isFinite(p.baseTargetMegapixels)&&p.baseTargetMegapixels>0&&p.valueX>0&&p.valueY>0){
+            p.formatSizing=Math.abs(p.formatRatio/(p.valueX/p.valueY)-1)>1e-8||Math.abs(p.baseTargetMegapixels/(p.valueX*p.valueY/1e6)-1)>1e-8?"target":"exact";
+        }
         for (const [key,value] of Object.entries(DEFAULT_NODE_PROPERTIES)) {
             this.node.properties[key] ??= value;
         }
@@ -205,6 +209,7 @@ export const nodeLifecycleMethods = {
             this.bindBackendWidgets();
             this.restoreNativeSlotNames();
             // The host has restored native widget values before this hook.
+            this.customPresetsManager?.loadCustomPresets();
             this.restoreWidgetState();
             if(["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].includes(legacyMode)) {
                 node.properties.mode=legacyMode;
@@ -214,7 +219,6 @@ export const nodeLifecycleMethods = {
             if(!this.hasLinkedParameter())this.updateRescaleValue?.();
             this.collapsedSections.extraControls=Boolean(node.properties.section_extraControls_collapsed);
             this.prepareAutoDetectWorkflowRestore?.();
-            this.customPresetsManager?.loadCustomPresets();
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });

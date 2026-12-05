@@ -36,13 +36,10 @@ https://github.com/user-attachments/assets/f15ea0c2-0a65-4578-b2c7-db812bf4020c
 ## Detailed Features
 
 ### 🎯 Core Functionality
-- **Interactive 2D Canvas Control**: Visually select resolution with real-time preview
-  - **Normal Drag**: Standard behavior with snap to canvas grid (controlled by `canvas_step_x/y`)
-  - **Shift + Drag**: Preserves aspect ratio while dragging (with snap enabled)
-  - **Canvas grid snap (menu)**: Turn off for fine-tuning; Ctrl + Drag also works when ComfyUI forwards that shortcut
-  - **Aspect Lock + canvas grid snap off**: Precise proportional edits
+- **Format Editor**: Normalized aspect ratio independent of the pixel count. Drag handles or use rounded presets; Shift + Drag snaps to a standard ratio.
+- **Base pixel budget**: 0.1–30 MP with a fine-grained lower slider range and an independent megapixel lock.
 - **Smart Rescaling**: Automatic calculation of rescale factors for upscaling workflows
-- **Snap Button**: Round current dimensions to the snap value (NOT related to 2D canvas grid)
+- **Snap Button**: Round current dimensions to the scaling/automation snap value (independent of base alignment)
 - **Real-time Info Display**: Shows current resolution, megapixels, p-value and aspect ratio
 - **Visual Output Values**: Color-coded clickable values at output slots (blue/pink/green)
 
@@ -157,14 +154,14 @@ For new image generation:
 The format-first workspace separates the requested aspect ratio, base pixel budget and downstream scaling factor. The graphite/lavender style and native ComfyUI ports remain. The three tabs share one stable content area; the aspect editor and footer are always visible. See [format-first design contract](docs/format-first-goal.md).
 
 ### Format editor
-- Drag the colored handles to change **only the requested aspect ratio**; the centered frame is normalized and does not grow with megapixels.
+- Drag the colored handles to change **only the requested aspect ratio**; hold Shift to snap to a standard ratio. The centered frame is normalized and does not grow with megapixels.
 - Select the rounded Landscape/Portrait pills (all Standard ratios and their reciprocals), Square, or Custom.
 - Swap rotates the aspect and exchanges actual width/height exactly.
 - MP lock holds the requested budget across aspect changes; unlocked preserves the long edge where possible. Explicit dimension edits, exact presets and automation establish a new budget.
 
 ### Resolution
-- Base target: 0.1–30 MP, slider, numeric field and common quick values. The actual aligned size may differ from the target.
-- Choose model profile, exact-size preset and alignment. The solver respects latent divisibility. Width, height, batch and latent type remain editable in the metrics.
+- Base target: 0.1–30 MP, slider, numeric field and common quick values. Half the slider is reserved for 0.1–4 MP. The solver allows at most a 1.05× ratio and 1.10× pixel-count deviation in either multiplicative direction; incompatible requests leave the previous dimensions unchanged.
+- Choose model profile, exact-size preset and base alignment (Auto uses the latent divisor: 8 or 16 pixels). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height, batch and latent type remain editable in the metrics.
 - Ratio lock for numeric width/height edits is separate from MP lock; the menu retains snap, preset manager and help.
 
 ### Scale – Scaling and output factor
@@ -216,7 +213,7 @@ The format-first workspace separates the requested aspect ratio, base pixel budg
 You can customize various parameters by accessing the node's Properties panel in ComfyUI. Here's a complete list of all configurable properties:
 
 ### Format properties
-- `formatRatio`, `baseTargetMegapixels` and `megapixelLock`: persisted requested intent, independent of rounded width/height.
+- `formatRatio`, `baseTargetMegapixels`, `formatLongEdge`, `formatSizing`, `baseAlignment` and `megapixelLock`: persisted requested intent, independent of rounded width/height.
 - `canvas_dots`: show or hide normalized editor dots.
 - Older canvas pixel coordinate range, step and snap properties are retained for workflow compatibility; the format editor ignores them.
 
@@ -422,11 +419,7 @@ The node provides three scaling methods that work together:
 - **Snap Button**: Rounds dimensions to nearest grid value
 - **Adjustable Grid**: 16px to 256px increments (adjustable via slider)
 - **Smart Snapping**: Respects model constraints when Custom Calc is enabled
-- **Canvas Drag Modifiers**:
-  - **Normal Drag**: Standard behavior with snap to grid
-  - **Shift + Drag**: Preserves aspect ratio while dragging (with snap enabled)
-  - **Canvas grid snap (menu)**: Turn off for fine-tuning; Ctrl + Drag also works when ComfyUI forwards that shortcut
-  - **Aspect Lock + canvas grid snap off**: Precise proportional edits
+- **Format drag**: Changes only the requested aspect ratio; Shift snaps to a preset. Base alignment is independent of this Snap setting.
 
 ### Auto-Detect Automation Order
 
@@ -465,7 +458,7 @@ Values are shown directly at output slots for quick reference.
 The rescale factor adapts based on your selection (choose via radio buttons):
 - **Manual Mode**: Uses the manual scale slider value (adjustable 0.1x to 4.0x)
 - **Resolution Mode**: Calculates factor to reach target resolution (p-value based)
-- **Megapixels Mode**: Calculates factor to reach target pixel count (0.5 to 6.0 MP)
+- **Megapixels Mode**: Calculates factor to reach target pixel count (0.1 to 30 MP (default slider range))
 
 Each scaling row shows:
 - Control button for immediate application (⬆, 📺, 📷)
@@ -496,7 +489,7 @@ The `rescale_factor` represents your **scaling intent** for downstream nodes (li
 
 - **Manual Mode**: Uses the manual scale slider value (0.1x to 4.0x)
 - **Resolution Mode**: Calculates factor to reach target resolution (p-value based)
-- **Megapixels Mode**: Calculates factor to reach target pixel count (0.5 to 6.0 MP)
+- **Megapixels Mode**: Calculates factor to reach target pixel count (0.1 to 30 MP (default slider range))
 
 ### Common Misconceptions
 
@@ -532,31 +525,17 @@ When using auto-detect with scaling:
 
 This design allows **resolution-independent workflows** where you can swap input images without breaking your scaling logic.
 
-### Canvas Drag Behavior
+### Format editor behavior
 
-When dragging the canvas with different modifiers:
-
-- **Normal Drag**: Updates base resolution, rescale_factor adjusts to maintain scaling intent
-- **Shift + Drag**: Preserves aspect ratio, rescale_factor adjusts accordingly
-- **Canvas grid snap off**: Fine-tuning without snap, rescale_factor adjusts
-- **Aspect Lock + canvas grid snap off**: Precise aspect ratio control, rescale_factor adjusts
-
-The rescale_factor **always reflects your active scaling mode**, not the drag operation itself.
+The format frame does not encode absolute pixel dimensions. MP lock preserves the requested area during aspect changes; unlocked mode preserves the requested long edge where possible. Exact edits, presets and automation establish a new budget. The rescale factor always reflects the separate scaling intent.
 
 ---
 
 ## Examples
 
-### Example 1: Understanding Snap Button vs Canvas Grid
-**Snap Button (Actions Section)**:
-- Current resolution: 520×380
-- Snap value slider: 64
-- Click Snap button → Resolution becomes 512×384 (rounded to nearest 64)
+### Example 1: Base alignment vs scaling snap
 
-**2D Canvas Grid** (controlled by properties):
-- `canvas_step_x` = 32, `canvas_step_y` = 32
-- When dragging on canvas, resolution snaps to 32px increments
-- The snap slider does NOT affect this - only `canvas_step_x/y` properties do!
+Choose Auto base alignment for latent-compatible dimensions (8 or 16 px), or choose a stricter alignment if supported by the target. An incompatible request is rejected. Scaling/automation Snap remains independent; e.g., applying a 64-px snap to 520×380 yields 512×384.
 
 ### Example 2: SDXL Portrait Generation
 1. Select "SDXL" category
@@ -588,21 +567,7 @@ The rescale_factor **always reflects your active scaling mode**, not the drag op
 
 ### Working with High Resolutions (Above 2K)
 
-The node now supports outputs up to 32K resolution. When working with very high resolutions:
-
-- **Visual Representation**: The 2D canvas may appear distorted at extreme resolutions as it's optimized for the default 2048x2048 range
-- **Actual Outputs**: The width/height outputs maintain correct aspect ratios regardless of canvas appearance
-- **Solution**: Use the Properties panel to adjust `canvas_max_x` and `canvas_max_y` values to match your working resolution range
-  - Example: For 8K work, set both to 8192
-  - Example: For 32K work, set both to 32768
-- This adjustment fixes the visual representation while maintaining accurate output values
-
-### Internal Properties
-- **canvas_min_x/y**: Minimum values for X and Y axes (default: 0)
-- **canvas_max_x/y**: Maximum values for X and Y axes (default: 2048, adjustable up to 32768)
-- **canvas_step_x/y**: Step values for grid snapping
-- **canvas_decimals_x/y**: Decimal precision settings
-- **Visual options**: dots, frame, snap toggles
+The format frame is resolution-independent. The base target supports 0.1–30 MP; explicit width/height edits and exact presets retain the existing per-axis maximum of 32768 pixels. These limits do not imply that a specific model or device can generate images at that size. Legacy canvas coordinate properties are ignored.
 
 ---
 
