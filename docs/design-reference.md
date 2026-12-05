@@ -1,5 +1,7 @@
 # Resolution Master — binding design reference
 
+> Layout and frame behavior superseded by [format-first goal](format-first-goal.md) (2026-12-05). This original reference remains the authority for palette, typography and general visual language, not the former three-column layout.
+
 **Owner-approved source of truth:** the second generated mockup, without the middle tab strip (generation 06493eda-e9dc-4439-b703-9a8611e890f9). Original PNG retained unchanged in ChatGPT Library: /Resolution Master – verbindliche Designreferenz.png (libfile_ac5a693383488191b5e77b26815e34a3). Original PNG SHA-256: 88e017136aa3866fb46022de158c835f6b91b0762a4495d2b96d054fc416c65e. Do not substitute the first mockup, earlier accordion designs or previous tabs. The library stores the original; this repository currently stores the specification and checksum, not the PNG bytes.
 
 ## Mission and acceptance gate

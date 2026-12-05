@@ -73,16 +73,34 @@ try {
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
         assert.deepEqual(s.dims,[1024,768]);
         assert.equal(s.customCount,1);
-        assert.ok(["categoryDropdown","scaleSlider","autoResizeCheckbox","canvas2d","menuBtn"].every(k=>s.controlKeys.includes(k)));
-        const lock=surface.getByRole("button",{name:"Lock aspect ratio",exact:true});
-        await lock.focus();await lock.press("Enter");
-        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).properties.aspectLock,nodeId),false);
-        await lock.press("Enter");
+        await surface.getByRole("button",{name:"Resolution",exact:true}).focus();
+        await surface.getByRole("button",{name:"Resolution",exact:true}).press("Enter");
+        const visible=await inspect();
+        assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
+        const activate=async name=>{const button=surface.getByRole("button",{name,exact:true});await button.focus();await button.press("Enter");};
+        await activate("Lock megapixels");
+        await activate("Set base target 20 megapixels");
+        await activate("Aspect ratio 9:16");
+        const portrait=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+        assert.equal(portrait.targetMP,20);assert.equal(portrait.ratio,9/16);
+        await activate("Swap dimensions");
+        const landscape=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+        assert.equal(landscape.ratio,16/9);assert.equal(landscape.targetMP,20);
+        for(const tab of ["Resolution","Scaling","Automation"]){
+            await activate(tab);
+            await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-"+tab.toLowerCase()+".png"});
+        }
+        await page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            c.node.properties.megapixelLock=false;c.setDimensions(1024,768);c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
+        },nodeId);
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-workspace.png"});
         await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-graph.png"});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
     }
-    // Real workflow serialization/configuration, not an isolated slot-array mock.
+    // Real workflow serialization/configuration, including independent format intent.
+    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.properties.megapixelLock=true;c.setBaseTargetMP(2);c.selectFormatRatio(13/19);},nodeId);
+    const saved=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
     nodeId=await page.evaluate(id=>{
         const app=window.app;
         const json=JSON.parse(JSON.stringify(app.graph.serialize()));
@@ -94,7 +112,9 @@ try {
     await surface.waitFor({state:"visible",timeout:30000});
     const restored=await inspect();
     assert.ok(restored.image&&restored.model&&restored.downstream);
-    assert.deepEqual(restored.dims,[1024,768]);
+    assert.deepEqual(restored.dims,[saved.width,saved.height]);
+    const intent=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+    assert.deepEqual(intent,saved);
     assert.equal(restored.customCount,1);
     await page.evaluate(id=>{
         const n=window.app.graph.getNodeById(id);

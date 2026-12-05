@@ -154,17 +154,18 @@ For new image generation:
 
 ## 🎮 Understanding the Controls
 
-The approved reference workspace keeps Base Size, Scaling and Automation visible together below the interactive frame and metrics. The footer reports the active output mode and automation rules. Width and height support numeric editing, steppers and a persistent aspect lock. The ellipsis opens the preset manager, advanced options and help. The optional native MODEL input validates declared latent compatibility; the IMAGE input supplies automatic detection. See [the binding design reference](docs/design-reference.md).
+The format-first workspace separates the requested aspect ratio, base pixel budget and downstream scaling factor. The graphite/lavender style and native ComfyUI ports remain. The three tabs share one stable content area; the aspect editor and footer are always visible. See [format-first design contract](docs/format-first-goal.md).
 
-### Size – Swap & snap
-- **⇄ Swap Button**: Swaps width and height values
-- **⊞ Snap Button**: Rounds the current width/height to the nearest snap value (e.g., if snap=64 and width=520, clicking Snap makes it 512)
-- **Snap Value Slider**: Sets the value used by the Snap button (16-256px). **Important**: This does NOT change the 2D canvas grid behavior!
+### Format editor
+- Drag the colored handles to change **only the requested aspect ratio**; the centered frame is normalized and does not grow with megapixels.
+- Select the rounded Landscape/Portrait pills (all Standard ratios and their reciprocals), Square, or Custom.
+- Swap rotates the aspect and exchanges actual width/height exactly.
+- MP lock holds the requested budget across aspect changes; unlocked preserves the long edge where possible. Explicit dimension edits, exact presets and automation establish a new budget.
 
-### 2D Canvas
-- **White Dot**: Drag to set resolution visually
-- **Grid Dots**: Visual guides controlled by `canvas_step_x/y` properties (NOT by the snap slider)
-- **Blue Rectangle**: Shows current resolution selection
+### Resolution
+- Base target: 0.1–30 MP, slider, numeric field and common quick values. The actual aligned size may differ from the target.
+- Choose model profile, exact-size preset and alignment. The solver respects latent divisibility. Width, height, batch and latent type remain editable in the metrics.
+- Ratio lock for numeric width/height edits is separate from MP lock; the menu retains snap, preset manager and help.
 
 ### Scale – Scaling and output factor
 - **⬆ Manual Scale Button**: Applies the manual scale factor to current dimensions
@@ -214,17 +215,10 @@ The approved reference workspace keeps Base Size, Scaling and Automation visible
 
 You can customize various parameters by accessing the node's Properties panel in ComfyUI. Here's a complete list of all configurable properties:
 
-### Canvas Properties
-- **`canvas_min_x`** / **`canvas_min_y`**: Minimum values for X and Y axes (default: 0)
-- **`canvas_max_x`** / **`canvas_max_y`**: Maximum values for X and Y axes (default: 2048, max: 32768)
-  - Increase these for working with higher resolutions (e.g., 8192 for 8K)
-- **`canvas_step_x`** / **`canvas_step_y`**: Grid snap increments for the 2D canvas (default: 64)
-  - This controls the grid dots and snap behavior when dragging on the 2D canvas
-  - **NOT** controlled by the snap slider in the Actions section
-- **`canvas_decimals_x`** / **`canvas_decimals_y`**: Decimal precision for X/Y values (default: 0)
-- **`canvas_snap`**: Enable/disable grid snapping on 2D canvas (default: true)
-- **`canvas_dots`**: Show/hide grid dots on 2D canvas (default: true)
-- **`canvas_frame`**: Show/hide the blue selection frame (default: true)
+### Format properties
+- `formatRatio`, `baseTargetMegapixels` and `megapixelLock`: persisted requested intent, independent of rounded width/height.
+- `canvas_dots`: show or hide normalized editor dots.
+- Older canvas pixel coordinate range, step and snap properties are retained for workflow compatibility; the format editor ignores them.
 
 ### Action Sliders Range
 - **`action_slider_snap_min`**: Minimum value for snap slider (default: 16)
@@ -235,8 +229,8 @@ You can customize various parameters by accessing the node's Properties panel in
 - **`scaling_slider_min`**: Minimum manual scale factor (default: 0.1)
 - **`scaling_slider_max`**: Maximum manual scale factor (default: 4.0)
 - **`scaling_slider_step`**: Step increment for scale slider (default: 0.1)
-- **`megapixels_slider_min`**: Minimum megapixels target (default: 0.5)
-- **`megapixels_slider_max`**: Maximum megapixels target (default: 6.0)
+- **`megapixels_slider_min`**: Minimum scaling megapixels target (default: 0.1)
+- **`megapixels_slider_max`**: Maximum scaling megapixels target (default: 30)
 - **`megapixels_slider_step`**: Step increment for megapixels slider (default: 0.1)
 
 ### Focus mode and legacy workflow properties
@@ -244,12 +238,8 @@ You can customize various parameters by accessing the node's Properties panel in
   - Toggle it with the compact button in the top-right corner of the node title bar.
 - The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. These flags are no longer created for new nodes; old workflows retain their serialized values. Classic workspace height is stored separately as `preferred_reference_height` after resizing so obsolete accordion heights do not inflate the new layout. Nodes 2.0 uses the fixed workspace height; Canvas Only retains its existing resize behavior.
 
-### Example: Customizing for 8K Workflow
-1. Right-click on the ResolutionMaster node
-2. Select "Properties"
-3. Set `canvas_max_x` and `canvas_max_y` to 8192
-4. Set `canvas_step_x` and `canvas_step_y` to 128 for larger grid increments
-5. Set `manual_slider_max_w` and `manual_slider_max_h` to 8192
+### Example: High-resolution workflow
+Choose the desired aspect ratio and a target up to 30 MP. For an exact larger size, edit the width and height directly or select an exact-size preset. High resolutions can require substantial VRAM; the node does not guarantee model support.
 
 ### Working with Presets
 
