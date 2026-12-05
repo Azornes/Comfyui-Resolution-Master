@@ -310,6 +310,7 @@ export const interactionMethods = {
         const commands=new Map([
             ["Manage presets",()=>this.handleManagePresets()],
             ["Apply snap now",()=>this.handleSnap()],
+            ["Scaling / automation snap step",()=>this.showReferenceSnapMenu(e)],
             [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
             [p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
             [this.collapsedSections.extraControls?"Full workspace":"Canvas only",()=>this.handleSectionHeaderClick("extraControlsHeader")],

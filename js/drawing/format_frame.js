@@ -38,7 +38,7 @@ export function drawFormatFrame(controller,ctx,plot,scale=1){
         if(key==="formatHandleBottom"&&frame.h<20*s)continue;
         const radius=5*s;
         ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fillStyle=controller.hoverElement===key?C.text:color;ctx.fill();ctx.strokeStyle=C.inset;ctx.lineWidth=1.5*s;ctx.stroke();
-        controller.controls[key]={x:x-9*s,y:y-9*s,w:18*s,h:18*s};
+        controller.controls[key]={x:x-11*s,y:y-11*s,w:22*s,h:22*s};
     }
     ctx.restore();
     return frame;

@@ -1,4 +1,4 @@
-import { formatState, solveFormat, alignmentFor, targetForRatio, normalizeTargetMP, parseRatio, FORMAT_PRESETS, TABS, ratioFromDrag } from "../canvas/format_model.js";
+import { formatState, solveFormat, alignmentFor, targetForRatio, normalizeTargetMP, parseRatio, FORMAT_PRESETS, TABS, ratioFromGesture } from "../canvas/format_model.js";
 
 export const formatEditorMethods = {
     getFormatState(){
@@ -84,10 +84,10 @@ export const formatEditorMethods = {
         this.activeDrag="format";
         const {frame,plot}=this.formatGeometry;
         const cx=plot.x+plot.w/2,cy=plot.y+plot.h/2;
-        this.formatDrag={axis,frame:{...frame},plot:{...plot},state:this.getFormatState(),edge:this.node.properties.formatLongEdge||Math.max(this.getFormatState().width,this.getFormatState().height),x,y,side:axis==="x"?(x>=cx?1:-1):(y>=cy?1:-1),moved:false};
+        this.formatDrag={axis,frame:{...frame},plot:{...plot},sizing:this.node.properties.formatSizing,state:this.getFormatState(),edge:this.node.properties.formatLongEdge||Math.max(this.getFormatState().width,this.getFormatState().height),x,y,side:axis==="x"?(x>=cx?1:-1):(y>=cy?1:-1),moved:false};
         return true;
     },
-    moveFormatDrag(x,y){
+    moveFormatDrag(x,y,snap=false){
         const drag=this.formatDrag;
         if(!drag)return;
         const delta=drag.axis==="x"?x-drag.x:y-drag.y;
@@ -95,13 +95,10 @@ export const formatEditorMethods = {
         drag.moved=true;
         const {plot,frame,state,side}=drag;
         if(Math.abs(delta)<0.5){
-            this.setDimensions(state.width,state.height,{formatIntent:{ratio:state.ratio,targetMP:state.targetMP,longEdge:drag.edge}});
+            this.setDimensions(state.width,state.height,{formatIntent:{ratio:state.ratio,targetMP:state.targetMP,longEdge:drag.edge},exactIntent:drag.sizing!=="target"});
             return;
         }
-        const cx=plot.x+plot.w/2,cy=plot.y+plot.h/2;
-        const px=drag.axis==="x"?cx+side*Math.max(0.5,frame.w/2+side*delta):cx;
-        const py=drag.axis==="y"?cy+side*Math.max(0.5,frame.h/2+side*delta):cy;
-        const ratio=ratioFromDrag(drag.axis,frame,plot,px,py);
+        const ratio=ratioFromGesture(state.ratio,drag.axis,side*delta,drag.axis==="x"?plot.w:plot.h,snap);
         // Fixed gesture origin prevents cumulative rounding drift.
         if(Math.abs(ratio/this.getFormatState().ratio-1)>1e-8)this.applyFormat(ratio,targetForRatio(state,ratio,drag.edge),{longEdge:state.locked?undefined:drag.edge});
     }

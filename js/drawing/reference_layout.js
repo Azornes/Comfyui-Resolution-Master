@@ -2,7 +2,7 @@
 // Layout is expressed in a 600-unit design space; input hit areas use real graph coordinates.
 export const REFERENCE_WIDTH = 600;
 export const REFERENCE_MIN_WIDTH = 560;
-export const REFERENCE_HEIGHT = 746;
+export const REFERENCE_HEIGHT = 794;
 export const METRIC_ROWS = Object.freeze(["width","height","ratio","size","rescale_factor","batch_size","latent"]);
 export const OUTPUT_ROWS = Object.freeze(["width","height","rescale_factor","batch_size","latent"]);
 export const REFERENCE_FONT = '"Arial", "Helvetica Neue", sans-serif';
@@ -23,14 +23,15 @@ export function referenceLayout(width, startY = 0, extraHeight = 0) {
     const outputs=OUTPUT_ROWS.map(key=>metricRows.find(row=>row.key===key));
     return {
         metricRows,inputs,outputs,scale, rect, height: REFERENCE_HEIGHT*scale + Math.max(0, extraHeight),
-        shell: rect(1,1,598,744+extra),
+        shell: rect(1,1,598,792+extra),
         header: rect(21,16,558,47),
         plot: rect(21,76,347,226+extra),
         metrics: rect(382,76,197,226+extra),
-        formats: rect(13,310+extra,574,90),
-        tabs: rect(13,409+extra,574,34),
-        panel: rect(13,449+extra,574,235),
-        footer: rect(13,693+extra,574,42),
+        formats: rect(13,310+extra,574,110),
+        feedback: rect(13,425+extra,574,28),
+        tabs: rect(13,457+extra,574,34),
+        panel: rect(13,497+extra,574,235),
+        footer: rect(13,741+extra,574,42),
     };
 }
 export function referenceMinimumHeight(width, startY = 0) {

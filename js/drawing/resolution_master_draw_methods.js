@@ -23,7 +23,9 @@ export const drawingMethods = {
                     const h=this.getManualCanvasHeight(y+28);
                     drawFormatFrame(this,ctx,{x:10,y:y+28,w:(this.getWorkspaceSize?.() ?? node.size)[0]-20,h},1);
                     const bottom=(this.getWorkspaceSize?.() ?? node.size)[1]-this.getManualBottomPadding()-this.getVueCompatBottomOverlayClearance();
-                    this.drawInfoText(ctx,Math.min(bottom,this.lastCanvasBounds.y+this.lastCanvasBounds.h+18));
+                    const infoY=Math.min(bottom,this.lastCanvasBounds.y+this.lastCanvasBounds.h+18);
+                    if(this.formatNotice){ctx.fillStyle="#f1cf94";ctx.font="12px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(this.formatNotice,(this.getWorkspaceSize?.()??node.size)[0]/2,infoY,(this.getWorkspaceSize?.()??node.size)[0]-20);}
+                    else this.drawInfoText(ctx,infoY);
                     this.drawCompactToggleButton(ctx);
                 } else {
                     const baseHeight=referenceMinimumHeight((this.getWorkspaceSize?.() ?? node.size)[0],y);

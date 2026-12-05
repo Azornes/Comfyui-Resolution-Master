@@ -1,7 +1,7 @@
 import { referenceLayout, PALETTE as C, latentLabel, REFERENCE_FONT } from "./reference_layout.js";
 import { referenceStatus } from "./reference_status.js";
 import { drawFormatFrame } from "./format_frame.js";
-import { formatState,FORMAT_GROUPS,parseRatio,ratioLabel,TABS,MP_MIN,MP_MAX,alignmentFor } from "../canvas/format_model.js";
+import { formatState,FORMAT_GROUPS,parseRatio,ratioLabel,TABS,MP_MIN,MP_MAX,alignmentFor,mpPosition,formatErrors } from "../canvas/format_model.js";
 import { isManualControlDisabled, workspaceStatus } from "./section_layout.js";
 
 const iconPaths={
@@ -48,7 +48,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     const register = (key, r) => { if (key) controls[key] = panelControl?{...r,tab}:r; return r; };
     const hovered = key => controller.hoverElement === key;
     function box(r, fill, border = null, radius = 7, lineWidth = 1) {
-        ctx.beginPath(); ctx.roundRect(r.x,r.y,r.w,r.h,radius*s);
+        ctx.beginPath(); ctx.roundRect(r.x,r.y,r.w,r.h,Math.min(radius*s,r.h/2,r.w/2));
         if (fill) {ctx.fillStyle=fill;ctx.fill();}
         if (border) {ctx.strokeStyle=border;ctx.lineWidth=lineWidth*s;ctx.stroke();}
     }
@@ -105,21 +105,13 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     }
     function slider(key,r,value,min,max) {
         register(key,r);
-        const t=max>min?Math.max(0,Math.min(1,(Number(value)-min)/(max-min))):0;
+        const t=key==="baseMPSlider"?mpPosition(value):max>min?Math.max(0,Math.min(1,(Number(value)-min)/(max-min))):0;
         const track={x:r.x,y:r.y+r.h/2-3*s,w:r.w,h:6*s};box(track,C.inset,null,3);
         if(t>0)box({...track,w:track.w*t},C.blue,null,3);
         const x=r.x+r.w*t,y=r.y+r.h/2;
         ctx.beginPath();ctx.arc(x,y,7*s,0,Math.PI*2);ctx.fillStyle=C.blue;ctx.fill();ctx.strokeStyle=C.inset;ctx.lineWidth=s;ctx.stroke();
         controller.sliderKnobAreas[key]={x:x-9*s,y:y-9*s,w:18*s,h:18*s};
     }
-    const label=(t,x,y,size=11)=>text(t,x*s,startY+(y+extra)*s,size,C.muted);
-    function cardHeading(r,title,icon,lines) {
-        glyph(icon,r.x+20*s,r.y+18*s,16);
-        text(title,r.x+34*s,r.y+18*s,15,C.text,650,"left",r.w-42*s);
-        lines.forEach((t,i)=>text(t,r.x+10*s,r.y+(38+i*12)*s,10,C.muted,400,"left",r.w-20*s));
-        line(r.x+10*s,r.y+62*s,r.x+r.w-10*s,r.y+62*s);
-    }
-
     ctx.save();
     // Shell and top header. The existing graph title bar is deliberately not painted over.
     box(L.shell,gradient(L.shell,C.background,C.backgroundBottom),C.rim,14,1.8);
@@ -136,7 +128,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     const rows=[
         ["↔","Width",width,C.width,"widthValueArea"],
         ["↕","Height",height,C.height,"heightValueArea"],
-        ["⌑","Ratio",ratioLabel(state.ratio),C.muted,null],
+        ["⌑","Target ratio",ratioLabel(state.ratio),C.muted,null],
         ["▧","Size",state.actualMP.toFixed(2)+" MP",C.muted,null],
         ["↗","Output",factor.toFixed(2)+"×",C.green,null],
         ["▱","Batch",batch,C.muted,"batchSizeValueArea"],
@@ -155,32 +147,42 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     box(L.formats,gradient(L.formats,C.panel,C.panelBottom),C.border,8);
     const pill=(key,r,label,selected=false)=>{
         register(key,r);box(r,selected?C.active:C.fieldBottom,selected?C.blue:hovered(key)?C.lavender:C.border,14,selected?1.5:1);
-        text(label,r.x+r.w/2,r.y+r.h/2,10,selected?C.text:C.muted,550,"center",r.w-5*s);
+        text(label,r.x+r.w/2,r.y+r.h/2,12,selected?C.text:C.muted,550,"center",r.w-5*s);
     };
-    text("Aspect ratio",24*s,startY+(fy0+12)*s,11,C.text,600);
-    pill("format_1:1",rect(146,fy0+3,52,19),"1:1",Math.abs(state.ratio-1)<1e-6);
-    pill("formatCustomBtn",rect(205,fy0+3,66,19),"Custom");
-    pill("swapBtn",rect(278,fy0+3,75,19),"⇄  Swap");
-    const lock=rect(360,fy0+3,105,19);
-    pill("megapixelLockBtn",lock,state.locked?"MP locked":"MP unlocked",state.locked);
-    glyph(state.locked?"lock":"unlock",lock.x+10*s,lock.y+lock.h/2,10,state.locked?C.blue:C.muted);
-    text(state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square",575*s,startY+(fy0+12)*s,10,C.muted,500,"right");
+    text("Aspect ratio",24*s,startY+(fy0+17)*s,12,C.text,600);
+    pill("format_1:1",rect(146,fy0+3,52,27),"1:1",Math.abs(state.ratio-1)<1e-6);
+    pill("formatCustomBtn",rect(205,fy0+3,66,27),"Custom");
+    pill("swapBtn",rect(278,fy0+3,75,27),"⇄  Swap");
+    const lock=rect(360,fy0+3,112,27);
+    register("megapixelLockBtn",lock);
+    box(lock,state.locked?"#213b34":C.fieldBottom,state.locked?C.green:C.border,14,1.4);
+    glyph(state.locked?"lock":"unlock",lock.x+13*s,lock.y+lock.h/2,14,state.locked?C.green:C.muted);
+    text(state.locked?"MP locked":"MP unlocked",lock.x+24*s,lock.y+lock.h/2,12,state.locked?C.green:C.text,600,"left",lock.w-27*s);
+    text(state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square",575*s,startY+(fy0+17)*s,11,C.muted,500,"right");
     FORMAT_GROUPS.forEach((g,i)=>{
-        const y=fy0+28+i*29;
-        text(g.label,23*s,startY+(y+11)*s,10,C.muted,500);
-        g.ratios.forEach((ratio,j)=>pill("format_"+ratio,rect(87+j*41,y,39,23),ratio,Math.abs(parseRatio(ratio)/state.ratio-1)<1e-6));
+        const y=fy0+34+i*36;
+        text(g.label,23*s,startY+(y+15)*s,11,C.muted,500);
+        g.ratios.forEach((ratio,j)=>pill("format_"+ratio,rect(83+j*41.7,y,39.7,30),ratio,Math.abs(parseRatio(ratio)/state.ratio-1)<1e-6));
     });
 
+    const errors=formatErrors(width||1,height||1,state.ratio,state.targetMP);
+    const step=alignmentFor(p,controller.latentTypeWidget?.value);
+    const misaligned=!step||width%step!==0||height%step!==0;
+    const warning=controller.formatNotice|| (errors.shape>.005||errors.area>.005||misaligned
+        ? "Actual "+ratioLabel(width/Math.max(1,height))+" · "+state.actualMP.toFixed(3)+" MP"+(misaligned?" · not aligned":" · rounded")
+        :null);
+    box(L.feedback,warning?"#362d21":C.inset,warning?"#a88a53":C.border,7);
+    text(warning||"Drag handles · Shift: snap to preset  |  MP lock applies to format changes",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,warning?"#f1cf94":C.muted,500,"left",L.feedback.w-20*s);
     box(L.tabs,C.inset,C.border,8);
     TABS.forEach((id,i)=>{
-        const r=rect(15+i*191,411+extra,189,30);
+        const r=rect(15+i*191,459+extra,189,30);
         register("tab_"+id,r);
         box(r,id===tab?C.active:C.fieldBottom,id===tab?C.blue:C.border,6,id===tab?1.3:1);
         text(id[0].toUpperCase()+id.slice(1),r.x+r.w/2,r.y+r.h/2,13,id===tab?C.text:C.muted,id===tab?650:500,"center");
     });
     box(L.panel,gradient(L.panel,C.panel,C.panelBottom),C.border,8);
     panelControl=true;
-    const py=449+extra;
+    const py=497+extra;
     const at=(x,y,w,h)=>rect(x,py+y,w,h);
     const caption=(t,x,y,size=11)=>text(t,x*s,startY+(py+y)*s,size,C.muted);
     if(tab==="resolution"){
@@ -189,15 +191,13 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         caption(state.locked?"Locked pixel budget · changing format keeps target MP":"Unlocked · changing format keeps long edge",155,46,11);
         [0.1,1,2,4,8,16,20,30].forEach((n,i)=>pill("baseMP_"+n,at(25+i*69,72,65,25),n+" MP",Math.abs(state.targetMP-n)<.005));
         slider("baseMPSlider",at(25,105,550,22),state.targetMP,MP_MIN,MP_MAX);
-        caption("0.1 MP",25,130,10);text("30 MP",575*s,startY+(py+130)*s,10,C.muted,400,"right");
-        caption("Model profile",25,149);caption("Exact size preset",218,149);caption("Alignment",436,149);
+        caption("0.1 MP",25,130,10);text("4 MP",300*s,startY+(py+130)*s,10,C.muted,400,"center");text("30 MP",575*s,startY+(py+130)*s,10,C.muted,400,"right");
+        caption("Model profile",25,149);caption("Exact size preset",218,149);caption("Base alignment",436,149);
         field("categoryDropdown",at(25,161,185,28),p.selectedCategory||"Choose profile",{arrow:true});
         field("presetDropdown",at(218,161,210,28),p.selectedPreset||"Choose exact size",{arrow:true,disabled:!p.selectedCategory});
-        field("snapStepDropdown",at(436,161,139,28),p.snapValue+" px",{arrow:true});
+        field("baseAlignmentDropdown",at(436,161,139,28),p.baseAlignment? p.baseAlignment+" px":"Auto · "+step+" px",{arrow:true});
         caption("Actual output: "+width+" × "+height+"  ·  "+state.actualMP.toFixed(2)+" MP",25,207,12);
-        const ratioError=Math.abs(width/Math.max(1,height)/state.ratio-1);
-        const areaError=Math.abs(state.actualMP/state.targetMP-1);
-        text(ratioError>.005||areaError>.005?"Rounded to "+alignmentFor(p,controller.latentTypeWidget?.value)+" px":"Target matched",575*s,startY+(py+207)*s,10,C.muted,500,"right");
+        text("Actual · "+ratioLabel(width/Math.max(1,height)),575*s,startY+(py+207)*s,10,C.muted,500,"right");
         // Preserve the existing direct dimension lock as an explicit optional
         // control; this applies only to numeric dimension editing.
         check("aspectLockBtn",at(25,216,17,17),p.aspectLock);
@@ -222,6 +222,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         });
         check("preserveScalingRatioCheckbox",at(25,205,20,22),p.preserveScalingRatio);caption("Prioritize ratio",50,216);
         check("preserveScalingSnapCheckbox",at(210,205,20,22),p.preserveScalingSnap);caption("Prioritize alignment",235,216);
+        field("snapStepDropdown",at(430,205,145,22),"Snap: "+p.snapValue+" px",{arrow:true});
     }else{
         caption("Detect connected image",25,20,13);
         toggle("autoDetectToggle",at(232,9,38,22),p.autoDetect);
@@ -240,7 +241,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
             text(name,r.x+34*s,r.y+r.h/2,12,disabled?C.disabled:C.text,500);
             check(checkKey,{x:r.x+r.w-45*s,y:r.y,w:45*s,h:r.h},on,disabled);
         });
-        caption("Explicit automation may replace the base dimensions.",25,224,10);
+        caption("Automation replaces the base dimensions and resets the MP budget.",25,224,10);
     }
     panelControl=false;
 

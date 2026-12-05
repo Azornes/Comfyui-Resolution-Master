@@ -42,18 +42,25 @@ export function formatErrors(width,height,ratio,targetMP){
 export function solveFormat(ratio,targetMP,step){
     if(!Number.isFinite(ratio)||ratio<1/32||ratio>32||!Number.isFinite(targetMP)||targetMP<MP_MIN||targetMP>MP_MAX||!Number.isInteger(step)||step<1||step>32768)return null;
     const limit=Math.floor(32768/step),pixels=targetMP*1e6;
-    const idealW=Math.sqrt(pixels*ratio)/step,idealH=Math.sqrt(pixels/ratio)/step;
-    const nearby=n=>[...new Set(Array.from({length:9},(_,i)=>clamp(Math.round(n)+i-4,1,limit)))];
+    const areaTolerance=1.10,shapeTolerance=1.05;
+    // Search every feasible width; the tolerance bounds dramatically narrow
+    // this range. For each width the convex log-cost is minimized at the
+    // ratio-optimal height (shape carries twice the area weight).
+    const idealW=Math.sqrt(pixels*ratio)/step;
+    const minA=Math.max(1,Math.ceil(idealW/Math.sqrt(areaTolerance*shapeTolerance)-1e-10));
+    const maxA=Math.min(limit,Math.floor(idealW*Math.sqrt(areaTolerance*shapeTolerance)+1e-10));
     let best=null,score=Infinity;
-    const consider=(a,b)=>{
-        const w=a*step,h=b*step,{shape,area}=formatErrors(w,h,ratio,targetMP);
-        // Reject infeasible requests instead of allocating arbitrarily large images.
-        if(shape>Math.log(1.05)+1e-12||area>Math.log(1.10)+1e-12)return;
-        const cost=area+2*shape;
-        if(cost<score-1e-12||(Math.abs(cost-score)<1e-12&&w*h<(best?.width*best?.height||Infinity))){score=cost;best={width:w,height:h};}
-    };
-    for(const a of nearby(idealW))for(const b of new Set([...nearby(idealH),...nearby(a/ratio),...nearby(pixels/(step*step*a))]))consider(a,b);
-    for(const b of nearby(idealH))for(const a of new Set([...nearby(idealW),...nearby(b*ratio),...nearby(pixels/(step*step*b))]))consider(a,b);
+    for(let a=minA;a<=maxA;a++){
+        const minB=Math.max(1,Math.ceil(Math.max(pixels/(step*step*a*areaTolerance),a/(ratio*shapeTolerance))-1e-10));
+        const maxB=Math.min(limit,Math.floor(Math.min(pixels*areaTolerance/(step*step*a),a*shapeTolerance/ratio)+1e-10));
+        if(minB>maxB)continue;
+        for(const b of new Set([clamp(Math.floor(a/ratio),minB,maxB),clamp(Math.ceil(a/ratio),minB,maxB)])){
+            const w=a*step,h=b*step,{shape,area}=formatErrors(w,h,ratio,targetMP);
+            if(shape>Math.log(shapeTolerance)+1e-10||area>Math.log(areaTolerance)+1e-10)continue;
+            const cost=area+2*shape;
+            if(cost<score-1e-12||(Math.abs(cost-score)<1e-12&&w*h<(best?.width*best?.height||Infinity))){score=cost;best={width:w,height:h};}
+        }
+    }
     return best;
 }
 export function targetForRatio(state,ratio,longEdge=Math.max(state.width,state.height)){
@@ -87,11 +94,17 @@ export function dimensionIntent(props,width,height,intent=null){
 }
 export function formatFrame(plot,ratio,padding){
     const w=Math.max(1,plot.w-2*padding),h=Math.max(1,plot.h-2*padding);
-    const aspect=finite(ratio,1),width=Math.min(w,h*aspect),height=width/aspect;
+    const aspect=finite(ratio,1);
+    // Smooth fourth-norm fit. Both axes react continuously even when the
+    // frame is close to a bounding edge; no MP input is involved.
+    const height=1/Math.pow(Math.pow(aspect/w,4)+Math.pow(1/h,4),.25),width=height*aspect;
     return {x:plot.x+(plot.w-width)/2,y:plot.y+(plot.h-height)/2,w:width,h:height};
 }
-export function ratioFromDrag(axis,frame,plot,x,y){
-    const cx=plot.x+plot.w/2,cy=plot.y+plot.h/2;
-    const raw=axis==="x"?2*Math.abs(x-cx)/Math.max(1,frame.h):frame.w/Math.max(1,2*Math.abs(y-cy));
-    return clamp(Math.round(clamp(raw,1/32,32)*10000)/10000,1/32,32);
+export function ratioFromGesture(ratio,axis,delta,extent,snap=false){
+    const raw=clamp(ratio*Math.exp((axis==="x"?1:-1)*delta/Math.max(1,extent)*5),1/32,32);
+    if(snap){
+        const presets=FORMAT_PRESETS.map(parseRatio);
+        return presets.reduce((best,n)=>Math.abs(Math.log(n/raw))<Math.abs(Math.log(best/raw))?n:best,presets[0]);
+    }
+    return clamp(Math.round(raw*10000)/10000,1/32,32);
 }
