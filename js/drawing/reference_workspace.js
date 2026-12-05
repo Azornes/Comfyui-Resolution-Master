@@ -115,9 +115,9 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     // actions in the left editor column without a second heading or container.
     box(L.shell,C.background,null,14);
     const tool=(x,w)=>within(L.toolbar,x,0,w,28);
-    chip(live?"liveHeaderBtn":null,tool(0,142),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
-    chip("headerLatValueArea",tool(148,78),latent);
-    button("compactToggleBtn",tool(232,72),compact?"Expand":"Compact",{active:compact});
+    button("compactToggleBtn",tool(0,72),compact?"Expand":"Compact",{active:compact});
+    chip(live?"liveHeaderBtn":null,tool(78,142),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
+    chip("headerLatValueArea",tool(226,78),latent);
     button("menuBtn",tool(310,37),"⋮");
 
     drawFormatFrame(controller,ctx,L.plot,s);

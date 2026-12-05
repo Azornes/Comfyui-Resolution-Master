@@ -75,6 +75,9 @@ try {
     }
     await page.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     assert.equal((await snapshot()).properties.section_extraControls_collapsed,false);
+    assert.ok(startup.controls.compactToggleBtn.x<startup.controls.liveHeaderBtn.x);
+    assert.ok(startup.controls.liveHeaderBtn.x<startup.controls.headerLatValueArea.x);
+    assert.ok(startup.controls.headerLatValueArea.x<startup.controls.menuBtn.x);
     const permanent=["formatHandleX","formatHandleY","format_1:1","format_4:3","format_9:16","formatCustomBtn","swapBtn","megapixelLockBtn","tab_resolution","tab_scaling","tab_automation","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea","menuBtn"];
     const perTab={
         resolution:["baseMPValueArea","baseMPSlider","baseMP_20","baseMP_30","categoryDropdown","presetDropdown","baseAlignmentDropdown","aspectLockBtn"],
