@@ -1,0 +1,30 @@
+# Native DOM workspace migration
+Baseline: main tree d83399a781a5d2090faa938b2bdd4c8a22be1ca0, 2026-12-06. Owner reference: supplied screenshot; existing upper layout, modes and backend contract are binding.
+
+## Findings
+- workspace_widget.js already mounts a host-owned DOM widget but creates a raster canvas. reference_workspace.js and resolution_master_draw_methods.js paint labels, controls and preview. reference_accessibility.js duplicates controls as an invisible overlay. Width-based canvas layout and hit rectangles duplicate browser layout responsibilities.
+- reference_controls.js already provides semantic action dispatch, format_model.js owns pure math, format_editor_methods.js owns ratio/MP actions, lifecycle owns native widgets and graph fallback. Retain these contracts.
+- reference_status.js preserves actual/target deviation and latent/model warnings. Keep this as the warning authority.
+- ux-checks.yml already runs JS/Python/browser and a real CPU ComfyUI host at d57b9d0. Existing canvas-specific tests must be replaced rather than used as the new UI contract.
+
+## Upstream references
+- https://docs.comfy.org/custom-nodes/js/widgets-migration
+- https://docs.comfy.org/custom-nodes/js/node-geometry-migration
+- https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/src/scripts/domWidget.ts
+- https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/src/renderer/extensions/vueNodes/widgets/composables/useStringWidget.ts
+Use addDOMWidget and its sizing/lifecycle options; do not attach to host DOM or private stores. Preserve native shell, schema fallback and serialization. One visible workspace, no parallel canvas implementation at completion.
+
+## Milestones / gates
+- [x] M01-T01: inspect workspace, controller, geometry, semantic dispatch, math, theme, lifecycle and CI; identify root cause and host integration. Full repository/test audit still pending.
+- [ ] M01-T02: verify exact latest stable backend/frontend versions and review all relevant tests and dependency edges.
+- [ ] M02-T01: build semantic HTML workspace with shared upper section, real controls, SVG aspect editor with pointer capture and keyboard equivalent. Preserve all modes and tab actions. Verify no visible canvas, no fake accessibility overlay, no lost focus during updates.
+- [ ] M02-T02: replace workspace mount with DOM renderer, native sizing, clean disposal/re-add and theme changes. Preserve linked-parameter fallback and saved widget values. Test host in both renderers.
+- [ ] M03-T01: use one spacing scale and shared edge alignment, remove redundant frames, output factor and actual-value duplicates; keep actual vs target deviation visible. Keep contextual help and one latent selector.
+- [ ] M03-T02: verify native themes, custom node colors and contrast, narrow/wide nodes, fixed metrics geometry, compact default and compact/expanded upper parity.
+- [ ] M04-T01: delete obsolete renderer, overlay, hit testing, geometry, and canvas-only tests after migration; retain math and shared dialogs. Update README and tests.
+- [ ] M04-T02: test all functionality, workflow roundtrip, connected schema parameters, pointer/keyboard, disposal, multiple nodes and pending requests.
+- [ ] M05-T01: real Playwright screenshots for Vue/classic, compact/expanded, dark/light, 50/100/200/400% graph zoom where supported, all expanded tabs. Compare screenshots to supplied reference; capture actual host versions and zoom.
+- [ ] M05-T02: independent review of diff; remediate findings, rerun gates. No Ready before actual evidence. Never merge autonomously.
+
+## Evidence policy
+Record milestone results with commit, run, test evidence and outstanding regressions. Mock browser harness is useful for isolation but cannot replace real host captures. No fabricated or reconstructed screenshots. If host cannot run, leave PR draft and report blocker.
