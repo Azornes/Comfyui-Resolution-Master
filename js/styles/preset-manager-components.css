@@ -14,7 +14,7 @@
 
 /* Preset Card Name - Component-specific styling */
 .resolution-master-preset-ui-card-name {
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-base);
     font-weight: bold;
     margin-bottom: var(--spacing-4);
@@ -25,7 +25,7 @@
 
 /* Preset Card Dimensions - Component-specific styling */
 .resolution-master-preset-ui-card-dims {
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
     font-size: var(--font-md);
     margin-bottom: var(--spacing-6);
 }
@@ -34,17 +34,17 @@
 .resolution-master-preset-ui-card-delete-btn {
     width: 100%;
     padding: var(--spacing-4);
-    border: 1px solid var(--color-gray-600);
+    border: 1px solid var(--rm-color-gray-600);
     border-radius: var(--radius-sm);
-    background: rgba(255, 0, 0, 0.1);
-    color: var(--color-error-light);
+    background: var(--rm-bg-error-10);
+    color: var(--rm-color-error-light);
     font-size: var(--font-md);
     cursor: pointer;
     transition: var(--transition-all);
 }
 
 .resolution-master-preset-ui-card-delete-btn:hover {
-    background: rgba(255, 0, 0, 0.2);
+    background: var(--rm-bg-error-20);
 }
 
 .resolution-master-preset-ui-card-delete-icon {

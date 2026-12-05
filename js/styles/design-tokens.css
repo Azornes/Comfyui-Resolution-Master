@@ -5,70 +5,53 @@
 
 .resolution-master-container,
 [class*="resolution-master-"]{
-    /* ===== COLORS - PRIMARY ===== */
-    --color-primary: #5af;              /* Main blue */
-    --color-primary-light: #7cf;        /* Lighter blue (hover) */
-    --color-primary-lighter: #7bf;      /* Lightest blue */
-    
-    /* ===== COLORS - STATES ===== */
-    --color-success: #5f5;              /* Success green */
-    --color-error: #f00;                /* Error red */
-    --color-error-light: #f55;          /* Lighter red */
-    --color-error-lighter: #f77;        /* Lightest red */
-    --color-warning: #fa0;              /* Warning orange */
-    
-    /* ===== COLORS - GRAYSCALE ===== */
-    --color-white: #fff;
-    --color-black: #000;
-    --color-gray-100: #ddd;             /* Very light */
-    --color-gray-200: #ccc;             /* Light */
-    --color-gray-300: #aaa;             /* Medium light */
-    --color-gray-400: #999;             /* Disabled text */
-    --color-gray-500: #888;             /* Medium */
-    --color-gray-600: #666;             /* Medium dark */
-    --color-gray-700: #555;             /* Dark */
-    --color-gray-800: #444;             /* Very dark */
-    --color-gray-900: #333;             /* Darkest */
-    
-    /* ===== COLORS - BACKGROUND ===== */
-    --color-bg-dark-1: #2a2a2a;         /* Dark dialog surface */
-    --color-bg-dark-2: #1e1e1e;         /* Dark inset surface */
-    --color-bg-dark-3: #1a1a1a;         /* JSON editor container */
-    --color-bg-dark-4: #0d0d0d;         /* JSON editor line numbers */
-    --color-bg-hover: #3a3a3a;          /* Generic hover background */
-    
-    /* ===== RGBA - OVERLAYS (Dark) ===== */
-    --overlay-dark-20: rgba(0, 0, 0, 0.2);
-    --overlay-dark-50: rgba(0, 0, 0, 0.5);
-    --overlay-dark-70: rgba(0, 0, 0, 0.7);
-    --overlay-dark-80: rgba(0, 0, 0, 0.8);
-    
-    /* ===== RGBA - OVERLAYS (Light) ===== */
-    --overlay-light-05: rgba(255, 255, 255, 0.05);
-    --overlay-light-08: rgba(255, 255, 255, 0.08);
-    --overlay-light-10: rgba(255, 255, 255, 0.1);
-    --overlay-light-15: rgba(255, 255, 255, 0.15);
-    --overlay-light-20: rgba(255, 255, 255, 0.2);
-    
-    /* ===== RGBA - PRIMARY BACKGROUNDS ===== */
-    --bg-primary-10: rgba(90, 170, 255, 0.1);
-    --bg-primary-20: rgba(90, 170, 255, 0.2);
-    --bg-primary-30: rgba(90, 170, 255, 0.3);
-    --bg-primary-40: rgba(90, 170, 255, 0.4);
-    --bg-primary-50: rgba(90, 170, 255, 0.5);
-    
-    /* ===== RGBA - SUCCESS BACKGROUNDS ===== */
-    --bg-success-10: rgba(80, 255, 80, 0.1);
-    --bg-success-50: rgba(80, 255, 80, 0.5);
-    
-    /* ===== RGBA - ERROR BACKGROUNDS ===== */
-    --bg-error-10: rgba(255, 0, 0, 0.1);
-    --bg-error-20: rgba(255, 0, 0, 0.2);
-    
-    /* ===== RGBA - GRAY BACKGROUNDS ===== */
-    --bg-gray-30: rgba(100, 100, 100, 0.3);
-    --bg-gray-40: rgba(120, 120, 120, 0.4);
-    
+    /* Host semantic tokens; legacy aliases only for older frontends.
+       These private extension aliases preserve the existing dialog layout. */
+    --rm-color-primary: var(--foreground, var(--input-text, #ddd));
+    --rm-color-primary-light: var(--rm-color-primary);
+    --rm-color-primary-lighter: var(--rm-color-primary);
+    --rm-color-success: var(--success, var(--input-text, #ddd));
+    --rm-color-error: var(--destructive, var(--error-text, #f55));
+    --rm-color-error-light: var(--rm-color-error);
+    --rm-color-error-lighter: var(--rm-color-error);
+    --rm-color-warning: var(--warning, var(--input-text, #ddd));
+    --rm-color-white: var(--foreground, var(--fg-color, #ddd));
+    --rm-color-black: var(--background, var(--bg-color, #222));
+    --rm-color-gray-100: var(--rm-color-white);
+    --rm-color-gray-200: var(--input-text, var(--rm-color-white));
+    --rm-color-gray-300: var(--muted-foreground, var(--descrip-text, #999));
+    --rm-color-gray-400: var(--node-widget-disabled, var(--rm-color-gray-300));
+    --rm-color-gray-500: var(--rm-color-gray-300);
+    --rm-color-gray-600: var(--border, var(--border-color, #666));
+    --rm-color-gray-700: var(--rm-color-gray-600);
+    --rm-color-gray-800: var(--accent, var(--content-hover-bg, #333));
+    --rm-color-gray-900: var(--input, var(--comfy-input-bg, #222));
+    --rm-color-bg-dark-1: var(--popover, var(--comfy-menu-bg, #222));
+    --rm-color-bg-dark-2: var(--secondary, var(--comfy-menu-secondary-bg, #333));
+    --rm-color-bg-dark-3: var(--rm-color-gray-900);
+    --rm-color-bg-dark-4: var(--rm-color-bg-dark-2);
+    --rm-color-bg-hover: var(--rm-color-gray-800);
+    --rm-overlay-dark-20: rgba(0,0,0,.2);
+    --rm-overlay-dark-50: rgba(0,0,0,.5);
+    --rm-overlay-dark-70: rgba(0,0,0,.7);
+    --rm-overlay-dark-80: rgba(0,0,0,.8);
+    --rm-overlay-light-05: color-mix(in srgb, var(--rm-color-white) 5%, transparent);
+    --rm-overlay-light-08: color-mix(in srgb, var(--rm-color-white) 8%, transparent);
+    --rm-overlay-light-10: color-mix(in srgb, var(--rm-color-white) 10%, transparent);
+    --rm-overlay-light-15: color-mix(in srgb, var(--rm-color-white) 15%, transparent);
+    --rm-overlay-light-20: color-mix(in srgb, var(--rm-color-white) 20%, transparent);
+    --rm-bg-primary-10: color-mix(in srgb, var(--rm-color-primary) 10%, transparent);
+    --rm-bg-primary-20: color-mix(in srgb, var(--rm-color-primary) 20%, transparent);
+    --rm-bg-primary-30: color-mix(in srgb, var(--rm-color-primary) 30%, transparent);
+    --rm-bg-primary-40: color-mix(in srgb, var(--rm-color-primary) 40%, transparent);
+    --rm-bg-primary-50: color-mix(in srgb, var(--rm-color-primary) 50%, transparent);
+    --rm-bg-success-10: color-mix(in srgb, var(--rm-color-success) 10%, transparent);
+    --rm-bg-success-50: color-mix(in srgb, var(--rm-color-success) 50%, transparent);
+    --rm-bg-error-10: color-mix(in srgb, var(--rm-color-error) 10%, transparent);
+    --rm-bg-error-20: color-mix(in srgb, var(--rm-color-error) 20%, transparent);
+    --rm-bg-gray-30: color-mix(in srgb, var(--rm-color-gray-600) 30%, transparent);
+    --rm-bg-gray-40: color-mix(in srgb, var(--rm-color-gray-600) 40%, transparent);
+
     /* ===== LINE HEIGHTS ===== */
     --line-height-tight: 1.3;
     --line-height-normal: 1.5;
@@ -109,8 +92,8 @@
     
     /* ===== BORDER RADIUS ===== */
     --radius-sm: 2px;
-    --radius-md: 4px;
-    --radius-lg: 6px;
+    --radius-md: var(--node-widget-radius, 4px);
+    --radius-lg: var(--node-widget-radius, 6px);
     --radius-xl: 8px;
     --radius-2xl: 12px;
     
@@ -138,11 +121,11 @@
     --transition-opacity: opacity 0.2s;
     
     /* ===== SHADOWS ===== */
-    --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.8);
+    --shadow-lg: 0 8px 32px var(--shadow-color, rgba(0, 0, 0, 0.5));
     
     /* ===== DRAG & DROP ===== */
-    --drag-color-reorder: var(--color-primary);
-    --drag-color-move: var(--color-warning);
-    --drag-color-error: var(--color-error);
-    --drag-color-clone: var(--color-success);
+    --drag-color-reorder: var(--rm-color-primary);
+    --drag-color-move: var(--rm-color-warning);
+    --drag-color-error: var(--rm-color-error);
+    --drag-color-clone: var(--rm-color-success);
 }

@@ -7,7 +7,7 @@
 
 /* Title */
 .resolution-master-preset-add-title {
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-xl);
     font-weight: bold;
     margin-bottom: var(--spacing-12);
@@ -28,9 +28,9 @@
 /* Category buttons - Base styles using cascade */
 .resolution-master-preset-add-category-section button {
     padding: var(--spacing-8) var(--spacing-10);
-    border: 1px solid var(--color-gray-700);
+    border: 1px solid var(--rm-color-gray-700);
     border-radius: var(--radius-lg);
-    background: var(--color-gray-900);
+    background: var(--rm-color-gray-900);
     font-size: var(--font-lg);
     cursor: pointer;
     transition: var(--transition-all);
@@ -38,44 +38,44 @@
 
 /* Keyboard focus accessibility */
 .resolution-master-preset-add-category-section button:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--rm-color-primary);
     outline-offset: 2px;
 }
 
 .resolution-master-preset-add-category-section button:hover {
-    border-color: var(--color-primary);
-    background: var(--color-bg-hover);
+    border-color: var(--rm-color-primary);
+    background: var(--rm-color-bg-hover);
 }
 
 /* Category select button - Component-specific */
 .resolution-master-preset-add-category-btn {
     flex: 1;
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
     text-align: left;
 }
 
 .resolution-master-preset-add-category-btn.selected {
-    color: var(--color-white);
+    color: var(--rm-color-white);
 }
 
 /* Rename category button - Component-specific */
 .resolution-master-preset-add-rename-category-btn {
     padding: var(--spacing-8) var(--spacing-12);
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
 }
 
 /* Quick Add Section - Using cascade for form elements */
 .resolution-master-preset-add-quick-section {
     margin-bottom: var(--spacing-12);
     padding: var(--spacing-10);
-    border: 1px solid var(--bg-primary-30);
+    border: 1px solid var(--rm-bg-primary-30);
     border-radius: var(--radius-lg);
-    background: var(--bg-primary-10);
+    background: var(--rm-bg-primary-10);
 }
 
 .resolution-master-preset-add-quick-section.edit-mode {
-    border-color: var(--bg-success-50);
-    background: var(--bg-success-10);
+    border-color: var(--rm-bg-success-50);
+    background: var(--rm-bg-success-10);
 }
 
 /* Quick section title - using cascade */
@@ -83,11 +83,11 @@
     font-size: var(--font-base);
     font-weight: bold;
     margin-bottom: var(--spacing-6);
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
 }
 
 .resolution-master-preset-add-quick-section.edit-mode .resolution-master-preset-add-quick-title {
-    color: var(--color-success);
+    color: var(--rm-color-success);
 }
 
 /* Form layout - using cascade */
@@ -110,8 +110,8 @@
 .resolution-master-preset-add-preview-container {
     margin-top: var(--spacing-6);
     padding: var(--spacing-8);
-    background: var(--overlay-dark-20);
-    border: 1px solid var(--color-gray-800);
+    background: var(--rm-overlay-dark-20);
+    border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-md);
     display: flex;
     flex-direction: column;
@@ -122,7 +122,7 @@
 .resolution-master-preset-add-preview-container .resolution-master-preset-add-preview-label {
     font-size: var(--font-sm);
     font-weight: bold;
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
 }
 
 .resolution-master-preset-add-preview-container .resolution-master-preset-add-preview-canvas {
@@ -135,8 +135,8 @@
 }
 
 .resolution-master-preset-add-preview-container .resolution-master-preset-add-preview-shape {
-    border: 2px solid var(--color-primary);
-    background: var(--bg-primary-10);
+    border: 2px solid var(--rm-color-primary);
+    background: var(--rm-bg-primary-10);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -145,8 +145,8 @@
 }
 
 .resolution-master-preset-add-preview-container .resolution-master-preset-add-preview-shape.edit-mode {
-    border-color: var(--color-success);
-    background: var(--bg-success-10);
+    border-color: var(--rm-color-success);
+    background: var(--rm-bg-success-10);
 }
 
 .resolution-master-preset-add-preview-container .resolution-master-preset-add-preview-text {
@@ -154,18 +154,18 @@
     font-weight: bold;
     text-align: center;
     line-height: 1.4;
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
 }
 
 .resolution-master-preset-add-preview-container .resolution-master-preset-add-preview-ratio {
     font-size: var(--font-xs);
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
 }
 
 /* Edit mode text color - using cascade */
 .resolution-master-preset-add-preview-container.edit-mode .resolution-master-preset-add-preview-label,
 .resolution-master-preset-add-preview-container.edit-mode .resolution-master-preset-add-preview-text {
-    color: var(--color-success);
+    color: var(--rm-color-success);
 }
 
 /* Button Container - Using cascade for buttons */
@@ -185,15 +185,15 @@
 
 /* Keyboard focus accessibility for buttons */
 .resolution-master-preset-add-button-container button:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--rm-color-primary);
     outline-offset: 2px;
 }
 
 /* Add button (primary action) */
 .resolution-master-preset-add-button-container .resolution-master-preset-add-add-btn {
     border: none;
-    background: var(--color-primary);
-    color: var(--color-black);
+    background: var(--rm-color-primary);
+    color: var(--rm-color-black);
 }
 
 .resolution-master-preset-add-button-container .resolution-master-preset-add-add-btn.large {
@@ -205,12 +205,12 @@
 }
 
 .resolution-master-preset-add-button-container .resolution-master-preset-add-add-btn:hover:not(:disabled) {
-    background: var(--color-primary-light);
+    background: var(--rm-color-primary-light);
 }
 
 .resolution-master-preset-add-button-container .resolution-master-preset-add-add-btn:disabled {
-    background: var(--color-gray-600);
-    color: var(--color-gray-400);
+    background: var(--rm-color-gray-600);
+    color: var(--rm-color-gray-400);
     cursor: not-allowed;
     opacity: 0.5;
 }
@@ -218,23 +218,23 @@
 /* Cancel button (secondary action) */
 .resolution-master-preset-add-button-container .resolution-master-preset-add-cancel-btn {
     padding: var(--spacing-4) var(--spacing-12);
-    border: 1px solid var(--color-gray-600);
-    background: var(--overlay-light-10);
-    color: var(--color-gray-100);
+    border: 1px solid var(--rm-color-gray-600);
+    background: var(--rm-overlay-light-10);
+    color: var(--rm-color-gray-100);
     font-size: var(--font-lg);
 }
 
 .resolution-master-preset-add-button-container .resolution-master-preset-add-cancel-btn:hover {
-    background: var(--overlay-light-20);
-    border-color: var(--color-gray-500);
+    background: var(--rm-overlay-light-20);
+    border-color: var(--rm-color-gray-500);
 }
 
 /* Preset Preview Section - Using cascade */
 .resolution-master-preset-add-preset-preview {
     margin-top: var(--spacing-12);
     padding: var(--spacing-10);
-    background: var(--overlay-dark-20);
-    border: 1px solid var(--color-gray-800);
+    background: var(--rm-overlay-dark-20);
+    border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-lg);
     max-height: 300px;
     overflow-y: auto;
@@ -245,8 +245,8 @@
     font-weight: bold;
     margin-bottom: var(--spacing-8);
     padding-bottom: var(--spacing-6);
-    border-bottom: 1px solid var(--color-gray-800);
-    color: var(--color-primary);
+    border-bottom: 1px solid var(--rm-color-gray-800);
+    color: var(--rm-color-primary);
 }
 
 .resolution-master-preset-add-preset-preview .resolution-master-preset-add-presets-grid {
@@ -261,15 +261,15 @@
     flex-direction: column;
     align-items: center;
     flex: 0 0 auto;
-    background: var(--overlay-dark-20);
-    border: 1px solid var(--color-gray-800);
+    background: var(--rm-overlay-dark-20);
+    border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-md);
     padding: var(--spacing-3);
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-ratio-icon {
     margin-bottom: var(--spacing-2);
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-ratio-text {
@@ -277,10 +277,10 @@
     font-weight: bold;
     margin-bottom: var(--spacing-3);
     padding-bottom: var(--spacing-2);
-    border-bottom: 1px solid var(--color-gray-800);
+    border-bottom: 1px solid var(--rm-color-gray-800);
     width: 100%;
     text-align: center;
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-ratio-list {
@@ -296,8 +296,8 @@
 /* Preset Item in Column - Using cascade */
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-preset-item {
     padding: var(--spacing-3) var(--spacing-4);
-    background: var(--overlay-light-05);
-    border: 1px solid var(--color-gray-800);
+    background: var(--rm-overlay-light-05);
+    border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-sm);
     cursor: pointer;
     transition: background var(--transition-normal), border-color var(--transition-normal);
@@ -312,12 +312,12 @@
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-preset-item:hover {
-    background: var(--overlay-light-15);
-    border-color: var(--color-gray-600);
+    background: var(--rm-overlay-light-15);
+    border-color: var(--rm-color-gray-600);
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-preset-item.hidden {
-    border-color: var(--color-error);
+    border-color: var(--rm-color-error);
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-preset-item:hover .resolution-master-preset-add-action-btn {
@@ -326,7 +326,7 @@
 
 /* Preset item contents - using cascade */
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-preset-name {
-    color: var(--color-gray-100);
+    color: var(--rm-color-gray-100);
     font-size: var(--font-base);
     font-weight: normal;
     margin-bottom: var(--spacing-1);
@@ -343,7 +343,7 @@
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-preset-dims {
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
     font-size: var(--font-sm);
 }
 
@@ -355,7 +355,7 @@
     padding: var(--spacing-2) var(--spacing-4);
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-xs);
     cursor: pointer;
     opacity: 0;
@@ -365,20 +365,20 @@
 /* Keyboard focus shows the button */
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-action-btn:focus-visible {
     opacity: 1;
-    outline: 2px solid var(--color-white);
+    outline: 2px solid var(--rm-color-white);
     outline-offset: 1px;
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-action-btn.delete {
-    background: rgba(255, 80, 80, 0.8);
+    background: var(--rm-color-error);
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-action-btn.hide {
-    background: rgba(255, 200, 0, 0.8);
+    background: var(--rm-color-warning);
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-action-btn.unhide {
-    background: rgba(80, 255, 80, 0.8);
+    background: var(--rm-color-success);
 }
 
 .resolution-master-preset-add-ratio-column .resolution-master-preset-add-action-icon {

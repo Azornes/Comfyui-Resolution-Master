@@ -37,12 +37,12 @@ export class TooltipManager {
             transition: opacity 0.2s;
             max-width: ${this.maxWidth}px;
             padding: 8px;
-            background: linear-gradient(to bottom, rgba(45, 45, 45, 0.95), rgba(35, 35, 35, 0.95));
-            border: 1px solid rgba(200, 200, 200, 0.3);
+            background: var(--popover, var(--comfy-menu-bg, #222));
+            border: 1px solid var(--border, var(--border-color, #666));
             border-radius: 6px;
             box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.3);
-            color: #ffffff;
-            font-family: Arial, sans-serif;
+            color: var(--foreground, var(--input-text, #ddd));
+            font-family: inherit;
             font-size: 12px;
             line-height: 16px;
             word-wrap: break-word;

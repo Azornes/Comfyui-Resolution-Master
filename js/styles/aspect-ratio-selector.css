@@ -14,8 +14,8 @@
     flex-direction: column;
     align-items: center;
     flex: 0 0 auto;
-    background: var(--overlay-dark-20);
-    border: 1px solid var(--color-gray-800);
+    background: var(--rm-overlay-dark-20);
+    border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-md);
     padding: var(--spacing-3);
 }
@@ -25,17 +25,17 @@
    ======================================== */
 
 .resolution-master-aspect-ratio-column-icon {
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
     margin-bottom: var(--spacing-2);
 }
 
 .resolution-master-aspect-ratio-column-title {
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
     font-size: var(--font-base);
     font-weight: bold;
     margin-bottom: var(--spacing-3);
     padding-bottom: var(--spacing-2);
-    border-bottom: 1px solid var(--color-gray-800);
+    border-bottom: 1px solid var(--rm-color-gray-800);
     width: 100%;
     text-align: center;
 }
@@ -64,8 +64,8 @@
 
 .resolution-master-aspect-ratio-preset-item {
     padding: var(--spacing-3) var(--spacing-4);
-    background: var(--overlay-light-05);
-    border: 1px solid var(--color-gray-800);
+    background: var(--rm-overlay-light-05);
+    border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-sm);
     cursor: pointer;
     transition: var(--transition-all);
@@ -75,29 +75,29 @@
 }
 
 .resolution-master-aspect-ratio-preset-item:hover {
-    background: var(--overlay-light-15);
-    border-color: var(--color-gray-600);
+    background: var(--rm-overlay-light-15);
+    border-color: var(--rm-color-gray-600);
 }
 
 /* Selected state */
 .resolution-master-aspect-ratio-preset-item.selected {
-    background: var(--bg-primary-30);
-    border-color: var(--color-primary);
+    background: var(--rm-bg-primary-30);
+    border-color: var(--rm-color-primary);
 }
 
 .resolution-master-aspect-ratio-preset-item.selected:hover {
-    background: var(--bg-primary-30);
-    border-color: var(--color-primary);
+    background: var(--rm-bg-primary-30);
+    border-color: var(--rm-color-primary);
 }
 
 /* Hidden built-in preset - only red border, nothing else changes */
 /* Using .resolution-master-preset-is-hidden instead of .hidden to avoid conflicts with global CSS */
 .resolution-master-aspect-ratio-preset-item.resolution-master-preset-is-hidden {
-    border-color: var(--color-error) !important;
+    border-color: var(--rm-color-error) !important;
 }
 
 .resolution-master-aspect-ratio-preset-item.resolution-master-preset-is-hidden:hover {
-    border-color: var(--color-error) !important;
+    border-color: var(--rm-color-error) !important;
 }
 
 /* Always show action button for hidden presets (so user can unhide them) */
@@ -118,7 +118,7 @@
    ======================================== */
 
 .resolution-master-aspect-ratio-preset-item-name {
-    color: var(--color-gray-100);
+    color: var(--rm-color-gray-100);
     font-size: var(--font-lg);
     font-weight: normal;
     margin-bottom: var(--spacing-1);
@@ -129,18 +129,18 @@
 
 /* Selected state name */
 .resolution-master-aspect-ratio-preset-item.selected .resolution-master-aspect-ratio-preset-item-name {
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-weight: bold;
 }
 
 .resolution-master-aspect-ratio-preset-item-dims {
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
     font-size: var(--font-base);
 }
 
 /* Selected state dimensions */
 .resolution-master-aspect-ratio-preset-item.selected .resolution-master-aspect-ratio-preset-item-dims {
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
 }
 
 /* Custom preset icon */
@@ -162,7 +162,7 @@
     padding: var(--spacing-2) var(--spacing-4);
     border: none;
     border-radius: var(--radius-sm);
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-xs);
     cursor: pointer;
     opacity: 0;
@@ -174,15 +174,15 @@
 }
 
 .resolution-master-aspect-ratio-preset-action-btn.delete {
-    background: rgba(255, 80, 80, 0.8);
+    background: var(--rm-color-error);
 }
 
 .resolution-master-aspect-ratio-preset-action-btn.hide {
-    background: rgba(255, 200, 0, 0.8);
+    background: var(--rm-color-warning);
 }
 
 .resolution-master-aspect-ratio-preset-action-btn.unhide {
-    background: rgba(80, 255, 80, 0.8);
+    background: var(--rm-color-success);
 }
 
 .resolution-master-aspect-ratio-preset-action-icon {
@@ -197,7 +197,7 @@
 
 /* Vertical scroll indicator (↓ Scroll for more) */
 .resolution-master-aspect-ratio-column-scroll-indicator {
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
     font-size: var(--font-xs);
     margin-top: var(--spacing-2);
     text-align: center;
@@ -207,11 +207,11 @@
 /* Horizontal scroll indicator (→ Scroll right for more) */
 .resolution-master-aspect-ratio-horizontal-scroll-indicator {
     flex-shrink: 0;
-    color: var(--color-gray-300);
+    color: var(--rm-color-gray-300);
     font-size: var(--font-xs);
     text-align: center;
     padding: var(--spacing-4);
-    border-top: 1px solid var(--color-gray-700);
+    border-top: 1px solid var(--rm-color-gray-700);
     cursor: pointer;
 }
 
@@ -225,16 +225,16 @@
 }
 
 .resolution-master-aspect-ratio-scrollable::-webkit-scrollbar-track {
-    background: var(--overlay-dark-20);
+    background: var(--rm-overlay-dark-20);
     border-radius: var(--radius-md);
 }
 
 .resolution-master-aspect-ratio-scrollable::-webkit-scrollbar-thumb {
-    background: var(--color-gray-600);
+    background: var(--rm-color-gray-600);
     border-radius: var(--radius-lg);
-    border: 2px solid var(--overlay-dark-20);
+    border: 2px solid var(--rm-overlay-dark-20);
 }
 
 .resolution-master-aspect-ratio-scrollable::-webkit-scrollbar-thumb:hover {
-    background: var(--color-gray-500);
+    background: var(--rm-color-gray-500);
 }

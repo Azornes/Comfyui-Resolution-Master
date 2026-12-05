@@ -3,7 +3,8 @@ import { mock } from "node:test";
 // Mock the icon_utils.js module to prevent it from importing scripts/app.js
 mock.module("../../js/utils/icon_utils.js", {
     namedExports: {
-        loadIcons: () => {}
+        loadIcons: () => {},
+        getIconHtml: () => ""
     }
 });
 

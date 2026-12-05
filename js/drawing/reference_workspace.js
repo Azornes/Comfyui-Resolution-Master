@@ -1,4 +1,5 @@
-import { referenceLayout, PALETTE as C, latentLabel, REFERENCE_FONT } from "./reference_layout.js";
+import { referenceLayout, latentLabel } from "./reference_layout.js";
+import { resolveCanvasTheme } from "./canvas_theme.js";
 import { referenceStatus, workspaceFeedback } from "./reference_status.js";
 import { drawFormatFrame } from "./format_frame.js";
 import { formatState,FORMAT_GROUPS,parseRatio,ratioLabel,TABS,MP_MIN,MP_MAX,alignmentFor,mpPosition } from "../canvas/format_model.js";
@@ -28,6 +29,7 @@ function iconPath(name) {
 // The host still owns its connection slots; never draw fake cable endpoints.
 export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0, compact = false) {
     const node = controller.node, p = node.properties;
+    const C=resolveCanvasTheme(ctx);
     const L = referenceLayout((controller.getWorkspaceSize?.()??node.size)[0], startY, extraHeight, compact), s = L.scale;
     const within=L.within;
     const width = Number(controller.widthWidget?.value ?? p.valueX) || 0;
@@ -44,13 +46,13 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     let panelControl=false;
     const register = (key, r) => { if (key) controls[key] = panelControl?{...r,tab}:r; return r; };
     const hovered = key => controller.hoverElement === key;
-    function box(r, fill, border = null, radius = 7, lineWidth = 1) {
+    function box(r, fill, border = null, radius = C.radius, lineWidth = C.borderWidth) {
         ctx.beginPath(); ctx.roundRect(r.x,r.y,r.w,r.h,Math.min(radius*s,r.h/2,r.w/2));
         if (fill) {ctx.fillStyle=fill;ctx.fill();}
-        if (border) {ctx.strokeStyle=border;ctx.lineWidth=lineWidth*s;ctx.stroke();}
+        if (border && lineWidth>0) {ctx.strokeStyle=border;ctx.lineWidth=lineWidth*s;ctx.stroke();}
     }
     function text(t,x,y,size=12,color=C.text,weight=400,align="left",max) {
-        ctx.font=weight+" "+size*s+"px "+REFERENCE_FONT;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillStyle=color;
+        ctx.font=weight+" "+size*C.baseFont/12*s+"px "+C.fontFamily;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillStyle=color;
         if(max==null)ctx.fillText(String(t),x,y);else ctx.fillText(String(t),x,y,Math.max(1,max));
     }
     function line(x1,y1,x2,y2,color=C.divider) {
@@ -70,63 +72,63 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     }
     function field(key,r,label,{arrow=false,color=C.text,disabled=false,selected=false}={}) {
         if(!disabled) register(key,r);
-        box(r,selected?C.active:C.field,hovered(key)?C.lavender:C.border,6);
-        text(label,r.x+8*s,r.y+r.h/2,12,disabled?C.disabled:color,400,"left",r.w-(arrow?24:16)*s);
+        box(r,selected?C.active:hovered(key)?C.hover:C.field,selected?C.selectedIndicator:C.border,C.radius,selected?Math.max(1,C.borderWidth):C.borderWidth);
+        text(label,r.x+8*s,r.y+r.h/2,12,disabled?C.disabled:selected?C.selectionText:color,400,"left",r.w-(arrow?24:16)*s);
         if(arrow)glyph("▾",r.x+r.w-12*s,r.y+r.h/2,13);
     }
     function button(key,r,label,{active=false,disabled=false}={}) {
         register(key,r);
-        box(r,active?C.active:C.field,hovered(key)?C.lavender:C.border,6);
-        text(label,r.x+r.w/2,r.y+r.h/2,12,disabled?C.disabled:C.text,500,"center",r.w-8*s);
+        box(r,active?C.active:hovered(key)?C.hover:C.field,active?C.selectedIndicator:C.border,C.radius,active?Math.max(1,C.borderWidth):C.borderWidth);
+        text(label,r.x+r.w/2,r.y+r.h/2,12,disabled?C.disabled:active?C.selectionText:C.text,500,"center",r.w-8*s);
     }
     function chip(key,r,label,green=false) {
         register(key,r);
-        box(r,green?"#213b34":"#292e3a",green?"#63a687":C.border,7);
-        text(label,r.x+r.w/2,r.y+r.h/2,11,green?C.green:C.muted,550,"center",r.w-10*s);
+        box(r,C.field,green?C.success:C.border,C.radius);
+        text(label,r.x+r.w/2,r.y+r.h/2,11,green?C.text:C.muted,550,"center",r.w-10*s);
     }
     function check(key,r,on,disabled=false) {
         register(key,r);
         const d=15*s,x=r.x+(r.w-d)/2,y=r.y+(r.h-d)/2;
-        box({x,y,w:d,h:d},on?"#304363":C.fieldBottom,disabled?C.disabled:on?C.blue:C.muted,3,1.3);
-        if(on){ctx.beginPath();ctx.moveTo(x+3*s,y+7*s);ctx.lineTo(x+6*s,y+11*s);ctx.lineTo(x+12*s,y+4*s);ctx.strokeStyle=disabled?C.disabled:C.blue;ctx.lineWidth=1.6*s;ctx.stroke();}
+        box({x,y,w:d,h:d},on?C.active:C.fieldBottom,disabled?C.disabled:on?C.selectedIndicator:C.indicator,3,1.3);
+        if(on){ctx.beginPath();ctx.moveTo(x+3*s,y+7*s);ctx.lineTo(x+6*s,y+11*s);ctx.lineTo(x+12*s,y+4*s);ctx.strokeStyle=disabled?C.disabled:C.selectedIndicator;ctx.lineWidth=1.6*s;ctx.stroke();}
     }
     function toggle(key,r,on) {
-        register(key,r);box(r,on?"#6e9bf6":C.fieldBottom,C.border,10);
-        ctx.beginPath();ctx.arc(r.x+(on?r.w-r.h/2:r.h/2),r.y+r.h/2,r.h/2-2*s,0,Math.PI*2);ctx.fillStyle="#f1f5ff";ctx.fill();
+        register(key,r);box(r,on?C.switchOn:C.switchOff,null,r.h/(2*s));
+        ctx.beginPath();ctx.arc(r.x+(on?r.w-r.h/2:r.h/2),r.y+r.h/2,r.h/2-2*s,0,Math.PI*2);ctx.fillStyle=on?C.switchThumbOn:C.switchThumbOff;ctx.fill();
     }
     function radio(key,r,on) {
         register(key,r);
-        const d=13*s;ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,d/2,0,Math.PI*2);ctx.strokeStyle=on?C.blue:C.muted;ctx.lineWidth=1.4*s;ctx.stroke();
-        if(on){ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,3.2*s,0,Math.PI*2);ctx.fillStyle=C.blue;ctx.fill();}
+        const d=13*s;ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,d/2,0,Math.PI*2);ctx.strokeStyle=on?C.indicator:C.muted;ctx.lineWidth=1.4*s;ctx.stroke();
+        if(on){ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,3.2*s,0,Math.PI*2);ctx.fillStyle=C.indicator;ctx.fill();}
     }
     function slider(key,r,value,min,max) {
         register(key,r);
         const t=key==="baseMPSlider"?mpPosition(value):max>min?Math.max(0,Math.min(1,(Number(value)-min)/(max-min))):0;
-        const track={x:r.x,y:r.y+r.h/2-3*s,w:r.w,h:6*s};box(track,C.inset,null,3);
-        if(t>0)box({...track,w:track.w*t},C.blue,null,3);
+        const track={x:r.x,y:r.y+r.h/2-3*s,w:r.w,h:6*s};box(track,C.inset,C.border,3);
+        if(t>0)box({...track,w:track.w*t},C.indicator,null,3);
         const x=r.x+r.w*t,y=r.y+r.h/2;
-        ctx.beginPath();ctx.arc(x,y,7*s,0,Math.PI*2);ctx.fillStyle=C.blue;ctx.fill();ctx.strokeStyle=C.inset;ctx.lineWidth=s;ctx.stroke();
+        ctx.beginPath();ctx.arc(x,y,7*s,0,Math.PI*2);ctx.fillStyle=C.indicator;ctx.fill();ctx.strokeStyle=C.inset;ctx.lineWidth=s;ctx.stroke();
         controller.sliderKnobAreas[key]={x:x-9*s,y:y-9*s,w:18*s,h:18*s};
     }
     ctx.save();
     // Native ComfyUI owns the only title bar. Retain the four existing
     // actions in the left editor column without a second heading or container.
-    box(L.shell,C.background,null,14);
+    // Transparent workspace: the host's node body (including custom colors) shows through.
     const tool=(x,w)=>within(L.toolbar,x,0,w,28);
     button("compactToggleBtn",tool(0,72),compact?"Expand":"Compact",{active:compact});
     chip(live?"liveHeaderBtn":null,tool(78,142),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
     chip("headerLatValueArea",tool(226,78),latent);
     button("menuBtn",tool(310,37),"⋮");
 
-    drawFormatFrame(controller,ctx,L.plot,s);
-    box(L.metrics,"#20242d",C.border,11,1.3);
+    drawFormatFrame(controller,ctx,L.plot,s,C);
+    box(L.metrics,C.inset,C.border,C.nodeRadius,1);
     const rows=[
-        ["↔","Width",width,C.width,"widthValueArea"],
-        ["↕","Height",height,C.height,"heightValueArea"],
-        ["⌑","Target ratio",ratioLabel(state.ratio),C.muted,null],
-        ["▧","Size",state.actualMP.toFixed(2)+" MP",C.muted,null],
-        ["↗","Output",factor.toFixed(2)+"×",C.green,null],
-        ["▱","Batch",batch,C.muted,"batchSizeValueArea"]
+        ["↔","Width",width,C.text,"widthValueArea"],
+        ["↕","Height",height,C.text,"heightValueArea"],
+        ["⌑","Target ratio",ratioLabel(state.ratio),C.text,null],
+        ["▧","Size",state.actualMP.toFixed(2)+" MP",C.text,null],
+        ["↗","Output",factor.toFixed(2)+"×",C.text,null],
+        ["▱","Batch",batch,C.text,"batchSizeValueArea"]
     ];
     rows.forEach(([icon,name,value,color,key],i)=>{
         const x=L.metrics.x+12*s,y=L.metricRows[i].y;
@@ -137,8 +139,8 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
             const lock={x:right-26*s,y:y-13*s,w:26*s,h:26*s};
             text(value,lock.x-6*s,y,14,color,650,"right",L.metrics.w-124*s);
             register("megapixelLockBtn",lock);
-            box(lock,state.locked?"#213b34":C.fieldBottom,state.locked?C.green:hovered("megapixelLockBtn")?C.lavender:C.border,7,1.4);
-            glyph(state.locked?"lock":"unlock",lock.x+lock.w/2,y,15,state.locked?C.green:C.muted);
+            box(lock,state.locked?C.active:C.fieldBottom,state.locked?C.selectedIndicator:hovered("megapixelLockBtn")?C.focus:C.border,C.radius,1.4);
+            glyph(state.locked?"lock":"unlock",lock.x+lock.w/2,y,15,state.locked?C.selectionText:C.text);
         }else text(value,right,y,14,color,650,"right",L.metrics.w-92*s);
         if(key)register(key,{x:L.metrics.x+5*s,y:y-13*s,w:L.metrics.w-10*s,h:26*s});
     });
@@ -146,10 +148,10 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     // custom are separate; the arrow swaps width/height exactly.
     const fr=(x,y,w,h)=>within(L.formats,x-13,y,w,h);
     const fy0=L.formats.y;
-    box(L.formats,C.panel,C.border,8);
+    box(L.formats,C.panel,C.border,C.nodeRadius);
     const pill=(key,r,label,selected=false)=>{
-        register(key,r);box(r,selected?C.active:C.fieldBottom,selected?C.blue:hovered(key)?C.lavender:C.border,14,selected?1.5:1);
-        text(label,r.x+r.w/2,r.y+r.h/2,12,selected?C.text:C.muted,550,"center",r.w-5*s);
+        register(key,r);box(r,selected?C.active:hovered(key)?C.hover:C.fieldBottom,selected?C.selectedIndicator:C.border,C.radius,selected?Math.max(1.5,C.borderWidth):C.borderWidth);
+        text(label,r.x+r.w/2,r.y+r.h/2,12,selected?C.selectionText:C.text,500,"center",r.w-5*s);
     };
     text("Aspect ratio",24*s,fy0+17*s,12,C.text,600);
     pill("format_1:1",fr(146,3,52,27),"1:1",Math.abs(state.ratio-1)<1e-6);
@@ -172,7 +174,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         const y=region.y;
         const at=(x,dy,w,h)=>within(region,x-13,dy,w,h);
         if(short){
-            box(L.mp,C.panel,C.border,8);
+            box(L.mp,C.panel,C.border,C.nodeRadius);
             text("Target MP",25*s,y+16*s,12,C.muted,600);
             field("baseMPValueArea",at(104,4,94,24),Number(state.targetMP.toFixed(2))+" MP");
             slider("baseMPSlider",at(25,32,550,18),state.targetMP,MP_MIN,MP_MAX);
@@ -192,7 +194,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     }
     if(compact){
         drawBaseMP(L.mp,true);
-        box(L.footer,C.panel,C.border,8);
+        box(L.footer,C.panel,C.border,C.nodeRadius);
         const fy=L.footer.y+L.footer.h/2;
         glyph("bolt",27*s,fy,14);
         text("Auto",43*s,fy,11,C.muted,600);
@@ -200,25 +202,25 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         const rules=feedback.auto.split(" · ").slice(1).join(" · ");
         // Keep automation and warnings independently visible. The full message
         // is readable in a details dialog and announced to assistive technology.
-        text(rules.length>32?rules.slice(0,29)+"…":rules,125*s,fy,11,p.autoDetect?C.green:C.muted,500,"left",235*s);
+        text(rules.length>32?rules.slice(0,29)+"…":rules,125*s,fy,11,p.autoDetect?C.text:C.muted,500,"left",235*s);
         const statusRect=within(L.footer,360,4,204,22);
         register("workspaceStatusBtn",statusRect);
-        box(statusRect,feedback.warning?"#362d21":"#213b34",feedback.warning?"#a88a53":"#63a687",7);
-        text(feedback.short+" · Details",statusRect.x+statusRect.w/2,statusRect.y+statusRect.h/2,11,feedback.warning?"#f1cf94":C.green,550,"center",statusRect.w-12*s);
+        box(statusRect,C.field,feedback.warning?C.warning:C.success,7);
+        text(feedback.short+" · Details",statusRect.x+statusRect.w/2,statusRect.y+statusRect.h/2,11,C.text,550,"center",statusRect.w-12*s);
         ctx.restore();
         return L;
     }
-    box(L.feedback,warning?"#362d21":C.inset,warning?"#a88a53":C.border,7);
-    if(warning){register("workspaceStatusBtn",L.feedback);text(feedback.short+" — open details",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,"#f1cf94",500,"left",L.feedback.w-20*s);}
+    box(L.feedback,C.inset,warning?C.warning:C.border,7);
+    if(warning){register("workspaceStatusBtn",L.feedback);text(feedback.short+" — open details",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,C.text,500,"left",L.feedback.w-20*s);}
     else text("Drag handles · Shift: snap to preset  |  MP lock applies to format changes",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,C.muted,500,"left",L.feedback.w-20*s);
-    box(L.tabs,C.inset,C.border,8);
+    box(L.tabs,C.inset,C.border,C.nodeRadius);
     TABS.forEach((id,i)=>{
         const r=within(L.tabs,2+i*191,2,189,30);
         register("tab_"+id,r);
-        box(r,id===tab?C.active:C.fieldBottom,id===tab?C.blue:C.border,6,id===tab?1.3:1);
-        text(id[0].toUpperCase()+id.slice(1),r.x+r.w/2,r.y+r.h/2,13,id===tab?C.text:C.muted,id===tab?650:500,"center");
+        box(r,id===tab?C.active:hovered("tab_"+id)?C.hover:C.fieldBottom,id===tab?C.selectedIndicator:C.border,C.radius,id===tab?Math.max(1.3,C.borderWidth):C.borderWidth);
+        text(id[0].toUpperCase()+id.slice(1),r.x+r.w/2,r.y+r.h/2,13,id===tab?C.selectionText:C.text,id===tab?600:400,"center");
     });
-    box(L.panel,C.panel,C.border,8);
+    box(L.panel,C.panel,C.border,C.nodeRadius);
     panelControl=true;
     const py=L.panel.y;
     const at=(x,y,w,h)=>within(L.panel,x-13,y,w,h);
@@ -247,7 +249,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
             radio(r.radio,at(24,y,20,22),p.rescaleMode===r.mode);
             caption(r.label,50,y+11,12);
             const d=controller.calculateScalingPreview(r.mode);
-            text(d?Math.round(d.width)+" × "+Math.round(d.height):"—",575*s,py+(y+11)*s,12,C.green,550,"right");
+            text(d?Math.round(d.width)+" × "+Math.round(d.height):"—",575*s,py+(y+11)*s,12,C.text,550,"right");
             if(r.dropdown)field(r.dropdown,at(50,y+24,350,25),p.targetResolution+"p",{arrow:true});
             else slider(r.slider,at(50,y+24,350,25),r.v,r.min,r.max);
             field(r.value,at(410,y+24,90,25),r.display);
@@ -269,7 +271,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         ];
         rules.forEach(([btn,checkKey,icon,name,on],i)=>{
             const r=at(25,57+i*39,550,34),disabled=isManualControlDisabled(btn,p);
-            box(r,C.field,hovered(btn)?C.lavender:C.border,6);
+            box(r,C.field,hovered(btn)?C.focus:C.border,C.radius);
             register(btn,{x:r.x,y:r.y,w:r.w-48*s,h:r.h});glyph(icon,r.x+17*s,r.y+r.h/2,15,disabled?C.disabled:C.muted);
             text(name,r.x+34*s,r.y+r.h/2,12,disabled?C.disabled:C.text,500);
             check(checkKey,{x:r.x+r.w-45*s,y:r.y,w:45*s,h:r.h},on,disabled);
@@ -278,13 +280,13 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     }
     panelControl=false;
 
-    box(L.footer,C.panel,C.border,8);
+    box(L.footer,C.panel,C.border,C.nodeRadius);
     const fy=L.footer.y+L.footer.h/2;
-    glyph("image",27*s,fy,15);text("Output:",43*s,fy,11,C.text,650);text(factor.toFixed(2)+"×",97*s,fy,12,C.green,700,"left",45*s);text("(rescale)",145*s,fy,10,C.muted);
+    glyph("image",27*s,fy,15);text("Output:",43*s,fy,11,C.text,650);text(factor.toFixed(2)+"×",97*s,fy,12,C.text,700,"left",45*s);text("(rescale)",145*s,fy,10,C.muted);
     line(218*s,L.footer.y+8*s,218*s,L.footer.y+L.footer.h-8*s);
     const status=workspaceStatus(p);
     glyph("bolt",236*s,fy,17);text("Automation:",250*s,fy,11,C.text,650);
-    text(status.auto,337*s,fy,10,p.autoDetect?C.green:C.muted,500,"left",165*s);
+    text(status.auto,337*s,fy,10,p.autoDetect?C.text:C.muted,500,"left",165*s);
     chip(null,{x:508*s,y:L.footer.y+9*s,w:69*s,h:24*s},statusInfo.footer,statusInfo.green);
     ctx.restore();
     return L;

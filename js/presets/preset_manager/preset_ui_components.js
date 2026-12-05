@@ -1,3 +1,4 @@
+import { getIconHtml } from "../../utils/icon_utils.js";
 // preset_ui_components.js - UI component creation helpers for preset_manager_dialog
 
 /**
@@ -71,7 +72,7 @@ export class PresetUIComponents {
         btn.className = 'resolution-master-preset-ui-action-btn';
         
         // Support both text icons and HTML (for SVG icons)
-        if (icon.includes('<img')) {
+        if (icon.includes('data-rm-icon')) {
             btn.innerHTML = icon;
         } else {
             btn.textContent = icon;
@@ -98,7 +99,7 @@ export class PresetUIComponents {
         btn.className = `resolution-master-preset-ui-footer-btn resolution-master-preset-ui-footer-btn-${style}`;
         
         // Support both text and HTML (for SVG icons)
-        if (text.includes('<img')) {
+        if (text.includes('data-rm-icon')) {
             btn.innerHTML = text;
         } else {
             btn.textContent = text;
@@ -138,7 +139,7 @@ export class PresetUIComponents {
         // Tooltip handled by tooltip_manager
         
         if (deleteIcon) {
-            deleteBtn.innerHTML = `<img src="${deleteIcon.src}" class="resolution-master-preset-ui-card-delete-icon">`;
+            deleteBtn.innerHTML = getIconHtml(deleteIcon,"",14);
         } else {
             deleteBtn.textContent = '🗑️';
         }

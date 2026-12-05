@@ -1,6 +1,6 @@
 import { drawReferenceWorkspace } from "./reference_workspace.js";
-import { referenceMinimumHeight, PALETTE } from "./reference_layout.js";
-import { UI } from "./canvas_theme.js";
+import { referenceMinimumHeight } from "./reference_layout.js";
+import { resolveCanvasTheme } from "./canvas_theme.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
 import { getModelInfoMessage } from "../calculations/model_profiles.js";
@@ -30,6 +30,7 @@ export const drawingMethods = {
     },
 
     drawSliderModeActions(ctx) {
+        const UI=resolveCanvasTheme(ctx);
         const width=(this.getWorkspaceSize?.()??this.node.size)[0];
         const y=this.getManualContentStartY(),size=22;
         const controls=[
@@ -37,12 +38,12 @@ export const drawingMethods = {
             ["compactHelpBtn",width-56,"?"]
         ];
         ctx.save();
-        ctx.font="bold 13px Arial";ctx.textBaseline="middle";
+        ctx.font=UI.label;ctx.textBaseline="middle";
         for(const [key,x,label] of controls) {
             this.controls[key]={x,y,w:size,h:size};
-            ctx.fillStyle=PALETTE.field;ctx.strokeStyle=PALETTE.border;
-            ctx.beginPath();ctx.roundRect(x,y,size,size,4);ctx.fill();ctx.stroke();
-            ctx.textAlign="center";ctx.fillStyle=PALETTE.text;
+            ctx.fillStyle=UI.field;ctx.strokeStyle=UI.border;
+            ctx.beginPath();ctx.roundRect(x,y,size,size,UI.radius);ctx.fill();ctx.stroke();
+            ctx.textAlign="center";ctx.fillStyle=UI.text;
             ctx.fillText(label,x+size/2,y+size/2);
         }
         ctx.restore();
@@ -77,7 +78,7 @@ export const drawingMethods = {
         const lines = [];
         let currentLine = '';
 
-        if (measureCtx) measureCtx.font = "11px Arial";
+        if (measureCtx) measureCtx.font = resolveCanvasTheme(measureCtx,this.workspaceSurface?.root??ctx?.canvas).small;
         for (const word of words) {
             const testLine = currentLine ? `${currentLine} ${word}` : word;
             const testWidth = measureCtx ? measureCtx.measureText(testLine).width : testLine.length * 6;
@@ -94,16 +95,17 @@ export const drawingMethods = {
     },
 
     drawInfoMessage(ctx, y) {
+        const UI=resolveCanvasTheme(ctx);
         const node = this.node;
         const { boxHeight, lines = [], paddingTop = 8, lineHeight = 14 } = this.measureCalcInfoMessage(ctx);
         if (boxHeight > 0) {
-           ctx.fillStyle = "rgba(250, 165, 90, 0.15)";
-           ctx.strokeStyle = "rgba(250, 165, 90, 0.5)";
+           ctx.fillStyle = UI.field;
+           ctx.strokeStyle = UI.warning;
            ctx.beginPath();
            ctx.roundRect(20, y, (this.getWorkspaceSize?.() ?? node.size)[0] - 40, boxHeight, 4);
            ctx.fill();
            ctx.stroke();
-           ctx.fillStyle = "#fa5";
+           ctx.fillStyle = UI.text;
            ctx.textAlign = "center";
            ctx.textBaseline = "top";
            lines.forEach((line, index) => {
@@ -129,9 +131,10 @@ export const drawingMethods = {
     },
 
     drawDimensionSlider(ctx, y, margin, w, label, controlName, value, min, max, step) {
+        const UI=resolveCanvasTheme(ctx);
         const node = this.node;
 
-        ctx.fillStyle = "#ccc";
+        ctx.fillStyle = UI.text;
         ctx.font = UI.font;
         ctx.textAlign = "left";
         ctx.fillText(label, margin, y);
@@ -146,6 +149,7 @@ export const drawingMethods = {
     },
 
     drawSlider(ctx, x, y, w, h, value, min, max, step, controlName = null) {
+        const UI=resolveCanvasTheme(ctx);
         ctx.fillStyle = UI.inset;
         ctx.beginPath();
         ctx.roundRect(x, y + h / 2 - 3, w, 6, 3);
@@ -153,7 +157,7 @@ export const drawingMethods = {
         const range = max - min;
         const pos = range > 0 ? Math.max(0, Math.min(1, (value - min) / range)) : 0;
         if (pos > 0) {
-            ctx.fillStyle = UI.accent;
+            ctx.fillStyle = UI.indicator;
             ctx.beginPath();
             ctx.roundRect(x, y + h / 2 - 3, w * pos, 6, 3);
             ctx.fill();
@@ -173,11 +177,11 @@ export const drawingMethods = {
 
         ctx.save();
         if (isKnobHovered) {
-            ctx.shadowColor = "rgba(255, 255, 255, 0.32)";
-            ctx.shadowBlur = 6;
+            ctx.shadowColor = UI.focus;
+            ctx.shadowBlur = 2;
         }
-        ctx.fillStyle = isKnobHovered ? UI.text : UI.accent;
-        ctx.strokeStyle = isKnobHovered ? "rgba(255, 255, 255, 0.72)" : "#111";
+        ctx.fillStyle = isKnobHovered ? UI.text : UI.indicator;
+        ctx.strokeStyle = isKnobHovered ? UI.focus : UI.border;
         ctx.lineWidth = isKnobHovered ? 1.4 : 1;
         ctx.beginPath();
         ctx.arc(knobX, knobY, 8, 0, 2 * Math.PI);
@@ -187,6 +191,7 @@ export const drawingMethods = {
     },
 
     drawTooltip(ctx) {
+        const UI=resolveCanvasTheme(ctx);
         if (!this.tooltipMousePos || !this.tooltips[this.tooltipElement]) {
             log.debug("Tooltip draw failed: missing mouse pos or tooltip text");
             return;
@@ -232,18 +237,18 @@ export const drawingMethods = {
             tooltipY = mouseRelY + 20;
         }
         ctx.save();
-        ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+        ctx.fillStyle = UI.shadow;
         ctx.beginPath();
         ctx.roundRect(tooltipX + 2, tooltipY + 2, tooltipWidth, tooltipHeight, 6);
         ctx.fill();
-        ctx.fillStyle = "rgba(40, 40, 40, 0.95)";
+        ctx.fillStyle = UI.surface;
         ctx.beginPath();
         ctx.roundRect(tooltipX, tooltipY, tooltipWidth, tooltipHeight, 6);
         ctx.fill();
-        ctx.strokeStyle = "rgba(200, 200, 200, 0.3)";
+        ctx.strokeStyle = UI.border;
         ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = UI.text;
         ctx.font = UI.font;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";

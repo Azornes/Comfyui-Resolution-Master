@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { resolveCanvasTheme } from "../../js/drawing/canvas_theme.js";
 import { drawingMethods } from "../../js/drawing/resolution_master_draw_methods.js";
 
 test("slider knob gets a brighter fill and glow on direct hover", () => {
@@ -62,7 +63,7 @@ test("slider knob gets a brighter fill and glow on direct hover", () => {
 
     assert.deepEqual(controller.sliderKnobAreas.snapSlider, { x: 40, y: 4, w: 20, h: 20 });
     assert.equal(gradients.length, 0);
-    assert.equal(knobPaint.fillStyle, "#eef1f6");
-    assert.equal(knobPaint.shadowColor, "rgba(255, 255, 255, 0.32)");
-    assert.equal(knobPaint.shadowBlur, 6);
+    assert.equal(knobPaint.fillStyle, resolveCanvasTheme(ctx).text);
+    assert.equal(knobPaint.shadowColor, resolveCanvasTheme(ctx).focus);
+    assert.equal(knobPaint.shadowBlur, 2);
 });

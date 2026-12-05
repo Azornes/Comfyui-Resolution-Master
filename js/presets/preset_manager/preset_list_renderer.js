@@ -186,7 +186,7 @@ export class PresetListRenderer {
                 const nextCategoryHeader = DragDropHandler.getNextCategoryHeader(container, categoryIndex);
                 DragDropHandler.clearDropIndicator(nextCategoryHeader);
                 
-                DragDropHandler.setDropIndicatorTop(categoryHeader, '#5af');
+                DragDropHandler.setDropIndicatorTop(categoryHeader, 'reorder');
             }
         });
         
@@ -235,12 +235,12 @@ export class PresetListRenderer {
                                 const distanceToHeader = headerRect.top - e.clientY;
                                 
                                 if (distanceToHeader > 10) {
-                                    DragDropHandler.setDropIndicatorTop(nextCategoryHeader, '#5af');
+                                    DragDropHandler.setDropIndicatorTop(nextCategoryHeader, 'reorder');
                                 }
                             }
                         }
                     } else {
-                        DragDropHandler.setDropIndicatorBottom(categorySection, '#5af');
+                        DragDropHandler.setDropIndicatorBottom(categorySection, 'reorder');
                     }
                 }
             }
@@ -409,16 +409,16 @@ export class PresetListRenderer {
                 let color;
                 if (this.parentDialog.isDuplicateMode) {
                     // Clone mode - use green/cyan to indicate copy
-                    color = '#0f0'; // Green for clone
+                    color = 'clone'; // Green for clone
                 } else if (this.parentDialog.draggedPresetCategory === category) {
                     // Same category reorder - blue
-                    color = '#5af';
+                    color = 'reorder';
                 } else {
                     // Different category move - orange or red if name exists
                     const customPresets = this.parentDialog.manager.getCustomPresets();
                     const targetCategoryPresets = customPresets[category] || {};
                     const nameExists = Object.keys(targetCategoryPresets).includes(this.parentDialog.draggedPresetName);
-                    color = nameExists ? '#f00' : '#fa0';
+                    color = nameExists ? 'error' : 'move';
                 }
                 
                 if (e.clientY < midpoint) {

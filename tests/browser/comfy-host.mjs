@@ -69,6 +69,62 @@ try {
         await surface.waitFor({state:"visible",timeout:30000});
         await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.menuBtn,nodeId,{timeout:30000});
         await dismissTemplates();
+        // Use the real host palette setting, not injected extension colors.
+        // Sample an empty part of the metric widget; compare with host's actual
+        // CSS/LiteGraph widget fill, and require repaint after each switch.
+        const paletteSample=()=>page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            const canvas=c.workspaceSurface.root.querySelector("canvas");
+            const width=c.getWorkspaceSize()[0], scale=width/600;
+            const style=getComputedStyle(canvas), lg=window.LiteGraph;
+            const css=(...names)=>names.map(n=>style.getPropertyValue(n).trim()).find(Boolean);
+            const expected=lg.vueNodesMode?(css("--input","--component-node-widget-background","--comfy-input-bg")||lg.WIDGET_BGCOLOR):lg.WIDGET_BGCOLOR;
+            const sample=document.createElement("canvas");sample.width=sample.height=1;
+            const ref=sample.getContext("2d");ref.fillStyle=expected;ref.fillRect(0,0,1,1);
+            const wanted=Array.from(ref.getImageData(0,0,1,1).data);
+            const x=Math.floor(402*scale*canvas.width/width);
+            const y=Math.floor((c.getManualContentStartY()+15*scale)*canvas.height/c.getWorkspaceSize()[1]);
+            const actual=Array.from(canvas.getContext("2d").getImageData(x,y,1,1).data);
+            return {actual,wanted,match:actual.every((v,i)=>Math.abs(v-wanted[i])<=1)};
+        },nodeId);
+        const setPalette=async palette=>{
+            await page.evaluate(async value=>{
+                const app=window.app;
+                if(app.extensionManager?.setting?.set)await app.extensionManager.setting.set("Comfy.ColorPalette",value);
+                else await app.ui.settings.setSettingValue("Comfy.ColorPalette",value);
+            },palette);
+        };
+        // Poll the sampled paint, not a fixed wait, because host theme application is asynchronous.
+        const waitPaint=async previous=>{
+            for(let attempt=0;attempt<80;attempt++){
+                const sample=await paletteSample();
+                if(sample.match&&(!previous||sample.wanted.some((v,i)=>v!==previous[i])))return sample;
+                await page.waitForTimeout(100);
+            }
+            throw Error("Native palette did not repaint the workspace: "+JSON.stringify(await paletteSample()));
+        };
+        await setPalette("dark");
+        const dark=await waitPaint();
+        await setPalette("light");
+        const light=await waitPaint(dark.wanted);
+        assert.notDeepEqual(light.actual,dark.actual);
+        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light.png"});
+        await setPalette("dark");
+        await waitPaint(light.wanted);
+        // Individually colored node backgrounds are still owned by the host;
+        // the extension must never paint its former outer shell over them.
+        const transparent=await page.evaluate(id=>{
+            const node=window.app.graph.getNodeById(id);
+            const c=node.resolutionMaster,canvas=c.workspaceSurface.root.querySelector("canvas");
+            const old=node.bgcolor;
+            node.bgcolor="#426a54";
+            c.requestCanvasUpdate(true);
+            const pixel=canvas.getContext("2d").getImageData(1,1,1,1).data[3];
+            node.bgcolor=old;
+            c.requestCanvasUpdate(true);
+            return pixel;
+        },nodeId);
+        assert.equal(transparent,0,"host node background must remain visible");
         const s=await inspect();
         assert.deepEqual(s.outputs,["width","height","rescale_factor","batch_size","latent"]);
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");

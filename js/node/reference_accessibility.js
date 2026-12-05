@@ -45,7 +45,7 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
             if(SLIDER[key]){el.setAttribute("role","slider");el.tabIndex=0;}
             else el.type="button";
             el.setAttribute("aria-label",label);el.style.cssText="position:absolute;pointer-events:none;opacity:1;color:transparent;background:transparent;border:0;border-radius:4px;padding:0;outline-offset:1px";
-            el.addEventListener("focus",()=>{el.style.outline="2px solid #a299ff";});
+            el.addEventListener("focus",()=>{el.style.outline="2px solid var(--ring, var(--primary, var(--input-text, currentColor)))";});
             el.addEventListener("blur",()=>{el.style.outline="none";});
             el.addEventListener("keydown",event=>{
                 event.stopPropagation();

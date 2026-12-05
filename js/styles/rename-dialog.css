@@ -39,7 +39,7 @@
 
 /* Renameable Elements - Component-specific cursor and user-select */
 .resolution-master-rename-category-title {
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
     font-size: var(--font-lg);
     font-weight: bold;
     cursor: pointer;

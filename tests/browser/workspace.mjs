@@ -65,7 +65,7 @@ try {
             };
             ctx.createLinearGradient=ctx.createRadialGradient=ctx.createConicGradient=()=>{throw Error("Workspace must use flat fills");};
             ctrl.drawInterface(ctx);
-            if(ctrl.node.properties.mode!=="Manual Sliders"&&shellFills!==1)throw Error("Expected one filled, unbordered workspace shell");
+            if(shellFills!==0)throw Error("Workspace must leave the native node body visible");
             globalThis.syncAccessibility?.();
         }
         ctrl.workspaceSurface={requestDraw:render};
@@ -273,6 +273,53 @@ try {
         return {help,numeric};
     });
     assert.deepEqual(dialogs,{help:true,numeric:true});
+    // Exercise both host token families without changing geometry.
+    const themeCheck=await page.evaluate(async()=>{
+        const {resolveCanvasTheme}=await import("/js/drawing/canvas_theme.js");
+        const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
+        const root=document.documentElement;
+        root.style.setProperty("--input","#e3e9ee");
+        root.style.setProperty("--foreground","#152334");
+        root.style.setProperty("--primary","#345789");
+        root.style.setProperty("--node-widget-radius","3px");
+        canvas.style.fontFamily="monospace";
+        Object.assign(LiteGraph,{vueNodesMode:false,WIDGET_BGCOLOR:"#123456",WIDGET_TEXT_COLOR:"#cdefff",DEFAULT_FONT:"serif"});
+        const classic=resolveCanvasTheme(ctx);
+        LiteGraph.vueNodesMode=true;
+        const vue=resolveCanvasTheme(ctx);
+        root.style.setProperty("--input","#fafafa");
+        const changed=resolveCanvasTheme(ctx);
+        ctrl.node.properties.mode="Manual";
+        render();
+        return {classic:[classic.field,classic.text,classic.fontFamily],vue:[vue.field,vue.text,vue.accent,vue.radius,vue.fontFamily],changed:changed.field};
+    });
+    assert.deepEqual(themeCheck,{classic:["#123456","#cdefff","serif"],vue:["#e3e9ee","#152334","#345789",3,"monospace"],changed:"#fafafa"});
+    // Real Canvas rendering of low-contrast custom CSS, including selected
+    // state, frame, slider and transparent native shell. No geometry changes.
+    const customPaint=await page.evaluate(async()=>{
+        const {resolveCanvasTheme,contrastRatio}=await import("/js/drawing/canvas_theme.js");
+        const canvas=document.querySelector("canvas");
+        const root=document.documentElement;
+        const before=JSON.stringify(ctrl.controls);
+        root.style.setProperty("--input","#e1e1e1");
+        root.style.setProperty("--foreground","#171718");
+        root.style.setProperty("--background","#fff");
+        root.style.setProperty("--primary","#31b9f4");
+        root.style.setProperty("--muted","#d9d9d9");
+        root.style.setProperty("--border","#b4b4b4");
+        render();
+        const t=resolveCanvasTheme(canvas.getContext("2d"));
+        const ctx=canvas.getContext("2d");
+        const frame=ctrl.formatGeometry.frame;
+        const x=Math.floor((frame.x+frame.w*.25)*2),y=Math.floor(frame.y*2);
+        const pixel=Array.from(ctx.getImageData(x,y,1,1).data);
+        return {stable:before===JSON.stringify(ctrl.controls),frameContrast:contrastRatio(t.frameAccent,t.field,document),sliderContrast:contrastRatio(t.indicator,t.field,document),pixel,expected:t.frameAccent};
+    });
+    assert.ok(customPaint.stable,"theme changes must not move any hitbox");
+    assert.ok(customPaint.frameContrast>=3&&customPaint.sliderContrast>=3);
+    assert.equal(customPaint.expected,"#171718");
+    assert.ok(customPaint.pixel.slice(0,3).every(v=>v<80),"actual frame stroke must be visible");
+    await page.locator("canvas").screenshot({path:"browser-artifacts/custom-light.png"});
     assert.deepEqual(errors,[]);
     console.log("Chromium: all tabs, stable geometry, 25 aspect ratios, 0.1–30 MP, independent format, lock, swap, drag, keyboard and zoom passed.");
 } finally {

@@ -6,15 +6,6 @@ export const REFERENCE_HEIGHT = 734;
 export const COMPACT_HEIGHT = 472;
 export const METRIC_ROWS = Object.freeze(["width","height","ratio","size","rescale_factor","batch_size"]);
 export const OUTPUT_ROWS = Object.freeze(["width","height","rescale_factor","batch_size"]);
-export const REFERENCE_FONT = '"Arial", "Helvetica Neue", sans-serif';
-export const PALETTE = Object.freeze({
-    background: "#22252f",
-    panel: "#262a35", inset: "#111319",
-    border: "#464d60", divider: "#3d4353", field: "#30333d", fieldBottom: "#2c2f38",
-    text: "#edf0f9", muted: "#c5cee0", quiet: "#a9b4c9",
-    lavender: "#a299ff", width: "#8299fb", height: "#f18bb9", green: "#99efb8",
-    blue: "#76a6fa", active: "#3d527b", disabled: "#747c8e",
-});
 // Each control uses a rectangle relative to its containing region, in
 // design units. Renderers never repeat a region's absolute origin.
 export function referenceLayout(width,startY=0,extraHeight=0,compact=false){

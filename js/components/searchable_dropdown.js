@@ -1,6 +1,6 @@
 // searchable_dropdown.js - A searchable dropdown component for better UX with large lists
 import { createModuleLogger } from "../log_system/log_funcs.js";
-import { loadIcons } from "../utils/icon_utils.js";
+import { loadIcons, getIconHtml } from "../utils/icon_utils.js";
 import { createModalWrapper, createViewModeToggleBar } from "../utils/dialog_helper.js";
 
 const log = createModuleLogger('searchable_dropdown');
@@ -27,7 +27,7 @@ export class SearchableDropdown {
         // Load custom preset icon
         this.customPresetIcon = null;
         const icons = {};
-        loadIcons(icons, "#ffffffff"); // Gold color for custom preset icon
+        loadIcons(icons);
         this.customPresetIcon = icons.customPreset;
     }
 
@@ -225,7 +225,7 @@ export class SearchableDropdown {
 
             // Add custom preset indicator (SVG icon) if this is a custom preset - on the RIGHT side
             const customIndicator = isCustom && this.customPresetIcon ? 
-                `<img src="${this.customPresetIcon.src}" style="width: 14px; height: 14px; margin-left: 6px; vertical-align: middle;">` : '';
+                getIconHtml(this.customPresetIcon,"",14,"margin-left:6px;vertical-align:middle;") : '';
 
             // Highlight matching text
             if (searchTerm) {

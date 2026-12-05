@@ -6,7 +6,7 @@ Owner-approved layout and visual refinements, 2026-12-05. See [design reference]
 - Native ComfyUI provides the only node title; no duplicate name, icon or subtitle, including Manual Sliders mode.
 - One shared toolbar, left to right: Compact/Expand, live image status/action, latent format, menu. The mode action has an invariant location, accessible name and keyboard focus.
 - Identical normalized aspect editor, fixed six-row metrics table and compact format catalogue (25 ratios, Custom, Swap) in both modes. Keep both row heights and control coordinates unchanged at equal node widths, including during vertical resizing. The MP lock is a single icon beside actual Size; the only latent selector is in the toolbar.
-- Flat fills, no custom outer rim or gradients; retain colored frame, functional outlines, semantic colors and native host connections.
+- Flat native theme fills, no custom outer rim or gradients; inherit host body, font and widget colors/radii; retain the interactive frame and semantic accents using host tokens, functional outlines and native connections.
 
 ## Lower workspace
 Compact uses the base MP field and nonlinear 0.1–30 MP slider, status details and automation toggle. Expanded exposes Resolution, Scaling and Automation tabs, MP quick values, model/preset/alignment controls and the expanded footer. Keep independent scaling and base targets, explicit actions and saved active tab. No obsolete advanced hitboxes remain when collapsed.

@@ -82,14 +82,14 @@ export function createViewModeToggleBar({ currentMode = 'list', onToggle }) {
         display: flex;
         align-items: center;
         gap: 8px;
-        border-bottom: 1px solid #444;
+        border-bottom: 1px solid var(--border, var(--border-color, #666));
         background: rgba(0, 0, 0, 0.2);
     `;
 
     const modeLabel = document.createElement('span');
     modeLabel.textContent = 'View:';
     modeLabel.style.cssText = `
-        color: #aaa;
+        color: var(--muted-foreground, var(--descrip-text, #999));
         font-size: 11px;
         font-weight: bold;
     `;
@@ -99,10 +99,10 @@ export function createViewModeToggleBar({ currentMode = 'list', onToggle }) {
     modeToggle.textContent = isList ? '📝 List' : '🎨 Visual';
     modeToggle.style.cssText = `
         padding: 4px 12px;
-        background: rgba(90, 170, 255, 0.2);
-        border: 1px solid #5af;
+        background: color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 20%, transparent);
+        border: 1px solid var(--foreground, var(--input-text, #ddd));
         border-radius: 4px;
-        color: #5af;
+        color: var(--foreground, var(--input-text, #ddd));
         font-size: 11px;
         cursor: pointer;
         outline: none;
@@ -110,11 +110,11 @@ export function createViewModeToggleBar({ currentMode = 'list', onToggle }) {
     `;
 
     modeToggle.addEventListener('mouseenter', () => {
-        modeToggle.style.background = 'rgba(90, 170, 255, 0.3)';
+        modeToggle.style.background = 'color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 30%, transparent)';
     });
 
     modeToggle.addEventListener('mouseleave', () => {
-        modeToggle.style.background = 'rgba(90, 170, 255, 0.2)';
+        modeToggle.style.background = 'color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 20%, transparent)';
     });
 
     modeToggle.addEventListener('click', (e) => {

@@ -1,4 +1,5 @@
 import { syncReferenceAccessibility, removeReferenceAccessibility } from "./reference_accessibility.js";
+import { subscribeNativeTheme } from "../drawing/canvas_theme.js";
 import { REFERENCE_WIDTH } from "../drawing/reference_layout.js";
 
 export const WORKSPACE_WIDGET_NAME = "resolution_master_ui";
@@ -112,6 +113,7 @@ export function installWorkspaceWidget(controller) {
     widget.serialize = false;
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(requestDraw) : null;
     observer?.observe(root);
+    let unsubscribeTheme=subscribeNativeTheme(root.ownerDocument,requestDraw);
     requestDraw();
     return {
         widget,root,requestDraw,
@@ -121,6 +123,7 @@ export function installWorkspaceWidget(controller) {
             disposed=false;
             for(const [type,handler] of Object.entries(listeners))canvas.addEventListener(type,handler);
             observer?.observe(root);
+            unsubscribeTheme=subscribeNativeTheme(root.ownerDocument,requestDraw);
             requestDraw();
         },
         dispose() {
@@ -130,6 +133,7 @@ export function installWorkspaceWidget(controller) {
             if (frame !== null) cancelAnimationFrame(frame);
             frame=null;
             observer?.disconnect();
+            unsubscribeTheme();
             for(const [type,handler] of Object.entries(listeners))canvas.removeEventListener(type,handler);
             removeReferenceAccessibility(controller);
             controller._workspaceSize=null;

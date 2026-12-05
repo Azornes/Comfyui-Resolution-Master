@@ -7,12 +7,12 @@
 
 /* Stats Header */
 .resolution-master-preset-list-stats {
-    background: var(--bg-primary-10);
-    border: 1px solid var(--bg-primary-30);
+    background: var(--rm-bg-primary-10);
+    border: 1px solid var(--rm-bg-primary-30);
     border-radius: var(--radius-lg);
     padding: var(--spacing-12);
     margin-bottom: var(--spacing-20);
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
     font-size: var(--font-base);
 }
 
@@ -20,7 +20,7 @@
 .resolution-master-preset-list-empty {
     text-align: center;
     padding: 40px var(--spacing-20);
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
 }
 
 .resolution-master-preset-list-empty-icon {
@@ -49,7 +49,7 @@
     justify-content: space-between;
     margin-bottom: var(--spacing-12);
     padding-bottom: var(--spacing-8);
-    border-bottom: 1px solid var(--color-gray-800);
+    border-bottom: 1px solid var(--rm-color-gray-800);
     cursor: move;
     transition: var(--transition-all);
 }
@@ -63,7 +63,7 @@
     display: flex;
     align-items: center;
     flex-wrap: nowrap;
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
     font-size: var(--font-lg);
     font-weight: bold;
     user-select: none;
@@ -90,7 +90,7 @@
 
 /* Keyboard focus accessibility for checkbox */
 .resolution-master-preset-list-checkbox:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--rm-color-primary);
     outline-offset: 2px;
 }
 
@@ -103,7 +103,7 @@
 }
 
 .resolution-master-preset-list-name-container {
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-base);
 }
 
@@ -113,7 +113,7 @@
 }
 
 .resolution-master-preset-list-dims {
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
     font-size: var(--font-md);
 }
 
@@ -124,10 +124,10 @@
     justify-content: center;
     width: 24px;
     height: 24px;
-    background: var(--overlay-light-10);
-    border: 1px solid var(--color-gray-600);
+    background: var(--rm-overlay-light-10);
+    border: 1px solid var(--rm-color-gray-600);
     border-radius: 4px;
-    color: var(--color-gray-100);
+    color: var(--rm-color-gray-100);
     font-size: 16px;
     font-weight: bold;
     cursor: grab;
@@ -137,8 +137,8 @@
 }
 
 .resolution-master-preset-list-clone-handle:hover {
-    background: var(--overlay-light-20);
-    border-color: var(--color-gray-500);
+    background: var(--rm-overlay-light-20);
+    border-color: var(--rm-color-gray-500);
     transform: scale(1.1);
 }
 
@@ -155,6 +155,6 @@
 
 /* Keyboard focus accessibility for action buttons */
 .resolution-master-preset-list-actions button:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--rm-color-primary);
     outline-offset: 2px;
 }
