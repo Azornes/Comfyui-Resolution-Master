@@ -5,7 +5,6 @@ import { formatState,FORMAT_GROUPS,parseRatio,ratioLabel,TABS,MP_MIN,MP_MAX,alig
 import { isManualControlDisabled, workspaceStatus } from "./section_layout.js";
 
 const iconPaths={
-    crop:"M4 3 V17 H18 M3 7 H21 M17 3 V21 M7 3 V7 M17 17 H21",
     width:"M4 5 H20 V19 H4 Z M1 12 H23 M1 12 L4 9 M1 12 L4 15 M23 12 L20 9 M23 12 L20 15",
     height:"M12 2 V22 M12 2 L8 6 M12 2 L16 6 M12 22 L8 18 M12 22 L16 18",
     ratio:"M3 9 V4 H9 M15 4 H21 V9 M21 15 V20 H15 M9 20 H3 V15",
@@ -112,16 +111,14 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         controller.sliderKnobAreas[key]={x:x-9*s,y:y-9*s,w:18*s,h:18*s};
     }
     ctx.save();
-    // Shell and top header. The existing graph title bar is deliberately not painted over.
+    // Native ComfyUI owns the only title bar. Retain the four existing
+    // actions in the left editor column without a second heading or container.
     box(L.shell,C.background,null,14);
-    const icon=rect(21,21,38,38);box(icon,C.field,C.border,8);
-    glyph("crop",icon.x+icon.w/2,icon.y+icon.h/2,25);
-    text("Resolution Master",67*s,startY+30*s,22,C.text,700,"left",239*s);
-    text("Control image resolution, aspect ratio, and scaling",67*s,startY+52*s,11,C.muted,400,"left",239*s);
-    chip(live?"liveHeaderBtn":null,rect(310,26,108,26),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
-    chip("headerLatValueArea",rect(423,26,71,26),latent);
-    button("compactToggleBtn",rect(499,23,56,31),compact?"Expand":"Compact",{active:compact});
-    button("menuBtn",rect(560,23,23,31),"⋮");
+    const tool=(x,w)=>within(L.toolbar,x,0,w,28);
+    chip(live?"liveHeaderBtn":null,tool(0,142),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
+    chip("headerLatValueArea",tool(148,78),latent);
+    button("compactToggleBtn",tool(232,72),compact?"Expand":"Compact",{active:compact});
+    button("menuBtn",tool(310,37),"⋮");
 
     drawFormatFrame(controller,ctx,L.plot,s);
     box(L.metrics,"#20242d",C.border,11,1.3);
@@ -136,7 +133,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     ];
     rows.filter((_,i)=>!compact||i!==6).forEach(([icon,name,value,color,key],i)=>{
         const x=L.metrics.x+12*s,y=L.metricRows[i].y;
-        if(i>0)line(x,y-(compact?14:15)*s,L.metrics.x+L.metrics.w-12*s,y-(compact?14:15)*s);
+        if(i>0)line(x,y-L.metricStep/2,L.metrics.x+L.metrics.w-12*s,y-L.metricStep/2);
         glyph(icon,x+10*s,y,14);text(name,x+30*s,y,12,C.muted);
         text(value,L.metrics.x+L.metrics.w-12*s,y,14,color,650,"right",L.metrics.w-92*s);
         if(key)register(key,{x:L.metrics.x+5*s,y:y-13*s,w:L.metrics.w-10*s,h:26*s});

@@ -22,16 +22,21 @@ export function referenceLayout(width,startY=0,extraHeight=0,compact=false){
     const rect=(x,y,w,h)=>({x:x*scale,y:startY+y*scale,w:w*scale,h:h*scale});
     const within=(region,x,y,w,h)=>({x:region.x+x*scale,y:region.y+y*scale,w:w*scale,h:h*scale});
     const extra=compact?0:Math.max(0,extraHeight)/scale;
-    const plot=rect(21,76,347,(compact?184:226)+extra);
-    const metrics=rect(382,76,197,(compact?184:226)+extra);
-    const formats=rect(13,76+(compact?184:226)+extra+8,574,compact?92:110);
+    // The host supplies the node title. Only the functional controls occupy
+    // a small strip in the left column; the recovered space enlarges the editor.
+    const upperBottom=76+(compact?184:226)+extra;
+    const toolbar=rect(21,10,347,28);
+    const plot=rect(21,44,347,upperBottom-44);
+    const metrics=rect(382,10,197,upperBottom-10);
+    const formats=rect(13,upperBottom+8,574,compact?92:110);
     const below=(region,gap,h)=>({x:region.x,y:region.y+region.h+gap*scale,w:region.w,h:h*scale});
-    const header=rect(21,16,558,47);
-    const metricRows=METRIC_ROWS.filter(key=>!compact||key!=="latent").map((key,i)=>({key,y:metrics.y+(18+i*(compact?28:30))*scale}));
+    const metricKeys=METRIC_ROWS.filter(key=>!compact||key!=="latent");
+    const metricStep=metrics.h/metricKeys.length;
+    const metricRows=metricKeys.map((key,i)=>({key,y:metrics.y+(i+.5)*metricStep}));
     // Kept as descriptive anchors for compatibility with geometry tests, not sockets.
     const inputs=[{key:"input_image",y:startY+119*scale},{key:"model",y:startY+176*scale}];
     const outputs=OUTPUT_ROWS.map(key=>metricRows.find(row=>row.key===key)).filter(Boolean);
-    const common={metricRows,inputs,outputs,scale,rect,within,header,plot,metrics,formats};
+    const common={metricRows,metricStep,inputs,outputs,scale,rect,within,toolbar,plot,metrics,formats};
     if(compact){
         const mp=below(formats,6,64),footer=below(mp,4,30);
         return {...common,mp,footer,height:COMPACT_HEIGHT*scale,shell:rect(1,1,598,COMPACT_HEIGHT-2)};

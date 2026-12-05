@@ -1,6 +1,6 @@
 # Resolution Master — binding design reference
 
-> Latest owner adjustment: remove the custom violet outer rim and replace color gradients with solid fills from the existing palette. Keep the inner aspect-ratio frame, geometry, semantic colors and all behavior unchanged. This supersedes only the earlier rim and gradient requirements.
+> Latest owner adjustments: remove the custom violet outer rim, replace gradients with solid fills, and remove the duplicate internal title/icon/subtitle. Native ComfyUI supplies the only title. Keep the four functional controls above the enlarged aspect editor, with taller metrics beside it. Preserve total workspace height, lower sections, semantic colors and all behavior. These adjustments supersede the earlier rim, gradient and duplicate header requirements.
 
 > Layout and frame behavior superseded by [format-first goal](format-first-goal.md) (2026-12-05). This original reference remains the authority for palette, typography and general visual language, not the former three-column layout.
 

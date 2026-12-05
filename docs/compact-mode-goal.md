@@ -1,4 +1,6 @@
 # Compact workspace — implementation contract
+
+> Follow-up owner adjustment: native ComfyUI is the only title bar. References below to the internal header now mean the four functional controls above the aspect editor; no repeated title/icon/subtitle. Both modes reuse that strip and the recovered vertical space for the editor and metrics, without changing total height.
 2026-12-05. Owner accepted the content/layout direction in chat; exact artwork is not a new pixel-perfect reference. Current PR #2 expanded renderer is the design authority.
 ## Objective
 A shortened version of the same workspace, never a separate node or execution mode. Keep the normalized aspect editor on the upper left and existing metrics on the right, with full landscape/portrait pill catalogue below. Keep 1:1, Custom and Swap. The compact MP block includes the same nonlinear 0.1–30 MP slider and numeric value, lock alongside; omit MP quick buttons. Latent selector only in header in compact. No tabs, model/preset/alignment panels or duplicate output factor. Keep real status/warnings and quick automation toggle. Both variants use the same drawing primitives and actions.

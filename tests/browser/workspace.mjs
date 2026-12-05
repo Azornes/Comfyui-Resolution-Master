@@ -59,7 +59,7 @@ try {
         globalThis.ctrl=ctrl;globalThis.render=render;
         ctrl.updateRescaleValue();render();
     });
-    const snapshot=()=>page.evaluate(()=>({size:[...ctrl.node.size],controls:ctrl.controls,properties:ctrl.node.properties,format:ctrl.getFormatState(),frame:ctrl.formatGeometry.frame}));
+    const snapshot=()=>page.evaluate(()=>({size:[...ctrl.node.size],controls:ctrl.controls,properties:ctrl.node.properties,format:ctrl.getFormatState(),frame:ctrl.formatGeometry.frame,plot:ctrl.formatGeometry.plot}));
     const pointFor=async name=>{
         const {size,controls}=await snapshot(),box=await page.locator("canvas").boundingBox(),hit=controls[name];
         assert.ok(hit,name+" missing");
@@ -69,6 +69,10 @@ try {
     const startup=await snapshot();
     assert.equal(startup.properties.section_extraControls_collapsed,true);
     assert.ok(startup.controls.baseMPSlider&&!startup.controls.tab_resolution);
+    assert.ok(startup.plot.h>184*startup.size[0]/600,"Compact editor must use recovered title space");
+    for(const key of ["headerLatValueArea","compactToggleBtn","menuBtn","liveHeaderBtn"]){
+        const r=startup.controls[key];assert.ok(r,key);assert.ok(r.y+r.h<startup.plot.y,key+" overlaps editor");
+    }
     await page.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     assert.equal((await snapshot()).properties.section_extraControls_collapsed,false);
     const permanent=["formatHandleX","formatHandleY","format_1:1","format_4:3","format_9:16","formatCustomBtn","swapBtn","megapixelLockBtn","tab_resolution","tab_scaling","tab_automation","widthValueArea","heightValueArea","batchSizeValueArea","latValueArea","menuBtn"];
@@ -86,6 +90,7 @@ try {
             await clickControl("tab_"+tab);
             const state=await snapshot(),c=state.controls;
             assert.ok(permanent.every(k=>c[k]),"permanent format controls are missing");
+            assert.ok(state.plot.h>226*width/600,"Expanded editor must use recovered title space");
             assert.equal(Object.keys(c).filter(k=>k.startsWith("format_")).length,25);
             assert.ok(perTab[tab].every(k=>c[k]),"missing "+tab+" controls");
             for(const other of tabs.filter(t=>t!==tab))assert.ok(perTab[other].every(k=>!c[k]),"stale "+other+" hitbox");

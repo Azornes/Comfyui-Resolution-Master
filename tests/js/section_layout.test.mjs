@@ -9,7 +9,10 @@ const {nodeLifecycleMethods}=await import("../../js/node/resolution_master_node_
 test("format-first geometry keeps the editor, two ratio rows, tabs and one stable content area",()=>{
     for(const width of [REFERENCE_MIN_WIDTH,REFERENCE_WIDTH,720]){
         const l=referenceLayout(width,32);
-        assert.equal(l.plot.y,l.metrics.y);assert.equal(l.plot.h,l.metrics.h);
+        assert.ok(l.toolbar.y+l.toolbar.h<l.plot.y);
+        assert.equal(l.toolbar.y,l.metrics.y);
+        assert.ok(Math.abs(l.plot.y+l.plot.h-l.metrics.y-l.metrics.h)<1e-8);
+        assert.ok(l.plot.h>226*l.scale);
         assert.ok(l.plot.x+l.plot.w<l.metrics.x);
         assert.ok(l.plot.y+l.plot.h<l.formats.y);
         assert.ok(l.formats.y+l.formats.h<l.tabs.y);
@@ -128,9 +131,11 @@ test("compact geometry retains essential regions and saves at least 40% of works
         const full=referenceLayout(width,2),short=referenceLayout(width,2,0,true);
         assert.ok(short.height/full.height<.60);
         assert.equal(short.plot.w,full.plot.w);
-        assert.deepEqual(short.header,full.header);
-        assert.equal(short.plot.y,short.metrics.y);
-        assert.equal(short.plot.h,short.metrics.h);
+        assert.deepEqual(short.toolbar,full.toolbar);
+        assert.equal(short.toolbar.y,short.metrics.y);
+        assert.ok(short.toolbar.y+short.toolbar.h<short.plot.y);
+        assert.ok(Math.abs(short.plot.y+short.plot.h-short.metrics.y-short.metrics.h)<1e-8);
+        assert.ok(short.plot.h>184*short.scale);
         assert.equal(short.metricRows.length,6);
         assert.ok(!short.metricRows.some(row=>row.key==="latent"));
         for(const [a,b] of [[short.plot,short.formats],[short.formats,short.mp],[short.mp,short.footer]])assert.ok(a.y+a.h<b.y);
