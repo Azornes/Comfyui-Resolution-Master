@@ -33,7 +33,7 @@ const plot={x:0,y:0,w:340,h:210};
 const tpl=id=>[
     '<div class="rm-upper"><div class="rm-editor"><div class="rm-toolbar">',
     btn("compactToggleBtn"),btn("liveHeaderBtn"),btn("headerLatValueArea"),btn("menuBtn","⋮"),'</div>',
-    '<div class="rm-plot" title="Drag handles; hold Shift to snap to a preset. Arrow keys also adjust a focused handle."><svg class="rm-frame" viewBox="0 0 340 210" preserveAspectRatio="none" aria-label="Aspect ratio editor"><defs><pattern id="'+id+'-dots" width="11" height="11" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r=".65" fill="currentColor"/></pattern></defs><rect data-dots width="340" height="210" fill="url(#'+id+'-dots)"/><rect data-frame/><path data-cross fill="none"/>',
+    '<div class="rm-plot" title="Drag handles; hold Shift to snap to a preset. Arrow keys also adjust a focused handle."><svg class="rm-frame" viewBox="0 0 340 210" preserveAspectRatio="xMidYMid meet" aria-label="Aspect ratio editor"><defs><pattern id="'+id+'-dots" width="11" height="11" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r=".65" fill="currentColor"/></pattern></defs><rect data-dots width="340" height="210" fill="url(#'+id+'-dots)"/><rect data-frame/><path data-cross fill="none"/>',
     ...handles.map(([key,axis,side])=>'<circle data-handle="'+key+'" tabindex="0" role="slider" aria-label="Adjust aspect ratio, '+side+' handle" aria-valuemin="0.03125" aria-valuemax="32" r="6"/>'),
     '</svg><span class="rm-ratio-label" data-value="frameRatio"></span></div></div>',
     '<div class="rm-metrics">',metric("width","Width","widthValueArea"),metric("height","Height","heightValueArea"),metric("ratio","Target ratio"),metric("size","Size"),metric("output","Output"),metric("batch","Batch","batchSizeValueArea"),'</div></div>',
@@ -48,14 +48,14 @@ const tpl=id=>[
     '<section class="rm-panel" data-panel="automation" role="tabpanel" id="'+id+'-panel-automation" aria-labelledby="'+id+'-automation"><div class="rm-auto-heading">',checkbox("autoDetectToggle","Detect connected image"),btn("detectedInfo"),'</div><div class="rm-auto-heading"><span>Run now</span><span>Automatic</span></div>',
     ...rules.map(([run,check,label])=>'<div class="rm-rule">'+btn(run,label)+checkbox(check,"")+'</div>'),'<span>Automation replaces base dimensions and resets the MP budget.</span></section>',
     '<div class="rm-model-info" data-value="modelInfo" role="status" hidden></div>',
-    '<footer class="rm-footer"><span class="rm-auto-summary">'+icon("bolt")+'<span data-value="auto"></span></span>',btn("workspaceStatusBtn"),'</footer>',
+    '<footer class="rm-footer"><span class="rm-auto-summary">'+icon("bolt")+checkbox("compactAutoToggle","Auto")+'<span data-value="auto"></span></span>',btn("workspaceStatusBtn"),'</footer>',
     '<section class="rm-manual" hidden><div class="rm-toolbar">',btn("manualMenu","⋮"),btn("manualHelp","?"),'</div><label>Width <strong data-value="manualWidth"></strong>',range("widthSlider"),'</label><label>Height <strong data-value="manualHeight"></strong>',range("heightSlider"),'</label></section>'
 ].join("");
 
 /** Stable visible elements own their focus, hit target and accessibility. */
 export function createWorkspaceView(controller,root){
     const doc=root.ownerDocument,id="rm-"+(++nextId);
-    root.innerHTML=tpl(id);
+    root.innerHTML='<div class="rm-content">'+tpl(id)+'</div>';
     const controls=new Map([...root.querySelectorAll("[data-control]")].map(el=>[el.dataset.control,el]));
     const values=new Map([...root.querySelectorAll("[data-value]")].map(el=>[el.dataset.value,el]));
     const panels=new Map([...root.querySelectorAll("[data-panel]")].map(el=>[el.dataset.panel,el]));
@@ -71,7 +71,7 @@ export function createWorkspaceView(controller,root){
         activateControl(controller,key,{clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
     };
     for(const [key,el] of controls){
-        const semantic=key==="manualMenu"?"menuBtn":key==="manualHelp"?"compactHelpBtn":key;
+        const semantic=key==="manualMenu"?"menuBtn":key==="manualHelp"?"compactHelpBtn":key==="compactAutoToggle"?"autoDetectToggle":key;
         if(LABELS[semantic])el.setAttribute("aria-label",LABELS[semantic]);
         if(controller.tooltips?.[semantic])el.title=controller.tooltips[semantic];
         if(SLIDER[key]){
@@ -82,7 +82,7 @@ export function createWorkspaceView(controller,root){
             });
             if(key==="baseMPSlider")el.addEventListener("keydown",event=>{
                 const state=controller.getFormatState(),delta=Number(controller.node.properties.base_mp_step)||.1;
-                const value=event.key==="Home"?.1:event.key==="End"?30:["ArrowRight","ArrowUp"].includes(event.key)?state.targetMP+delta:["ArrowLeft","ArrowDown"].includes(event.key)?state.targetMP-delta:null;
+                const value=event.key==="Home"?0.1:event.key==="End"?30:["ArrowRight","ArrowUp"].includes(event.key)?state.targetMP+delta:["ArrowLeft","ArrowDown"].includes(event.key)?state.targetMP-delta:null;
                 if(value===null||blocked())return;
                 event.preventDefault();controller.setBaseTargetMP(value);
             });
@@ -197,7 +197,7 @@ export function createWorkspaceView(controller,root){
         for(const [,,,,,mode] of scaling){const d=controller.calculateScalingPreview(mode);set("preview-"+mode,d?Math.round(d.width)+" × "+Math.round(d.height):"—");}
         set("manualWidth",width);set("manualHeight",height);
         const feedback=workspaceFeedback(controller,width,height,state);controller.workspaceFeedback=feedback;
-        set("auto",feedback.auto);set("workspaceStatusBtn",feedback.short);control("workspaceStatusBtn").title=feedback.details;control("workspaceStatusBtn").setAttribute("aria-label","Workspace status details: "+feedback.short);control("workspaceStatusBtn").dataset.warning=String(feedback.warning);
+        show(control("compactAutoToggle").parentElement,compact);control("compactAutoToggle").checked=Boolean(p.autoDetect);set("auto",compact?feedback.auto.split(" · ").slice(1).join(" · "):feedback.auto);set("workspaceStatusBtn",feedback.short);control("workspaceStatusBtn").title=feedback.details;control("workspaceStatusBtn").setAttribute("aria-label","Workspace status details: "+feedback.short);control("workspaceStatusBtn").dataset.warning=String(feedback.warning);
         const info=values.get("modelInfo");show(info,!manual&&!compact&&p.showCalcInfo&&p.selectedCategory);if(!info.hidden)set("modelInfo",controller.getCalcInfoMessage());
     }
     return {render,cancelGesture:()=>finish(null)};
