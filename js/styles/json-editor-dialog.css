@@ -27,9 +27,9 @@
 
 /* Info Message */
 .resolution-master-json-editor-info {
-    background: var(--bg-primary-10);
-    border-bottom: 1px solid var(--bg-primary-30);
-    color: var(--color-primary);
+    background: var(--rm-bg-primary-10);
+    border-bottom: 1px solid var(--rm-bg-primary-30);
+    color: var(--rm-color-primary);
     font-size: var(--font-md);
 }
 
@@ -60,7 +60,7 @@
 .resolution-master-json-editor-info-summary::after {
     content: 'Show instructions';
     margin-left: auto;
-    color: var(--color-gray-300);
+    color: var(--rm-color-gray-300);
     font-size: var(--font-sm);
 }
 
@@ -69,17 +69,17 @@
 }
 
 .resolution-master-json-editor-info-summary:hover {
-    background: var(--bg-primary-10);
+    background: var(--rm-bg-primary-10);
 }
 
 .resolution-master-json-editor-info-summary:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--rm-color-primary);
     outline-offset: -2px;
 }
 
 .resolution-master-json-editor-info-content {
     padding: var(--spacing-4) var(--spacing-20) var(--spacing-12);
-    border-top: 1px solid var(--bg-primary-30);
+    border-top: 1px solid var(--rm-bg-primary-30);
     line-height: 1.5;
 }
 
@@ -98,23 +98,23 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    border: 1px solid var(--color-gray-700);
+    border: 1px solid var(--rm-color-gray-700);
     border-radius: 0;
     overflow: hidden;
-    background: var(--color-bg-dark-3);
+    background: var(--rm-color-bg-dark-3);
     transition: all 0.2s ease;
 }
 
 .resolution-master-json-editor-container:focus-within {
-    border-color: var(--color-primary);
+    border-color: var(--rm-color-primary);
 }
 
 /* Drag and Drop States */
 .resolution-master-json-editor-container.drag-over {
-    border-color: var(--color-primary);
+    border-color: var(--rm-color-primary);
     border-width: 2px;
-    background: rgba(var(--color-primary-rgb, 88, 166, 255), 0.05);
-    box-shadow: 0 0 20px rgba(var(--color-primary-rgb, 88, 166, 255), 0.3);
+    background: var(--rm-bg-primary-10);
+    box-shadow: 0 0 20px var(--rm-bg-primary-30);
 }
 
 .resolution-master-json-editor-container.drag-over::before {
@@ -124,11 +124,11 @@
     left: 50%;
     transform: translate(-50%, -50%);
     font-size: 18px;
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
     background: rgba(0, 0, 0, 0.8);
     padding: 20px 40px;
     border-radius: var(--radius-lg);
-    border: 2px dashed var(--color-primary);
+    border: 2px dashed var(--rm-color-primary);
     pointer-events: none;
     z-index: 1000;
 }
@@ -136,14 +136,14 @@
 /* Line Numbers */
 .resolution-master-json-editor-line-numbers {
     padding: var(--spacing-12) var(--spacing-8) var(--spacing-12) var(--spacing-4);
-    background: var(--color-bg-dark-4);
-    color: var(--color-gray-600);
-    font-family: 'Courier New', monospace;
+    background: var(--rm-color-bg-dark-4);
+    color: var(--rm-color-gray-600);
+    font-family: var(--font-mono, monospace);
     font-size: var(--font-base);
     line-height: var(--line-height-normal);
     text-align: right;
     user-select: none;
-    border-right: 1px solid var(--color-gray-900);
+    border-right: 1px solid var(--rm-color-gray-900);
     overflow: hidden;
     min-width: 50px;
 }
@@ -164,7 +164,7 @@
     margin: 0;
     padding: var(--spacing-12);
     background: transparent;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono, monospace);
     font-size: var(--font-base);
     line-height: var(--line-height-normal);
     overflow: visible;
@@ -174,7 +174,7 @@
     outline: none;
     display: block;
     white-space: pre;
-    color: var(--color-gray-100);
+    color: var(--rm-color-gray-100);
 }
 
 /* Keep validation text vertically centered with balanced spacing. */
@@ -187,12 +187,12 @@
 
 /* Validation States - border colors for container */
 .resolution-master-json-editor-container.valid {
-    color: var(--color-success);
-    border-color: var(--color-success);
+    color: var(--rm-color-success);
+    border-color: var(--rm-color-success);
 }
 
 .resolution-master-json-editor-container.invalid {
-    border-color: var(--color-error-light);
+    border-color: var(--rm-color-error-light);
 }
 
 /* Footer Sections */
