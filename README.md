@@ -155,7 +155,7 @@ The format-first workspace separates the requested aspect ratio, base pixel budg
 
 ### Compact workspace
 
-New nodes open in **Compact** mode by default. Use **Compact** in the header to keep the aspect frame, six output metrics, all 25 aspect ratios, numeric MP target, nonlinear MP slider, lock and automation status/toggle. The latent selector is in the header only. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode. The status details button shows the full warning and automation status. Model info opens the expanded view when necessary.
+New nodes open in **Compact** mode by default. Use **Compact** above the aspect editor to keep the aspect frame, six output metrics, all 25 aspect ratios, numeric MP target, nonlinear MP slider, lock and automation status/toggle. Both modes use the same compact aspect editor, format catalogue and fixed six-row metrics table. The MP lock is beside Size and the only latent selector is above the aspect editor. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode. The status details button shows the full warning and automation status. Model info opens the expanded view when necessary.
 
 ### Format editor
 - Drag the colored handles to change **only the requested aspect ratio**; hold Shift to snap to a standard ratio. The centered frame is normalized and does not grow with megapixels.
@@ -165,7 +165,7 @@ New nodes open in **Compact** mode by default. Use **Compact** in the header to 
 
 ### Resolution
 - Base target: 0.1–30 MP, slider, numeric field and common quick values. Half the slider is reserved for 0.1–4 MP. The solver allows at most a 1.05× ratio and 1.10× pixel-count deviation in either multiplicative direction; incompatible requests leave the previous dimensions unchanged.
-- Choose model profile, exact-size preset and base alignment (Auto uses the latent divisor: 8 or 16 pixels). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height, batch and latent type remain editable in the metrics.
+- Choose model profile, exact-size preset and base alignment (Auto uses the latent divisor: 8 or 16 pixels). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the metrics; latent type remains editable above the aspect editor.
 - Ratio lock for numeric width/height edits is separate from MP lock; the menu retains snap, preset manager and help.
 
 ### Scale – Scaling and output factor
@@ -236,7 +236,7 @@ You can customize various parameters by accessing the node's Properties panel in
 
 ### Focus mode and legacy workflow properties
 - **`section_extraControls_collapsed`**: Compact workspace state. When enabled, essential format and MP controls remain, advanced tabs are hidden (default: true for new nodes)
-  - Toggle it with the Compact/Expand button in the workspace header.
+  - Toggle it with the Compact/Expand button above the aspect editor.
 - The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. These flags are no longer created for new nodes; old workflows retain their serialized values. The Compact view uses a content-fit height. Expanding restores the previously requested expanded node height (at least the content minimum); native ComfyUI owns rendered bounds.
 
 ### Example: High-resolution workflow

@@ -24,12 +24,12 @@ export const drawingMethods = {
                 if(infoHeight>0)this.drawInfoMessage(ctx,y+layout.height+4);
             } else if(p.mode==="Manual Sliders"){
                 this.drawSliderMode(ctx,y+28);
-                this.drawSliderModeHeader(ctx);
+                this.drawSliderModeActions(ctx);
             }
         } finally {performanceDiagnostics.end(token);}
     },
 
-    drawSliderModeHeader(ctx) {
+    drawSliderModeActions(ctx) {
         const width=(this.getWorkspaceSize?.()??this.node.size)[0];
         const y=this.getManualContentStartY(),size=22;
         const controls=[
@@ -37,8 +37,7 @@ export const drawingMethods = {
             ["compactHelpBtn",width-56,"?"]
         ];
         ctx.save();
-        ctx.font="bold 13px Arial";ctx.textAlign="left";ctx.textBaseline="middle";
-        ctx.fillStyle=PALETTE.text;ctx.fillText("Resolution Master",10,y+size/2);
+        ctx.font="bold 13px Arial";ctx.textBaseline="middle";
         for(const [key,x,label] of controls) {
             this.controls[key]={x,y,w:size,h:size};
             ctx.fillStyle=PALETTE.field;ctx.strokeStyle=PALETTE.border;
@@ -237,10 +236,7 @@ export const drawingMethods = {
         ctx.beginPath();
         ctx.roundRect(tooltipX + 2, tooltipY + 2, tooltipWidth, tooltipHeight, 6);
         ctx.fill();
-        const bgGrad = ctx.createLinearGradient(tooltipX, tooltipY, tooltipX, tooltipY + tooltipHeight);
-        bgGrad.addColorStop(0, "rgba(45, 45, 45, 0.95)");
-        bgGrad.addColorStop(1, "rgba(35, 35, 35, 0.95)");
-        ctx.fillStyle = bgGrad;
+        ctx.fillStyle = "rgba(40, 40, 40, 0.95)";
         ctx.beginPath();
         ctx.roundRect(tooltipX, tooltipY, tooltipWidth, tooltipHeight, 6);
         ctx.fill();

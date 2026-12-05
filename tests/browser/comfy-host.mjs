@@ -56,7 +56,7 @@ try {
             image:node.isInputConnected(node.inputs.findIndex(s=>s.name==="input_image")),
             model:node.isInputConnected(node.inputs.findIndex(s=>s.name==="model")),
             downstream:node.isOutputConnected(0),
-            controlKeys:Object.keys(c.controls),dims:[c.widthWidget.value,c.heightWidget.value],
+            controlKeys:Object.keys(c.controls),stableControls:Object.fromEntries(Object.entries(c.controls).filter(([key])=>key.startsWith("format_")||key.startsWith("formatHandle")||["formatCustomBtn","swapBtn","megapixelLockBtn","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea"].includes(key))),dims:[c.widthWidget.value,c.heightWidget.value],
             nativeTitle:node.title,customCount:node.widgets.filter(w=>w.name==="resolution_master_ui").length};
     },nodeId);
     for(const mode of [false,true]){
@@ -130,7 +130,8 @@ try {
         assert.ok(compact.size[1]<full.size[1],"native node height must shrink");
         assert.ok(compact.image&&compact.model&&compact.downstream);
         assert.deepEqual(compact.dims,full.dims);
-        assert.ok(!compact.controlKeys.includes("latValueArea")&&!compact.controlKeys.includes("baseMP_20"));
+        assert.deepEqual(compact.stableControls,full.stableControls,"Upper workspace controls must not move across views");
+        assert.ok(!full.controlKeys.includes("latValueArea")&&!compact.controlKeys.includes("latValueArea")&&!compact.controlKeys.includes("baseMP_20"));
         await page.mouse.move(1500,1250);
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const afterCapture=await captureState();

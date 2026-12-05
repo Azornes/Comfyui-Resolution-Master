@@ -100,7 +100,7 @@ export class CustomValueDialogManager {
             `,
             dialogStyle: `
                 position: fixed;
-                background: linear-gradient(135deg, #2a2a2a 0%, #1e1e1e 100%);
+                background: #2a2a2a;
                 border: 2px solid #555; border-radius: 8px; padding: 20px;
                 box-shadow: 0 8px 32px rgba(0,0,0,0.8); z-index: 10000;
                 font-family: Arial, sans-serif; min-width: 280px;

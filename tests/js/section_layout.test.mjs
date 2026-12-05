@@ -9,7 +9,10 @@ const {nodeLifecycleMethods}=await import("../../js/node/resolution_master_node_
 test("format-first geometry keeps the editor, two ratio rows, tabs and one stable content area",()=>{
     for(const width of [REFERENCE_MIN_WIDTH,REFERENCE_WIDTH,720]){
         const l=referenceLayout(width,32);
-        assert.equal(l.plot.y,l.metrics.y);assert.equal(l.plot.h,l.metrics.h);
+        assert.ok(l.toolbar.y+l.toolbar.h<l.plot.y);
+        assert.equal(l.toolbar.y,l.metrics.y);
+        assert.ok(Math.abs(l.plot.y+l.plot.h-l.metrics.y-l.metrics.h)<1e-8);
+        assert.ok(l.plot.h>184*l.scale);
         assert.ok(l.plot.x+l.plot.w<l.metrics.x);
         assert.ok(l.plot.y+l.plot.h<l.formats.y);
         assert.ok(l.formats.y+l.formats.h<l.tabs.y);
@@ -17,7 +20,8 @@ test("format-first geometry keeps the editor, two ratio rows, tabs and one stabl
         assert.ok(l.panel.y+l.panel.h<l.footer.y);
         assert.ok(l.footer.y+l.footer.h<referenceMinimumHeight(width,32));
         const stretched=referenceLayout(width,32,100);
-        assert.ok(Math.abs(stretched.plot.h-l.plot.h-100)<1e-8);
+        for(const key of ["toolbar","plot","metrics","formats","metricRows"])assert.deepEqual(stretched[key],l[key],key);
+        assert.ok(Math.abs(stretched.panel.h-l.panel.h-100)<1e-8);
         assert.ok(Math.abs(stretched.footer.y-l.footer.y-100)<1e-8);
     }
 });
@@ -73,7 +77,7 @@ test("legacy slot migration repairs names without changing links or slot indexes
 test("metric row anchors map only real outputs, not ratio or megapixels",()=>{
     for(const width of [560,600,720]){
         const l=referenceLayout(width,32);
-        assert.deepEqual(l.outputs.map(r=>r.key),["width","height","rescale_factor","batch_size","latent"]);
+        assert.deepEqual(l.outputs.map(r=>r.key),["width","height","rescale_factor","batch_size"]);
         for(const row of l.outputs)assert.equal(row.y,l.metricRows.find(r=>r.key===row.key).y);
     }
 });
@@ -114,6 +118,9 @@ test("semantic control actions do not require mouse coordinates or hit testing",
     assert.equal(activateControl(c,"resolutionRadio"),true);
     assert.equal(activateControl(c,"widthValueArea"),true);
     assert.equal(activateControl(c,"notAControl"),false);
+    c.showLatentTypeSelector=anchor=>assert.equal(anchor,"anchor");
+    assert.equal(activateControl(c,"headerLatValueArea","anchor"),true);
+    assert.equal(activateControl(c,"latValueArea","anchor"),false);
     assert.deepEqual(calls,["aspectLockBtn","resolutionRadio","widthValueArea"]);
 });
 
@@ -123,14 +130,15 @@ test("semantic control actions do not require mouse coordinates or hit testing",
     c.selectWorkspaceTab("scaling");assert.equal(c.activeFormatTab,"scaling");assert.equal(c.controls.baseMPSlider,undefined);assert.ok(c.controls.swapBtn);assert.equal(c.redraws,1);
 });
 
-test("compact geometry retains essential regions and saves at least 40% of workspace height",()=>{
+test("compact geometry retains essential regions and shares the same upper area and saves at least 35% of workspace height",()=>{
     for(const width of [560,600,720]){
         const full=referenceLayout(width,2),short=referenceLayout(width,2,0,true);
-        assert.ok(short.height/full.height<.60);
-        assert.equal(short.plot.w,full.plot.w);
-        assert.deepEqual(short.header,full.header);
-        assert.equal(short.plot.y,short.metrics.y);
-        assert.equal(short.plot.h,short.metrics.h);
+        assert.ok(short.height/full.height<.65);
+        for(const key of ["toolbar","plot","metrics","formats","metricRows","metricStep"])assert.deepEqual(short[key],full[key],key);
+        assert.equal(short.toolbar.y,short.metrics.y);
+        assert.ok(short.toolbar.y+short.toolbar.h<short.plot.y);
+        assert.ok(Math.abs(short.plot.y+short.plot.h-short.metrics.y-short.metrics.h)<1e-8);
+        assert.ok(short.plot.h>184*short.scale);
         assert.equal(short.metricRows.length,6);
         assert.ok(!short.metricRows.some(row=>row.key==="latent"));
         for(const [a,b] of [[short.plot,short.formats],[short.formats,short.mp],[short.mp,short.footer]])assert.ok(a.y+a.h<b.y);
