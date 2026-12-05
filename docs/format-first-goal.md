@@ -1,0 +1,19 @@
+# Format-first workspace — owner-approved change request (2026-12-05)
+
+This supersedes only the layout and frame semantics of the previous reference; preserve its graphite/lavender visual language and native ComfyUI host integration. Base: merged PR #1. No unrelated rewrites. Draft until verified.
+
+## Contract
+- Centered normalized aspect-ratio editor independent of resolution. Same requested aspect always produces identical frame geometry. Drag axis handles, choose pills, enter custom ratio or swap orientation. No old pixel-coordinate canvas in the primary or compact workspace.
+- Two labelled Landscape/Portrait rows include every Standard preset ratio and its reciprocal, plus Square and Custom. Model and custom *resolution* presets remain available as explicit exact-size choices.
+- Resolution tab: base target 0.1–30 MP, editable and slider; lock holds the requested pixel budget across format edits; unlocked preserves long edge on format changes. Show requested vs actual after alignment. Existing scaling target is separate (also supports 0.1–30 MP). No implicit GPU allocation.
+- Resolution / Scaling / Automation tabs directly below format controls; constant outer geometry, stable footer, stale hitboxes cleared; preserve one-shot vs automatic semantics, all scaling strategies, model profile, native ports, batch and latent selectors.
+- A persistent requested ratio and base pixel target are separate from actual integer dimensions. Explicit dimension edits, presets, external inputs and automatic operations retain authority and establish a new base target; lock governs format editing only, not automation. Legacy dimensions migrate without a size change. Alignment uses snap step and latent divisibility. Avoid excessive rounding jumps; show actual dimensions and area, do not claim exact equality.
+- Existing host DOM widget, serialization and calculations retained. No fake connectors or extra global host patches.
+
+## Milestones
+- M01 inventory, design contract, migration and pure math tests: ratio groups, normalized geometry, lock and alignment solver, boundaries.
+- M02 replace renderer and interactions: format controls, two rows, stable tabs, resolution/scale separation; keyboard labels, direct numeric input and no stale tab controls. Review all visible control actions.
+- M03 compatibility and verification: preserve existing backend interfaces, update documentation, replace obsolete visual fingerprint gate with invariant-based browser tests and screenshots of each tab; test real ComfyUI, old workflows and independent regression checks. Record actual results and any remaining blockers; do not merge on failure.
+
+## Review M01 (planning)
+Existing Standard category has 17 named ratios, including uncommon portrait formats; a symmetric pair catalogue covers these and their inverses. Existing targetMegapixels is the *rescale* output target, so reusing it for base size would cause a regression. The existing DOM widget is the host boundary and must remain intact. Existing pixel-coordinate frame is incompatible with the new semantics and will be replaced, not extended.
