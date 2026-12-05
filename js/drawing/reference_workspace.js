@@ -52,7 +52,6 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         if (fill) {ctx.fillStyle=fill;ctx.fill();}
         if (border) {ctx.strokeStyle=border;ctx.lineWidth=lineWidth*s;ctx.stroke();}
     }
-    function gradient(r, a, b) { const g=ctx.createLinearGradient(r.x,r.y,r.x,r.y+r.h);g.addColorStop(0,a);g.addColorStop(1,b);return g; }
     function text(t,x,y,size=12,color=C.text,weight=400,align="left",max) {
         ctx.font=weight+" "+size*s+"px "+REFERENCE_FONT;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillStyle=color;
         if(max==null)ctx.fillText(String(t),x,y);else ctx.fillText(String(t),x,y,Math.max(1,max));
@@ -74,13 +73,13 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     }
     function field(key,r,label,{arrow=false,color=C.text,disabled=false,selected=false}={}) {
         if(!disabled) register(key,r);
-        box(r,gradient(r,selected?C.active:C.field,selected?C.active:C.fieldBottom),hovered(key)?C.lavender:C.border,6);
+        box(r,selected?C.active:C.field,hovered(key)?C.lavender:C.border,6);
         text(label,r.x+8*s,r.y+r.h/2,12,disabled?C.disabled:color,400,"left",r.w-(arrow?24:16)*s);
         if(arrow)glyph("▾",r.x+r.w-12*s,r.y+r.h/2,13);
     }
     function button(key,r,label,{active=false,disabled=false}={}) {
         register(key,r);
-        box(r,gradient(r,active?C.active:C.field,active?"#31466a":C.fieldBottom),hovered(key)?C.lavender:C.border,6);
+        box(r,active?C.active:C.field,hovered(key)?C.lavender:C.border,6);
         text(label,r.x+r.w/2,r.y+r.h/2,12,disabled?C.disabled:C.text,500,"center",r.w-8*s);
     }
     function chip(key,r,label,green=false) {
@@ -114,8 +113,8 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     }
     ctx.save();
     // Shell and top header. The existing graph title bar is deliberately not painted over.
-    box(L.shell,gradient(L.shell,C.background,C.backgroundBottom),C.rim,14,1.8);
-    const icon=rect(21,21,38,38);box(icon,gradient(icon,C.field,C.fieldBottom),C.border,8);
+    box(L.shell,C.background,null,14);
+    const icon=rect(21,21,38,38);box(icon,C.field,C.border,8);
     glyph("crop",icon.x+icon.w/2,icon.y+icon.h/2,25);
     text("Resolution Master",67*s,startY+30*s,22,C.text,700,"left",239*s);
     text("Control image resolution, aspect ratio, and scaling",67*s,startY+52*s,11,C.muted,400,"left",239*s);
@@ -125,7 +124,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     button("menuBtn",rect(560,23,23,31),"⋮");
 
     drawFormatFrame(controller,ctx,L.plot,s);
-    box(L.metrics,gradient(L.metrics,"#20242d",C.backgroundBottom),C.border,11,1.3);
+    box(L.metrics,"#20242d",C.border,11,1.3);
     const rows=[
         ["↔","Width",width,C.width,"widthValueArea"],
         ["↕","Height",height,C.height,"heightValueArea"],
@@ -146,7 +145,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     // custom are separate; the arrow swaps width/height exactly.
     const fr=(x,y,w,h)=>within(L.formats,x-13,y,w,h);
     const fy0=L.formats.y;
-    box(L.formats,gradient(L.formats,C.panel,C.panelBottom),C.border,8);
+    box(L.formats,C.panel,C.border,8);
     const pill=(key,r,label,selected=false)=>{
         register(key,r);box(r,selected?C.active:C.fieldBottom,selected?C.blue:hovered(key)?C.lavender:C.border,14,selected?1.5:1);
         text(label,r.x+r.w/2,r.y+r.h/2,12,selected?C.text:C.muted,550,"center",r.w-5*s);
@@ -181,7 +180,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         const y=region.y;
         const at=(x,dy,w,h)=>within(region,x-13,dy,w,h);
         if(short){
-            box(L.mp,gradient(L.mp,C.panel,C.panelBottom),C.border,8);
+            box(L.mp,C.panel,C.border,8);
             text("Target MP",25*s,y+16*s,12,C.muted,600);
             field("baseMPValueArea",at(104,4,94,24),Number(state.targetMP.toFixed(2))+" MP");
             mpLock(at(204,4,112,24));
@@ -202,7 +201,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     }
     if(compact){
         drawBaseMP(L.mp,true);
-        box(L.footer,gradient(L.footer,C.panel,C.panelBottom),C.border,8);
+        box(L.footer,C.panel,C.border,8);
         const fy=L.footer.y+L.footer.h/2;
         glyph("bolt",27*s,fy,14);
         text("Auto",43*s,fy,11,C.muted,600);
@@ -228,7 +227,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         box(r,id===tab?C.active:C.fieldBottom,id===tab?C.blue:C.border,6,id===tab?1.3:1);
         text(id[0].toUpperCase()+id.slice(1),r.x+r.w/2,r.y+r.h/2,13,id===tab?C.text:C.muted,id===tab?650:500,"center");
     });
-    box(L.panel,gradient(L.panel,C.panel,C.panelBottom),C.border,8);
+    box(L.panel,C.panel,C.border,8);
     panelControl=true;
     const py=L.panel.y;
     const at=(x,y,w,h)=>within(L.panel,x-13,y,w,h);
@@ -279,7 +278,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         ];
         rules.forEach(([btn,checkKey,icon,name,on],i)=>{
             const r=at(25,57+i*39,550,34),disabled=isManualControlDisabled(btn,p);
-            box(r,gradient(r,C.field,C.fieldBottom),hovered(btn)?C.lavender:C.border,6);
+            box(r,C.field,hovered(btn)?C.lavender:C.border,6);
             register(btn,{x:r.x,y:r.y,w:r.w-48*s,h:r.h});glyph(icon,r.x+17*s,r.y+r.h/2,15,disabled?C.disabled:C.muted);
             text(name,r.x+34*s,r.y+r.h/2,12,disabled?C.disabled:C.text,500);
             check(checkKey,{x:r.x+r.w-45*s,y:r.y,w:45*s,h:r.h},on,disabled);
@@ -288,7 +287,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     }
     panelControl=false;
 
-    box(L.footer,gradient(L.footer,C.panel,C.panelBottom),C.border,8);
+    box(L.footer,C.panel,C.border,8);
     const fy=L.footer.y+L.footer.h/2;
     glyph("image",27*s,fy,15);text("Output:",43*s,fy,11,C.text,650);text(factor.toFixed(2)+"×",97*s,fy,12,C.green,700,"left",45*s);text("(rescale)",145*s,fy,10,C.muted);
     line(218*s,L.footer.y+8*s,218*s,L.footer.y+L.footer.h-8*s);

@@ -47,7 +47,7 @@
 .resolution-master-rename-dialog,
 .resolution-master-searchable-dropdown {
     position: fixed;
-    background: var(--gradient-dark);
+    background: var(--color-bg-dark-1);
     border: 2px solid var(--color-gray-700);
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-lg);

@@ -31,8 +31,8 @@
     --color-gray-900: #333;             /* Darkest */
     
     /* ===== COLORS - BACKGROUND ===== */
-    --color-bg-dark-1: #2a2a2a;         /* Gradient start */
-    --color-bg-dark-2: #1e1e1e;         /* Gradient end */
+    --color-bg-dark-1: #2a2a2a;         /* Dark dialog surface */
+    --color-bg-dark-2: #1e1e1e;         /* Dark inset surface */
     --color-bg-dark-3: #1a1a1a;         /* JSON editor container */
     --color-bg-dark-4: #0d0d0d;         /* JSON editor line numbers */
     --color-bg-hover: #3a3a3a;          /* Generic hover background */
@@ -139,9 +139,6 @@
     
     /* ===== SHADOWS ===== */
     --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.8);
-    
-    /* ===== GRADIENTS ===== */
-    --gradient-dark: linear-gradient(135deg, var(--color-bg-dark-1) 0%, var(--color-bg-dark-2) 100%);
     
     /* ===== DRAG & DROP ===== */
     --drag-color-reorder: var(--color-primary);

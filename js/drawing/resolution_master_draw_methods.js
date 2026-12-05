@@ -237,10 +237,7 @@ export const drawingMethods = {
         ctx.beginPath();
         ctx.roundRect(tooltipX + 2, tooltipY + 2, tooltipWidth, tooltipHeight, 6);
         ctx.fill();
-        const bgGrad = ctx.createLinearGradient(tooltipX, tooltipY, tooltipX, tooltipY + tooltipHeight);
-        bgGrad.addColorStop(0, "rgba(45, 45, 45, 0.95)");
-        bgGrad.addColorStop(1, "rgba(35, 35, 35, 0.95)");
-        ctx.fillStyle = bgGrad;
+        ctx.fillStyle = "rgba(40, 40, 40, 0.95)";
         ctx.beginPath();
         ctx.roundRect(tooltipX, tooltipY, tooltipWidth, tooltipHeight, 6);
         ctx.fill();

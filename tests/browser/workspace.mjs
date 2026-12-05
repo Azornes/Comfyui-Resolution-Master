@@ -40,7 +40,13 @@ try {
             canvas.width=w*2;canvas.height=h*2;canvas.style.width=w+"px";canvas.style.height=h+"px";
             const ctx=canvas.getContext("2d");ctx.scale(2,2);
             ctx.fillStyle=globalThis.lightBackground?"#f0f0f0":"#303238";ctx.fillRect(0,0,w,h);
+            // A flat workspace must never request a gradient. Check every rendered tab and mode.
+            ctx.createLinearGradient=ctx.createRadialGradient=ctx.createConicGradient=()=>{throw Error("Workspace must use flat fills");};
             ctrl.drawInterface(ctx);
+            const pixel=(y)=>Array.from(ctx.getImageData(Math.floor(canvas.width/2),y,1,1).data).join(",");
+            if(ctrl.node.properties.mode!=="Manual Sliders"){
+                if(pixel(6)!==pixel(16))throw Error("Workspace must not draw an outer border");
+            }
             globalThis.syncAccessibility?.();
         }
         ctrl.workspaceSurface={requestDraw:render};
