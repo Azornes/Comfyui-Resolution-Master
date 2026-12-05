@@ -138,6 +138,11 @@ export const canvasMethods = {
             this.cancelBackendCalculation?.();
             const p=this.node.properties;
             if(p.aspectLock&&!options.keepAspectLock&&width>0&&height>0)p.aspectLockRatio=width/height;
+            // Explicit format operations carry intent; all other dimension producers
+            // (including backend automation and exact presets) establish fresh intent.
+            p.formatRatio=options.formatIntent?.ratio??width/height;
+            p.baseTargetMegapixels=options.formatIntent?.targetMP??width*height/1e6;
+            if(p.aspectLock&&!options.keepAspectLock)p.aspectLockRatio=p.formatRatio;
             this.node.properties.valueX = width;
             this.node.properties.valueY = height;
             this.widthWidget.value = width;
@@ -168,6 +173,9 @@ export const canvasMethods = {
 
             const node = this.node;
             const props = node.properties;
+            if(props.valueX!==this.widthWidget.value||props.valueY!==this.heightWidget.value){
+                props.formatRatio=null;props.baseTargetMegapixels=null;
+            }
             props.valueX = this.widthWidget.value;
             props.valueY = this.heightWidget.value;
             this.syncCanvasPositionFromDimensions(this.widthWidget.value, this.heightWidget.value);

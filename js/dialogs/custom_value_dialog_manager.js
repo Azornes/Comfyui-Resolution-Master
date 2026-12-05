@@ -28,7 +28,12 @@ export class CustomValueDialogManager {
         // Determine the type and current value based on the control key
         let valueType, currentValue, propertyName, minValue = 0.01, integerOnly = false;
         
-        if (valueAreaKey === 'scaleValueArea') {
+        if(valueAreaKey==="baseMPValueArea"){
+            valueType="Base Megapixels";
+            currentValue=this.rm.getFormatState().targetMP;
+            propertyName="baseTargetMegapixels";
+            minValue=0.1;
+        } else if (valueAreaKey === 'scaleValueArea') {
             valueType = 'Scale Factor';
             currentValue = this.rm.node.properties.upscaleValue;
             propertyName = 'upscaleValue';
@@ -268,7 +273,9 @@ export class CustomValueDialogManager {
     async applyCustomValue(propertyName, value, valueType) {
         const props = this.rm.node.properties;
         
-        if (propertyName === 'upscaleValue') {
+        if(propertyName==="baseTargetMegapixels"){
+            this.rm.setBaseTargetMP(value);
+        } else if (propertyName === 'upscaleValue') {
             props.upscaleValue = value;
             if (props.rescaleMode === 'manual') {
                 this.rm.updateRescaleValue();
@@ -290,7 +297,7 @@ export class CustomValueDialogManager {
                 }
             }
         } else if (propertyName === 'targetMegapixels') {
-            props.targetMegapixels = value;
+            props.targetMegapixels = Math.max(0.1,Math.min(30,value));
             if (props.rescaleMode === 'megapixels') {
                 this.rm.updateRescaleValue();
             }

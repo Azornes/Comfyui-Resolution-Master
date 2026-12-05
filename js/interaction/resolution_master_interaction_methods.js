@@ -1,3 +1,5 @@
+import { formatEditorMethods } from "./format_editor_methods.js";
+import { MP_MIN, MP_MAX } from "../canvas/format_model.js";
 import { activateControl, isSliderControl } from "./reference_controls.js";
 import { editDimensions } from "../canvas/reference_dimensions.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
@@ -10,6 +12,7 @@ const log = createModuleLogger('resolution_master_interaction_methods');
 const HELP_DIALOG_SCALE = 0.7;
 
 export const interactionMethods = {
+    ...formatEditorMethods,
     handleMouseDown(e, pos, canvas) {
         const node = this.node;
         const props = node.properties;
@@ -17,26 +20,8 @@ export const interactionMethods = {
         const relX = e.canvasX - node.pos[0];
         const relY = e.canvasY - node.pos[1];
 
-        if (props.mode !== "Manual Sliders") {
-            if (this.controls.canvas2dRightHandle && this.isPointInControl(relX, relY, this.controls.canvas2dRightHandle)) {
-                this.activeDrag = 'canvas2dRightHandle';
-                
-                return true;
-            }
-
-            if (this.controls.canvas2dTopHandle && this.isPointInControl(relX, relY, this.controls.canvas2dTopHandle)) {
-                this.activeDrag = 'canvas2dTopHandle';
-                
-                return true;
-            }
-            const c2d = this.controls.canvas2d;
-            if (c2d && this.isPointInControl(relX, relY, c2d)) {
-                this.activeDrag = 'canvas2d';
-                this.canvasDragAspectLock = this.createAspectLock();
-                
-                this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, e.shiftKey || props.aspectLock, e.ctrlKey);
-                return true;
-            }
+        for(const [key,axis] of [["formatHandleX","x"],["formatHandleY","y"],["formatHandleLeft","x"],["formatHandleBottom","y"]]){
+            if(this.controls[key]&&this.isPointInControl(relX,relY,this.controls[key]))return this.beginFormatDrag(axis);
         }
 
         for (const key in this.controls) {
@@ -73,27 +58,8 @@ export const interactionMethods = {
             const relX = e.canvasX - node.pos[0];
             const relY = e.canvasY - node.pos[1];
 
-            if (this.activeDrag === 'canvas2d') {
-                const c2d = this.controls.canvas2d;
-                if (c2d) {
-                    this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, e.shiftKey || node.properties.aspectLock, e.ctrlKey);
-                }
-                return true;
-            }
-
-            if (this.activeDrag === 'canvas2dRightHandle') {
-                const c2d = this.controls.canvas2d;
-                if (c2d) {
-                    this.updateCanvasValueWidth(relX - c2d.x, c2d.w, e.ctrlKey);
-                }
-                return true;
-            }
-
-            if (this.activeDrag === 'canvas2dTopHandle') {
-                const c2d = this.controls.canvas2d;
-                if (c2d) {
-                    this.updateCanvasValueHeight(relY - c2d.y, c2d.h, e.ctrlKey);
-                }
+            if(this.activeDrag==="format"){
+                this.moveFormatDrag(relX,relY);
                 return true;
             }
 
@@ -117,11 +83,7 @@ export const interactionMethods = {
         const relY = e.canvasY - node.pos[1];
 
         let newHover = null;
-        if (this.controls.canvas2dRightHandle && this.isPointInControl(relX, relY, this.controls.canvas2dRightHandle)) {
-            newHover = 'canvas2dRightHandle';
-        } else if (this.controls.canvas2dTopHandle && this.isPointInControl(relX, relY, this.controls.canvas2dTopHandle)) {
-            newHover = 'canvas2dTopHandle';
-        } else {
+        {
             for (const sliderName in this.sliderKnobAreas || {}) {
                 if (this.isPointInControl(relX, relY, this.sliderKnobAreas[sliderName])) {
                     newHover = sliderName;
@@ -150,7 +112,7 @@ export const interactionMethods = {
         if (!this.activeDrag) return false;
 
         this.activeDrag = false;
-        this.canvasDragAspectLock = null;
+        this.formatDrag = null;
         
 
         this.updateRescaleValue();
@@ -166,7 +128,8 @@ export const interactionMethods = {
     handleButtonClick(buttonName) {
         if (isManualControlDisabled(buttonName, this.node.properties)) return;
         const actions = {
-            swapBtn: () => this.handleSwap(),
+            swapBtn: () => this.swapFormat(),
+            megapixelLockBtn: () => this.toggleMegapixelLock(),
             aspectLockBtn: () => {const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
             baseWidthUpBtn: () => this.stepReferenceDimension("width",1),
             baseWidthDownBtn: () => this.stepReferenceDimension("width",-1),
@@ -380,10 +343,6 @@ export const interactionMethods = {
         const commands=new Map([
             ["Manage presets",()=>this.handleManagePresets()],
             ["Apply snap now",()=>this.handleSnap()],
-            [p.canvas_snap !== false ? "Canvas grid snap: on — turn off" : "Canvas grid snap: off — turn on",()=>{
-                p.canvas_snap = p.canvas_snap === false;
-                this.requestCanvasUpdate(true);
-            }],
             [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
             [p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
             [this.collapsedSections.extraControls?"Full workspace":"Canvas only",()=>this.handleSectionHeaderClick("extraControlsHeader")],
@@ -399,12 +358,14 @@ export const interactionMethods = {
 
     updateSliderValue(sliderName, x, w) {
         const props = this.node.properties;
+        if(!(w>0))return;
         let value = Math.max(0, Math.min(1, x / w));
+        if(sliderName==="baseMPSlider"){this.setBaseTargetMP(MP_MIN+value*(MP_MAX-MP_MIN));return;}
 
         const sliderConfig = {
             snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
             scaleSlider: { prop: 'upscaleValue', min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step, updateOn: 'manual' },
-            megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step, updateOn: 'megapixels' },
+            megapixelsSlider: { prop: 'targetMegapixels', min: MP_MIN, max: MP_MAX, step: 0.1, updateOn: 'megapixels' },
             widthSlider: { prop: 'valueX', min: props.manual_slider_min_w, max: props.manual_slider_max_w, step: props.manual_slider_step_w },
             heightSlider: { prop: 'valueY', min: props.manual_slider_min_h, max: props.manual_slider_max_h, step: props.manual_slider_step_h }
         };
