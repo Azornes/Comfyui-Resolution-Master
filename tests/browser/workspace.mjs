@@ -282,7 +282,7 @@ try {
         root.style.setProperty("--foreground","#152334");
         root.style.setProperty("--primary","#345789");
         root.style.setProperty("--node-widget-radius","3px");
-        root.style.fontFamily="monospace";
+        canvas.style.fontFamily="monospace";
         Object.assign(LiteGraph,{vueNodesMode:false,WIDGET_BGCOLOR:"#123456",WIDGET_TEXT_COLOR:"#cdefff",DEFAULT_FONT:"serif"});
         const classic=resolveCanvasTheme(ctx);
         LiteGraph.vueNodesMode=true;
@@ -291,9 +291,9 @@ try {
         const changed=resolveCanvasTheme(ctx);
         ctrl.node.properties.mode="Manual";
         render();
-        return {classic:[classic.field,classic.text,classic.fontFamily],vue:[vue.field,vue.text,vue.accent,vue.radius],changed:changed.field};
+        return {classic:[classic.field,classic.text,classic.fontFamily],vue:[vue.field,vue.text,vue.accent,vue.radius,vue.fontFamily],changed:changed.field};
     });
-    assert.deepEqual(themeCheck,{classic:["#123456","#cdefff","serif"],vue:["#e3e9ee","#152334","#345789",3],changed:"#fafafa"});
+    assert.deepEqual(themeCheck,{classic:["#123456","#cdefff","serif"],vue:["#e3e9ee","#152334","#345789",3,"monospace"],changed:"#fafafa"});
     assert.deepEqual(errors,[]);
     console.log("Chromium: all tabs, stable geometry, 25 aspect ratios, 0.1–30 MP, independent format, lock, swap, drag, keyboard and zoom passed.");
 } finally {

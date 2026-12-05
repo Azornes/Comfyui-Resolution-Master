@@ -1,6 +1,6 @@
 # Format-first workspace — owner-approved change request (2026-12-05)
 
-This document defines frame and calculation semantics. The current [design reference](design-reference.md) and [shared workspace contract](compact-mode-goal.md) govern visual presentation: solid fills, no duplicate title or violet outer rim, identical compact upper geometry in both modes. Preserve native ComfyUI host integration. No unrelated rewrites. Draft until verified.
+This document defines frame and calculation semantics. The current [design reference](design-reference.md) and [shared workspace contract](compact-mode-goal.md) govern visual presentation: live native theme colors and fonts, solid fills, no duplicate title or violet outer rim, identical compact upper geometry in both modes. Preserve native ComfyUI host integration. No unrelated rewrites. Draft until verified.
 
 ## Contract
 - Centered normalized aspect-ratio editor independent of resolution. Same requested aspect always produces identical frame geometry. Drag axis handles, choose pills, enter custom ratio or swap orientation. No old pixel-coordinate canvas in the primary or compact workspace.
