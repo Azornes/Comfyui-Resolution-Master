@@ -1,6 +1,5 @@
 import { formatClosestPResolution } from "../scaling/scaling_math.js";
 import { drawReferenceWorkspace } from "./reference_workspace.js";
-import { drawFormatFrame } from "./format_frame.js";
 import { referenceMinimumHeight, PALETTE } from "./reference_layout.js";
 import { UI } from "./canvas_theme.js";
 import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
@@ -19,21 +18,12 @@ export const drawingMethods = {
             this.controls={};this.sliderKnobAreas={};
             const y=this.getManualContentStartY();
             if(p.mode!=="Manual Sliders"){
-                if(this.collapsedSections.extraControls){
-                    const h=this.getManualCanvasHeight(y+28);
-                    drawFormatFrame(this,ctx,{x:10,y:y+28,w:(this.getWorkspaceSize?.() ?? node.size)[0]-20,h},1);
-                    const bottom=(this.getWorkspaceSize?.() ?? node.size)[1]-this.getManualBottomPadding()-this.getVueCompatBottomOverlayClearance();
-                    const infoY=Math.min(bottom,this.lastCanvasBounds.y+this.lastCanvasBounds.h+18);
-                    if(this.formatNotice){ctx.fillStyle="#f1cf94";ctx.font="12px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(this.formatNotice,(this.getWorkspaceSize?.()??node.size)[0]/2,infoY,(this.getWorkspaceSize?.()??node.size)[0]-20);}
-                    else this.drawInfoText(ctx,infoY);
-                    this.drawCompactToggleButton(ctx);
-                } else {
-                    const baseHeight=referenceMinimumHeight((this.getWorkspaceSize?.() ?? node.size)[0],y);
-                    const infoHeight=p.showCalcInfo&&p.selectedCategory?this.measureCalcInfoMessage().boxHeight+8:0;
-                    const extra=Math.max(0,(this.getWorkspaceSize?.() ?? node.size)[1]-baseHeight-infoHeight);
-                    const layout=drawReferenceWorkspace(this,ctx,y,extra);
-                    if(infoHeight>0)this.drawInfoMessage(ctx,y+layout.height+4);
-                }
+                const compact=Boolean(this.collapsedSections.extraControls);
+                const baseHeight=referenceMinimumHeight((this.getWorkspaceSize?.() ?? node.size)[0],y,compact);
+                const infoHeight=!compact&&p.showCalcInfo&&p.selectedCategory?this.measureCalcInfoMessage().boxHeight+8:0;
+                const extra=compact?0:Math.max(0,(this.getWorkspaceSize?.() ?? node.size)[1]-baseHeight-infoHeight);
+                const layout=drawReferenceWorkspace(this,ctx,y,extra,compact);
+                if(infoHeight>0)this.drawInfoMessage(ctx,y+layout.height+4);
             } else if(p.mode==="Manual Sliders"){
                 this.drawSliderMode(ctx,y+28);
                 this.drawCompactToggleButton(ctx);

@@ -74,6 +74,11 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
         const p=c.node.properties;
         el.style.left=((canvas.offsetLeft||0)+rect.x*sx)+"px";el.style.top=((canvas.offsetTop||0)+(rect.y+translateY)*sy)+"px";
         el.style.width=rect.w*sx+"px";el.style.height=rect.h*sy+"px";
+        if(key==="compactToggleBtn"){
+            const compact=Boolean(c.collapsedSections?.extraControls);
+            el.setAttribute("aria-label",compact?"Expand workspace":"Compact workspace");
+            el.setAttribute("aria-expanded",String(!compact));
+        }
         if(BOOLEAN[key])el.setAttribute("aria-pressed",String(Boolean(p[BOOLEAN[key]])));
         if(key.startsWith("tab_")){
             const selected=key.slice(4)===active;el.id=state.id+"-"+key.slice(4);el.setAttribute("role","tab");el.setAttribute("aria-controls",state.panels[key.slice(4)].id);el.setAttribute("aria-selected",String(selected));el.tabIndex=selected?0:-1;

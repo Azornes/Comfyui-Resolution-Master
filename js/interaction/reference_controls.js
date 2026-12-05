@@ -4,7 +4,7 @@ export const LABELS=Object.freeze({
     ...Object.fromEntries(TABS.map(t=>["tab_"+t,t[0].toUpperCase()+t.slice(1)])),
     baseAlignmentDropdown:"Base alignment",formatCustomBtn:"Custom aspect ratio",megapixelLockBtn:"Lock megapixels",baseMPSlider:"Base target megapixels",baseMPValueArea:"Edit base target megapixels",
     ...Object.fromEntries([0.1,1,2,4,8,16,20,30].map(n=>["baseMP_"+n,"Set base target "+n+" megapixels"])),
-    compactToggleBtn:"Expand full workspace",compactHelpBtn:"Show Resolution Master help",
+    compactToggleBtn:"Compact workspace",compactHelpBtn:"Show Resolution Master help",
     widthSlider:"Width",heightSlider:"Height",
     liveHeaderBtn:"Use detected image size",headerLatValueArea:"Select latent format",menuBtn:"Resolution Master options",
     widthValueArea:"Edit output width",heightValueArea:"Edit output height",batchSizeValueArea:"Edit batch size",latValueArea:"Select output latent format",

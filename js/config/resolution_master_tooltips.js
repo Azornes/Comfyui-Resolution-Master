@@ -2,6 +2,7 @@
 // Contains tooltip text for ResolutionMaster and the preset manager
 
 export const tooltips = {
+    compactToggleBtn: "Switch between compact and expanded workspace without changing settings.",
     // Primary controls (excluding sliders and 2D canvas)
     swapBtn: "Swap width and height.",
     snapBtn: "Round the current size to the selected snap step.",

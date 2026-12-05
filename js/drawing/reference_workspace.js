@@ -27,11 +27,11 @@ function iconPath(name) {
 
 // Single reference-based drawing pass. All rects are used for both paint and hit-testing.
 // The host still owns its connection slots; never draw fake cable endpoints.
-export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0) {
+export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0, compact = false) {
     const node = controller.node, p = node.properties;
-    const L = referenceLayout((controller.getWorkspaceSize?.()??node.size)[0], startY, extraHeight), s = L.scale;
+    const L = referenceLayout((controller.getWorkspaceSize?.()??node.size)[0], startY, extraHeight, compact), s = L.scale;
     const { rect } = L;
-    const extra = Math.max(0,extraHeight) / s;
+    const extra = compact?0:Math.max(0,extraHeight) / s;
     const width = Number(controller.widthWidget?.value ?? p.valueX) || 0;
     const height = Number(controller.heightWidget?.value ?? p.valueY) || 0;
     const factor = Number(p.rescaleValue) || 0;
@@ -117,10 +117,11 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     box(L.shell,gradient(L.shell,C.background,C.backgroundBottom),C.rim,14,1.8);
     const icon=rect(21,21,38,38);box(icon,gradient(icon,C.field,C.fieldBottom),C.border,8);
     glyph("crop",icon.x+icon.w/2,icon.y+icon.h/2,25);
-    text("Resolution Master",67*s,startY+30*s,22,C.text,700,"left",285*s);
-    text("Control image resolution, aspect ratio, and scaling",67*s,startY+52*s,11,C.muted,400,"left",280*s);
-    chip(live?"liveHeaderBtn":null,rect(353,26,118,26),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
-    chip("headerLatValueArea",rect(482,26,67,26),latent);
+    text("Resolution Master",67*s,startY+30*s,22,C.text,700,"left",239*s);
+    text("Control image resolution, aspect ratio, and scaling",67*s,startY+52*s,11,C.muted,400,"left",239*s);
+    chip(live?"liveHeaderBtn":null,rect(310,26,108,26),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
+    chip("headerLatValueArea",rect(423,26,71,26),latent);
+    button("compactToggleBtn",rect(499,23,56,31),compact?"Expand":"Compact",{active:compact});
     button("menuBtn",rect(560,23,23,31),"⋮");
 
     drawFormatFrame(controller,ctx,L.plot,s);
@@ -134,16 +135,16 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         ["▱","Batch",batch,C.muted,"batchSizeValueArea"],
         ["▦","Latent",latent,C.height,"latValueArea"]
     ];
-    rows.forEach(([icon,name,value,color,key],i)=>{
+    rows.filter((_,i)=>!compact||i!==6).forEach(([icon,name,value,color,key],i)=>{
         const x=L.metrics.x+12*s,y=L.metricRows[i].y;
-        if(i>0)line(x,y-15*s,L.metrics.x+L.metrics.w-12*s,y-15*s);
+        if(i>0)line(x,y-(compact?14:15)*s,L.metrics.x+L.metrics.w-12*s,y-(compact?14:15)*s);
         glyph(icon,x+10*s,y,14);text(name,x+30*s,y,12,C.muted);
         text(value,L.metrics.x+L.metrics.w-12*s,y,14,color,650,"right",L.metrics.w-92*s);
         if(key)register(key,{x:L.metrics.x+5*s,y:y-13*s,w:L.metrics.w-10*s,h:26*s});
     });
     // The full catalogue is arranged in two matching rows. Square and
     // custom are separate; the arrow swaps width/height exactly.
-    const fy0=310+extra;
+    const fy0=compact?268:310+extra;
     box(L.formats,gradient(L.formats,C.panel,C.panelBottom),C.border,8);
     const pill=(key,r,label,selected=false)=>{
         register(key,r);box(r,selected?C.active:C.fieldBottom,selected?C.blue:hovered(key)?C.lavender:C.border,14,selected?1.5:1);
@@ -153,16 +154,21 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     pill("format_1:1",rect(146,fy0+3,52,27),"1:1",Math.abs(state.ratio-1)<1e-6);
     pill("formatCustomBtn",rect(205,fy0+3,66,27),"Custom");
     pill("swapBtn",rect(278,fy0+3,75,27),"⇄  Swap");
-    const lock=rect(360,fy0+3,112,27);
-    register("megapixelLockBtn",lock);
-    box(lock,state.locked?"#213b34":C.fieldBottom,state.locked?C.green:C.border,14,1.4);
-    glyph(state.locked?"lock":"unlock",lock.x+13*s,lock.y+lock.h/2,14,state.locked?C.green:C.muted);
-    text(state.locked?"MP locked":"MP unlocked",lock.x+24*s,lock.y+lock.h/2,12,state.locked?C.green:C.text,600,"left",lock.w-27*s);
+    function mpLock(lock){
+        register("megapixelLockBtn",lock);
+        box(lock,state.locked?"#213b34":C.fieldBottom,state.locked?C.green:C.border,14,1.4);
+        glyph(state.locked?"lock":"unlock",lock.x+13*s,lock.y+lock.h/2,14,state.locked?C.green:C.muted);
+        text(state.locked?"MP locked":"MP unlocked",lock.x+24*s,lock.y+lock.h/2,12,state.locked?C.green:C.text,600,"left",lock.w-27*s);
+    }
+    if(!compact)mpLock(rect(360,fy0+3,112,27));
     text(state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square",575*s,startY+(fy0+17)*s,11,C.muted,500,"right");
     FORMAT_GROUPS.forEach((g,i)=>{
-        const y=fy0+34+i*36;
-        text(g.label,23*s,startY+(y+15)*s,11,C.muted,500);
-        g.ratios.forEach((ratio,j)=>pill("format_"+ratio,rect(83+j*41.7,y,39.7,30),ratio,Math.abs(parseRatio(ratio)/state.ratio-1)<1e-6));
+        const y=fy0+(compact?32:34)+i*(compact?28:36);
+        if(compact){
+            const rw=i===0?18:12,rh=i===0?12:18;
+            box(rect(26+(18-rw)/2,y+(25-rh)/2,rw,rh),null,C.muted,2);
+        }else text(g.label,23*s,startY+(y+15)*s,11,C.muted,500);
+        g.ratios.forEach((ratio,j)=>pill("format_"+ratio,rect((compact?51:83)+j*(compact?43.9:41.7),y,compact?41.9:39.7,compact?25:30),ratio,Math.abs(parseRatio(ratio)/state.ratio-1)<1e-6));
     });
 
     const errors=formatErrors(width||1,height||1,state.ratio,state.targetMP);
@@ -171,6 +177,41 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     const warning=controller.formatNotice|| (errors.shape>.005||errors.area>.005||misaligned
         ? "Actual "+ratioLabel(width/Math.max(1,height))+" · "+state.actualMP.toFixed(3)+" MP"+(misaligned?" · not aligned":" · rounded")
         :null);
+    // Shared field and nonlinear slider; compact omits only quick values and advanced options.
+    function drawBaseMP(y,short=false){
+        const at=(x,dy,w,h)=>rect(x,y+dy,w,h);
+        if(short){
+            box(L.mp,gradient(L.mp,C.panel,C.panelBottom),C.border,8);
+            text("Target MP",25*s,startY+(y+16)*s,12,C.muted,600);
+            field("baseMPValueArea",at(104,4,94,24),Number(state.targetMP.toFixed(2))+" MP");
+            mpLock(at(204,4,112,24));
+            slider("baseMPSlider",at(25,32,550,18),state.targetMP,MP_MIN,MP_MAX);
+            text("0.1 MP",25*s,startY+(y+56)*s,10,C.muted);
+            text("4 MP",300*s,startY+(y+56)*s,10,C.muted,400,"center");
+            text("30 MP",575*s,startY+(y+56)*s,10,C.muted,400,"right");
+        }else{
+            text("Target megapixels",25*s,startY+(y+16)*s,13,C.muted);
+            field("baseMPValueArea",at(25,31,118,30),Number(state.targetMP.toFixed(2))+" MP");
+            text(state.locked?"Locked pixel budget · changing format keeps target MP":"Unlocked · changing format keeps long edge",155*s,startY+(y+46)*s,11,C.muted);
+            [0.1,1,2,4,8,16,20,30].forEach((n,i)=>pill("baseMP_"+n,at(25+i*69,72,65,25),n+" MP",Math.abs(state.targetMP-n)<.005));
+            slider("baseMPSlider",at(25,105,550,22),state.targetMP,MP_MIN,MP_MAX);
+            text("0.1 MP",25*s,startY+(y+130)*s,10,C.muted);
+            text("4 MP",300*s,startY+(y+130)*s,10,C.muted,400,"center");
+            text("30 MP",575*s,startY+(y+130)*s,10,C.muted,400,"right");
+        }
+    }
+    if(compact){
+        drawBaseMP(366,true);
+        box(L.footer,gradient(L.footer,C.panel,C.panelBottom),C.border,8);
+        const fy=L.footer.y+L.footer.h/2;
+        glyph("bolt",27*s,fy,14);
+        text("Auto",43*s,fy,11,C.muted,600);
+        toggle("autoDetectToggle",rect(77,439,34,20),p.autoDetect);
+        text(warning||workspaceStatus(p).auto,125*s,fy,11,warning?"#f1cf94":p.autoDetect?C.green:C.muted,500,"left",372*s);
+        chip(null,rect(508,438,69,22),statusInfo.footer,statusInfo.green&&!warning);
+        ctx.restore();
+        return L;
+    }
     box(L.feedback,warning?"#362d21":C.inset,warning?"#a88a53":C.border,7);
     text(warning||"Drag handles · Shift: snap to preset  |  MP lock applies to format changes",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,warning?"#f1cf94":C.muted,500,"left",L.feedback.w-20*s);
     box(L.tabs,C.inset,C.border,8);
@@ -186,12 +227,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     const at=(x,y,w,h)=>rect(x,py+y,w,h);
     const caption=(t,x,y,size=11)=>text(t,x*s,startY+(py+y)*s,size,C.muted);
     if(tab==="resolution"){
-        caption("Target megapixels",25,16,13);
-        field("baseMPValueArea",at(25,31,118,30),Number(state.targetMP.toFixed(2))+" MP");
-        caption(state.locked?"Locked pixel budget · changing format keeps target MP":"Unlocked · changing format keeps long edge",155,46,11);
-        [0.1,1,2,4,8,16,20,30].forEach((n,i)=>pill("baseMP_"+n,at(25+i*69,72,65,25),n+" MP",Math.abs(state.targetMP-n)<.005));
-        slider("baseMPSlider",at(25,105,550,22),state.targetMP,MP_MIN,MP_MAX);
-        caption("0.1 MP",25,130,10);text("4 MP",300*s,startY+(py+130)*s,10,C.muted,400,"center");text("30 MP",575*s,startY+(py+130)*s,10,C.muted,400,"right");
+        drawBaseMP(py);
         caption("Model profile",25,149);caption("Exact size preset",218,149);caption("Base alignment",436,149);
         field("categoryDropdown",at(25,161,185,28),p.selectedCategory||"Choose profile",{arrow:true});
         field("presetDropdown",at(218,161,210,28),p.selectedPreset||"Choose exact size",{arrow:true,disabled:!p.selectedCategory});

@@ -57,7 +57,7 @@ export const nodeLifecycleMethods = {
     calculateNeededHeight(width = this.getWorkspaceSize()[0]) {
         const p=this.node.properties;
         if (p.mode === "Manual Sliders") return 145;
-        if (this.collapsedSections?.extraControls) return 270;
+        if (this.collapsedSections?.extraControls) return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY(),true));
         const info=p.showCalcInfo&&p.selectedCategory ? this.measureCalcInfoMessage().boxHeight+8 : 0;
         return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY())+info);
     },
@@ -169,8 +169,13 @@ export const nodeLifecycleMethods = {
     },
     setFocusMode(compact) {
         const value=Boolean(compact);
+        if(value===Boolean(this.collapsedSections.extraControls))return;
         this.collapsedSections.extraControls=value;
         this.node.properties.section_extraControls_collapsed=value;
+        this.activeDrag=false;this.formatDrag=null;this.hoverElement=null;
+        // Clear obsolete hitboxes immediately; retain the shared toggle for keyboard focus.
+        for(const key of Object.keys(this.controls??{}))if(key!=="compactToggleBtn")delete this.controls[key];
+        this.sliderKnobAreas={};
         this.resizeWorkspace(true);
     },
     handleNativePropertyChange(property) {
