@@ -65,15 +65,15 @@ export function installWorkspaceWidget(controller){
         else if(!disposed){
             // A broken stylesheet must never hide the usable native inputs.
             widget.hidden=true;
-            controller.workspaceSurface=null;
-            for(const w of node.widgets??[])if(w!==widget)w.hidden=false;
+            surface.available=false;
+            controller.syncNativeWidgetVisibility?.();
             node.setSize?.(node.computeSize?.()??node.size);
             controller.requestCanvasUpdate?.(true);
         }
     });
     requestDraw();
-    return {
-        widget,root,requestDraw,
+    const surface={
+        available:true,widget,root,requestDraw,
         getHeight,
         cancelGesture:()=>view.cancelGesture(),
         resume(){
@@ -91,4 +91,5 @@ export function installWorkspaceWidget(controller){
             controller._workspaceSize=null;
         }
     };
+    return surface;
 }

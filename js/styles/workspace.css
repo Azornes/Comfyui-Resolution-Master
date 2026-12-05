@@ -52,7 +52,7 @@
 [data-resolution-master-workspace] .rm-icon {width:15px;height:15px;vertical-align:middle;flex:none;}
 [data-resolution-master-workspace] .rm-upper {display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:var(--rm-gap);}
 [data-resolution-master-workspace] .rm-editor {display:grid;grid-template-rows:auto 1fr;gap:var(--rm-small-gap);min-width:0;}
-[data-resolution-master-workspace] .rm-toolbar {display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:var(--rm-small-gap);}
+[data-resolution-master-workspace] .rm-toolbar {display:grid;grid-template-columns:76px minmax(0,1fr) 88px 30px;gap:var(--rm-small-gap);}
 [data-resolution-master-workspace] .rm-plot {
     position:relative;min-width:0;min-height:180px;aspect-ratio:340/210;
     border:1px solid var(--rm-border);border-radius:var(--rm-radius);

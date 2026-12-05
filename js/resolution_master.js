@@ -1,6 +1,5 @@
 import { app } from "../../scripts/app.js";
 import { createModuleLogger } from "./log_system/log_funcs.js";
-import { loadIcons } from "./utils/icon_utils.js";
 import { tooltips } from "./config/resolution_master_tooltips.js";
 import { presetCategories } from "./presets/preset_categories.js";
 import { CustomValueDialogManager } from "./dialogs/custom_value_dialog_manager.js";
@@ -10,7 +9,6 @@ import { PresetManagerDialog } from "./presets/preset_manager/preset_manager_dia
 import { RESOLUTION_OPTIONS } from "./node/default_node_properties.js";
 import { calculationMethods } from "./calculations/resolution_master_calculation_methods.js";
 import { autoDetectMethods } from "./auto_detect/auto_detect_methods.js";
-import { drawingMethods } from "./drawing/resolution_master_draw_methods.js";
 import { interactionMethods } from "./interaction/resolution_master_interaction_methods.js";
 import { nodeLifecycleMethods } from "./node/resolution_master_node_lifecycle.js";
 import { canvasMethods } from "./canvas/resolution_master_canvas_methods.js";
@@ -27,7 +25,6 @@ class ResolutionMasterCanvas {
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init
         this._pendingCanvasUpdate = false;
         this._isApplyingAutoSize = false;
-        this.hoverElement = null;
         this.scrollOffset = 0;
         this.dropdownOpen = null;
         this.customValueDialogManager = new CustomValueDialogManager(this, app);
@@ -57,11 +54,8 @@ class ResolutionMasterCanvas {
         this.awaitingLivePreviewUntilMs = null;
         this.awaitingLivePreviewReason = null;
         this.manuallySetByAutoFit = false;
-        this.controls = {};
         this.resolutions = [...RESOLUTION_OPTIONS];
 
-        this.icons = {};
-        loadIcons(this.icons, "#dddddd", {}, () => this.requestCanvasUpdate(true));
         this.tooltips = tooltips;
         this.presetCategories = presetCategories;
 
@@ -94,7 +88,7 @@ class ResolutionMasterCanvas {
     
 }
 
-Object.assign(ResolutionMasterCanvas.prototype, nodeLifecycleMethods, canvasMethods, drawingMethods, calculationMethods, autoDetectMethods, interactionMethods);
+Object.assign(ResolutionMasterCanvas.prototype, nodeLifecycleMethods, canvasMethods, calculationMethods, autoDetectMethods, interactionMethods);
 
 app.registerExtension({
     name: "azResolutionMaster",

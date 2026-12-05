@@ -48,7 +48,7 @@ const tpl=id=>[
     '<section class="rm-panel" data-panel="automation" role="tabpanel" id="'+id+'-panel-automation" aria-labelledby="'+id+'-automation"><div class="rm-auto-heading">',checkbox("autoDetectToggle","Detect connected image"),btn("detectedInfo"),'</div><div class="rm-auto-heading"><span>Run now</span><span>Automatic</span></div>',
     ...rules.map(([run,check,label])=>'<div class="rm-rule">'+btn(run,label)+checkbox(check,"")+'</div>'),'<span>Automation replaces base dimensions and resets the MP budget.</span></section>',
     '<div class="rm-model-info" data-value="modelInfo" role="status" hidden></div>',
-    '<footer class="rm-footer"><span class="rm-auto-summary">'+icon("bolt")+checkbox("compactAutoToggle","Auto")+'<span data-value="auto"></span></span>',btn("workspaceStatusBtn"),'</footer>',
+    '<footer class="rm-footer"><span class="rm-auto-summary">'+icon("bolt")+checkbox("compactAutoToggle","Auto")+'<span data-value="auto"></span></span>',btn("workspaceStatusBtn","","aria-live=\"polite\""),'</footer>',
     '<section class="rm-manual" hidden><div class="rm-toolbar">',btn("manualMenu","⋮"),btn("manualHelp","?"),'</div><label>Width <strong data-value="manualWidth"></strong>',range("widthSlider"),'</label><label>Height <strong data-value="manualHeight"></strong>',range("heightSlider"),'</label></section>'
 ].join("");
 
@@ -111,7 +111,7 @@ export function createWorkspaceView(controller,root){
         if(!gesture||(e&&gesture.id!==e.pointerId))return;
         const current=gesture;gesture=null;
         if(apply){const p=point(e);if(p)controller.moveFormatDrag(p.x,p.y,e.shiftKey);}
-        controller.handleMouseUp();
+        controller.finishFormatDrag();
         if(current.el.hasPointerCapture?.(current.id))current.el.releasePointerCapture(current.id);
     };
     for(const [key,axis,side] of handles){
@@ -142,7 +142,7 @@ export function createWorkspaceView(controller,root){
         const width=Number(controller.widthWidget?.value??p.valueX),height=Number(controller.heightWidget?.value??p.valueY);
         const manual=p.mode==="Manual Sliders",tab=TABS.includes(controller.activeFormatTab)?controller.activeFormatTab:"resolution";
         const theme=resolveCanvasTheme(null,root);
-        for(const [key,value] of Object.entries({field:theme.field,text:theme.text,muted:theme.muted,border:theme.border,hover:theme.hover,active:theme.active,selected:theme.selectedIndicator,selectionText:theme.selectionText,accent:theme.frameAccent,focus:theme.focus,warning:theme.warning,success:theme.success,font:theme.fontFamily,radius:theme.radius+"px",fontSize:theme.baseFont+"px"}))root.style.setProperty("--rm-"+key,value);
+        for(const [key,value] of Object.entries({field:theme.field,text:theme.text,muted:theme.muted,border:theme.border,hover:theme.hover,active:theme.active,selected:theme.selectedIndicator,selectionText:theme.selectionText,accent:theme.frameAccent,focus:theme.focus,warning:theme.warning,success:theme.success,font:theme.fontFamily,radius:theme.radius+"px",fontSize:theme.baseFont+"px"})){if(root.style.getPropertyValue("--rm-"+key)!==String(value))root.style.setProperty("--rm-"+key,value);}
         root.dataset.compact=String(compact);
         for(const selector of [".rm-upper",".rm-formats",".rm-footer"])show(root.querySelector(selector),!manual);
         show(root.querySelector(".rm-manual"),manual);

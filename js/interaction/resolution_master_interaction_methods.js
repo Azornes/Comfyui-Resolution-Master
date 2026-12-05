@@ -1,11 +1,9 @@
 import { formatEditorMethods } from "./format_editor_methods.js";
 import { mpFromPosition } from "../canvas/format_model.js";
-import { activateControl, isSliderControl } from "./reference_controls.js";
 import { editDimensions } from "../canvas/reference_dimensions.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { inlineSvgIcons } from "../utils/icon_utils.js";
-import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
 import { roundSliderValue } from "../utils/slider_precision.js";
 
 const log = createModuleLogger('resolution_master_interaction_methods');
@@ -13,101 +11,7 @@ const HELP_DIALOG_SCALE = 0.7;
 
 export const interactionMethods = {
     ...formatEditorMethods,
-    handleMouseDown(e, pos, canvas) {
-        const node = this.node;
-        const props = node.properties;
-
-        const relX = e.canvasX - node.pos[0];
-        const relY = e.canvasY - node.pos[1];
-
-        for(const [key,axis] of [["formatHandleX","x"],["formatHandleY","y"],["formatHandleLeft","x"],["formatHandleBottom","y"]]){
-            if(this.controls[key]&&this.isPointInControl(relX,relY,this.controls[key]))return this.beginFormatDrag(axis,relX,relY);
-        }
-
-        for (const key in this.controls) {
-            if (this.isPointInControl(relX, relY, this.controls[key])) {
-                log.debug(`Mouse down on control: ${key} at (${relX}, ${relY})`);
-
-                if (isManualControlDisabled(key, props)) return true;
-                if (isSliderControl(key)) {
-                    this.activeDrag = key;
-                    
-                    this.updateSliderValue(key, relX - this.controls[key].x, this.controls[key].w);
-                    return true;
-                }
-                if (activateControl(this,key,e)) return true;
-            }
-        }
-
-        log.debug(`No control found at (${relX}, ${relY}). Available controls:`, Object.keys(this.controls));
-
-        return false;
-    },
-
-    handleMouseMove(e, pos, canvas) {
-        const diagnosticsToken = performanceDiagnostics.start("handleMouseMove");
-        try {
-            const node = this.node;
-
-            if (!this.activeDrag) return false;
-            if (e.buttons === 0) {
-                this.handleMouseUp(e);
-                return true;
-            }
-
-            const relX = e.canvasX - node.pos[0];
-            const relY = e.canvasY - node.pos[1];
-
-            if(this.activeDrag==="format"){
-                this.moveFormatDrag(relX,relY,Boolean(e.shiftKey));
-                return true;
-            }
-
-            if (isSliderControl(this.activeDrag)) {
-                const control = this.controls[this.activeDrag];
-                if (control) {
-                    this.updateSliderValue(this.activeDrag, relX - control.x, control.w);
-                }
-                return true;
-            }
-
-            return false;
-        } finally {
-            performanceDiagnostics.end(diagnosticsToken);
-        }
-    },
-
-    handleMouseHover(e, pos, canvas) {
-        const node = this.node;
-        const relX = e.canvasX - node.pos[0];
-        const relY = e.canvasY - node.pos[1];
-
-        let newHover = null;
-        {
-            for (const sliderName in this.sliderKnobAreas || {}) {
-                if (this.isPointInControl(relX, relY, this.sliderKnobAreas[sliderName])) {
-                    newHover = sliderName;
-                    break;
-                }
-            }
-            for (const element in this.controls) {
-                if (!newHover
-                    && !isSliderControl(element)
-                    && element !== 'canvas2dRightHandle' && element !== 'canvas2dTopHandle' &&
-                    this.isPointInControl(relX, relY, this.controls[element])) {
-                    newHover = element;
-                    break;
-                }
-            }
-        }
-        if (newHover !== this.hoverElement) {
-            this.hoverElement = newHover;
-            this.requestCanvasUpdate(true);
-        }
-    },
-
-    handleMouseUp(e) {
-        const node = this.node;
+    finishFormatDrag() {
 
         if (!this.activeDrag) return false;
 
