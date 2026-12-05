@@ -193,11 +193,12 @@ try {
     await clickControl("swapBtn");
     assert.equal((await snapshot()).format.ratio,16/9);
     // Real pointer modifier and compact warning details.
-    const handle=await pointFor("formatHandleX");
-    await page.keyboard.down("Shift");await page.mouse.move(handle.x,handle.y);await page.mouse.down();await page.mouse.move(handle.x-30,handle.y,{steps:5});await page.mouse.up();await page.keyboard.up("Shift");
+    const snapHandle=await pointFor("formatHandleX");
+    await page.keyboard.down("Shift");await page.mouse.move(snapHandle.x,snapHandle.y);await page.mouse.down();await page.mouse.move(snapHandle.x-30,snapHandle.y,{steps:5});await page.mouse.up();await page.keyboard.up("Shift");
     const snapped=await snapshot();
     const isPreset=await page.evaluate(async ratio=>{const {FORMAT_PRESETS,parseRatio}=await import("/js/canvas/format_model.js");return FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-ratio)<1e-8);},snapped.format.ratio);
     assert.ok(isPreset,"Shift drag must end on a standard format");
+    assert.notEqual(snapped.format.ratio,16/9,"Shift drag must actually change the format");
     await page.evaluate(()=>ctrl.formatFailure("Incompatible target / alignment — reduce alignment or change target"));
     await clickControl("workspaceStatusBtn");
     await page.getByRole("dialog",{name:"Resolution Master status"}).waitFor();

@@ -186,6 +186,19 @@ try {
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
     assert.equal(restored.customCount,1);
+    // Real user history commands. Establish a normal expanded state, toggle
+    // using the public action, then use ComfyUI's own keyboard commands.
+    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.graph.beforeChange();c.node.title="Resolution Master";c.node.graph.afterChange();},nodeId);
+    await surface.getByRole("button",{name:"Compact workspace",exact:true}).press("Enter");
+    await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.isCompactWorkspace(),nodeId);
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c&&!c.isCompactWorkspace();},nodeId,{timeout:15000});
+    await page.keyboard.press("Control+Shift+z");
+    await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.isCompactWorkspace(),nodeId,{timeout:15000});
+    await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
+    console.log("Compact regression: native undo/redo passed.");
     // Two independent native nodes; a linked widget parameter must expose
     // the native controls without losing the compact preference.
     const secondId=await page.evaluate(id=>{
