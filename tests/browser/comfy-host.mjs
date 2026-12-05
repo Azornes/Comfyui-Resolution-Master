@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const browser=await chromium.launch({headless:true});
@@ -93,6 +93,22 @@ try {
             await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.[key],{id:nodeId,key:marker});
             await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-"+tab.toLowerCase()+".png"});
         }
+        // Fresh, matched screenshots from the actual ComfyUI page, not the
+        // standalone renderer fixture. Both views use identical node state.
+        await activate("Resolution");
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.baseMPSlider,nodeId);
+        const captureState=()=>page.evaluate(id=>{
+            const n=window.app.graph.getNodeById(id),c=n.resolutionMaster;
+            return {format:c.getFormatState(),latent:c.latentTypeWidget.value,batch:c.batchSizeWidget.value,
+                scale:n.properties.rescaleValue,scaleMode:n.properties.rescaleMode,auto:n.properties.autoDetect,
+                zoom:window.app.canvas.ds.scale,position:[...n.pos],id:n.id,outputs:n.outputs.map(o=>o.name)};
+        },nodeId);
+        const prefix="host-artifacts/fresh-"+(mode?"vue":"classic");
+        await page.mouse.move(1500,1250);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const beforeCapture=await captureState();
+        await page.screenshot({path:prefix+"-expand.png",animations:"disabled"});
+        await surface.screenshot({path:prefix+"-expand-workspace.png",animations:"disabled"});
         const full=await inspect();
         await activate("Compact workspace");
         await page.waitForFunction(({id,height})=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.controls?.baseMPSlider&&!c.controls.tab_resolution&&c.getWorkspaceSize()[1]<height*.65;},{id:nodeId,height:full.workspace[1]});
@@ -102,6 +118,19 @@ try {
         assert.ok(compact.image&&compact.model&&compact.downstream);
         assert.deepEqual(compact.dims,full.dims);
         assert.ok(!compact.controlKeys.includes("latValueArea")&&!compact.controlKeys.includes("baseMP_20"));
+        await page.mouse.move(1500,1250);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const afterCapture=await captureState();
+        assert.deepEqual(afterCapture,beforeCapture,"Screenshot pair must preserve identical settings and graph position");
+        await page.screenshot({path:prefix+"-compact.png",animations:"disabled"});
+        await surface.screenshot({path:prefix+"-compact-workspace.png",animations:"disabled"});
+        await writeFile(prefix+"-evidence.json",JSON.stringify({
+            capturedAt:new Date().toISOString(),url:page.url(),browser:browser.version(),
+            commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,renderer:mode?"Vue":"Classic",
+            viewport:page.viewportSize(),before:beforeCapture,after:afterCapture,
+            expandedGeometry:full,compactGeometry:compact
+        },null,2));
+        console.log("Matched real Playwright screenshots",prefix,JSON.stringify(beforeCapture));
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact.png"});
         await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact-graph.png"});
         await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
@@ -113,7 +142,7 @@ try {
         const expanded=await inspect();
         assert.ok(expanded.workspace[1]>compact.workspace[1]);
         assert.ok(expanded.image&&expanded.model&&expanded.downstream);
-        assert.equal(await surface.getByRole("tab",{name:"Automation",exact:true}).getAttribute("aria-selected"),"true");
+        assert.equal(await surface.getByRole("tab",{name:"Resolution",exact:true}).getAttribute("aria-selected"),"true");
         await page.evaluate(id=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
             c.node.properties.megapixelLock=false;c.setDimensions(1024,768);c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
