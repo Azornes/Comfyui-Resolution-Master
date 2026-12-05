@@ -2,11 +2,11 @@
 
 ## Current visual contract (2026-12-05)
 
-Native ComfyUI provides the only node title, outer shell and real connection slots. Do not hide the host title, move native sockets, inject global host events or mutate node size during drawing. Preserve the original graphite palette, readable typography, semantic accent colors and interactive lavender aspect frame. Use solid fills throughout the node, tooltip and owned dialogs; no custom violet outer rim, repeated title, icon or subtitle.
+Native ComfyUI provides the only node title, outer shell and real connection slots. Do not hide the host title, move native sockets, inject global host events or mutate node size during drawing. Use the active native ComfyUI palette, font family, widget radius and semantic accent/status colors, not the original graphite/lavender palette. The interactive aspect frame follows the native accent; the outer custom workspace stays transparent so the host node background is visible. Use solid fills throughout the node, tooltip and owned dialogs; no custom violet outer rim, repeated title, icon or subtitle.
 
 Both Compact and Expanded use the same upper area described in [compact-mode-goal.md](compact-mode-goal.md): Compact/Expand at the left of the toolbar, live status, one latent selector and menu; normalized aspect editor; six fixed metric rows with MP lock beside Size; compact format catalogue. Advanced controls and footer differ only below that shared area. Expanded minimum height is 734 design units at width 600; extra height is allocated to the advanced panel. Do not change backend calculations, native ports, stored workflow settings or functional control semantics for cosmetic parity.
 
-[Format-first goal](format-first-goal.md) defines frame and calculation semantics. Acceptance is based on those contracts, geometry/interaction invariants and actual browser screenshots from Classic and Vue. The original three-card screenshot is historical, not a pixel-match gate. All visible controls must be operational. Verify with CI and actual screenshots before approval; no merge without user request.
+[Format-first goal](format-first-goal.md) defines frame and calculation semantics. Acceptance is based on those contracts, geometry/interaction invariants and actual browser screenshots from Classic and Vue. The original three-card screenshot and fixed color palette are historical, not pixel-match gates. Both Classic and Vue must follow actual native theme changes without moving controls or changing values. All visible controls must be operational. Verify with CI and actual screenshots before approval; no merge without user request.
 
 ## Source artwork provenance
 

@@ -84,7 +84,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     function chip(key,r,label,green=false) {
         register(key,r);
         box(r,C.field,green?C.success:C.border,C.radius);
-        text(label,r.x+r.w/2,r.y+r.h/2,11,green?C.success:C.muted,550,"center",r.w-10*s);
+        text(label,r.x+r.w/2,r.y+r.h/2,11,green?C.text:C.muted,550,"center",r.w-10*s);
     }
     function check(key,r,on,disabled=false) {
         register(key,r);
@@ -104,7 +104,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     function slider(key,r,value,min,max) {
         register(key,r);
         const t=key==="baseMPSlider"?mpPosition(value):max>min?Math.max(0,Math.min(1,(Number(value)-min)/(max-min))):0;
-        const track={x:r.x,y:r.y+r.h/2-3*s,w:r.w,h:6*s};box(track,C.inset,null,3);
+        const track={x:r.x,y:r.y+r.h/2-3*s,w:r.w,h:6*s};box(track,C.inset,C.border,3);
         if(t>0)box({...track,w:track.w*t},C.accent,null,3);
         const x=r.x+r.w*t,y=r.y+r.h/2;
         ctx.beginPath();ctx.arc(x,y,7*s,0,Math.PI*2);ctx.fillStyle=C.accent;ctx.fill();ctx.strokeStyle=C.inset;ctx.lineWidth=s;ctx.stroke();
@@ -125,10 +125,10 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     const rows=[
         ["↔","Width",width,C.text,"widthValueArea"],
         ["↕","Height",height,C.text,"heightValueArea"],
-        ["⌑","Target ratio",ratioLabel(state.ratio),C.muted,null],
-        ["▧","Size",state.actualMP.toFixed(2)+" MP",C.muted,null],
-        ["↗","Output",factor.toFixed(2)+"×",C.success,null],
-        ["▱","Batch",batch,C.muted,"batchSizeValueArea"]
+        ["⌑","Target ratio",ratioLabel(state.ratio),C.text,null],
+        ["▧","Size",state.actualMP.toFixed(2)+" MP",C.text,null],
+        ["↗","Output",factor.toFixed(2)+"×",C.text,null],
+        ["▱","Batch",batch,C.text,"batchSizeValueArea"]
     ];
     rows.forEach(([icon,name,value,color,key],i)=>{
         const x=L.metrics.x+12*s,y=L.metricRows[i].y;
@@ -202,7 +202,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         const rules=feedback.auto.split(" · ").slice(1).join(" · ");
         // Keep automation and warnings independently visible. The full message
         // is readable in a details dialog and announced to assistive technology.
-        text(rules.length>32?rules.slice(0,29)+"…":rules,125*s,fy,11,p.autoDetect?C.success:C.muted,500,"left",235*s);
+        text(rules.length>32?rules.slice(0,29)+"…":rules,125*s,fy,11,p.autoDetect?C.text:C.muted,500,"left",235*s);
         const statusRect=within(L.footer,360,4,204,22);
         register("workspaceStatusBtn",statusRect);
         box(statusRect,C.field,feedback.warning?C.warning:C.success,7);
@@ -249,7 +249,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
             radio(r.radio,at(24,y,20,22),p.rescaleMode===r.mode);
             caption(r.label,50,y+11,12);
             const d=controller.calculateScalingPreview(r.mode);
-            text(d?Math.round(d.width)+" × "+Math.round(d.height):"—",575*s,py+(y+11)*s,12,C.success,550,"right");
+            text(d?Math.round(d.width)+" × "+Math.round(d.height):"—",575*s,py+(y+11)*s,12,C.text,550,"right");
             if(r.dropdown)field(r.dropdown,at(50,y+24,350,25),p.targetResolution+"p",{arrow:true});
             else slider(r.slider,at(50,y+24,350,25),r.v,r.min,r.max);
             field(r.value,at(410,y+24,90,25),r.display);
@@ -271,7 +271,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         ];
         rules.forEach(([btn,checkKey,icon,name,on],i)=>{
             const r=at(25,57+i*39,550,34),disabled=isManualControlDisabled(btn,p);
-            box(r,C.field,hovered(btn)?C.focus:C.border,6);
+            box(r,C.field,hovered(btn)?C.focus:C.border,C.radius);
             register(btn,{x:r.x,y:r.y,w:r.w-48*s,h:r.h});glyph(icon,r.x+17*s,r.y+r.h/2,15,disabled?C.disabled:C.muted);
             text(name,r.x+34*s,r.y+r.h/2,12,disabled?C.disabled:C.text,500);
             check(checkKey,{x:r.x+r.w-45*s,y:r.y,w:45*s,h:r.h},on,disabled);
@@ -282,11 +282,11 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
 
     box(L.footer,C.panel,C.border,C.nodeRadius);
     const fy=L.footer.y+L.footer.h/2;
-    glyph("image",27*s,fy,15);text("Output:",43*s,fy,11,C.text,650);text(factor.toFixed(2)+"×",97*s,fy,12,C.success,700,"left",45*s);text("(rescale)",145*s,fy,10,C.muted);
+    glyph("image",27*s,fy,15);text("Output:",43*s,fy,11,C.text,650);text(factor.toFixed(2)+"×",97*s,fy,12,C.text,700,"left",45*s);text("(rescale)",145*s,fy,10,C.muted);
     line(218*s,L.footer.y+8*s,218*s,L.footer.y+L.footer.h-8*s);
     const status=workspaceStatus(p);
     glyph("bolt",236*s,fy,17);text("Automation:",250*s,fy,11,C.text,650);
-    text(status.auto,337*s,fy,10,p.autoDetect?C.success:C.muted,500,"left",165*s);
+    text(status.auto,337*s,fy,10,p.autoDetect?C.text:C.muted,500,"left",165*s);
     chip(null,{x:508*s,y:L.footer.y+9*s,w:69*s,h:24*s},statusInfo.footer,statusInfo.green);
     ctx.restore();
     return L;

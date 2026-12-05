@@ -16,16 +16,20 @@ export function resolveCanvasTheme(ctx, element = ctx?.canvas) {
     const muted=color("WIDGET_SECONDARY_TEXT_COLOR",["--node-foreground","--muted-foreground","--descrip-text"],"#999");
     const disabled=color("WIDGET_DISABLED_TEXT_COLOR",["--node-widget-disabled","--muted-foreground","--descrip-text"],"#666");
     const border=color("WIDGET_OUTLINE_COLOR",["--node-border","--border","--border-color"],"#666");
-    const surface=css("--node","--component-node-background","--secondary")||host.NODE_DEFAULT_BGCOLOR||"#353535";
+    const surface=color("NODE_DEFAULT_BGCOLOR",["--node","--component-node-background","--secondary"],"#353535");
     const hover=css("--accent","--component-node-widget-background-hovered","--content-hover-bg")||border;
     const accent=css("--primary","--primary-bg")||text;
     const success=css("--success")||text, warning=css("--warning","--error-text")||text;
     const fontFamily=(vue?style?.fontFamily:host.DEFAULT_FONT)||style?.fontFamily||host.DEFAULT_FONT||"Inter, sans-serif";
-    const px=raw=>/^\d+(\.\d+)?px$/.test(raw??"")?parseFloat(raw):undefined;
+    const px=raw=>{
+        if(/^\d+(\.\d+)?px$/.test(raw??""))return parseFloat(raw);
+        if(/^\d+(\.\d+)?rem$/.test(raw??""))return parseFloat(raw)*(parseFloat(doc?.defaultView?.getComputedStyle?.(doc.documentElement)?.fontSize)||16);
+        return undefined;
+    };
     const radius=px(css("--node-widget-radius"))??(vue?6:10);
     const nodeRadius=px(css("--node-radius"))??8;
     return {
-        surface, inset:field, control:field, field, fieldBottom:field, panel:surface,
+        surface, inset:field, control:field, field, fieldBottom:field, panel:null,
         hover, active:hover, border, divider:border, text, muted, disabled,
         accent, success, warning, fontFamily, radius, nodeRadius,
         font:"12px "+fontFamily, small:"11px "+fontFamily, label:"600 12px "+fontFamily,

@@ -273,6 +273,27 @@ try {
         return {help,numeric};
     });
     assert.deepEqual(dialogs,{help:true,numeric:true});
+    // Exercise both host token families without changing geometry.
+    const themeCheck=await page.evaluate(async()=>{
+        const {resolveCanvasTheme}=await import("/js/drawing/canvas_theme.js");
+        const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
+        const root=document.documentElement;
+        root.style.setProperty("--input","#e3e9ee");
+        root.style.setProperty("--foreground","#152334");
+        root.style.setProperty("--primary","#345789");
+        root.style.setProperty("--node-widget-radius","3px");
+        root.style.fontFamily="monospace";
+        Object.assign(LiteGraph,{vueNodesMode:false,WIDGET_BGCOLOR:"#123456",WIDGET_TEXT_COLOR:"#cdefff",DEFAULT_FONT:"serif"});
+        const classic=resolveCanvasTheme(ctx);
+        LiteGraph.vueNodesMode=true;
+        const vue=resolveCanvasTheme(ctx);
+        root.style.setProperty("--input","#fafafa");
+        const changed=resolveCanvasTheme(ctx);
+        ctrl.node.properties.mode="Manual";
+        render();
+        return {classic:[classic.field,classic.text,classic.fontFamily],vue:[vue.field,vue.text,vue.accent,vue.radius],changed:changed.field};
+    });
+    assert.deepEqual(themeCheck,{classic:["#123456","#cdefff","serif"],vue:["#e3e9ee","#152334","#345789",3],changed:"#fafafa"});
     assert.deepEqual(errors,[]);
     console.log("Chromium: all tabs, stable geometry, 25 aspect ratios, 0.1–30 MP, independent format, lock, swap, drag, keyboard and zoom passed.");
 } finally {

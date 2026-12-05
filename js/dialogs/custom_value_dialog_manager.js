@@ -100,10 +100,10 @@ export class CustomValueDialogManager {
             `,
             dialogStyle: `
                 position: fixed;
-                background: #2a2a2a;
-                border: 2px solid #555; border-radius: 8px; padding: 20px;
+                background: var(--popover, var(--comfy-menu-bg, #222)); color: var(--foreground, var(--fg-color, #ddd));
+                border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-radius, 8px); padding: 20px;
                 box-shadow: 0 8px 32px rgba(0,0,0,0.8); z-index: 10000;
-                font-family: Arial, sans-serif; min-width: 280px;
+                font-family: inherit; min-width: 280px;
             `,
             onClose: () => {
                 this.customInputDialog = null;
@@ -127,17 +127,17 @@ export class CustomValueDialogManager {
         // Create dialog content
         const inputStep = integerOnly ? '1' : '0.01';
         dialog.innerHTML = `
-            <div style="color: #fff; font-size: 16px; font-weight: bold; margin-bottom: 15px; text-align: center;">Set Custom ${valueType}</div>
+            <div style="color: var(--foreground, var(--input-text, #ddd)); font-size: 16px; font-weight: bold; margin-bottom: 15px; text-align: center;">Set Custom ${valueType}</div>
             <div style="margin-bottom: 10px;">
-                <label style="color: #ccc; font-size: 12px; display: block; margin-bottom: 5px;">Current: ${this.formatValueForDisplay(currentValue, valueType)}</label>
+                <label style="color: var(--muted-foreground, var(--descrip-text, #999)); font-size: 12px; display: block; margin-bottom: 5px;">Current: ${this.formatValueForDisplay(currentValue, valueType)}</label>
             <input type="${valueType === 'Scale Factor' ? 'text' : 'number'}" id="customValueInput" value="${currentValue}" step="${inputStep}" min="${minValue}"
-                       style="width: 100%; padding: 8px; border: 1px solid #555; border-radius: 4px; background: #333; color: #fff; font-size: 14px; box-sizing: border-box;">
+                       style="width: 100%; padding: 8px; border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--input, var(--comfy-input-bg, #222)); color: var(--foreground, var(--input-text, #ddd)); font-size: 14px; box-sizing: border-box;">
             </div>
-            <div id="validationMessage" style="color: #f55; font-size: 11px; margin-bottom: 5px; min-height: 15px;"></div>
-            <div id="infoMessage" style="color: #999; font-size: 11px; margin-bottom: 10px; min-height: 15px; text-align: center;"></div>
+            <div id="validationMessage" style="color: var(--destructive, var(--error-text, #f55)); font-size: 11px; margin-bottom: 5px; min-height: 15px;"></div>
+            <div id="infoMessage" style="color: var(--muted-foreground, var(--descrip-text, #999)); font-size: 11px; margin-bottom: 10px; min-height: 15px; text-align: center;"></div>
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                <button id="cancelBtn" style="padding: 8px 16px; border: 1px solid #555; border-radius: 4px; background: #444; color: #ccc; cursor: pointer; font-size: 12px;">Cancel</button>
-                <button id="applyBtn" style="padding: 8px 16px; border: 1px solid #5af; border-radius: 4px; background: #5af; color: #fff; cursor: pointer; font-size: 12px;">Apply</button>
+                <button id="cancelBtn" style="padding: 8px 16px; border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--secondary, var(--comfy-menu-secondary-bg, #333)); color: var(--muted-foreground, var(--descrip-text, #999)); cursor: pointer; font-size: 12px;">Cancel</button>
+                <button id="applyBtn" style="padding: 8px 16px; border: 1px solid var(--primary, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--input, var(--comfy-input-bg, #222)); color: var(--foreground, var(--input-text, #ddd)); cursor: pointer; font-size: 12px;">Apply</button>
             </div>
         `;
         

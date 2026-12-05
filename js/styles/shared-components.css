@@ -52,7 +52,7 @@
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-lg);
     z-index: var(--z-dialog);
-    font-family: Arial, sans-serif;
+    font-family: inherit;
 }
 
 /* Centered dialogs */
