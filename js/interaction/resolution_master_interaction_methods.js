@@ -21,7 +21,7 @@ export const interactionMethods = {
         const relY = e.canvasY - node.pos[1];
 
         for(const [key,axis] of [["formatHandleX","x"],["formatHandleY","y"],["formatHandleLeft","x"],["formatHandleBottom","y"]]){
-            if(this.controls[key]&&this.isPointInControl(relX,relY,this.controls[key]))return this.beginFormatDrag(axis);
+            if(this.controls[key]&&this.isPointInControl(relX,relY,this.controls[key]))return this.beginFormatDrag(axis,relX,relY);
         }
 
         for (const key in this.controls) {
@@ -185,45 +185,12 @@ export const interactionMethods = {
                     <button type="button" data-close aria-label="Close" style="width:50px; height:50px; border-radius:9px; border:1px solid rgba(210,220,235,0.25); background:linear-gradient(180deg, rgba(80,80,80,0.85), rgba(45,45,45,0.9)); color:#eee; cursor:pointer; font-size:28px; line-height:1; box-shadow:inset 0 1px 0 rgba(255,255,255,0.08), 0 8px 18px rgba(0,0,0,0.35);">&times;</button>
                 </div>
 
-                <section style="margin-bottom:30px;">
-                    <div style="display:grid; grid-template-columns:26px minmax(0, 1fr); align-items:center; column-gap:10px; margin-bottom:14px; color:#d9d9d9;">
-                        <span style="display:flex; align-items:center; justify-content:center; width:26px; color:#bfc3c7;">${inlineSvgIcons.keyboard}</span>
-                        <div style="font-size:24px; line-height:1.2; font-weight:800; color:#e4e4e4;">2D Canvas Shortcuts</div>
-                    </div>
-                    <div style="border:1px solid rgba(210,220,235,0.16); border-radius:8px; overflow:hidden; background:rgba(10,10,10,0.17);">
-                        <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:center; min-height:60px; border-bottom:1px solid rgba(210,220,235,0.12);">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:10px 24px;">
-                                <span style="display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">${inlineSvgIcons.mouse}<span>Drag</span></span>
-                            </div>
-                            <div style="padding:10px 22px; color:#e2e2e2; font-size:18px; line-height:1.35; border-left:1px solid rgba(210,220,235,0.08);">Set width and height</div>
-                        </div>
-                        <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:center; min-height:60px; border-bottom:1px solid rgba(210,220,235,0.12);">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:10px 24px;">
-                                <span style="display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">Shift</span>
-                                <span style="color:#f0f0f0; font-weight:700;">+</span>
-                                <span style="display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">${inlineSvgIcons.mouse}<span>Drag</span></span>
-                            </div>
-                            <div style="padding:10px 22px; color:#e2e2e2; font-size:18px; line-height:1.35; border-left:1px solid rgba(210,220,235,0.08);">Keep aspect ratio</div>
-                        </div>
-                        <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:center; min-height:60px; border-bottom:1px solid rgba(210,220,235,0.12);">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:10px 24px;">
-                                <span style="display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">Ctrl</span>
-                                <span style="color:#f0f0f0; font-weight:700;">+</span>
-                                <span style="display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">${inlineSvgIcons.mouse}<span>Drag</span></span>
-                            </div>
-                            <div style="padding:10px 22px; color:#e2e2e2; font-size:18px; line-height:1.35; border-left:1px solid rgba(210,220,235,0.08);">Disable canvas snap (when host passes Ctrl; otherwise use menu)</div>
-                        </div>
-                        <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:center; min-height:60px;">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:10px 24px;">
-                                <span style="display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">Ctrl</span>
-                                <span style="color:#f0f0f0; font-weight:700;">+</span>
-                                <span style="display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">Shift</span>
-                                <span style="color:#f0f0f0; font-weight:700;">+</span>
-                                <span style="display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">${inlineSvgIcons.mouse}<span>Drag</span></span>
-                            </div>
-                            <div style="padding:10px 22px; color:#e2e2e2; font-size:18px; line-height:1.35; border-left:1px solid rgba(210,220,235,0.08);">Keep aspect ratio with canvas snap disabled (when host passes Ctrl)</div>
-                        </div>
-                    </div>
+                <section style="margin-bottom:30px;font-size:18px;line-height:1.55;">
+                    <h2>Format editor</h2>
+                    <p>Drag any colored handle to change only the requested aspect ratio. Choose Landscape or Portrait pills, Custom for a numeric ratio, or Swap to rotate the format.</p>
+                    <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the longer edge when possible. The Resolution tab sets 0.1–30 MP. Actual integer dimensions may differ because of alignment.</p>
+                    <p>Scaling controls the separate rescale factor. Apply explicitly changes base dimensions. Automation and exact presets may replace the base dimensions.</p>
+                    <p>Use Tab to focus controls and Enter or Space to activate them; use arrow keys to adjust sliders.</p>
                 </section>
 
                 <section>
@@ -365,7 +332,7 @@ export const interactionMethods = {
         const sliderConfig = {
             snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
             scaleSlider: { prop: 'upscaleValue', min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step, updateOn: 'manual' },
-            megapixelsSlider: { prop: 'targetMegapixels', min: MP_MIN, max: MP_MAX, step: 0.1, updateOn: 'megapixels' },
+            megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step, updateOn: 'megapixels' },
             widthSlider: { prop: 'valueX', min: props.manual_slider_min_w, max: props.manual_slider_max_w, step: props.manual_slider_step_w },
             heightSlider: { prop: 'valueY', min: props.manual_slider_min_h, max: props.manual_slider_max_h, step: props.manual_slider_step_h }
         };
@@ -395,55 +362,20 @@ export const interactionMethods = {
         this.requestCanvasUpdate(true);
     },
 
-    showPresetSelector(e, mode) {
-        const props = this.node.properties;
-        const allPresets = this.getAllPresets();
-        const presets = allPresets[props.selectedCategory];
-        if (!presets) return;
-
-        const commonCallback = (presetName) => {
-            this.applyPreset(props.selectedCategory, presetName);
-        };
-
-        const commonModeChange = (newMode) => {
-            props.preset_selector_mode = newMode;
-            this.showPresetSelector(e, newMode);
-        };
-
-        if (mode === 'list') {
-            const presetItems = Object.entries(presets)
-                .filter(([name, dims]) => !dims.isHidden)
-                .map(([name, dims]) => {
-                    const isCustom = this.customPresetsManager.isCustomPreset(props.selectedCategory, name);
-                    return {
-                        text: `${name} (${dims.width}\u00d7${dims.height})`,
-                        isCustom: isCustom
-                    };
-                });
-
-            this.searchableDropdown.show(presetItems, {
-                event: e,
-                title: 'Select Preset',
-                currentMode: 'list',
-                initialExpanded: props.dropdown_preset_expanded || false,
-                onExpandedChange: (isExpanded) => {
-                    props.dropdown_preset_expanded = isExpanded;
-                },
-                callback: (selectedItem) => {
-                    const presetName = selectedItem.replace(/\s*\([^)]*\)$/, '');
-                    commonCallback(presetName);
-                },
-                onModeChange: () => commonModeChange('visual')
-            });
-        } else {
-            this.aspectRatioSelector.show(presets, {
-                event: e,
-                selectedPreset: props.selectedPreset,
-                currentMode: 'visual',
-                callback: commonCallback,
-                onModeChange: () => commonModeChange('list')
-            });
-        }
+    showPresetSelector(e) {
+        const p=this.node.properties,category=p.selectedCategory;
+        const presets=this.getAllPresets()[category];
+        if(!presets)return;
+        const names=new Map();
+        const items=Object.entries(presets).filter(([,dims])=>!dims.isHidden).map(([name,dims])=>{
+            const text=name+" ("+dims.width+"×"+dims.height+")";
+            names.set(text,name);
+            return {text,isCustom:this.customPresetsManager.isCustomPreset(category,name)};
+        });
+        this.searchableDropdown.show(items,{event:e,title:"Select exact resolution preset",initialExpanded:p.dropdown_preset_expanded||false,
+            onExpandedChange:v=>{p.dropdown_preset_expanded=v;},
+            callback:value=>{const name=names.get(value);if(name&&p.selectedCategory===category)this.applyPreset(category,name);}
+        });
     },
 
     showLatentTypeSelector(e) {
@@ -510,8 +442,7 @@ export const interactionMethods = {
                 this.requestCanvasUpdate(true);
             };
         } else if (dropdownName === 'presetDropdown' && props.selectedCategory) {
-            const selectorMode = props.preset_selector_mode || 'visual';
-            this.showPresetSelector(e, selectorMode);
+            this.showPresetSelector(e);
             return;
         } else if (dropdownName === 'resolutionDropdown') {
             items = this.resolutions;

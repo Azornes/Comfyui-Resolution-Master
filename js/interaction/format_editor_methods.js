@@ -51,17 +51,30 @@ export const formatEditorMethods = {
         this.formatDrag=null;
         this.requestCanvasUpdate(true);
     },
-    beginFormatDrag(axis){
+    beginFormatDrag(axis,x,y){
         if(!this.formatGeometry)return false;
         this.activeDrag="format";
-        this.formatDrag={axis,frame:{...this.formatGeometry.frame},plot:{...this.formatGeometry.plot},state:this.getFormatState()};
+        const {frame,plot}=this.formatGeometry;
+        const cx=plot.x+plot.w/2,cy=plot.y+plot.h/2;
+        this.formatDrag={axis,frame:{...frame},plot:{...plot},state:this.getFormatState(),x,y,side:axis==="x"?(x>=cx?1:-1):(y>=cy?1:-1),moved:false};
         return true;
     },
     moveFormatDrag(x,y){
         const drag=this.formatDrag;
         if(!drag)return;
-        const ratio=ratioFromDrag(drag.axis,drag.frame,drag.plot,x,y);
-        // Use the initial budget/long edge throughout one gesture; no rounding drift.
-        if(Math.abs(ratio/this.getFormatState().ratio-1)>1e-8)this.applyFormat(ratio,targetForRatio(drag.state,ratio));
+        const delta=drag.axis==="x"?x-drag.x:y-drag.y;
+        if(!drag.moved&&Math.abs(delta)<2)return;
+        drag.moved=true;
+        const {plot,frame,state,side}=drag;
+        if(Math.abs(delta)<0.5){
+            this.setDimensions(state.width,state.height,{formatIntent:{ratio:state.ratio,targetMP:state.targetMP}});
+            return;
+        }
+        const cx=plot.x+plot.w/2,cy=plot.y+plot.h/2;
+        const px=drag.axis==="x"?cx+side*Math.max(0.5,frame.w/2+side*delta):cx;
+        const py=drag.axis==="y"?cy+side*Math.max(0.5,frame.h/2+side*delta):cy;
+        const ratio=ratioFromDrag(drag.axis,frame,plot,px,py);
+        // Fixed gesture origin prevents cumulative rounding drift.
+        if(Math.abs(ratio/this.getFormatState().ratio-1)>1e-8)this.applyFormat(ratio,targetForRatio(state,ratio));
     }
 };

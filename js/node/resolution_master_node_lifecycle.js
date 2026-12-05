@@ -136,7 +136,7 @@ export const nodeLifecycleMethods = {
         if(w!==p.valueX||h!==p.valueY){p.formatRatio=null;p.baseTargetMegapixels=null;}
         p.valueX=w;p.valueY=h;
         // Old saved slider limits are migrated to the new supported range.
-        p.megapixels_slider_min=.1;p.megapixels_slider_max=30;p.megapixels_slider_step=.1;
+        if(p.megapixels_slider_min===.5&&p.megapixels_slider_max===6){p.megapixels_slider_min=.1;p.megapixels_slider_max=30;}
         p.base_mp_min=.1;p.base_mp_max=30;p.base_mp_step=.1;
         if(this.autoDetectSourceWidget?.value!=null)p.autoDetectSource=this.autoDetectSourceWidget.value;
         if(this.autoDetectWidthWidget?.value!=null)p.autoDetectWidth=this.autoDetectWidthWidget.value;

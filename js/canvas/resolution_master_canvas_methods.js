@@ -137,11 +137,11 @@ export const canvasMethods = {
             [width,height]=normalized;
             this.cancelBackendCalculation?.();
             const p=this.node.properties;
-            if(p.aspectLock&&!options.keepAspectLock&&width>0&&height>0)p.aspectLockRatio=width/height;
             // Explicit format operations carry intent; all other dimension producers
             // (including backend automation and exact presets) establish fresh intent.
             p.formatRatio=options.formatIntent?.ratio??width/height;
             p.baseTargetMegapixels=options.formatIntent?.targetMP??width*height/1e6;
+            if(options.formatIntent&&(width!==p.valueX||height!==p.valueY))p.selectedPreset=null;
             if(p.aspectLock&&!options.keepAspectLock)p.aspectLockRatio=p.formatRatio;
             this.node.properties.valueX = width;
             this.node.properties.valueY = height;

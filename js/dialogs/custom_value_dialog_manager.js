@@ -148,6 +148,7 @@ export class CustomValueDialogManager {
         const cancelBtn = dialog.querySelector('#cancelBtn');
         const applyBtn = dialog.querySelector('#applyBtn');
         
+        if(valueType==="Base Megapixels")infoMsg.textContent="Supported target: 0.1–30 MP (0.1 MP steps).";
         if (valueType === 'Scale Factor') {
             infoMsg.textContent = 'Tip: Use /2 for 0.5x, /4 for 0.25x, etc.';
         }
@@ -198,6 +199,9 @@ export class CustomValueDialogManager {
                 validationMsg.textContent = errorMsg;
                 applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
                 return false;
+            } else if (!Number.isFinite(value)||(valueType==="Base Megapixels"&&value>30)) {
+                validationMsg.textContent=valueType==="Base Megapixels"?"Value must be ≤ 30 MP":"Enter a finite value";
+                applyBtn.disabled=true;applyBtn.style.opacity="0.5";return false;
             } else if (integerOnly && !Number.isInteger(value)) {
                 validationMsg.textContent = 'Value must be a whole number';
                 applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
@@ -297,7 +301,7 @@ export class CustomValueDialogManager {
                 }
             }
         } else if (propertyName === 'targetMegapixels') {
-            props.targetMegapixels = Math.max(0.1,Math.min(30,value));
+            props.targetMegapixels = value;
             if (props.rescaleMode === 'megapixels') {
                 this.rm.updateRescaleValue();
             }
@@ -340,7 +344,7 @@ export class CustomValueDialogManager {
             return value.toFixed(1) + 'x';
         } else if (valueType === 'Resolution Scale') {
             return '×' + value.toFixed(2);
-        } else if (valueType === 'Megapixels') {
+        } else if (valueType === 'Megapixels' || valueType==='Base Megapixels') {
             return value.toFixed(1) + 'MP';
         } else if (valueType === 'Width' || valueType === 'Height') {
             return value.toString() + 'px';

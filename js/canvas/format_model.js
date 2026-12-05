@@ -55,7 +55,7 @@ export function solveFormat(ratio,targetMP,step){
 export function targetForRatio(state,ratio){
     if(state.locked)return state.targetMP;
     const edge=Math.max(state.width,state.height);
-    return edge*edge*Math.min(ratio,1/ratio)/1e6;
+    return clamp(edge*edge*Math.min(ratio,1/ratio)/1e6,MP_MIN,MP_MAX);
 }
 export function normalizeTargetMP(value){
     const n=Number(value);

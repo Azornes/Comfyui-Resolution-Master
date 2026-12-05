@@ -136,7 +136,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     const rows=[
         ["↔","Width",width,C.width,"widthValueArea"],
         ["↕","Height",height,C.height,"heightValueArea"],
-        ["⌑","Ratio",ratioLabel(state.ratio),C.muted,"formatCustomBtn"],
+        ["⌑","Ratio",ratioLabel(state.ratio),C.muted,null],
         ["▧","Size",state.actualMP.toFixed(2)+" MP",C.muted,null],
         ["↗","Output",factor.toFixed(2)+"×",C.green,null],
         ["▱","Batch",batch,C.muted,"batchSizeValueArea"],
@@ -161,6 +161,9 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     pill("format_1:1",rect(146,fy0+3,52,19),"1:1",Math.abs(state.ratio-1)<1e-6);
     pill("formatCustomBtn",rect(205,fy0+3,66,19),"Custom");
     pill("swapBtn",rect(278,fy0+3,75,19),"⇄  Swap");
+    const lock=rect(360,fy0+3,105,19);
+    pill("megapixelLockBtn",lock,state.locked?"MP locked":"MP unlocked",state.locked);
+    glyph(state.locked?"lock":"unlock",lock.x+10*s,lock.y+lock.h/2,10,state.locked?C.blue:C.muted);
     text(state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square",575*s,startY+(fy0+12)*s,10,C.muted,500,"right");
     FORMAT_GROUPS.forEach((g,i)=>{
         const y=fy0+28+i*29;
@@ -175,7 +178,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         box(r,id===tab?C.active:C.fieldBottom,id===tab?C.blue:C.border,6,id===tab?1.3:1);
         text(id[0].toUpperCase()+id.slice(1),r.x+r.w/2,r.y+r.h/2,13,id===tab?C.text:C.muted,id===tab?650:500,"center");
     });
-    box(L.panel,gradient(L.panel,C.panelBottom),C.border,8);
+    box(L.panel,gradient(L.panel,C.panel,C.panelBottom),C.border,8);
     panelControl=true;
     const py=449+extra;
     const at=(x,y,w,h)=>rect(x,py+y,w,h);
@@ -183,9 +186,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
     if(tab==="resolution"){
         caption("Target megapixels",25,16,13);
         field("baseMPValueArea",at(25,31,118,30),Number(state.targetMP.toFixed(2))+" MP");
-        const lock=at(150,31,36,30);button("megapixelLockBtn",lock,"",{active:state.locked});
-        glyph(state.locked?"lock":"unlock",lock.x+lock.w/2,lock.y+lock.h/2,17,state.locked?C.blue:C.muted);
-        caption(state.locked?"Locked pixel budget":"Unlocked · keep long edge",195,46,11);
+        caption(state.locked?"Locked pixel budget · changing format keeps target MP":"Unlocked · changing format keeps long edge",155,46,11);
         [0.1,1,2,4,8,16,20,30].forEach((n,i)=>pill("baseMP_"+n,at(25+i*69,72,65,25),n+" MP",Math.abs(state.targetMP-n)<.005));
         slider("baseMPSlider",at(25,105,550,22),state.targetMP,MP_MIN,MP_MAX);
         caption("0.1 MP",25,130,10);text("30 MP",575*s,startY+(py+130)*s,10,C.muted,400,"right");
@@ -206,7 +207,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0)
         const list=[
             {radio:"upscaleRadio",btn:"scaleBtn",slider:"scaleSlider",value:"scaleValueArea",label:"Multiplier",mode:"manual",v:p.upscaleValue,min:p.scaling_slider_min,max:p.scaling_slider_max,display:Number(p.upscaleValue||0).toFixed(2)+"×"},
             {radio:"resolutionRadio",btn:"resolutionBtn",dropdown:"resolutionDropdown",value:"resolutionValueArea",label:"Target resolution (16:9 equivalent)",mode:"resolution",display:"× "+Number(controller.calculateScaleFactor("resolution")).toFixed(2)},
-            {radio:"megapixelsRadio",btn:"megapixelsBtn",slider:"megapixelsSlider",value:"megapixelsValueArea",label:"Target megapixels",mode:"megapixels",v:p.targetMegapixels,min:MP_MIN,max:MP_MAX,display:Number(p.targetMegapixels||0).toFixed(2)+" MP"}
+            {radio:"megapixelsRadio",btn:"megapixelsBtn",slider:"megapixelsSlider",value:"megapixelsValueArea",label:"Target megapixels",mode:"megapixels",v:p.targetMegapixels,min:p.megapixels_slider_min,max:p.megapixels_slider_max,display:Number(p.targetMegapixels||0).toFixed(2)+" MP"}
         ];
         list.forEach((r,i)=>{
             const y=34+i*55;

@@ -6,21 +6,15 @@ mock.module("../../js/utils/icon_utils.js",{namedExports:{inlineSvgIcons:{}}});
 const {interactionMethods}=await import("../../js/interaction/resolution_master_interaction_methods.js");
 const {nodeLifecycleMethods}=await import("../../js/node/resolution_master_node_lifecycle.js");
 
-test("owner reference geometry keeps plot, metrics, three cards and footer together at all supported widths",()=>{
+test("format-first geometry keeps the editor, two ratio rows, tabs and one stable content area",()=>{
     for(const width of [REFERENCE_MIN_WIDTH,REFERENCE_WIDTH,720]){
         const l=referenceLayout(width,32);
-        assert.equal(l.cards.length,3);
-        assert.equal(l.plot.y,l.metrics.y);
-        assert.equal(l.plot.h,l.metrics.h);
+        assert.equal(l.plot.y,l.metrics.y);assert.equal(l.plot.h,l.metrics.h);
         assert.ok(l.plot.x+l.plot.w<l.metrics.x);
-        assert.ok(l.plot.y+l.plot.h<l.cards[0].y);
-        for(let i=0;i<3;i++){
-            const c=l.cards[i];
-            assert.equal(c.y,l.cards[0].y);assert.equal(c.h,l.cards[0].h);
-            assert.ok(c.x>=0&&c.x+c.w<=width);
-            if(i)assert.ok(l.cards[i-1].x+l.cards[i-1].w<c.x);
-        }
-        assert.ok(l.cards[2].y+l.cards[2].h<l.footer.y);
+        assert.ok(l.plot.y+l.plot.h<l.formats.y);
+        assert.ok(l.formats.y+l.formats.h<l.tabs.y);
+        assert.ok(l.tabs.y+l.tabs.h<l.panel.y);
+        assert.ok(l.panel.y+l.panel.h<l.footer.y);
         assert.ok(l.footer.y+l.footer.h<referenceMinimumHeight(width,32));
         const stretched=referenceLayout(width,32,100);
         assert.ok(Math.abs(stretched.plot.h-l.plot.h-100)<1e-8);

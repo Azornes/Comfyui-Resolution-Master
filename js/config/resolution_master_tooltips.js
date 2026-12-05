@@ -52,7 +52,15 @@ export const tooltips = {
     compactHelpBtn: "Open shortcuts and the project link.",
     
     // Reference workspace
-    aspectLockBtn: "Lock the aspect ratio for manual dimension edits and frame dragging.",
+    aspectLockBtn: "Keep the aspect ratio during numeric width/height edits only.",
+    megapixelLockBtn: "Keep the requested pixel budget when changing the aspect ratio. Unlocked keeps the long edge.",
+    baseMPValueArea: "Enter the base resolution target (0.1–30 MP). This does not change the scaling target.",
+    baseMPSlider: "Adjust the base pixel count independently of aspect ratio.",
+    formatCustomBtn: "Enter a custom aspect ratio, for example 5:4.",
+    formatHandleX: "Drag horizontally to change aspect ratio.",
+    formatHandleLeft: "Drag horizontally to change aspect ratio.",
+    formatHandleY: "Drag vertically to change aspect ratio.",
+    formatHandleBottom: "Drag vertically to change aspect ratio.",
     snapStepDropdown: "Choose the snap step or apply snapping now.",
     menuBtn: "Open preset management, model rules, focus mode and help.",
     baseWidthValueArea: "Edit width.",

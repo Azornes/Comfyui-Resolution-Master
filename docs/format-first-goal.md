@@ -17,3 +17,6 @@ This supersedes only the layout and frame semantics of the previous reference; p
 
 ## Review M01 (planning)
 Existing Standard category has 17 named ratios, including uncommon portrait formats; a symmetric pair catalogue covers these and their inverses. Existing targetMegapixels is the *rescale* output target, so reusing it for base size would cause a regression. The existing DOM widget is the host boundary and must remain intact. Existing pixel-coordinate frame is incompatible with the new semantics and will be replaced, not extended.
+
+## M02 review
+Renderer and interaction entry points were rewritten. Separate base target and scaling target, persistent MP lock, normalized frame, exact-size list and two rows of format pills, single stable tab content area. First CI revealed three expected stale test contracts (old geometry, fixed height, slider precision) and one real paint defect (missing gradient stop). Corrected the gradient, preserved configured scaling precision, made lock persistent above the tabs, fixed drag origin and zero-movement behavior, removed visual aspect picker from the exact preset selector, updated help/tooltips. New browser and host assertions follow in M03; full host verification is still open.
