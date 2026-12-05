@@ -147,6 +147,25 @@ export const interactionMethods = {
         actions[buttonName]?.();
     },
 
+    showWorkspaceStatus() {
+        this.closeWorkspaceStatus();
+        if(typeof document==="undefined"||!this.workspaceFeedback)return;
+        const dialog=document.createElement("dialog");
+        dialog.setAttribute("aria-label","Resolution Master status");
+        dialog.style.cssText="background:#22252f;color:#edf0f9;border:1px solid #8587ef;border-radius:10px;padding:20px;max-width:min(440px,90vw);font:14px Arial";
+        const title=document.createElement("h3");title.textContent="Workspace status";
+        const details=document.createElement("p");details.style.whiteSpace="pre-wrap";details.style.lineHeight="1.5";details.textContent=this.workspaceFeedback.details;
+        const close=document.createElement("button");close.textContent="Close";close.type="button";close.addEventListener("click",()=>this.closeWorkspaceStatus());
+        dialog.addEventListener("close",()=>{dialog.remove();if(this.workspaceStatusDialog===dialog)this.workspaceStatusDialog=null;});
+        dialog.addEventListener("keydown",event=>event.stopPropagation());
+        dialog.append(title,details,close);document.body.append(dialog);
+        this.workspaceStatusDialog=dialog;dialog.showModal();close.focus();
+    },
+    closeWorkspaceStatus() {
+        const dialog=this.workspaceStatusDialog;if(!dialog)return;
+        this.workspaceStatusDialog=null;dialog.close();dialog.remove();
+    },
+
     showHelpDialog() {
         this.closeHelpDialog();
 
@@ -309,16 +328,14 @@ export const interactionMethods = {
             ["Scaling / automation snap step",()=>this.showReferenceSnapMenu(e)],
             [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
             [this.isCompactWorkspace()||p.mode==="Manual Sliders"?"Show model info (Expand)":p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
-            ...(p.mode==="Manual Sliders"?[]:[[this.isCompactWorkspace()?"Expand workspace":"Compact workspace",()=>this.handleSectionHeaderClick("extraControlsHeader")]]),
+            ...(p.mode==="Manual Sliders"?[]:[[this.isCompactWorkspace()?"Expand workspace":"Compact workspace",()=>this.toggleWorkspaceView()]]),
             ...["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].filter(mode=>mode!==p.mode).map(mode=>["Mode: "+mode,()=>this.setWorkspaceMode(mode)]),
             ["Help",()=>this.showHelpDialog()]
         ]);
         this.searchableDropdown.show([...commands.keys()],{event:e,title:"Resolution Master",callback:value=>commands.get(value)?.()});
     },
 
-    handleSectionHeaderClick(headerKey) {
-        if(headerKey==="extraControlsHeader")this.setFocusMode(!this.isCompactWorkspace());
-    },
+    toggleWorkspaceView() { this.setFocusMode(!this.isCompactWorkspace()); },
 
     updateSliderValue(sliderName, x, w) {
         const props = this.node.properties;

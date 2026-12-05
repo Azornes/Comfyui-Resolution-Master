@@ -36,7 +36,7 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
     const active=c.activeFormatTab||"resolution",hasTabs=!!c.controls.tab_resolution;
     state.tablist.hidden=!hasTabs;
     for(const [tab,panel] of Object.entries(state.panels))panel.hidden=!hasTabs||tab!==active;
-    const notice=c.formatNotice||"";if(state.notice.textContent!==notice)state.notice.textContent=notice;
+    const notice=c.workspaceFeedback?.warning?c.workspaceFeedback.details:c.formatNotice||"";if(state.notice.textContent!==notice)state.notice.textContent=notice;
     for(const [key,rect] of Object.entries(c.controls)){
         const label=LABELS[key];if(!label)continue;
         let el=state.items.get(key);
@@ -78,6 +78,7 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
         const p=c.node.properties;
         el.style.left=((canvas.offsetLeft||0)+rect.x*sx)+"px";el.style.top=((canvas.offsetTop||0)+(rect.y+translateY)*sy)+"px";
         el.style.width=rect.w*sx+"px";el.style.height=rect.h*sy+"px";
+        if(key==="workspaceStatusBtn")el.setAttribute("aria-label","Workspace status details: "+(c.workspaceFeedback?.short||""));
         if(key==="compactToggleBtn"){
             const compact=c.isCompactWorkspace();
             el.setAttribute("aria-label",compact?"Expand workspace":"Compact workspace");

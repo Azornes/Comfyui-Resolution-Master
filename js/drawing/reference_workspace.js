@@ -1,5 +1,5 @@
 import { referenceLayout, PALETTE as C, latentLabel, REFERENCE_FONT } from "./reference_layout.js";
-import { referenceStatus } from "./reference_status.js";
+import { referenceStatus, workspaceFeedback } from "./reference_status.js";
 import { drawFormatFrame } from "./format_frame.js";
 import { formatState,FORMAT_GROUPS,parseRatio,ratioLabel,TABS,MP_MIN,MP_MAX,alignmentFor,mpPosition,formatErrors } from "../canvas/format_model.js";
 import { isManualControlDisabled, workspaceStatus } from "./section_layout.js";
@@ -31,7 +31,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     const node = controller.node, p = node.properties;
     const L = referenceLayout((controller.getWorkspaceSize?.()??node.size)[0], startY, extraHeight, compact), s = L.scale;
     const { rect } = L;
-    const extra = compact?0:Math.max(0,extraHeight) / s;
+    const within=L.within;
     const width = Number(controller.widthWidget?.value ?? p.valueX) || 0;
     const height = Number(controller.heightWidget?.value ?? p.valueY) || 0;
     const factor = Number(p.rescaleValue) || 0;
@@ -144,96 +144,101 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     });
     // The full catalogue is arranged in two matching rows. Square and
     // custom are separate; the arrow swaps width/height exactly.
-    const fy0=compact?268:310+extra;
+    const fr=(x,y,w,h)=>within(L.formats,x-13,y,w,h);
+    const fy0=L.formats.y;
     box(L.formats,gradient(L.formats,C.panel,C.panelBottom),C.border,8);
     const pill=(key,r,label,selected=false)=>{
         register(key,r);box(r,selected?C.active:C.fieldBottom,selected?C.blue:hovered(key)?C.lavender:C.border,14,selected?1.5:1);
         text(label,r.x+r.w/2,r.y+r.h/2,12,selected?C.text:C.muted,550,"center",r.w-5*s);
     };
-    text("Aspect ratio",24*s,startY+(fy0+17)*s,12,C.text,600);
-    pill("format_1:1",rect(146,fy0+3,52,27),"1:1",Math.abs(state.ratio-1)<1e-6);
-    pill("formatCustomBtn",rect(205,fy0+3,66,27),"Custom");
-    pill("swapBtn",rect(278,fy0+3,75,27),"⇄  Swap");
+    text("Aspect ratio",24*s,fy0+17*s,12,C.text,600);
+    pill("format_1:1",fr(146,3,52,27),"1:1",Math.abs(state.ratio-1)<1e-6);
+    pill("formatCustomBtn",fr(205,3,66,27),"Custom");
+    pill("swapBtn",fr(278,3,75,27),"⇄  Swap");
     function mpLock(lock){
         register("megapixelLockBtn",lock);
         box(lock,state.locked?"#213b34":C.fieldBottom,state.locked?C.green:C.border,14,1.4);
         glyph(state.locked?"lock":"unlock",lock.x+13*s,lock.y+lock.h/2,14,state.locked?C.green:C.muted);
         text(state.locked?"MP locked":"MP unlocked",lock.x+24*s,lock.y+lock.h/2,12,state.locked?C.green:C.text,600,"left",lock.w-27*s);
     }
-    if(!compact)mpLock(rect(360,fy0+3,112,27));
+    if(!compact)mpLock(fr(360,3,112,27));
     text(state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square",575*s,startY+(fy0+17)*s,11,C.muted,500,"right");
     FORMAT_GROUPS.forEach((g,i)=>{
-        const y=fy0+(compact?32:34)+i*(compact?28:36);
+        const y=(compact?32:34)+i*(compact?28:36);
         if(compact){
             const rw=i===0?18:12,rh=i===0?12:18;
-            box(rect(26+(18-rw)/2,y+(25-rh)/2,rw,rh),null,C.muted,2);
-        }else text(g.label,23*s,startY+(y+15)*s,11,C.muted,500);
-        g.ratios.forEach((ratio,j)=>pill("format_"+ratio,rect((compact?51:83)+j*(compact?43.9:41.7),y,compact?41.9:39.7,compact?25:30),ratio,Math.abs(parseRatio(ratio)/state.ratio-1)<1e-6));
+            box(fr(26+(18-rw)/2,y+(25-rh)/2,rw,rh),null,C.muted,2);
+        }else text(g.label,23*s,fy0+(y+15)*s,11,C.muted,500);
+        g.ratios.forEach((ratio,j)=>pill("format_"+ratio,fr((compact?51:83)+j*(compact?43.9:41.7),y,compact?41.9:39.7,compact?25:30),ratio,Math.abs(parseRatio(ratio)/state.ratio-1)<1e-6));
     });
 
-    const errors=formatErrors(width||1,height||1,state.ratio,state.targetMP);
     const step=alignmentFor(p,controller.latentTypeWidget?.value);
-    const misaligned=!step||width%step!==0||height%step!==0;
-    const warning=controller.formatNotice|| (errors.shape>.005||errors.area>.005||misaligned
-        ? "Actual "+ratioLabel(width/Math.max(1,height))+" · "+state.actualMP.toFixed(3)+" MP"+(misaligned?" · not aligned":" · rounded")
-        :null);
+    const feedback=workspaceFeedback(controller,width,height,state);
+    controller.workspaceFeedback=feedback;
+    const warning=controller.formatNotice|| (feedback.warning?feedback.details.split("\n").slice(1).join(" · "):null);
     // Shared field and nonlinear slider; compact omits only quick values and advanced options.
-    function drawBaseMP(y,short=false){
-        const at=(x,dy,w,h)=>rect(x,y+dy,w,h);
+    function drawBaseMP(region,short=false){
+        const y=region.y;
+        const at=(x,dy,w,h)=>within(region,x-13,dy,w,h);
         if(short){
             box(L.mp,gradient(L.mp,C.panel,C.panelBottom),C.border,8);
-            text("Target MP",25*s,startY+(y+16)*s,12,C.muted,600);
+            text("Target MP",25*s,y+16*s,12,C.muted,600);
             field("baseMPValueArea",at(104,4,94,24),Number(state.targetMP.toFixed(2))+" MP");
             mpLock(at(204,4,112,24));
             slider("baseMPSlider",at(25,32,550,18),state.targetMP,MP_MIN,MP_MAX);
-            text("0.1 MP",25*s,startY+(y+56)*s,10,C.muted);
-            text("4 MP",300*s,startY+(y+56)*s,10,C.muted,400,"center");
-            text("30 MP",575*s,startY+(y+56)*s,10,C.muted,400,"right");
+            text("0.1 MP",25*s,y+56*s,10,C.muted);
+            text("4 MP",300*s,y+56*s,10,C.muted,400,"center");
+            text("30 MP",575*s,y+56*s,10,C.muted,400,"right");
         }else{
-            text("Target megapixels",25*s,startY+(y+16)*s,13,C.muted);
+            text("Target megapixels",25*s,y+16*s,13,C.muted);
             field("baseMPValueArea",at(25,31,118,30),Number(state.targetMP.toFixed(2))+" MP");
-            text(state.locked?"Locked pixel budget · changing format keeps target MP":"Unlocked · changing format keeps long edge",155*s,startY+(y+46)*s,11,C.muted);
+            text(state.locked?"Locked pixel budget · changing format keeps target MP":"Unlocked · changing format keeps long edge",155*s,y+46*s,11,C.muted);
             [0.1,1,2,4,8,16,20,30].forEach((n,i)=>pill("baseMP_"+n,at(25+i*69,72,65,25),n+" MP",Math.abs(state.targetMP-n)<.005));
             slider("baseMPSlider",at(25,105,550,22),state.targetMP,MP_MIN,MP_MAX);
-            text("0.1 MP",25*s,startY+(y+130)*s,10,C.muted);
-            text("4 MP",300*s,startY+(y+130)*s,10,C.muted,400,"center");
-            text("30 MP",575*s,startY+(y+130)*s,10,C.muted,400,"right");
+            text("0.1 MP",25*s,y+130*s,10,C.muted);
+            text("4 MP",300*s,y+130*s,10,C.muted,400,"center");
+            text("30 MP",575*s,y+130*s,10,C.muted,400,"right");
         }
     }
     if(compact){
-        drawBaseMP(366,true);
+        drawBaseMP(L.mp,true);
         box(L.footer,gradient(L.footer,C.panel,C.panelBottom),C.border,8);
         const fy=L.footer.y+L.footer.h/2;
         glyph("bolt",27*s,fy,14);
         text("Auto",43*s,fy,11,C.muted,600);
-        toggle("autoDetectToggle",rect(77,439,34,20),p.autoDetect);
-        text(warning||workspaceStatus(p).auto,125*s,fy,11,warning?"#f1cf94":p.autoDetect?C.green:C.muted,500,"left",372*s);
-        chip(null,rect(508,438,69,22),warning&&statusInfo.green?"Check":statusInfo.footer,statusInfo.green&&!warning);
+        toggle("autoDetectToggle",within(L.footer,64,5,34,20),p.autoDetect);
+        const rules=feedback.auto.split(" · ").slice(1).join(" · ");
+        // Keep automation and warnings independently visible. The full message
+        // is readable in a details dialog and announced to assistive technology.
+        text(rules.length>32?rules.slice(0,29)+"…":rules,125*s,fy,11,p.autoDetect?C.green:C.muted,500,"left",235*s);
+        const statusRect=within(L.footer,360,4,204,22);
+        button("workspaceStatusBtn",statusRect,feedback.short+"  ·  Details",{active:feedback.warning});
         ctx.restore();
         return L;
     }
     box(L.feedback,warning?"#362d21":C.inset,warning?"#a88a53":C.border,7);
-    text(warning||"Drag handles · Shift: snap to preset  |  MP lock applies to format changes",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,warning?"#f1cf94":C.muted,500,"left",L.feedback.w-20*s);
+    if(warning){register("workspaceStatusBtn",L.feedback);text(feedback.short+" · "+feedback.details.split("\n")[1]+"  ·  Details",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,"#f1cf94",500,"left",L.feedback.w-20*s);}
+    else text("Drag handles · Shift: snap to preset  |  MP lock applies to format changes",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,C.muted,500,"left",L.feedback.w-20*s);
     box(L.tabs,C.inset,C.border,8);
     TABS.forEach((id,i)=>{
-        const r=rect(15+i*191,459+extra,189,30);
+        const r=within(L.tabs,2+i*191,2,189,30);
         register("tab_"+id,r);
         box(r,id===tab?C.active:C.fieldBottom,id===tab?C.blue:C.border,6,id===tab?1.3:1);
         text(id[0].toUpperCase()+id.slice(1),r.x+r.w/2,r.y+r.h/2,13,id===tab?C.text:C.muted,id===tab?650:500,"center");
     });
     box(L.panel,gradient(L.panel,C.panel,C.panelBottom),C.border,8);
     panelControl=true;
-    const py=497+extra;
-    const at=(x,y,w,h)=>rect(x,py+y,w,h);
-    const caption=(t,x,y,size=11)=>text(t,x*s,startY+(py+y)*s,size,C.muted);
+    const py=L.panel.y;
+    const at=(x,y,w,h)=>within(L.panel,x-13,y,w,h);
+    const caption=(t,x,y,size=11)=>text(t,x*s,py+y*s,size,C.muted);
     if(tab==="resolution"){
-        drawBaseMP(py);
+        drawBaseMP(L.panel);
         caption("Model profile",25,149);caption("Exact size preset",218,149);caption("Base alignment",436,149);
         field("categoryDropdown",at(25,161,185,28),p.selectedCategory||"Choose profile",{arrow:true});
         field("presetDropdown",at(218,161,210,28),p.selectedPreset||"Choose exact size",{arrow:true,disabled:!p.selectedCategory});
         field("baseAlignmentDropdown",at(436,161,139,28),p.baseAlignment? p.baseAlignment+" px":"Auto · "+step+" px",{arrow:true});
         caption("Actual output: "+width+" × "+height+"  ·  "+state.actualMP.toFixed(2)+" MP",25,207,12);
-        text("Actual · "+ratioLabel(width/Math.max(1,height)),575*s,startY+(py+207)*s,10,C.muted,500,"right");
+        text("Actual · "+ratioLabel(width/Math.max(1,height)),575*s,py+(207)*s,10,C.muted,500,"right");
         // Preserve the existing direct dimension lock as an explicit optional
         // control; this applies only to numeric dimension editing.
         check("aspectLockBtn",at(25,216,17,17),p.aspectLock);
@@ -250,7 +255,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
             radio(r.radio,at(24,y,20,22),p.rescaleMode===r.mode);
             caption(r.label,50,y+11,12);
             const d=controller.calculateScalingPreview(r.mode);
-            text(d?Math.round(d.width)+" × "+Math.round(d.height):"—",575*s,startY+(py+y+11)*s,12,C.green,550,"right");
+            text(d?Math.round(d.width)+" × "+Math.round(d.height):"—",575*s,py+(y+11)*s,12,C.green,550,"right");
             if(r.dropdown)field(r.dropdown,at(50,y+24,350,25),p.targetResolution+"p",{arrow:true});
             else slider(r.slider,at(50,y+24,350,25),r.v,r.min,r.max);
             field(r.value,at(410,y+24,90,25),r.display);
@@ -263,7 +268,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         caption("Detect connected image",25,20,13);
         toggle("autoDetectToggle",at(232,9,38,22),p.autoDetect);
         chip(live?"detectedInfo":null,at(289,7,286,26),live?statusInfo.label+": "+detected.width+" × "+detected.height:statusInfo.label,statusInfo.live);
-        caption("Run now",25,46,11);text("Automatic",575*s,startY+(py+46)*s,11,C.muted,500,"right");
+        caption("Run now",25,46,11);text("Automatic",575*s,py+(46)*s,11,C.muted,500,"right");
         const rules=[
             ["autoFitBtn","autoFitCheckbox","⌑","Fit to preset",p.autoFitOnChange],
             ["autoResizeBtn","autoResizeCheckbox","↗","Resize using scaling",p.autoResizeOnChange],

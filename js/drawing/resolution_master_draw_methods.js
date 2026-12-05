@@ -51,36 +51,6 @@ export const drawingMethods = {
         ctx.restore();
     },
 
-    getInfoText() {
-        if (this.widthWidget && this.heightWidget) {
-            const width = this.widthWidget.value;
-            const height = this.heightWidget.value;
-            const mp = ((width * height) / 1000000).toFixed(3).replace(/0$/, "");
-            const pResolution = formatClosestPResolution(width, height);
-            const aspectRatio = aspectRatioString(width, height);
-
-            return `${width} × ${height}  |  ${mp} MP ${pResolution}  |  ${aspectRatio}`;
-        }
-        return "";
-    },
-
-    drawInfoText(ctx, y) {
-        const text = this.getInfoText();
-        if (text) {
-            const node = this.node;
-
-            ctx.fillStyle = UI.inset;
-            ctx.beginPath();
-            ctx.roundRect(10, y - 9, (this.getWorkspaceSize?.() ?? node.size)[0] - 20, 18, 5);
-            ctx.fill();
-            ctx.fillStyle = UI.text;
-            ctx.font = UI.font;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(text, (this.getWorkspaceSize?.() ?? node.size)[0] / 2, y, (this.getWorkspaceSize?.() ?? node.size)[0] - 36);
-        }
-    },
-
     getCalcInfoMessage() {
         const message = getModelInfoMessage(this.node.properties.selectedCategory, {
             width: this.widthWidget?.value,
@@ -96,7 +66,7 @@ export const drawingMethods = {
         return this.measureContext;
     },
 
-    measureCalcInfoMessage(ctx = null) {
+    measureCalcInfoMessage(ctx = null,width=(this.getWorkspaceSize?.() ?? this.node.size)[0]) {
         const message = this.getCalcInfoMessage();
         if (!message) return { boxHeight: 0 };
 
@@ -105,7 +75,7 @@ export const drawingMethods = {
         const paddingTop = 8;
         const paddingBottom = 8;
         const lineHeight = 14;
-        const maxWidth = (this.getWorkspaceSize?.() ?? this.node.size)[0] - 40 - (paddingX * 2);
+        const maxWidth = width - 40 - (paddingX * 2);
         const words = message.split(' ');
         const lines = [];
         let currentLine = '';

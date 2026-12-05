@@ -12,3 +12,5 @@ Keep the accepted visual design and existing backend contract. Work in PR #2. No
 ## M03 — Verification (C08)
 - Unit tests for migration, transitions, size and balanced transactions; browser regression for controls, warning details and Shift drag; host tests for rendered bounds, two nodes, linked widget fallback, undo/redo, automatic detection, workflow restore and pointer actions. Subgraph and workflow switching only via verified host interfaces; explicitly record any unverified behavior.
 - Review each milestone; final CI and new host screenshots. No merge.
+
+M01 review: one persisted view field, native geometry updates and balanced transaction bracket implemented. Existing exact-size calculations untouched. Remember requested expanded height (not measured height), preserve width, native link fallback. M02 review: region-relative layout, shared feedback with explicit details, actual Shift modifier, obsolete canvas-only functions removed. Final unit/browser/host proof still required.

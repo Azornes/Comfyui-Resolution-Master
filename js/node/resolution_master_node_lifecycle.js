@@ -55,7 +55,7 @@ export const nodeLifecycleMethods = {
         const p=this.node.properties;
         if (p.mode === "Manual Sliders") return 145;
         if (this.isCompactWorkspace()) return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY(),true));
-        const info=p.showCalcInfo&&p.selectedCategory ? this.measureCalcInfoMessage().boxHeight+8 : 0;
+        const info=p.showCalcInfo&&p.selectedCategory ? this.measureCalcInfoMessage(null,width).boxHeight+8 : 0;
         return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY())+info);
     },
     bindBackendWidgets() {
