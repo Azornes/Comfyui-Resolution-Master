@@ -22,7 +22,6 @@ class ResolutionMasterCanvas {
         this.app = app;
         this.node.properties = this.node.properties || {};
         this.initializeProperties();
-        this.collapsedSections = { extraControls: this.node.properties.section_extraControls_collapsed };
         this.activeDrag = null;
         this.node.configured = false;
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init

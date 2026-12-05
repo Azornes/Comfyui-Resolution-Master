@@ -18,7 +18,7 @@ export const drawingMethods = {
             this.controls={};this.sliderKnobAreas={};
             const y=this.getManualContentStartY();
             if(p.mode!=="Manual Sliders"){
-                const compact=Boolean(this.collapsedSections.extraControls);
+                const compact=this.isCompactWorkspace();
                 const baseHeight=referenceMinimumHeight((this.getWorkspaceSize?.() ?? node.size)[0],y,compact);
                 const infoHeight=!compact&&p.showCalcInfo&&p.selectedCategory?this.measureCalcInfoMessage().boxHeight+8:0;
                 const extra=compact?0:Math.max(0,(this.getWorkspaceSize?.() ?? node.size)[1]-baseHeight-infoHeight);
@@ -26,24 +26,22 @@ export const drawingMethods = {
                 if(infoHeight>0)this.drawInfoMessage(ctx,y+layout.height+4);
             } else if(p.mode==="Manual Sliders"){
                 this.drawSliderMode(ctx,y+28);
-                this.drawCompactToggleButton(ctx);
+                this.drawSliderModeHeader(ctx);
             }
         } finally {performanceDiagnostics.end(token);}
     },
 
-    drawCompactToggleButton(ctx) {
+    drawSliderModeHeader(ctx) {
         const width=(this.getWorkspaceSize?.()??this.node.size)[0];
         const y=this.getManualContentStartY(),size=22;
         const controls=[
             ["menuBtn",width-28,"⋮"],
-            ["compactHelpBtn",width-56,"?"],
-            ["compactToggleBtn",width-84,"+"]
+            ["compactHelpBtn",width-56,"?"]
         ];
         ctx.save();
         ctx.font="bold 13px Arial";ctx.textAlign="left";ctx.textBaseline="middle";
         ctx.fillStyle=PALETTE.text;ctx.fillText("Resolution Master",10,y+size/2);
         for(const [key,x,label] of controls) {
-            if(key==="compactToggleBtn"&&this.node.properties.mode==="Manual Sliders")continue;
             this.controls[key]={x,y,w:size,h:size};
             ctx.fillStyle=PALETTE.field;ctx.strokeStyle=PALETTE.border;
             ctx.beginPath();ctx.roundRect(x,y,size,size,4);ctx.fill();ctx.stroke();

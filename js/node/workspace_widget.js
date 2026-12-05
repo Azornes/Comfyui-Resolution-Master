@@ -115,6 +115,7 @@ export function installWorkspaceWidget(controller) {
     requestDraw();
     return {
         widget,root,requestDraw,
+        cancelGesture:()=>finish(null),
         resume() {
             if(!disposed)return;
             disposed=false;

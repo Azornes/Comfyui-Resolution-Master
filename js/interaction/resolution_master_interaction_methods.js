@@ -59,7 +59,7 @@ export const interactionMethods = {
             const relY = e.canvasY - node.pos[1];
 
             if(this.activeDrag==="format"){
-                this.moveFormatDrag(relX,relY);
+                this.moveFormatDrag(relX,relY,Boolean(e.shiftKey));
                 return true;
             }
 
@@ -239,8 +239,14 @@ export const interactionMethods = {
             this.syncBackendFallbackWidgets();
             this.requestCanvasUpdate(true);
         } else if (toggleName === 'calcInfoToggle' && props.selectedCategory) {
-            props.showCalcInfo = !props.showCalcInfo;
-            this.requestCanvasUpdate(true);
+            this.withWorkspaceChange(()=>{
+                if(this.isCompactWorkspace()||props.mode==="Manual Sliders"){
+                    props.showCalcInfo=true;
+                    if(props.mode==="Manual Sliders")this.setWorkspaceMode("Manual");
+                    if(this.isCompactWorkspace())this.setFocusMode(false,{record:false});
+                    else this.resizeWorkspace(true);
+                }else{props.showCalcInfo=!props.showCalcInfo;this.resizeWorkspace(true,true);}
+            });
         }
     },
 
@@ -302,8 +308,8 @@ export const interactionMethods = {
             ["Apply snap now",()=>this.handleSnap()],
             ["Scaling / automation snap step",()=>this.showReferenceSnapMenu(e)],
             [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
-            [p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
-            ...(p.mode==="Manual Sliders"?[]:[[this.collapsedSections.extraControls?"Expand workspace":"Compact workspace",()=>this.handleSectionHeaderClick("extraControlsHeader")]]),
+            [this.isCompactWorkspace()||p.mode==="Manual Sliders"?"Show model info (Expand)":p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
+            ...(p.mode==="Manual Sliders"?[]:[[this.isCompactWorkspace()?"Expand workspace":"Compact workspace",()=>this.handleSectionHeaderClick("extraControlsHeader")]]),
             ...["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].filter(mode=>mode!==p.mode).map(mode=>["Mode: "+mode,()=>this.setWorkspaceMode(mode)]),
             ["Help",()=>this.showHelpDialog()]
         ]);
@@ -311,7 +317,7 @@ export const interactionMethods = {
     },
 
     handleSectionHeaderClick(headerKey) {
-        if(headerKey==="extraControlsHeader")this.setFocusMode(!this.collapsedSections.extraControls);
+        if(headerKey==="extraControlsHeader")this.setFocusMode(!this.isCompactWorkspace());
     },
 
     updateSliderValue(sliderName, x, w) {

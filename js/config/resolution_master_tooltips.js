@@ -49,7 +49,6 @@ export const tooltips = {
     customCalcCheckbox: "When a new image is detected, apply the selected model or category size rules automatically.",
     autoCalcBtn: "Apply the selected model or category size rules now.",
     calcInfoToggle: "Show or hide information about the selected Calc rules.",
-    compactToggleBtn: "Switch between the full workspace and the canvas-only focus view.",
     compactHelpBtn: "Open shortcuts and the project link.",
     
     // Reference workspace

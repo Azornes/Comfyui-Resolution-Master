@@ -79,7 +79,7 @@ export function syncReferenceAccessibility(c,canvas,width,height,translateY=0){
         el.style.left=((canvas.offsetLeft||0)+rect.x*sx)+"px";el.style.top=((canvas.offsetTop||0)+(rect.y+translateY)*sy)+"px";
         el.style.width=rect.w*sx+"px";el.style.height=rect.h*sy+"px";
         if(key==="compactToggleBtn"){
-            const compact=Boolean(c.collapsedSections?.extraControls);
+            const compact=c.isCompactWorkspace();
             el.setAttribute("aria-label",compact?"Expand workspace":"Compact workspace");
             el.setAttribute("aria-expanded",String(!compact));
         }

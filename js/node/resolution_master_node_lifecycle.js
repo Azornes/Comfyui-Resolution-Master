@@ -35,6 +35,7 @@ export const nodeLifecycleMethods = {
         for (const [key,value] of Object.entries(DEFAULT_NODE_PROPERTIES)) {
             this.node.properties[key] ??= value;
         }
+        this.node.properties.section_extraControls_collapsed = this.node.properties.section_extraControls_collapsed === true;
         this.ensureCanonicalPackageMetadata();
     },
     ensureCanonicalPackageMetadata(serializedNode = null) {
@@ -49,15 +50,11 @@ export const nodeLifecycleMethods = {
         return globalThis.LiteGraph?.vueNodesMode === true;
     },
     getManualContentStartY() { return 2; },
-    getManualBottomPadding() { return 8; },
-    getVueCompatBottomOverlayClearance() { return 0; },
-    getManualCanvasHeight(y = this.getManualContentStartY()) {
-        return Math.max(100,this.getWorkspaceSize()[1]-y-38);
-    },
+    isCompactWorkspace() { return this.node.properties.section_extraControls_collapsed === true; },
     calculateNeededHeight(width = this.getWorkspaceSize()[0]) {
         const p=this.node.properties;
         if (p.mode === "Manual Sliders") return 145;
-        if (this.collapsedSections?.extraControls) return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY(),true));
+        if (this.isCompactWorkspace()) return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY(),true));
         const info=p.showCalcInfo&&p.selectedCategory ? this.measureCalcInfoMessage().boxHeight+8 : 0;
         return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY())+info);
     },
@@ -108,7 +105,8 @@ export const nodeLifecycleMethods = {
         // editing values that might not match the execution graph.
         const linked=this.hasLinkedParameter();
         const custom=this.workspaceSurface.widget;
-        if (custom.hidden!==linked) custom.hidden=linked;
+        const changed=Boolean(custom.hidden)!==linked;
+        if (changed) custom.hidden=linked;
         const owned=[this.widthWidget,this.heightWidget,this.modeWidget,this.latentTypeWidget,
             this.autoDetectWidget,this.autoDetectSourceWidget,this.autoDetectWidthWidget,this.autoDetectHeightWidget,
             this.rescaleModeWidget,this.rescaleValueWidget,this.batchSizeWidget,...Object.values(this.backendFallbackWidgets??{})];
@@ -119,12 +117,14 @@ export const nodeLifecycleMethods = {
             this.cancelBackendCalculation?.();
             this.stopAutoDetect?.();
             this.closeHelpDialog?.();
+            this.closeWorkspaceStatus?.();
             this.searchableDropdown?.hide?.();
             this.customValueDialogManager?.closeCustomInputDialog?.();
             this.presetManagerDialog?.hide?.();
         } else if(this.node.properties.autoDetect && this.node.graph) {
             this.startAutoDetect?.();
         }
+        if(changed&&!linked)this.resizeWorkspace(true);
     },
     restoreWidgetState() {
         const p=this.node.properties;
@@ -148,14 +148,16 @@ export const nodeLifecycleMethods = {
         if(this.autoDetectWidthWidget?.value!=null)p.autoDetectWidth=this.autoDetectWidthWidget.value;
         if(this.autoDetectHeightWidget?.value!=null)p.autoDetectHeight=this.autoDetectHeightWidget.value;
     },
-    resizeWorkspace(fit = false) {
+    resizeWorkspace(fit = false, restoreExpanded = false) {
         if(!this.workspaceSurface||this._disposed)return;
-        if (fit) {
+        if (fit && !this.hasLinkedParameter()) {
             const node=this.node;
             const width=Math.max(REFERENCE_MIN_WIDTH,Number(node.size?.[0])||REFERENCE_WIDTH);
             const measured=node.computeSize?.();
-            const height=Math.max(this.calculateNeededHeight(width),Number(measured?.[1])||0);
+            const remembered=restoreExpanded&&!this.isCompactWorkspace()&&node.properties.mode!=="Manual Sliders"?Number(node.properties.workspaceExpandedHeight):0;
+            const height=Math.max(this.calculateNeededHeight(width),Number(measured?.[1])||0,Number.isFinite(remembered)?remembered:0);
             node.setSize?.([width,height]);
+            node.updateArea?.();
         }
         this.workspaceSurface.requestDraw();
         this.requestCanvasUpdate?.(true);
@@ -167,23 +169,44 @@ export const nodeLifecycleMethods = {
         if(this.modeWidget)this.modeWidget.value=mode;
         this.resizeWorkspace(true);
     },
-    setFocusMode(compact) {
-        const value=Boolean(compact);
-        if(value===Boolean(this.collapsedSections.extraControls))return;
-        this.collapsedSections.extraControls=value;
-        this.node.properties.section_extraControls_collapsed=value;
+    withWorkspaceChange(action) {
+        const graph=this.node.graph;
+        const transaction=typeof graph?.beforeChange==="function"&&typeof graph?.afterChange==="function";
+        if(transaction)graph.beforeChange();
+        try{return action();}finally{if(transaction)graph.afterChange();}
+    },
+    refreshWorkspaceView({restoreExpanded=false}={}) {
+        this.workspaceSurface?.cancelGesture?.();
         this.activeDrag=false;this.formatDrag=null;this.hoverElement=null;
-        // Clear obsolete hitboxes immediately; retain the shared toggle for keyboard focus.
+        this.closeWorkspaceStatus?.();
+        this.searchableDropdown?.hide?.();
+        this.customValueDialogManager?.closeCustomInputDialog?.();
         for(const key of Object.keys(this.controls??{}))if(key!=="compactToggleBtn")delete this.controls[key];
         this.sliderKnobAreas={};
-        this.resizeWorkspace(true);
+        this.resizeWorkspace(true,restoreExpanded);
+    },
+    setFocusMode(compact,{record=true}={}) {
+        const p=this.node.properties,value=Boolean(compact);
+        if(value===this.isCompactWorkspace())return false;
+        const change=()=>{
+            if(value&&p.mode!=="Manual Sliders"&&!this.hasLinkedParameter()){
+                const h=Number(this.node.size?.[1]);
+                if(Number.isFinite(h)&&h>0)p.workspaceExpandedHeight=h;
+            }
+            p.section_extraControls_collapsed=value;
+            this.refreshWorkspaceView({restoreExpanded:!value});
+            return true;
+        };
+        return record?this.withWorkspaceChange(change):change();
     },
     handleNativePropertyChange(property) {
         if(property==="mode") this.setWorkspaceMode(this.node.properties.mode);
-        else if(property==="section_extraControls_collapsed")this.setFocusMode(this.node.properties.section_extraControls_collapsed);
-        else {
-            this.requestCanvasUpdate?.(true);
-        }
+        else if(property==="section_extraControls_collapsed"){
+            // Native property editor already assigned the persisted value.
+            // Reflow without creating a second history transaction.
+            this.node.properties.section_extraControls_collapsed=this.isCompactWorkspace();
+            this.refreshWorkspaceView({restoreExpanded:!this.isCompactWorkspace()});
+        }else this.requestCanvasUpdate?.(true);
     },
     setupNode() {
         const node=this.node;
@@ -222,7 +245,6 @@ export const nodeLifecycleMethods = {
             }
             node.properties.resolutionMasterWorkspaceVersion=1;
             if(!this.hasLinkedParameter())this.updateRescaleValue?.();
-            this.collapsedSections.extraControls=Boolean(node.properties.section_extraControls_collapsed);
             this.prepareAutoDetectWorkflowRestore?.();
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
@@ -270,6 +292,7 @@ export const nodeLifecycleMethods = {
         this._canvasUpdateScheduled=false;
         this.workspaceSurface?.dispose();
         this.closeHelpDialog?.();
+        this.closeWorkspaceStatus?.();
         this.searchableDropdown?.hide?.();
         this.customValueDialogManager?.closeCustomInputDialog?.();
         this.presetManagerDialog?.hide?.();
