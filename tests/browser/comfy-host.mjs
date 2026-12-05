@@ -111,6 +111,20 @@ try {
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light.png"});
         await setPalette("dark");
         await waitPaint(light.wanted);
+        // Individually colored node backgrounds are still owned by the host;
+        // the extension must never paint its former outer shell over them.
+        const transparent=await page.evaluate(id=>{
+            const node=window.app.graph.getNodeById(id);
+            const c=node.resolutionMaster,canvas=c.workspaceSurface.root.querySelector("canvas");
+            const old=node.bgcolor;
+            node.bgcolor="#426a54";
+            c.requestCanvasUpdate(true);
+            const pixel=canvas.getContext("2d").getImageData(1,1,1,1).data[3];
+            node.bgcolor=old;
+            c.requestCanvasUpdate(true);
+            return pixel;
+        },nodeId);
+        assert.equal(transparent,0,"host node background must remain visible");
         const s=await inspect();
         assert.deepEqual(s.outputs,["width","height","rescale_factor","batch_size","latent"]);
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
