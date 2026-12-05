@@ -1,3 +1,4 @@
+import { dimensionIntent } from "./format_model.js";
 import { createAspectLock, getAspectLockedDimensions } from "./aspect_ratio_math.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
@@ -137,11 +138,9 @@ export const canvasMethods = {
             [width,height]=normalized;
             this.cancelBackendCalculation?.();
             const p=this.node.properties;
-            // Explicit format operations carry intent; all other dimension producers
-            // (including backend automation and exact presets) establish fresh intent.
-            p.formatRatio=options.formatIntent?.ratio??width/height;
-            p.baseTargetMegapixels=options.formatIntent?.targetMP??width*height/1e6;
-            if(options.formatIntent&&(width!==p.valueX||height!==p.valueY))p.selectedPreset=null;
+            dimensionIntent(p,width,height,options.formatIntent);
+            if(options.exactIntent)p.formatSizing="exact";
+            if(!options.formatIntent)this.formatNotice=null;
             if(p.aspectLock&&!options.keepAspectLock)p.aspectLockRatio=p.formatRatio;
             this.node.properties.valueX = width;
             this.node.properties.valueY = height;
@@ -173,9 +172,7 @@ export const canvasMethods = {
 
             const node = this.node;
             const props = node.properties;
-            if(props.valueX!==this.widthWidget.value||props.valueY!==this.heightWidget.value){
-                props.formatRatio=null;props.baseTargetMegapixels=null;
-            }
+            dimensionIntent(props,this.widthWidget.value,this.heightWidget.value);
             props.valueX = this.widthWidget.value;
             props.valueY = this.heightWidget.value;
             this.syncCanvasPositionFromDimensions(this.widthWidget.value, this.heightWidget.value);

@@ -26,40 +26,64 @@ export function formatState(props,width,height){
     const w=finite(width,512),h=finite(height,512);
     return {ratio:finite(props.formatRatio,w/h),targetMP:finite(props.baseTargetMegapixels,w*h/1e6),actualMP:w*h/1e6,locked:!!props.megapixelLock,width:w,height:h};
 }
+// Base alignment is independent of the legacy scaling/automation snap step.
+// Zero selects the actual latent divisor. Explicit alignment is a hard constraint.
 export function alignmentFor(props,latentType){
     const latent=latentType==="latent_128x16"?16:8;
-    const snap=clamp(Math.round(finite(props.snapValue,latent)),1,32768);
+    const snap=Number(props.baseAlignment??0);
+    if(snap===0)return latent;
+    if(!Number.isInteger(snap)||snap<1||snap>32768)return null;
     const step=snap/gcd(snap,latent)*latent;
-    // Incompatible alignment cannot yield a valid positive dimension.
-    return step<=32768?step:latent;
+    return step<=32768?step:null;
+}
+export function formatErrors(width,height,ratio,targetMP){
+    return {shape:Math.abs(Math.log(width/height/ratio)),area:Math.abs(Math.log(width*height/(targetMP*1e6)))};
 }
 export function solveFormat(ratio,targetMP,step){
-    ratio=finite(ratio,1);targetMP=finite(targetMP,1);
-    step=clamp(Math.round(finite(step,8)),1,32768);
+    if(!Number.isFinite(ratio)||ratio<1/32||ratio>32||!Number.isFinite(targetMP)||targetMP<MP_MIN||targetMP>MP_MAX||!Number.isInteger(step)||step<1||step>32768)return null;
     const limit=Math.floor(32768/step),pixels=targetMP*1e6;
     const idealW=Math.sqrt(pixels*ratio)/step,idealH=Math.sqrt(pixels/ratio)/step;
-    const nearby=n=>[...new Set(Array.from({length:7},(_,i)=>clamp(Math.round(n)+i-3,1,limit)))];
+    const nearby=n=>[...new Set(Array.from({length:9},(_,i)=>clamp(Math.round(n)+i-4,1,limit)))];
     let best=null,score=Infinity;
     const consider=(a,b)=>{
-        const w=a*step,h=b*step;
-        const areaError=Math.abs(Math.log(w*h/pixels)),shapeError=Math.abs(Math.log(w/h/ratio));
-        // Shape is the editor's primary intent; area remains the secondary target.
-        // Penalize both, without jumping to distant exact multiples.
-        const cost=areaError+2*shapeError;
+        const w=a*step,h=b*step,{shape,area}=formatErrors(w,h,ratio,targetMP);
+        // Reject infeasible requests instead of allocating arbitrarily large images.
+        if(shape>Math.log(1.05)+1e-12||area>Math.log(1.10)+1e-12)return;
+        const cost=area+2*shape;
         if(cost<score-1e-12||(Math.abs(cost-score)<1e-12&&w*h<(best?.width*best?.height||Infinity))){score=cost;best={width:w,height:h};}
     };
     for(const a of nearby(idealW))for(const b of new Set([...nearby(idealH),...nearby(a/ratio),...nearby(pixels/(step*step*a))]))consider(a,b);
     for(const b of nearby(idealH))for(const a of new Set([...nearby(idealW),...nearby(b*ratio),...nearby(pixels/(step*step*b))]))consider(a,b);
     return best;
 }
-export function targetForRatio(state,ratio){
-    if(state.locked)return state.targetMP;
-    const edge=Math.max(state.width,state.height);
-    return clamp(edge*edge*Math.min(ratio,1/ratio)/1e6,MP_MIN,MP_MAX);
+export function targetForRatio(state,ratio,longEdge=Math.max(state.width,state.height)){
+    return state.locked?state.targetMP:clamp(longEdge*longEdge*Math.min(ratio,1/ratio)/1e6,MP_MIN,MP_MAX);
 }
 export function normalizeTargetMP(value){
     const n=Number(value);
     return Number.isFinite(n)?Math.round(clamp(n,MP_MIN,MP_MAX)*10)/10:null;
+}
+// Invertible piecewise scale: half the track covers 0.1–4 MP.
+export function mpFromPosition(t){
+    t=clamp(t,0,1);
+    return t<=.5?MP_MIN+t*2*(4-MP_MIN):4+(t-.5)*2*(MP_MAX-4);
+}
+export function mpPosition(mp){
+    mp=clamp(mp,MP_MIN,MP_MAX);
+    return mp<=4?(mp-MP_MIN)/(4-MP_MIN)/2:.5+(mp-4)/(MP_MAX-4)/2;
+}
+export function dimensionIntent(props,width,height,intent=null){
+    const changed=width!==props.valueX||height!==props.valueY;
+    if(intent){
+        props.formatRatio=intent.ratio;
+        props.baseTargetMegapixels=intent.targetMP;
+        props.formatLongEdge=intent.longEdge??Math.sqrt(intent.targetMP*1e6*Math.max(intent.ratio,1/intent.ratio));
+        props.formatSizing="target";
+    }else if(changed||!props.formatRatio||!props.baseTargetMegapixels){
+        props.formatRatio=width/height;props.baseTargetMegapixels=width*height/1e6;
+        props.formatLongEdge=Math.max(width,height);props.formatSizing="exact";
+    }
+    if(changed)props.selectedPreset=null;
 }
 export function formatFrame(plot,ratio,padding){
     const w=Math.max(1,plot.w-2*padding),h=Math.max(1,plot.h-2*padding);

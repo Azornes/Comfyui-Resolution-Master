@@ -1,3 +1,4 @@
+import { dimensionIntent } from "../canvas/format_model.js";
 import { findInputIndex, isInputConnected } from "./graph_inputs.js";
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH, referenceMinimumHeight } from "../drawing/reference_layout.js";
 import { installWorkspaceWidget } from "./workspace_widget.js";
@@ -133,7 +134,7 @@ export const nodeLifecycleMethods = {
         if(this.rescaleValueWidget?.value!=null)p.rescaleValue=this.rescaleValueWidget.value;
         if(this.batchSizeWidget?.value!=null)p.batch_size=this.batchSizeWidget.value;
         const w=this.widthWidget?.value??p.valueX,h=this.heightWidget?.value??p.valueY;
-        if(w!==p.valueX||h!==p.valueY){p.formatRatio=null;p.baseTargetMegapixels=null;}
+        dimensionIntent(p,w,h);
         p.valueX=w;p.valueY=h;
         // Old saved slider limits are migrated to the new supported range.
         if(p.megapixels_slider_min===.5&&p.megapixels_slider_max===6){p.megapixels_slider_min=.1;p.megapixels_slider_max=30;}

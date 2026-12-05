@@ -2,7 +2,7 @@ import { FORMAT_PRESETS, TABS, parseRatio } from "../canvas/format_model.js";
 export const LABELS=Object.freeze({
     ...Object.fromEntries(FORMAT_PRESETS.map(r=>["format_"+r,"Aspect ratio "+r])),
     ...Object.fromEntries(TABS.map(t=>["tab_"+t,t[0].toUpperCase()+t.slice(1)])),
-    formatCustomBtn:"Custom aspect ratio",megapixelLockBtn:"Lock megapixels",baseMPSlider:"Base target megapixels",baseMPValueArea:"Edit base target megapixels",
+    baseAlignmentDropdown:"Base alignment",formatCustomBtn:"Custom aspect ratio",megapixelLockBtn:"Lock megapixels",baseMPSlider:"Base target megapixels",baseMPValueArea:"Edit base target megapixels",
     ...Object.fromEntries([0.1,1,2,4,8,16,20,30].map(n=>["baseMP_"+n,"Set base target "+n+" megapixels"])),
     compactToggleBtn:"Expand full workspace",compactHelpBtn:"Show Resolution Master help",
     widthSlider:"Width",heightSlider:"Height",
@@ -27,6 +27,7 @@ export const SLIDER={baseMPSlider:["baseTargetMegapixels","base_mp_min","base_mp
 const ACTIONS = Object.freeze({
     menuBtn: ["showReferenceMenu"],
     formatCustomBtn:["showCustomRatio"],
+    baseAlignmentDropdown:["showBaseAlignment"],
     snapStepDropdown: ["showReferenceSnapMenu"],
     headerLatValueArea: ["showLatentTypeSelector"],
     latValueArea: ["showLatentTypeSelector"],

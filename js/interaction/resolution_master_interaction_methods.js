@@ -1,5 +1,5 @@
 import { formatEditorMethods } from "./format_editor_methods.js";
-import { MP_MIN, MP_MAX } from "../canvas/format_model.js";
+import { mpFromPosition } from "../canvas/format_model.js";
 import { activateControl, isSliderControl } from "./reference_controls.js";
 import { editDimensions } from "../canvas/reference_dimensions.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
@@ -327,7 +327,7 @@ export const interactionMethods = {
         const props = this.node.properties;
         if(!(w>0))return;
         let value = Math.max(0, Math.min(1, x / w));
-        if(sliderName==="baseMPSlider"){this.setBaseTargetMP(MP_MIN+value*(MP_MAX-MP_MIN));return;}
+        if(sliderName==="baseMPSlider"){this.setBaseTargetMP(mpFromPosition(value));return;}
 
         const sliderConfig = {
             snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
@@ -403,9 +403,7 @@ export const interactionMethods = {
             callback: (selectedText) => {
                 const selectedType = latentTypes.find(t => t.text === selectedText);
                 if (selectedType && this.latentTypeWidget) {
-                    this.latentTypeWidget.value = selectedType.value;
-                    log.debug(`Latent type manually changed to: ${selectedType.value}`);
-                    this.requestCanvasUpdate(true);
+                    this.changeLatentFormat(selectedType.value);
                 }
             }
         });
