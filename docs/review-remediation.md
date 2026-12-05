@@ -3,3 +3,6 @@ R01–R04/R06: bounded target solver (5% multiplicative shape, 10% area); incomp
 R05/R07: improve drag feedback, ratio controls, nonlinear MP slider and tab keyboard semantics.
 R08: remove unused pixel-coordinate rendering/interaction paths and stale tests after dependency audit.
 Gate: unit, browser, native host and visual review; do not merge on incomplete verification.
+
+## Implementation review
+Replaced neighborhood-only solver with complete bounded search of feasible widths and heights; default base alignment is independent from legacy snap. Added visible requested/actual feedback, stable relative aspect gestures with optional Shift snap, larger rounded buttons and lock, piecewise MP slider, semantic tablist/tabpanel and keyboard navigation. Centralized preset validation after backend and direct commits. Removed obsolete coordinate math, old selector, runtime fields and obsolete test contracts. Existing exact dimensions and legacy backend/automation parameters remain compatible. Updated tests for actual supported alignment steps, target rejection, independent state, native keyboard and browser assertions.

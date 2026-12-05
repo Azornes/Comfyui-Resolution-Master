@@ -218,5 +218,5 @@ test("preset application commits only after its model rules complete",async()=>{
     finish({width:1152,height:896,rescale_factor:1});
     assert.equal(await second,true);
     assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1152,896]);
-    assert.equal(c.node.properties.selectedPreset,"new");
+    assert.equal(c.node.properties.selectedPreset,null);
 });

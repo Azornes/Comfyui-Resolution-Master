@@ -81,7 +81,7 @@ test("mode and focus controls request native sizing only on explicit changes",()
     assert.deepEqual(c.node.size,[600,145]);
     c.setWorkspaceMode("Manual");
     c.setFocusMode(false);
-    assert.equal(c.node.size[1],748);
+    assert.equal(c.node.size[1],796);
     assert.equal(draws,4);
 });
 

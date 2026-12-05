@@ -133,8 +133,9 @@ export const nodeLifecycleMethods = {
         if(this.rescaleValueWidget?.value!=null)p.rescaleValue=this.rescaleValueWidget.value;
         if(this.batchSizeWidget?.value!=null)p.batch_size=this.batchSizeWidget.value;
         const w=this.widthWidget?.value??p.valueX,h=this.heightWidget?.value??p.valueY;
+        const selected=p.selectedPreset;
         dimensionIntent(p,w,h);
-        this.reconcileExactPreset?.();
+        this.reconcileExactPreset?.(selected);
         p.valueX=w;p.valueY=h;
         // Old saved slider limits are migrated to the new supported range.
         if(p.megapixels_slider_min===.5&&p.megapixels_slider_max===6){p.megapixels_slider_min=.1;p.megapixels_slider_max=30;}

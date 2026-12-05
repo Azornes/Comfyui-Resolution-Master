@@ -25,7 +25,7 @@ export const formatEditorMethods = {
     },
     selectFormatRatio(ratio,state=this.getFormatState(),edge=this.node.properties.formatLongEdge||Math.max(state.width,state.height)){
         if(!Number.isFinite(ratio)||ratio<1/32||ratio>32)return this.formatFailure("Aspect ratio must be between 1:32 and 32:1");
-        if(Math.abs(ratio/state.ratio-1)<1e-8)return true;
+        if(Math.abs(ratio/state.ratio-1)<1e-8){this.formatNotice=null;this.requestCanvasUpdate(true);return true;}
         return this.applyFormat(ratio,targetForRatio(state,ratio,edge),{longEdge:state.locked?undefined:edge});
     },
     setBaseTargetMP(value){
@@ -42,6 +42,7 @@ export const formatEditorMethods = {
         if(!this.latentTypeWidget||this.hasLinkedParameter?.())return false;
         if(p.formatSizing==="target")return this.applyFormat(state.ratio,state.targetMP,{latent:value,longEdge:p.formatLongEdge});
         // Exact presets and externally supplied dimensions retain their native contract.
+        if(Math.min(state.width,state.height)<(value==="latent_128x16"?16:8))return this.formatFailure("Exact dimensions too small for selected latent format");
         this.latentTypeWidget.value=value;this.formatNotice=null;this.requestCanvasUpdate(true);return true;
     },
     toggleMegapixelLock(){

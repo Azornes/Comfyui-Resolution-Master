@@ -39,7 +39,7 @@ test("ratio lock, stepper, unlock and bounds operate on real dimension values",(
     assert.equal(c.node.properties.aspectLock,true);
     c.setReferenceDimension("width",1280);
     assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1280,960]);
-    c.stepReferenceDimension("height",1);
+    c.setReferenceDimension("height",1024);
     assert.equal(c.widthWidget.value*3,c.heightWidget.value*4);
     c.handleButtonClick("aspectLockBtn");
     c.setReferenceDimension("height",400);
@@ -83,8 +83,8 @@ test("coprime sizes can grow under persistent lock without ratio drift",async()=
     const next=editDimensions({width:1025,height:769,axis:"width",value:1089,locked:true,ratio});
     assert.equal(next.width,1089);
     assert.ok(Math.abs(next.height-next.width/ratio)<=0.5);
-    const bounded=editDimensions({...next,axis:"width",value:8192,locked:true,ratio,canvas:true,props:{canvas_max_x:2048,canvas_max_y:1024}});
-    assert.ok(bounded.width<=2048&&bounded.height<=1024);
+    const bounded=editDimensions({...next,axis:"width",value:40000,locked:true,ratio});
+    assert.ok(bounded.width<=32768&&bounded.height<=32768);
     assert.ok(Math.abs(bounded.height-bounded.width/ratio)<=1);
 });
 test("status is not ready for stale detection or unverified connected model",async()=>{
@@ -112,7 +112,7 @@ test("semantic control actions do not require mouse coordinates or hit testing",
     const c={handleButtonClick:key=>calls.push(key),handleRadioClick:key=>calls.push(key),customValueDialogManager:{showCustomValueDialog:key=>calls.push(key)}};
     assert.equal(activateControl(c,"aspectLockBtn"),true);
     assert.equal(activateControl(c,"resolutionRadio"),true);
-    assert.equal(activateControl(c,"baseWidthValueArea"),true);
+    assert.equal(activateControl(c,"widthValueArea"),true);
     assert.equal(activateControl(c,"notAControl"),false);
     assert.deepEqual(calls,["aspectLockBtn","resolutionRadio","widthValueArea"]);
 });

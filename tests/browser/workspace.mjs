@@ -61,8 +61,8 @@ try {
     async function clickControl(name){const p=await pointFor(name);await page.mouse.click(p.x,p.y);}
     const permanent=["formatHandleX","formatHandleY","format_1:1","format_4:3","format_9:16","formatCustomBtn","swapBtn","megapixelLockBtn","tab_resolution","tab_scaling","tab_automation","widthValueArea","heightValueArea","batchSizeValueArea","latValueArea","menuBtn"];
     const perTab={
-        resolution:["baseMPValueArea","baseMPSlider","baseMP_20","baseMP_30","categoryDropdown","presetDropdown","snapStepDropdown","aspectLockBtn"],
-        scaling:["scaleSlider","scaleValueArea","scaleBtn","upscaleRadio","resolutionDropdown","resolutionValueArea","resolutionBtn","resolutionRadio","megapixelsSlider","megapixelsValueArea","megapixelsBtn","megapixelsRadio","preserveScalingRatioCheckbox","preserveScalingSnapCheckbox"],
+        resolution:["baseMPValueArea","baseMPSlider","baseMP_20","baseMP_30","categoryDropdown","presetDropdown","baseAlignmentDropdown","aspectLockBtn"],
+        scaling:["scaleSlider","scaleValueArea","scaleBtn","upscaleRadio","resolutionDropdown","resolutionValueArea","resolutionBtn","resolutionRadio","megapixelsSlider","megapixelsValueArea","megapixelsBtn","megapixelsRadio","preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","snapStepDropdown"],
         automation:["autoDetectToggle","detectedInfo","autoFitBtn","autoFitCheckbox","autoResizeBtn","autoResizeCheckbox","autoSnapBtn","autoSnapCheckbox","autoCalcBtn","customCalcCheckbox"]
     };
     const tabs=Object.keys(perTab);
@@ -136,9 +136,19 @@ try {
     await page.getByRole("button",{name:"Aspect ratio 16:9",exact:true}).focus();
     await page.getByRole("button",{name:"Aspect ratio 16:9",exact:true}).press("Enter");
     assert.equal((await snapshot()).format.ratio,16/9);
-    await page.getByRole("button",{name:"Resolution",exact:true}).focus();
-    await page.getByRole("button",{name:"Resolution",exact:true}).press("Enter");
+    await page.getByRole("tab",{name:"Resolution",exact:true}).focus();
+    await page.getByRole("tab",{name:"Resolution",exact:true}).press("Enter");
     assert.ok((await snapshot()).controls.baseMPSlider);
+    await page.getByRole("tab",{name:"Resolution",exact:true}).press("ArrowRight");
+    assert.equal(await page.getByRole("tab",{name:"Scaling",exact:true}).getAttribute("aria-selected"),"true");
+    await page.getByRole("tab",{name:"Scaling",exact:true}).press("Home");
+    await page.evaluate(()=>{ctrl.setBaseTargetMP(.1);ctrl.selectFormatRatio(4/3);});
+    const beforeReject=await snapshot();
+    await page.evaluate(()=>ctrl.setBaseAlignment(1024));
+    assert.deepEqual((await snapshot()).format,beforeReject.format);
+    assert.match(await page.getByRole("status").textContent(),/Incompatible/);
+    await page.getByRole("slider",{name:"Base target megapixels",exact:true}).press("End");
+    assert.equal((await snapshot()).format.targetMP,30);
     assert.deepEqual(errors,[]);
     console.log("Chromium: all tabs, stable geometry, 25 aspect ratios, 0.1–30 MP, independent format, lock, swap, drag, keyboard and zoom passed.");
 } finally {

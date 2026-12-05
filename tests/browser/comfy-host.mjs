@@ -73,12 +73,12 @@ try {
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
         assert.deepEqual(s.dims,[1024,768]);
         assert.equal(s.customCount,1);
-        await surface.getByRole("button",{name:"Resolution",exact:true}).focus();
-        await surface.getByRole("button",{name:"Resolution",exact:true}).press("Enter");
+        await surface.getByRole("tab",{name:"Resolution",exact:true}).focus();
+        await surface.getByRole("tab",{name:"Resolution",exact:true}).press("Enter");
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.baseMPSlider,nodeId);
         const visible=await inspect();
         assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
-        const activate=async name=>{const button=surface.getByRole("button",{name,exact:true});await button.focus();await button.press("Enter");};
+        const activate=async name=>{const button=surface.getByRole(["Resolution","Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await button.focus();await button.press("Enter");};
         await activate("Lock megapixels");
         await activate("Set base target 20 megapixels");
         await activate("Aspect ratio 9:16");
