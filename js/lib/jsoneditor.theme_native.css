@@ -1,0 +1,35 @@
+/* Extension-owned JSONEditor theme. Library code and base CSS remain intact.
+ * Scope to the dialog; JSONEditor modals use the documented modalAnchor option. */
+.resolution-master-json-editor-dialog {
+  --rm-editor-bg: var(--input, var(--comfy-input-bg, #222));
+  --rm-editor-panel: var(--popover, var(--comfy-menu-bg, #222));
+  --rm-editor-fg: var(--foreground, var(--input-text, #ddd));
+  --rm-editor-muted: var(--muted-foreground, var(--descrip-text, #999));
+  --rm-editor-border: var(--border, var(--border-color, #666));
+  --rm-editor-active: var(--muted, var(--content-hover-bg, #555));
+  --rm-editor-error: var(--destructive, var(--error-text, #f55));
+  --rm-editor-mono: var(--font-mono, monospace);
+}
+.resolution-master-json-editor-dialog :is(.jsoneditor,.jsoneditor-outer,.jsoneditor-tree,.jsoneditor-modal,.ace_editor,.ace_scroller,.ace_content,.jsoneditor-transform-preview) {
+  background: var(--rm-editor-bg);
+  color: var(--rm-editor-fg);
+  border-color: var(--rm-editor-border);
+}
+.resolution-master-json-editor-dialog :is(.jsoneditor-menu,.jsoneditor-navigation-bar,.jsoneditor-statusbar,.ace_gutter,.jsoneditor-search,.pico-modal-header,.jsoneditor-validation-errors-container) {
+  background: var(--rm-editor-panel);
+  color: var(--rm-editor-fg);
+  border-color: var(--rm-editor-border);
+}
+.resolution-master-json-editor-dialog :is(.jsoneditor-field,.jsoneditor-value,.ace_string,.ace_constant,.ace_numeric,.ace_keyword,.ace_variable,.ace_identifier,.ace_punctuation,.ace_paren,.ace_text-layer) {
+  color: var(--rm-editor-fg);
+}
+.resolution-master-json-editor-dialog :is(.ace_comment,.ace_gutter,.jsoneditor-readonly) {color: var(--rm-editor-muted);}
+.resolution-master-json-editor-dialog :is(.ace_active-line,.ace_gutter-active-line,.ace_selection,.jsoneditor-selected,.jsoneditor-highlight) {background: var(--rm-editor-active);}
+.resolution-master-json-editor-dialog .ace_cursor {color: var(--rm-editor-fg);border-left-color: var(--rm-editor-fg);}
+.resolution-master-json-editor-dialog :is(.ace_editor,.jsoneditor textarea,pre.jsoneditor-preview) {font-family:var(--rm-editor-mono);}
+.resolution-master-json-editor-dialog :is(.jsoneditor input,.jsoneditor select,.jsoneditor textarea,.jsoneditor-modal input,.jsoneditor-modal select,.jsoneditor-modal textarea) {
+  background-color: var(--rm-editor-bg);color:var(--rm-editor-fg);border-color:var(--rm-editor-border);
+}
+.resolution-master-json-editor-dialog :is(.jsoneditor-menu > button,.jsoneditor-menu > .jsoneditor-modes,.jsoneditor-modal button) {background-color:var(--rm-editor-panel);color:var(--rm-editor-fg);border-color:var(--rm-editor-border);}
+.resolution-master-json-editor-dialog :is(.jsoneditor-menu > button:hover,.jsoneditor-modal button:hover) {background-color:var(--rm-editor-active);}
+.resolution-master-json-editor-dialog :is(.jsoneditor-validation-errors,.ace_invalid) {color:var(--rm-editor-error);}

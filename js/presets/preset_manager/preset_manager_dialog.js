@@ -60,13 +60,7 @@ export class PresetManagerDialog {
         // Icons container
         const iconContainer = {};
         
-        // Icons whose colors we want to override
-        const iconColors = {
-            add_plus: "#000000" // Black color for the 'add_plus' icon
-        };
-
-        // Load icons with the overridden color for add_plus
-        loadIcons(iconContainer, "#ffffffff", iconColors);
+        loadIcons(iconContainer);
 
         
         // Assign icons to properties with correct names
@@ -230,7 +224,7 @@ export class PresetManagerDialog {
 
             // Delete selected button (only shown when there are selected items)
             const selectedCount = this.selectedPresetsForDeletion.size;
-            const deleteIconHtml = this.deleteIcon ? `<img src="${this.deleteIcon.src}" style="width: 14px; height: 14px; vertical-align: middle; margin-right: 4px;">` : '🗑️ ';
+            const deleteIconHtml = this.deleteIcon ? getIconHtml(this.deleteIcon,"",14,"vertical-align:middle;margin-right:4px;") : '🗑️ ';
             const btnText = selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Delete Selected';
             const deleteSelectedBtn = PresetUIComponents.createFooterButton(deleteIconHtml + btnText, 'secondary', () => {
                 this.deleteSelectedPresets();
@@ -239,10 +233,10 @@ export class PresetManagerDialog {
             
             // Apply danger styling when items are selected
             if (selectedCount > 0) {
-                deleteSelectedBtn.style.background = '#f55';
-                deleteSelectedBtn.style.color = '#fff';
+                deleteSelectedBtn.style.background = 'var(--destructive, var(--error-text, #f55))';
+                deleteSelectedBtn.style.color = 'var(--foreground, var(--input-text, #ddd))';
                 deleteSelectedBtn.style.opacity = '1';
-                deleteSelectedBtn.style.borderColor = '#f55';
+                deleteSelectedBtn.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
             } else {
                 deleteSelectedBtn.disabled = true;
                 deleteSelectedBtn.style.opacity = '0.5';
@@ -252,14 +246,14 @@ export class PresetManagerDialog {
             // Add hover effects for danger state
             deleteSelectedBtn.addEventListener('mouseenter', () => {
                 if (selectedCount > 0) {
-                    deleteSelectedBtn.style.background = '#f77';
-                    deleteSelectedBtn.style.borderColor = '#f77';
+                    deleteSelectedBtn.style.background = 'var(--destructive, var(--error-text, #f55))';
+                    deleteSelectedBtn.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
                 }
             });
             deleteSelectedBtn.addEventListener('mouseleave', () => {
                 if (selectedCount > 0) {
-                    deleteSelectedBtn.style.background = '#f55';
-                    deleteSelectedBtn.style.borderColor = '#f55';
+                    deleteSelectedBtn.style.background = 'var(--destructive, var(--error-text, #f55))';
+                    deleteSelectedBtn.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
                 }
             });
             
@@ -470,7 +464,7 @@ export class PresetManagerDialog {
                 const categoryBtn = document.getElementById('category-select-btn');
                 if (categoryBtn) {
                     categoryBtn.textContent = selectedCategory;
-                    categoryBtn.style.color = '#fff';
+                    categoryBtn.style.color = 'var(--foreground, var(--input-text, #ddd))';
                 }
                 // Re-render the add view to show quick add form and preview
                 this.renderDialog();
@@ -532,7 +526,7 @@ export class PresetManagerDialog {
                 grid-column: 1 / -1;
                 text-align: center;
                 padding: 20px;
-                color: #888;
+                color: var(--muted-foreground, var(--descrip-text, #999));
                 font-size: 13px;
             `;
             presetsGrid.appendChild(emptyMsg);
@@ -556,12 +550,12 @@ export class PresetManagerDialog {
                     border-radius: 4px;
                 }
                 #presets-grid::-webkit-scrollbar-thumb {
-                    background: #666;
+                    background: var(--border, var(--border-color, #666));
                     border-radius: 6px;
                     border: 2px solid rgba(0, 0, 0, 0.3);
                 }
                 #presets-grid::-webkit-scrollbar-thumb:hover {
-                    background: #888;
+                    background: var(--muted-foreground, var(--descrip-text, #999));
                 }
             `;
             document.head.appendChild(style);
@@ -755,12 +749,12 @@ export class PresetManagerDialog {
         if (!deleteBtn) return;
 
         const selectedCount = this.selectedPresetsForDeletion.size;
-        const deleteIconHtml = this.deleteIcon ? `<img src="${this.deleteIcon.src}" style="width: 14px; height: 14px; vertical-align: middle; margin-right: 4px;">` : '🗑️ ';
+        const deleteIconHtml = this.deleteIcon ? getIconHtml(this.deleteIcon,"",14,"vertical-align:middle;margin-right:4px;") : '🗑️ ';
         const btnText = selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Delete Selected';
         deleteBtn.innerHTML = deleteIconHtml + btnText;
         deleteBtn.disabled = selectedCount === 0;
-        deleteBtn.style.background = selectedCount > 0 ? '#f55' : '#666';
-        deleteBtn.style.color = selectedCount > 0 ? '#fff' : '#999';
+        deleteBtn.style.background = selectedCount > 0 ? 'var(--destructive, var(--error-text, #f55))' : 'var(--border, var(--border-color, #666))';
+        deleteBtn.style.color = selectedCount > 0 ? 'var(--foreground, var(--input-text, #ddd))' : 'var(--muted-foreground, var(--descrip-text, #999))';
         deleteBtn.style.opacity = selectedCount > 0 ? '1' : '0.5';
         deleteBtn.style.cursor = selectedCount > 0 ? 'pointer' : 'not-allowed';
     }

@@ -75,12 +75,12 @@ export class JSONEditorDialog {
             document.head.appendChild(jsoneditorCSS);
         }
         
-        // Load JSONEditor VS Dark+ Theme
-        if (!document.getElementById('jsoneditor-dark-theme-link')) {
+        // Load the scoped native host theme adapter
+        if (!document.getElementById('rm-jsoneditor-native-theme-link')) {
             const jsoneditorDarkTheme = document.createElement('link');
-            jsoneditorDarkTheme.id = 'jsoneditor-dark-theme-link';
+            jsoneditorDarkTheme.id = 'rm-jsoneditor-native-theme-link';
             jsoneditorDarkTheme.rel = 'stylesheet';
-            jsoneditorDarkTheme.href = new URL('../../lib/jsoneditor.theme_twilight.css', import.meta.url).href;
+            jsoneditorDarkTheme.href = new URL('../../lib/jsoneditor.theme_native.css', import.meta.url).href;
             document.head.appendChild(jsoneditorDarkTheme);
         }
         
@@ -103,26 +103,27 @@ export class JSONEditorDialog {
         // Validation message
         const validationMsg = document.createElement('div');
         validationMsg.className = 'resolution-master-json-editor-validation';
-        validationMsg.style.color = '#5f5';
+        validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
         validationMsg.textContent = '✓ Valid JSON';
         
         // Initialize JSONEditor with full functionality
         const options = {
             mode: 'code',
+            modalAnchor: dialog,
             modes: ['code', 'tree', 'form', 'text', 'view', 'preview'], // All available modes
             enableSort: true,
             enableTransform: true,
             onError: (err) => {
-                validationMsg.style.color = '#f55';
+                validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                 validationMsg.textContent = `❌ ${err.toString()}`;
             },
             onChangeText: (jsonText) => {
                 try {
                     JSON.parse(jsonText);
-                    validationMsg.style.color = '#5f5';
+                    validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
                     validationMsg.textContent = '✓ Valid JSON';
                 } catch (e) {
-                    validationMsg.style.color = '#f55';
+                    validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                     validationMsg.textContent = `❌ ${e.message}`;
                 }
             }
@@ -283,7 +284,7 @@ export class JSONEditorDialog {
                 log.warn('Rejected non-JSON file in JSON editor drop zone', {
                     fileName: file.name
                 });
-                validationMsg.style.color = '#f55';
+                validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                 validationMsg.textContent = '❌ Please drop a .json file';
                 return;
             }
@@ -299,14 +300,14 @@ export class JSONEditorDialog {
                     // Update editor with the new JSON
                     this.editor.set(jsonObject);
                     
-                    validationMsg.style.color = '#5f5';
+                    validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
                     log.info('Loaded JSON file into JSON editor', {
                         fileName: file.name,
                         fileSize: file.size
                     });
                     validationMsg.textContent = `✓ Loaded: ${file.name}`;
                 } catch (error) {
-                    validationMsg.style.color = '#f55';
+                    validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                     log.warn('Invalid JSON file dropped into JSON editor', {
                         fileName: file.name,
                         error: error.message
@@ -316,7 +317,7 @@ export class JSONEditorDialog {
             };
             
             reader.onerror = () => {
-                validationMsg.style.color = '#f55';
+                validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                 log.error('Failed to read dropped JSON file', {
                     fileName: file.name
                 });
@@ -440,7 +441,7 @@ export class JSONEditorDialog {
                 const success = this.parentDialog.manager.importFromJSON(jsonString, false);
                 
                 if (success) {
-                    validationMsg.style.color = '#5f5';
+                    validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
                     log.info('JSON editor changes applied');
                     validationMsg.textContent = '✓ Changes applied successfully!';
                     
@@ -448,12 +449,12 @@ export class JSONEditorDialog {
                     onClose();
                     this.parentDialog.renderDialog();
                 } else {
-                    validationMsg.style.color = '#f55';
+                    validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                     log.warn('JSON editor import returned false');
                     validationMsg.textContent = '❌ Failed to apply changes. Check console for details.';
                 }
             } catch (error) {
-                validationMsg.style.color = '#f55';
+                validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                 log.warn('Failed to apply JSON editor changes', {
                     error: error.message
                 });

@@ -11,7 +11,15 @@ import { app } from "../../../scripts/app.js";
  */
 export function getIconHtml(icon, fallback = '', size = 14, extraStyles = 'vertical-align: middle;') {
     if (!icon) return fallback;
-    return `<img src="${icon.src}" style="width: ${size}px; height: ${size}px; ${extraStyles}">`;
+    return `<span data-rm-icon aria-hidden="true" style="display:inline-block;width:${size}px;height:${size}px;background-color:currentColor;mask:url('${icon.src}') center / contain no-repeat;${extraStyles}"></span>`;
+}
+
+export function applyIconMask(element,icon){
+    if(!icon)return;
+    element.setAttribute("aria-hidden","true");
+    element.style.display="inline-block";
+    element.style.backgroundColor="currentColor";
+    element.style.mask="url('"+icon.src+"') center / contain no-repeat";
 }
 
 export const inlineSvgIcons = {
@@ -36,7 +44,7 @@ export const inlineSvgIcons = {
         </svg>
     `,
     mouse: `
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto; color:#fafafa;">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto;">
             <rect x="7" y="2" width="10" height="20" rx="5"></rect><path d="M12 6v4"></path>
         </svg>
     `
