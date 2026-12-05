@@ -1,4 +1,3 @@
-import { compareReference } from "./approved-reference.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -25,7 +24,7 @@ try {
             node: { size: [600, 830], min_size: [560, 200], pos: [0,0], flags: {}, inputs:[{name:"input_image",link:1}], intpos: {x:.5,y:.375},
                 properties: {...DEFAULT_NODE_PROPERTIES, valueX:1024, valueY:768, autoDetect:true, autoResizeOnChange:true} },
             widthWidget: {value:1024}, heightWidget: {value:768}, batchSizeWidget:{value:1}, latentTypeWidget:{value:"latent_4x8"},
-            collapsedSections:{extraControls:false}, controls:{}, icons:{}, tooltips,
+            controls:{}, icons:{}, tooltips,
             detectedDimensions:{width:1024,height:768},
             getAutoDetectLiveStatus(){return {code:"live",text:"Live: supported",textColor:"#9bd5bb"};},
             syncBackendFallbackWidgets(){},
@@ -42,82 +41,175 @@ try {
             const ctx=canvas.getContext("2d");ctx.scale(2,2);
             ctx.fillStyle=globalThis.lightBackground?"#f0f0f0":"#303238";ctx.fillRect(0,0,w,h);
             ctrl.drawInterface(ctx);
-
+            globalThis.syncAccessibility?.();
         }
-        canvas.addEventListener("pointerdown",e=>{
-            const rect=canvas.getBoundingClientRect();
-            ctrl.handleMouseDown({canvasX:(e.clientX-rect.left)*ctrl.node.size[0]/rect.width,
-                canvasY:(e.clientY-rect.top)*ctrl.node.size[1]/rect.height},null,null);
-        });
+        ctrl.workspaceSurface={requestDraw:render};
+        const point=e=>{const rect=canvas.getBoundingClientRect();return {canvasX:(e.clientX-rect.left)*ctrl.node.size[0]/rect.width,canvasY:(e.clientY-rect.top)*ctrl.node.size[1]/rect.height,buttons:e.buttons,shiftKey:e.shiftKey,clientX:e.clientX,clientY:e.clientY};};
+        canvas.addEventListener("pointerdown",e=>{ctrl.handleMouseDown(point(e),null,null);if(ctrl.activeDrag)canvas.setPointerCapture(e.pointerId);});
+        canvas.addEventListener("pointermove",e=>{if(ctrl.activeDrag)ctrl.handleMouseMove(point(e),null,null);});
+        canvas.addEventListener("pointerup",e=>{if(ctrl.activeDrag){ctrl.handleMouseMove({...point(e),buttons:1},null,null);ctrl.handleMouseUp(e);}});
+        const {syncReferenceAccessibility}=await import("/js/node/reference_accessibility.js");
+        globalThis.syncAccessibility=()=>syncReferenceAccessibility(ctrl,canvas,ctrl.node.size[0],ctrl.node.size[1]);
         globalThis.ctrl=ctrl;globalThis.render=render;
         ctrl.updateRescaleValue();render();
     });
-    const snapshot=()=>page.evaluate(()=>({size:[...ctrl.node.size],controls:ctrl.controls,properties:ctrl.node.properties}));
-    const mandatory=["canvas2d","canvas2dRightHandle","canvas2dTopHandle","widthValueArea","heightValueArea","batchSizeValueArea","latValueArea","headerLatValueArea","categoryDropdown","presetDropdown","baseWidthValueArea","baseHeightValueArea","baseWidthUpBtn","baseHeightDownBtn","aspectLockBtn","swapBtn","snapStepDropdown","scaleSlider","scaleValueArea","scaleBtn","upscaleRadio","resolutionDropdown","resolutionValueArea","resolutionBtn","resolutionRadio","megapixelsSlider","megapixelsValueArea","megapixelsBtn","megapixelsRadio","preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","autoDetectToggle","detectedInfo","autoFitBtn","autoFitCheckbox","autoResizeBtn","autoResizeCheckbox","autoSnapBtn","autoSnapCheckbox","autoCalcBtn","customCalcCheckbox","menuBtn"];
-    async function clickControl(name){
+    const snapshot=()=>page.evaluate(()=>({size:[...ctrl.node.size],controls:ctrl.controls,properties:ctrl.node.properties,format:ctrl.getFormatState(),frame:ctrl.formatGeometry.frame}));
+    const pointFor=async name=>{
         const {size,controls}=await snapshot(),box=await page.locator("canvas").boundingBox(),hit=controls[name];
         assert.ok(hit,name+" missing");
-        await page.mouse.click(box.x+(hit.x+hit.w/2)*box.width/size[0],box.y+(hit.y+hit.h/2)*box.height/size[1]);
-    }
+        return {x:box.x+(hit.x+hit.w/2)*box.width/size[0],y:box.y+(hit.y+hit.h/2)*box.height/size[1]};
+    };
+    async function clickControl(name){const p=await pointFor(name);await page.mouse.click(p.x,p.y);}
+    const permanent=["formatHandleX","formatHandleY","format_1:1","format_4:3","format_9:16","formatCustomBtn","swapBtn","megapixelLockBtn","tab_resolution","tab_scaling","tab_automation","widthValueArea","heightValueArea","batchSizeValueArea","latValueArea","menuBtn"];
+    const perTab={
+        resolution:["baseMPValueArea","baseMPSlider","baseMP_20","baseMP_30","categoryDropdown","presetDropdown","baseAlignmentDropdown","aspectLockBtn"],
+        scaling:["scaleSlider","scaleValueArea","scaleBtn","upscaleRadio","resolutionDropdown","resolutionValueArea","resolutionBtn","resolutionRadio","megapixelsSlider","megapixelsValueArea","megapixelsBtn","megapixelsRadio","preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","snapStepDropdown"],
+        automation:["autoDetectToggle","detectedInfo","autoFitBtn","autoFitCheckbox","autoResizeBtn","autoResizeCheckbox","autoSnapBtn","autoSnapCheckbox","autoCalcBtn","customCalcCheckbox"]
+    };
+    const tabs=Object.keys(perTab);
     await mkdir("browser-artifacts",{recursive:true});
     for(const width of [560,600,720]){
         await page.evaluate(w=>{ctrl.node.size[0]=w;render();},width);
-        const state=await snapshot(),c=state.controls;
-        assert.ok(mandatory.every(key=>c[key]),"all reference functions must be visible simultaneously");
-        assert.ok(!Object.keys(c).some(k=>k.startsWith("view_")),"tabs must not exist");
-        for(const [name,box] of Object.entries(c)){
-            assert.ok(box.w>0&&box.h>0&&box.x>=0&&box.y>=0&&box.x+box.w<=width+1&&box.y+box.h<=state.size[1]+1,JSON.stringify({name,box,width,height:state.size[1]}));
+        let height=null,frame=null;
+        for(const tab of tabs){
+            await clickControl("tab_"+tab);
+            const state=await snapshot(),c=state.controls;
+            assert.ok(permanent.every(k=>c[k]),"permanent format controls are missing");
+            assert.equal(Object.keys(c).filter(k=>k.startsWith("format_")).length,25);
+            assert.ok(perTab[tab].every(k=>c[k]),"missing "+tab+" controls");
+            for(const other of tabs.filter(t=>t!==tab))assert.ok(perTab[other].every(k=>!c[k]),"stale "+other+" hitbox");
+            for(const [name,box] of Object.entries(c))assert.ok(box.w>0&&box.h>0&&box.x>=0&&box.y>=0&&box.x+box.w<=width+1&&box.y+box.h<=state.size[1]+1,JSON.stringify({name,box,width,height:state.size[1]}));
+            if(height===null){height=state.size[1];frame=state.frame;}
+            else {assert.equal(state.size[1],height);assert.deepEqual(state.frame,frame);}
+            await page.locator("canvas").screenshot({path:"browser-artifacts/"+tab+"-"+width+".png"});
         }
-        assert.ok(c.canvas2d.x+c.canvas2d.w+8<c.widthValueArea.x);
-        assert.ok(c.categoryDropdown.x<c.scaleSlider.x&&c.scaleSlider.x<c.autoFitBtn.x);
-        // Compare the actual rendered pixels with the owner-approved reference's
-        // sampled visual fingerprint at every supported width, not just hit boxes.
-        const samples=await page.evaluate(()=>{
-            const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
-            const scale=canvas.width/ctrl.node.size[0],start=(ctrl.getManualContentStartY()+1)*scale;
-            const crop={x:Math.round(scale),y:Math.round(start),w:canvas.width-2*Math.round(scale),h:canvas.height-Math.round(start)-Math.round(scale)};
-            const {data}=ctx.getImageData(crop.x,crop.y,crop.w,crop.h);
-            const out=[];
-            for(let y=0;y<21;y++)for(let x=0;x<16;x++){
-                const sum=[0,0,0];let count=0;
-                for(let py=Math.floor(y*crop.h/21);py<Math.floor((y+1)*crop.h/21);py++)for(let px=Math.floor(x*crop.w/16);px<Math.floor((x+1)*crop.w/16);px++){
-                    const i=(py*crop.w+px)*4;for(let c=0;c<3;c++)sum[c]+=data[i+c];count++;
-                }
-                out.push(...sum.map(v=>v/count));
-            }
-            return out;
-        });
-        const comparison=compareReference(samples);
-        console.log("Approved reference fingerprint",width,comparison);
-        assert.ok(comparison.mean<8 && comparison.regions.every(v=>v<12),JSON.stringify(comparison));
-        await page.locator("canvas").screenshot({path:"browser-artifacts/reference-"+width+".png"});
     }
     await page.evaluate(()=>{ctrl.node.size[0]=600;render();});
-    await clickControl("aspectLockBtn");
-    assert.equal((await snapshot()).properties.aspectLock,true);
-    await clickControl("baseWidthUpBtn");
-    let dims=await page.evaluate(()=>[ctrl.widthWidget.value,ctrl.heightWidget.value]);
-    assert.equal(dims[0]*3,dims[1]*4);
-    await clickControl("aspectLockBtn");
-    await clickControl("baseHeightDownBtn");
-    let unlocked=await page.evaluate(()=>[ctrl.widthWidget.value,ctrl.heightWidget.value]);
-    assert.equal(unlocked[0],dims[0]);assert.ok(unlocked[1]<dims[1]);
-    await clickControl("baseWidthValueArea");
-    assert.equal(await page.evaluate(()=>globalThis.lastValueControl),"widthValueArea");
+    await clickControl("tab_resolution");
+    await clickControl("format_4:3");
+    await clickControl("baseMP_1");
+    const initial=await snapshot();
+    await clickControl("baseMP_20");
+    const large=await snapshot();
+    assert.deepEqual(initial.frame,large.frame,"MP changes must leave the visual frame pixel-identical");
+    assert.equal(large.format.targetMP,20);
+    assert.ok(Math.abs(large.format.actualMP-20)<.5);
+    assert.equal(initial.properties.targetMegapixels,large.properties.targetMegapixels,"base and scaling target must be separate");
+    await clickControl("baseMP_30");
+    assert.equal((await snapshot()).format.targetMP,30);
+    await clickControl("baseMP_0.1");
+    assert.equal((await snapshot()).format.targetMP,.1);
+    await clickControl("baseMP_2");
+    await clickControl("megapixelLockBtn");
+    assert.equal((await snapshot()).format.locked,true);
+    await clickControl("format_9:16");
+    const portrait=await snapshot();
+    assert.equal(portrait.format.targetMP,2);assert.equal(portrait.format.ratio,9/16);
+    assert.ok(Math.abs(portrait.format.actualMP-2)<.15);
+    await clickControl("swapBtn");
+    const landscape=await snapshot();
+    assert.equal(landscape.format.ratio,16/9);assert.equal(landscape.format.targetMP,2);
+    assert.deepEqual([landscape.format.width,landscape.format.height],[portrait.format.height,portrait.format.width]);
+    const handle=await pointFor("formatHandleY");
+    await page.mouse.click(handle.x,handle.y);
+    assert.deepEqual((await snapshot()).format,landscape.format,"simple handle click must not resize");
+    await page.mouse.move(handle.x,handle.y);await page.mouse.down();await page.mouse.move(handle.x,handle.y+20,{steps:5});await page.mouse.up();
+    const dragged=await snapshot();
+    assert.notEqual(dragged.format.ratio,landscape.format.ratio);assert.equal(dragged.format.targetMP,2);
+    await clickControl("format_4:3");
+    await clickControl("megapixelLockBtn");
+    const unlocked=await snapshot();
+    await clickControl("format_1:1");
+    const square=await snapshot();
+    assert.ok(Math.abs(Math.max(square.format.width,square.format.height)-Math.max(unlocked.format.width,unlocked.format.height))<=128);
+    await clickControl("tab_scaling");
     await clickControl("upscaleRadio");
     assert.equal((await snapshot()).properties.rescaleMode,"manual");
+    await clickControl("tab_automation");
     await clickControl("autoSnapCheckbox");
     assert.equal((await snapshot()).properties.autoSnapOnChange,true);
     await page.evaluate(()=>{ctrl.node.properties.selectedCategory=null;render();});
     await clickControl("customCalcCheckbox");
     assert.equal((await snapshot()).properties.useCustomCalc,false);
-    await page.evaluate(()=>{ctrl.node.properties.selectedCategory="Standard";ctrl.node.properties.aspectLock=false;ctrl.node.size[0]=600;document.querySelector("#host").style.transform="scale(.75)";document.querySelector("#host").style.transformOrigin="top left";render();});
-    await clickControl("resolutionRadio");
+    await page.evaluate(()=>{ctrl.node.properties.selectedCategory="Standard";document.querySelector("#host").style.transform="scale(.75)";document.querySelector("#host").style.transformOrigin="top left";render();});
+    await clickControl("tab_scaling");await clickControl("resolutionRadio");
     assert.equal((await snapshot()).properties.rescaleMode,"resolution");
-    await page.evaluate(()=>{document.querySelector("#host").style.transform="";globalThis.lightBackground=true;render();});
-    await page.locator("canvas").screenshot({path:"browser-artifacts/reference-light-host.png"});
+    await page.getByRole("button",{name:"Aspect ratio 16:9",exact:true}).focus();
+    await page.getByRole("button",{name:"Aspect ratio 16:9",exact:true}).press("Enter");
+    assert.equal((await snapshot()).format.ratio,16/9);
+    await page.getByRole("tab",{name:"Resolution",exact:true}).focus();
+    await page.getByRole("tab",{name:"Resolution",exact:true}).press("Enter");
+    assert.ok((await snapshot()).controls.baseMPSlider);
+    await page.getByRole("tab",{name:"Resolution",exact:true}).press("ArrowRight");
+    assert.equal(await page.getByRole("tab",{name:"Scaling",exact:true}).getAttribute("aria-selected"),"true");
+    await page.getByRole("tab",{name:"Scaling",exact:true}).press("Home");
+    await page.evaluate(()=>{ctrl.setBaseTargetMP(.1);ctrl.selectFormatRatio(4/3);});
+    const beforeReject=await snapshot();
+    await page.evaluate(()=>ctrl.setBaseAlignment(1024));
+    assert.deepEqual((await snapshot()).format,beforeReject.format);
+    assert.match(await page.getByRole("status").textContent(),/Incompatible/);
+    await page.getByRole("slider",{name:"Base target megapixels",exact:true}).press("End");
+    assert.equal((await snapshot()).format.targetMP,30);
+    // Compact shares controls and state; exercise both pointer and keyboard.
+    await page.evaluate(()=>{document.querySelector("#host").style.transform="none";ctrl.setBaseTargetMP(2);ctrl.selectFormatRatio(4/3);render();});
+    for(const width of [560,600,720]){
+        await page.evaluate(w=>{ctrl.node.size[0]=w;render();},width);
+        await clickControl("tab_scaling");
+        const full=await snapshot(),fullToggle=full.controls.compactToggleBtn;
+        await clickControl("compactToggleBtn");
+        const short=await snapshot();
+        assert.ok(short.size[1]<full.size[1]*.60);
+        assert.deepEqual(short.controls.compactToggleBtn,fullToggle);
+        assert.deepEqual(short.format,full.format);
+        for(const [key,value] of Object.entries(full.properties))if(!["section_extraControls_collapsed","workspaceExpandedHeight"].includes(key))assert.deepEqual(short.properties[key],value,key);
+        assert.equal(Object.keys(short.controls).filter(k=>k.startsWith("format_")).length,25);
+        assert.ok(["baseMPSlider","baseMPValueArea","megapixelLockBtn","headerLatValueArea","formatHandleX","formatHandleY","autoDetectToggle","swapBtn","formatCustomBtn"].every(k=>short.controls[k]));
+        assert.ok(!Object.keys(short.controls).some(k=>k.startsWith("tab_")||k.startsWith("baseMP_")||["latValueArea","scaleSlider","categoryDropdown","baseAlignmentDropdown"].includes(k)));
+        for(const [name,r] of Object.entries(short.controls))assert.ok(r.w>0&&r.h>0&&r.x>=0&&r.y>=0&&r.x+r.w<=width+1&&r.y+r.h<=short.size[1]+1,name);
+        assert.equal(await page.getByRole("tablist").count(),0);
+        await page.locator("canvas").screenshot({path:"browser-artifacts/compact-"+width+".png"});
+        const expand=page.getByRole("button",{name:"Expand workspace",exact:true});
+        await expand.focus();await expand.press("Enter");
+        const restored=await snapshot();
+        assert.equal(restored.size[1],full.size[1]);
+        assert.deepEqual(restored.format,full.format);
+        assert.ok(restored.controls.scaleSlider);
+        assert.equal(await page.getByRole("tab",{name:"Scaling"}).getAttribute("aria-selected"),"true");
+        assert.equal(await page.getByRole("button",{name:"Compact workspace",exact:true}).getAttribute("aria-expanded"),"true");
+    }
+    await clickControl("tab_resolution");
+    await page.getByRole("button",{name:"Compact workspace",exact:true}).press("Enter");
+    await page.getByRole("slider",{name:"Base target megapixels",exact:true}).press("End");
+    const compactLarge=await snapshot();
+    assert.equal(compactLarge.format.targetMP,30);
+    await page.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
+    assert.equal((await snapshot()).format.targetMP,.1);
+    assert.deepEqual((await snapshot()).frame,compactLarge.frame);
+    await clickControl("megapixelLockBtn");
+    await clickControl("format_9:16");
+    const compactPortrait=await snapshot();
+    assert.equal(compactPortrait.format.ratio,9/16);
+    assert.equal(compactPortrait.format.targetMP,.1);
+    await clickControl("swapBtn");
+    assert.equal((await snapshot()).format.ratio,16/9);
+    // Real pointer modifier and compact warning details.
+    const snapHandle=await pointFor("formatHandleX");
+    await page.keyboard.down("Shift");await page.mouse.move(snapHandle.x,snapHandle.y);await page.mouse.down();await page.mouse.move(snapHandle.x-30,snapHandle.y,{steps:5});await page.mouse.up();await page.keyboard.up("Shift");
+    const snapped=await snapshot();
+    const isPreset=await page.evaluate(async ratio=>{const {FORMAT_PRESETS,parseRatio}=await import("/js/canvas/format_model.js");return FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-ratio)<1e-8);},snapped.format.ratio);
+    assert.ok(isPreset,"Shift drag must end on a standard format");
+    assert.notEqual(snapped.format.ratio,16/9,"Shift drag must actually change the format");
+    await page.evaluate(()=>ctrl.formatFailure("Incompatible target / alignment — reduce alignment or change target"));
+    await clickControl("workspaceStatusBtn");
+    await page.getByRole("dialog",{name:"Resolution Master status"}).waitFor();
+    assert.match(await page.getByRole("dialog",{name:"Resolution Master status"}).textContent(),/Incompatible target/);
+    await page.getByRole("button",{name:"Close",exact:true}).click();
+    await clickControl("compactToggleBtn");
+    assert.equal((await snapshot()).format.targetMP,.1);
+    assert.ok((await snapshot()).controls.baseMP_20);
+    assert.equal(await page.getByRole("slider",{name:"Base target megapixels",exact:true}).count(),1);
     assert.deepEqual(errors,[]);
-    console.log("Chromium: all reference controls, geometry, ratio lock, numeric edit, output selection, automation, disabled state and zoom passed.");
+    console.log("Chromium: all tabs, stable geometry, 25 aspect ratios, 0.1–30 MP, independent format, lock, swap, drag, keyboard and zoom passed.");
 } finally {
     await browser.close();
 }

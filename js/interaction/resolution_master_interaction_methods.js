@@ -1,3 +1,5 @@
+import { formatEditorMethods } from "./format_editor_methods.js";
+import { mpFromPosition } from "../canvas/format_model.js";
 import { activateControl, isSliderControl } from "./reference_controls.js";
 import { editDimensions } from "../canvas/reference_dimensions.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
@@ -10,6 +12,7 @@ const log = createModuleLogger('resolution_master_interaction_methods');
 const HELP_DIALOG_SCALE = 0.7;
 
 export const interactionMethods = {
+    ...formatEditorMethods,
     handleMouseDown(e, pos, canvas) {
         const node = this.node;
         const props = node.properties;
@@ -17,26 +20,8 @@ export const interactionMethods = {
         const relX = e.canvasX - node.pos[0];
         const relY = e.canvasY - node.pos[1];
 
-        if (props.mode !== "Manual Sliders") {
-            if (this.controls.canvas2dRightHandle && this.isPointInControl(relX, relY, this.controls.canvas2dRightHandle)) {
-                this.activeDrag = 'canvas2dRightHandle';
-                
-                return true;
-            }
-
-            if (this.controls.canvas2dTopHandle && this.isPointInControl(relX, relY, this.controls.canvas2dTopHandle)) {
-                this.activeDrag = 'canvas2dTopHandle';
-                
-                return true;
-            }
-            const c2d = this.controls.canvas2d;
-            if (c2d && this.isPointInControl(relX, relY, c2d)) {
-                this.activeDrag = 'canvas2d';
-                this.canvasDragAspectLock = this.createAspectLock();
-                
-                this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, e.shiftKey || props.aspectLock, e.ctrlKey);
-                return true;
-            }
+        for(const [key,axis] of [["formatHandleX","x"],["formatHandleY","y"],["formatHandleLeft","x"],["formatHandleBottom","y"]]){
+            if(this.controls[key]&&this.isPointInControl(relX,relY,this.controls[key]))return this.beginFormatDrag(axis,relX,relY);
         }
 
         for (const key in this.controls) {
@@ -73,27 +58,8 @@ export const interactionMethods = {
             const relX = e.canvasX - node.pos[0];
             const relY = e.canvasY - node.pos[1];
 
-            if (this.activeDrag === 'canvas2d') {
-                const c2d = this.controls.canvas2d;
-                if (c2d) {
-                    this.updateCanvasValue(relX - c2d.x, relY - c2d.y, c2d.w, c2d.h, e.shiftKey || node.properties.aspectLock, e.ctrlKey);
-                }
-                return true;
-            }
-
-            if (this.activeDrag === 'canvas2dRightHandle') {
-                const c2d = this.controls.canvas2d;
-                if (c2d) {
-                    this.updateCanvasValueWidth(relX - c2d.x, c2d.w, e.ctrlKey);
-                }
-                return true;
-            }
-
-            if (this.activeDrag === 'canvas2dTopHandle') {
-                const c2d = this.controls.canvas2d;
-                if (c2d) {
-                    this.updateCanvasValueHeight(relY - c2d.y, c2d.h, e.ctrlKey);
-                }
+            if(this.activeDrag==="format"){
+                this.moveFormatDrag(relX,relY,Boolean(e.shiftKey));
                 return true;
             }
 
@@ -117,11 +83,7 @@ export const interactionMethods = {
         const relY = e.canvasY - node.pos[1];
 
         let newHover = null;
-        if (this.controls.canvas2dRightHandle && this.isPointInControl(relX, relY, this.controls.canvas2dRightHandle)) {
-            newHover = 'canvas2dRightHandle';
-        } else if (this.controls.canvas2dTopHandle && this.isPointInControl(relX, relY, this.controls.canvas2dTopHandle)) {
-            newHover = 'canvas2dTopHandle';
-        } else {
+        {
             for (const sliderName in this.sliderKnobAreas || {}) {
                 if (this.isPointInControl(relX, relY, this.sliderKnobAreas[sliderName])) {
                     newHover = sliderName;
@@ -150,7 +112,7 @@ export const interactionMethods = {
         if (!this.activeDrag) return false;
 
         this.activeDrag = false;
-        this.canvasDragAspectLock = null;
+        this.formatDrag = null;
         
 
         this.updateRescaleValue();
@@ -166,12 +128,9 @@ export const interactionMethods = {
     handleButtonClick(buttonName) {
         if (isManualControlDisabled(buttonName, this.node.properties)) return;
         const actions = {
-            swapBtn: () => this.handleSwap(),
+            swapBtn: () => this.swapFormat(),
+            megapixelLockBtn: () => this.toggleMegapixelLock(),
             aspectLockBtn: () => {const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
-            baseWidthUpBtn: () => this.stepReferenceDimension("width",1),
-            baseWidthDownBtn: () => this.stepReferenceDimension("width",-1),
-            baseHeightUpBtn: () => this.stepReferenceDimension("height",1),
-            baseHeightDownBtn: () => this.stepReferenceDimension("height",-1),
             liveHeaderBtn: () => this.handleDetectedClick(),
             snapBtn: () => this.handleSnap(),
             scaleBtn: () => this.handleScaleMode('manual'),
@@ -186,6 +145,25 @@ export const interactionMethods = {
             compactHelpBtn: () => this.showHelpDialog()
         };
         actions[buttonName]?.();
+    },
+
+    showWorkspaceStatus() {
+        this.closeWorkspaceStatus();
+        if(typeof document==="undefined"||!this.workspaceFeedback)return;
+        const dialog=document.createElement("dialog");
+        dialog.setAttribute("aria-label","Resolution Master status");
+        dialog.style.cssText="background:#22252f;color:#edf0f9;border:1px solid #8587ef;border-radius:10px;padding:20px;max-width:min(440px,90vw);font:14px Arial";
+        const title=document.createElement("h3");title.textContent="Workspace status";
+        const details=document.createElement("p");details.style.whiteSpace="pre-wrap";details.style.lineHeight="1.5";details.textContent=this.workspaceFeedback.details;
+        const close=document.createElement("button");close.textContent="Close";close.type="button";close.addEventListener("click",()=>this.closeWorkspaceStatus());
+        dialog.addEventListener("close",()=>{dialog.remove();if(this.workspaceStatusDialog===dialog)this.workspaceStatusDialog=null;});
+        dialog.addEventListener("keydown",event=>event.stopPropagation());
+        dialog.append(title,details,close);document.body.append(dialog);
+        this.workspaceStatusDialog=dialog;dialog.showModal();close.focus();
+    },
+    closeWorkspaceStatus() {
+        const dialog=this.workspaceStatusDialog;if(!dialog)return;
+        this.workspaceStatusDialog=null;dialog.close();dialog.remove();
     },
 
     showHelpDialog() {
@@ -222,45 +200,12 @@ export const interactionMethods = {
                     <button type="button" data-close aria-label="Close" style="width:50px; height:50px; border-radius:9px; border:1px solid rgba(210,220,235,0.25); background:linear-gradient(180deg, rgba(80,80,80,0.85), rgba(45,45,45,0.9)); color:#eee; cursor:pointer; font-size:28px; line-height:1; box-shadow:inset 0 1px 0 rgba(255,255,255,0.08), 0 8px 18px rgba(0,0,0,0.35);">&times;</button>
                 </div>
 
-                <section style="margin-bottom:30px;">
-                    <div style="display:grid; grid-template-columns:26px minmax(0, 1fr); align-items:center; column-gap:10px; margin-bottom:14px; color:#d9d9d9;">
-                        <span style="display:flex; align-items:center; justify-content:center; width:26px; color:#bfc3c7;">${inlineSvgIcons.keyboard}</span>
-                        <div style="font-size:24px; line-height:1.2; font-weight:800; color:#e4e4e4;">2D Canvas Shortcuts</div>
-                    </div>
-                    <div style="border:1px solid rgba(210,220,235,0.16); border-radius:8px; overflow:hidden; background:rgba(10,10,10,0.17);">
-                        <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:center; min-height:60px; border-bottom:1px solid rgba(210,220,235,0.12);">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:10px 24px;">
-                                <span style="display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">${inlineSvgIcons.mouse}<span>Drag</span></span>
-                            </div>
-                            <div style="padding:10px 22px; color:#e2e2e2; font-size:18px; line-height:1.35; border-left:1px solid rgba(210,220,235,0.08);">Set width and height</div>
-                        </div>
-                        <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:center; min-height:60px; border-bottom:1px solid rgba(210,220,235,0.12);">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:10px 24px;">
-                                <span style="display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">Shift</span>
-                                <span style="color:#f0f0f0; font-weight:700;">+</span>
-                                <span style="display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">${inlineSvgIcons.mouse}<span>Drag</span></span>
-                            </div>
-                            <div style="padding:10px 22px; color:#e2e2e2; font-size:18px; line-height:1.35; border-left:1px solid rgba(210,220,235,0.08);">Keep aspect ratio</div>
-                        </div>
-                        <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:center; min-height:60px; border-bottom:1px solid rgba(210,220,235,0.12);">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:10px 24px;">
-                                <span style="display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">Ctrl</span>
-                                <span style="color:#f0f0f0; font-weight:700;">+</span>
-                                <span style="display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">${inlineSvgIcons.mouse}<span>Drag</span></span>
-                            </div>
-                            <div style="padding:10px 22px; color:#e2e2e2; font-size:18px; line-height:1.35; border-left:1px solid rgba(210,220,235,0.08);">Disable canvas snap (when host passes Ctrl; otherwise use menu)</div>
-                        </div>
-                        <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); align-items:center; min-height:60px;">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; padding:10px 24px;">
-                                <span style="display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">Ctrl</span>
-                                <span style="color:#f0f0f0; font-weight:700;">+</span>
-                                <span style="display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">Shift</span>
-                                <span style="color:#f0f0f0; font-weight:700;">+</span>
-                                <span style="display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 13px; border:1px solid rgba(210,220,235,0.17); border-radius:6px; background:linear-gradient(180deg, rgba(78,78,78,0.78), rgba(40,40,40,0.8)); box-shadow:inset 0 1px 0 rgba(255,255,255,0.08); color:#f0f0f0; font-size:18px; white-space:nowrap;">${inlineSvgIcons.mouse}<span>Drag</span></span>
-                            </div>
-                            <div style="padding:10px 22px; color:#e2e2e2; font-size:18px; line-height:1.35; border-left:1px solid rgba(210,220,235,0.08);">Keep aspect ratio with canvas snap disabled (when host passes Ctrl)</div>
-                        </div>
-                    </div>
+                <section style="margin-bottom:30px;font-size:18px;line-height:1.55;">
+                    <h2>Format editor</h2>
+                    <p>Drag any colored handle to change only the requested aspect ratio. Choose Landscape or Portrait pills, Custom for a numeric ratio, or Swap to rotate the format.</p>
+                    <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the requested long edge when possible. Exact size edits and automation reset the budget even while locked. The Resolution tab sets 0.1–30 MP. Base alignment defaults to the latent divisor and is separate from scaling/automation snap. Incompatible target requests retain the previous dimensions.</p>
+                    <p>Scaling controls the separate rescale factor. Apply explicitly changes base dimensions. Automation and exact presets may replace the base dimensions.</p>
+                    <p>Use Tab to focus controls and Enter or Space to activate them; use arrow keys to adjust sliders.</p>
                 </section>
 
                 <section>
@@ -313,8 +258,14 @@ export const interactionMethods = {
             this.syncBackendFallbackWidgets();
             this.requestCanvasUpdate(true);
         } else if (toggleName === 'calcInfoToggle' && props.selectedCategory) {
-            props.showCalcInfo = !props.showCalcInfo;
-            this.requestCanvasUpdate(true);
+            this.withWorkspaceChange(()=>{
+                if(this.isCompactWorkspace()||props.mode==="Manual Sliders"){
+                    props.showCalcInfo=true;
+                    if(props.mode==="Manual Sliders")this.setWorkspaceMode("Manual");
+                    if(this.isCompactWorkspace())this.setFocusMode(false,{record:false});
+                    else this.resizeWorkspace(true);
+                }else{props.showCalcInfo=!props.showCalcInfo;this.resizeWorkspace(true,true);}
+            });
         }
     },
 
@@ -351,15 +302,9 @@ export const interactionMethods = {
         this.requestCanvasUpdate(true);
     },
 
-    stepReferenceDimension(axis, direction) {
+    setReferenceDimension(axis,value) {
         const p=this.node.properties;
-        const current=axis==="width"?this.widthWidget?.value??p.valueX:this.heightWidget?.value??p.valueY;
-        this.setReferenceDimension(axis,Number(current)+direction*Math.max(1,Number(p.snapValue)||1));
-    },
-
-    setReferenceDimension(axis,value,options={}) {
-        const p=this.node.properties;
-        const next=editDimensions({width:this.widthWidget?.value??p.valueX,height:this.heightWidget?.value??p.valueY,axis,value,locked:p.aspectLock,ratio:p.aspectLockRatio,props:p,canvas:!!options.canvas});
+        const next=editDimensions({width:this.widthWidget?.value??p.valueX,height:this.heightWidget?.value??p.valueY,axis,value,locked:p.aspectLock,ratio:p.aspectLockRatio});
         this.setDimensions(next.width,next.height,{keepAspectLock:true});
     },
 
@@ -380,26 +325,23 @@ export const interactionMethods = {
         const commands=new Map([
             ["Manage presets",()=>this.handleManagePresets()],
             ["Apply snap now",()=>this.handleSnap()],
-            [p.canvas_snap !== false ? "Canvas grid snap: on — turn off" : "Canvas grid snap: off — turn on",()=>{
-                p.canvas_snap = p.canvas_snap === false;
-                this.requestCanvasUpdate(true);
-            }],
+            ["Scaling / automation snap step",()=>this.showReferenceSnapMenu(e)],
             [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
-            [p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
-            [this.collapsedSections.extraControls?"Full workspace":"Canvas only",()=>this.handleSectionHeaderClick("extraControlsHeader")],
+            [this.isCompactWorkspace()||p.mode==="Manual Sliders"?"Show model info (Expand)":p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
+            ...(p.mode==="Manual Sliders"?[]:[[this.isCompactWorkspace()?"Expand workspace":"Compact workspace",()=>this.toggleWorkspaceView()]]),
             ...["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].filter(mode=>mode!==p.mode).map(mode=>["Mode: "+mode,()=>this.setWorkspaceMode(mode)]),
             ["Help",()=>this.showHelpDialog()]
         ]);
         this.searchableDropdown.show([...commands.keys()],{event:e,title:"Resolution Master",callback:value=>commands.get(value)?.()});
     },
 
-    handleSectionHeaderClick(headerKey) {
-        if(headerKey==="extraControlsHeader")this.setFocusMode(!this.collapsedSections.extraControls);
-    },
+    toggleWorkspaceView() { this.setFocusMode(!this.isCompactWorkspace()); },
 
     updateSliderValue(sliderName, x, w) {
         const props = this.node.properties;
+        if(!(w>0))return;
         let value = Math.max(0, Math.min(1, x / w));
+        if(sliderName==="baseMPSlider"){this.setBaseTargetMP(mpFromPosition(value));return;}
 
         const sliderConfig = {
             snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
@@ -412,7 +354,12 @@ export const interactionMethods = {
         const config = sliderConfig[sliderName];
         if (config) {
             let newValue = config.min + value * (config.max - config.min);
-            props[config.prop] = Math.round(newValue / config.step) * config.step;
+            newValue=Math.round(newValue / config.step)*config.step;
+            if(sliderName==="widthSlider"||sliderName==="heightSlider"){
+                this.setReferenceDimension(sliderName==="widthSlider"?"width":"height",newValue);
+                return;
+            }
+            props[config.prop] = newValue;
 
             if (sliderName === 'megapixelsSlider' || sliderName === 'scaleSlider') {
                 props[config.prop] = roundSliderValue(props[config.prop], config.step);
@@ -422,67 +369,26 @@ export const interactionMethods = {
                 this.updateRescaleValue();
             }
 
-            if (sliderName === 'widthSlider') {
-                this.setDimensions(props.valueX, this.heightWidget.value);
-            } else if (sliderName === 'heightSlider') {
-                this.setDimensions(this.widthWidget.value, props.valueY);
-            } else if (sliderName.includes('Slider')) {
-                this.handlePropertyChange();
-            }
+            if(sliderName.includes('Slider'))this.handlePropertyChange();
         }
 
         this.requestCanvasUpdate(true);
     },
 
-    showPresetSelector(e, mode) {
-        const props = this.node.properties;
-        const allPresets = this.getAllPresets();
-        const presets = allPresets[props.selectedCategory];
-        if (!presets) return;
-
-        const commonCallback = (presetName) => {
-            this.applyPreset(props.selectedCategory, presetName);
-        };
-
-        const commonModeChange = (newMode) => {
-            props.preset_selector_mode = newMode;
-            this.showPresetSelector(e, newMode);
-        };
-
-        if (mode === 'list') {
-            const presetItems = Object.entries(presets)
-                .filter(([name, dims]) => !dims.isHidden)
-                .map(([name, dims]) => {
-                    const isCustom = this.customPresetsManager.isCustomPreset(props.selectedCategory, name);
-                    return {
-                        text: `${name} (${dims.width}\u00d7${dims.height})`,
-                        isCustom: isCustom
-                    };
-                });
-
-            this.searchableDropdown.show(presetItems, {
-                event: e,
-                title: 'Select Preset',
-                currentMode: 'list',
-                initialExpanded: props.dropdown_preset_expanded || false,
-                onExpandedChange: (isExpanded) => {
-                    props.dropdown_preset_expanded = isExpanded;
-                },
-                callback: (selectedItem) => {
-                    const presetName = selectedItem.replace(/\s*\([^)]*\)$/, '');
-                    commonCallback(presetName);
-                },
-                onModeChange: () => commonModeChange('visual')
-            });
-        } else {
-            this.aspectRatioSelector.show(presets, {
-                event: e,
-                selectedPreset: props.selectedPreset,
-                currentMode: 'visual',
-                callback: commonCallback,
-                onModeChange: () => commonModeChange('list')
-            });
-        }
+    showPresetSelector(e) {
+        const p=this.node.properties,category=p.selectedCategory;
+        const presets=this.getAllPresets()[category];
+        if(!presets)return;
+        const names=new Map();
+        const items=Object.entries(presets).filter(([,dims])=>!dims.isHidden).map(([name,dims])=>{
+            const text=name+" ("+dims.width+"×"+dims.height+")";
+            names.set(text,name);
+            return {text,isCustom:this.customPresetsManager.isCustomPreset(category,name)};
+        });
+        this.searchableDropdown.show(items,{event:e,title:"Select exact resolution preset",initialExpanded:p.dropdown_preset_expanded||false,
+            onExpandedChange:v=>{p.dropdown_preset_expanded=v;},
+            callback:value=>{const name=names.get(value);if(name&&p.selectedCategory===category)this.applyPreset(category,name);}
+        });
     },
 
     showLatentTypeSelector(e) {
@@ -510,9 +416,7 @@ export const interactionMethods = {
             callback: (selectedText) => {
                 const selectedType = latentTypes.find(t => t.text === selectedText);
                 if (selectedType && this.latentTypeWidget) {
-                    this.latentTypeWidget.value = selectedType.value;
-                    log.debug(`Latent type manually changed to: ${selectedType.value}`);
-                    this.requestCanvasUpdate(true);
+                    this.changeLatentFormat(selectedType.value);
                 }
             }
         });
@@ -549,8 +453,7 @@ export const interactionMethods = {
                 this.requestCanvasUpdate(true);
             };
         } else if (dropdownName === 'presetDropdown' && props.selectedCategory) {
-            const selectorMode = props.preset_selector_mode || 'visual';
-            this.showPresetSelector(e, selectorMode);
+            this.showPresetSelector(e);
             return;
         } else if (dropdownName === 'resolutionDropdown') {
             items = this.resolutions;
@@ -579,14 +482,6 @@ export const interactionMethods = {
                 }
             });
         }
-    },
-
-    handleSwap() {
-        if (!this.validateWidgets()) return;
-
-        const newWidth = this.heightWidget.value;
-        const newHeight = this.widthWidget.value;
-        this.setDimensions(newWidth, newHeight);
     },
 
     handleDetectedClick() {

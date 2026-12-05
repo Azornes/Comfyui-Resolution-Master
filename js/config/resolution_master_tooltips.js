@@ -2,6 +2,7 @@
 // Contains tooltip text for ResolutionMaster and the preset manager
 
 export const tooltips = {
+    compactToggleBtn: "Switch between compact and expanded workspace without changing settings.",
     // Primary controls (excluding sliders and 2D canvas)
     swapBtn: "Swap width and height.",
     snapBtn: "Round the current size to the selected snap step.",
@@ -48,15 +49,21 @@ export const tooltips = {
     customCalcCheckbox: "When a new image is detected, apply the selected model or category size rules automatically.",
     autoCalcBtn: "Apply the selected model or category size rules now.",
     calcInfoToggle: "Show or hide information about the selected Calc rules.",
-    compactToggleBtn: "Switch between the full workspace and the canvas-only focus view.",
     compactHelpBtn: "Open shortcuts and the project link.",
     
     // Reference workspace
-    aspectLockBtn: "Lock the aspect ratio for manual dimension edits and frame dragging.",
+    aspectLockBtn: "Keep the aspect ratio during numeric width/height edits only.",
+    megapixelLockBtn: "Keep the requested pixel budget when changing the aspect ratio. Unlocked keeps the requested long edge. Exact size edits and automation reset the budget.",
+    baseAlignmentDropdown: "Base dimensions use the latent divisor by default. Choose a stricter alignment if needed; incompatible targets are rejected without changing dimensions.",
+    baseMPValueArea: "Enter the base resolution target (0.1–30 MP). This does not change the scaling target.",
+    baseMPSlider: "Adjust the base pixel count independently of aspect ratio.",
+    formatCustomBtn: "Enter a custom aspect ratio, for example 5:4.",
+    formatHandleX: "Drag horizontally to change aspect ratio.",
+    formatHandleLeft: "Drag horizontally to change aspect ratio.",
+    formatHandleY: "Drag vertically to change aspect ratio.",
+    formatHandleBottom: "Drag vertically to change aspect ratio.",
     snapStepDropdown: "Choose the snap step or apply snapping now.",
     menuBtn: "Open preset management, model rules, focus mode and help.",
-    baseWidthValueArea: "Edit width.",
-    baseHeightValueArea: "Edit height.",
     headerLatValueArea: "Choose latent format.",
     liveHeaderBtn: "Apply detected dimensions.",
     extraControlsHeader: "Switch between workspace and canvas-only focus view."

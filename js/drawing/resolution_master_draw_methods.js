@@ -1,8 +1,6 @@
-import { formatClosestPResolution } from "../scaling/scaling_math.js";
 import { drawReferenceWorkspace } from "./reference_workspace.js";
 import { referenceMinimumHeight, PALETTE } from "./reference_layout.js";
 import { UI } from "./canvas_theme.js";
-import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
 import { getModelInfoMessage } from "../calculations/model_profiles.js";
@@ -18,39 +16,30 @@ export const drawingMethods = {
             this.controls={};this.sliderKnobAreas={};
             const y=this.getManualContentStartY();
             if(p.mode!=="Manual Sliders"){
-                if(this.collapsedSections.extraControls){
-                    const h=this.getManualCanvasHeight(y+28);
-                    this.draw2DCanvas(ctx,10,y+28,(this.getWorkspaceSize?.() ?? node.size)[0]-20,h,8);
-                    const bottom=(this.getWorkspaceSize?.() ?? node.size)[1]-this.getManualBottomPadding()-this.getVueCompatBottomOverlayClearance();
-                    this.drawInfoText(ctx,Math.min(bottom,this.lastCanvasBounds.y+this.lastCanvasBounds.h+18));
-                    this.drawCompactToggleButton(ctx);
-                } else {
-                    const baseHeight=referenceMinimumHeight((this.getWorkspaceSize?.() ?? node.size)[0],y);
-                    const infoHeight=p.showCalcInfo&&p.selectedCategory?this.measureCalcInfoMessage().boxHeight+8:0;
-                    const extra=Math.max(0,(this.getWorkspaceSize?.() ?? node.size)[1]-baseHeight-infoHeight);
-                    const layout=drawReferenceWorkspace(this,ctx,y,extra);
-                    if(infoHeight>0)this.drawInfoMessage(ctx,y+layout.height+4);
-                }
+                const compact=this.isCompactWorkspace();
+                const baseHeight=referenceMinimumHeight((this.getWorkspaceSize?.() ?? node.size)[0],y,compact);
+                const infoHeight=!compact&&p.showCalcInfo&&p.selectedCategory?this.measureCalcInfoMessage().boxHeight+8:0;
+                const extra=compact?0:Math.max(0,(this.getWorkspaceSize?.() ?? node.size)[1]-baseHeight-infoHeight);
+                const layout=drawReferenceWorkspace(this,ctx,y,extra,compact);
+                if(infoHeight>0)this.drawInfoMessage(ctx,y+layout.height+4);
             } else if(p.mode==="Manual Sliders"){
                 this.drawSliderMode(ctx,y+28);
-                this.drawCompactToggleButton(ctx);
+                this.drawSliderModeHeader(ctx);
             }
         } finally {performanceDiagnostics.end(token);}
     },
 
-    drawCompactToggleButton(ctx) {
+    drawSliderModeHeader(ctx) {
         const width=(this.getWorkspaceSize?.()??this.node.size)[0];
         const y=this.getManualContentStartY(),size=22;
         const controls=[
             ["menuBtn",width-28,"⋮"],
-            ["compactHelpBtn",width-56,"?"],
-            ["compactToggleBtn",width-84,"+"]
+            ["compactHelpBtn",width-56,"?"]
         ];
         ctx.save();
         ctx.font="bold 13px Arial";ctx.textAlign="left";ctx.textBaseline="middle";
         ctx.fillStyle=PALETTE.text;ctx.fillText("Resolution Master",10,y+size/2);
         for(const [key,x,label] of controls) {
-            if(key==="compactToggleBtn"&&this.node.properties.mode==="Manual Sliders")continue;
             this.controls[key]={x,y,w:size,h:size};
             ctx.fillStyle=PALETTE.field;ctx.strokeStyle=PALETTE.border;
             ctx.beginPath();ctx.roundRect(x,y,size,size,4);ctx.fill();ctx.stroke();
@@ -58,204 +47,6 @@ export const drawingMethods = {
             ctx.fillText(label,x+size/2,y+size/2);
         }
         ctx.restore();
-    },
-
-    draw2DCanvas(ctx, x, y, w, h, padding = 20, hideOuterFrame = false) {
-        const diagnosticsToken = performanceDiagnostics.start("draw2DCanvas");
-        try {
-            const node = this.node;
-            const props = node.properties;
-
-            this.controls.canvas2d = { x, y, w, h };
-
-            const rangeX = Math.max(1, props.canvas_max_x - props.canvas_min_x);
-            const rangeY = Math.max(1, props.canvas_max_y - props.canvas_min_y);
-            const aspectRatio = rangeX / rangeY;
-
-            let canvasW = w - padding;
-            let canvasH = h - padding;
-
-            if (aspectRatio > canvasW / canvasH) {
-                canvasH = canvasW / aspectRatio;
-            } else {
-                canvasW = canvasH * aspectRatio;
-            }
-
-            const offsetX = x + (w - canvasW) / 2;
-            const offsetY = y + (h - canvasH) / 2;
-
-            this.controls.canvas2d = { x: offsetX, y: offsetY, w: canvasW, h: canvasH };
-            this.lastCanvasBounds = this.controls.canvas2d;
-
-            if (!hideOuterFrame) {
-                ctx.fillStyle = PALETTE.inset;
-                ctx.strokeStyle = PALETTE.border;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.roundRect(offsetX - 4, offsetY - 4, canvasW + 8, canvasH + 8, 6);
-                ctx.fill();
-                ctx.stroke();
-            }
-
-            if (props.canvas_dots) {
-                this.drawCachedCanvasDots(ctx, offsetX, offsetY, canvasW, canvasH, rangeX, rangeY);
-            }
-
-            if (props.canvas_frame) {
-                ctx.fillStyle = "rgba(162,153,255,0.14)";
-                ctx.strokeStyle = PALETTE.lavender;
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                ctx.rect(offsetX, offsetY + canvasH * (1 - node.intpos.y),
-                        canvasW * node.intpos.x, canvasH * node.intpos.y);
-                ctx.fill();
-                ctx.stroke();
-            }
-
-            const knobX = offsetX + canvasW * node.intpos.x;
-            const knobY = offsetY + canvasH * (1 - node.intpos.y);
-            const rightEdgeX = offsetX + canvasW * node.intpos.x;
-            const rightEdgeY = offsetY + canvasH * (1 - node.intpos.y / 2);
-            const topEdgeX = offsetX + canvasW * node.intpos.x / 2;
-            const topEdgeY = offsetY + canvasH * (1 - node.intpos.y);
-            this.controls.canvas2dRightHandle = {
-                x: rightEdgeX - 10,
-                y: rightEdgeY - 10,
-                w: 20,
-                h: 20
-            };
-            this.controls.canvas2dTopHandle = {
-                x: topEdgeX - 10,
-                y: topEdgeY - 10,
-                w: 20,
-                h: 20
-            };
-            ctx.fillStyle = "#FFF";
-            ctx.strokeStyle = "#000";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(knobX, knobY, 8, 0, 2 * Math.PI);
-            ctx.fill();
-            ctx.stroke();
-            const isHoveringRight = this.hoverElement === 'canvas2dRightHandle';
-            ctx.fillStyle = isHoveringRight ? PALETTE.blue : PALETTE.width;
-            ctx.strokeStyle = isHoveringRight ? "#FFF" : "#000";
-            ctx.lineWidth = isHoveringRight ? 3 : 2;
-            ctx.beginPath();
-            ctx.arc(rightEdgeX, rightEdgeY, isHoveringRight ? 7 : 6, 0, 2 * Math.PI);
-            ctx.fill();
-            ctx.stroke();
-            const isHoveringTop = this.hoverElement === 'canvas2dTopHandle';
-            ctx.fillStyle = isHoveringTop ? "#ffb8d5" : PALETTE.height;
-            ctx.strokeStyle = isHoveringTop ? "#FFF" : "#000";
-            ctx.lineWidth = isHoveringTop ? 3 : 2;
-            ctx.beginPath();
-            ctx.arc(topEdgeX, topEdgeY, isHoveringTop ? 7 : 6, 0, 2 * Math.PI);
-            ctx.fill();
-            ctx.stroke();
-        } finally {
-            performanceDiagnostics.end(diagnosticsToken);
-        }
-    },
-
-    drawCachedCanvasDots(ctx, offsetX, offsetY, canvasW, canvasH, rangeX, rangeY) {
-        const cache = this.getCanvasDotsCache(canvasW, canvasH, rangeX, rangeY);
-        if (!cache?.path) return;
-
-        ctx.save();
-        ctx.translate(offsetX, offsetY);
-        ctx.fillStyle = "rgba(197,206,224,0.55)";
-        ctx.fill(cache.path);
-        ctx.restore();
-    },
-
-    getCanvasDotsCache(canvasW, canvasH, rangeX, rangeY) {
-        const props = this.node.properties;
-        if (![canvasW, canvasH, rangeX, rangeY].every(value => Number.isFinite(value) && value > 0)) {
-            return null;
-        }
-
-        const cacheW = Math.max(1, canvasW);
-        const cacheH = Math.max(1, canvasH);
-        const stepX = Math.max(Number(props.canvas_step_x) || 1, 1);
-        const stepY = Math.max(Number(props.canvas_step_y) || 1, 1);
-        const signature = [
-            cacheW.toFixed(3),
-            cacheH.toFixed(3),
-            props.canvas_min_x,
-            props.canvas_max_x,
-            props.canvas_min_y,
-            props.canvas_max_y,
-            stepX,
-            stepY
-        ].join("|");
-
-        if (this.canvasDotsCache?.signature === signature) {
-            return this.canvasDotsCache;
-        }
-
-        if (typeof Path2D === "undefined") {
-            return null;
-        }
-
-        const gridXs = [];
-        const gridYs = [];
-        const addUniqueGridPoint = (points, point) => {
-            const previousPoint = points[points.length - 1];
-            if (previousPoint === undefined || Math.abs(previousPoint - point) >= 0.5) {
-                points.push(point);
-            }
-        };
-
-        for (let valueX = props.canvas_min_x; valueX <= props.canvas_max_x; valueX += stepX) {
-            const ratioX = (valueX - props.canvas_min_x) / rangeX;
-            addUniqueGridPoint(gridXs, cacheW * ratioX);
-        }
-
-        for (let valueY = props.canvas_min_y; valueY <= props.canvas_max_y; valueY += stepY) {
-            const ratioY = (valueY - props.canvas_min_y) / rangeY;
-            addUniqueGridPoint(gridYs, cacheH * (1 - ratioY));
-        }
-
-        const dotPath = new Path2D();
-        for (const dotX of gridXs) {
-            for (const dotY of gridYs) {
-                dotPath.rect(dotX - 0.5, dotY - 0.5, 1, 1);
-            }
-        }
-
-        this.canvasDotsCache = { signature, path: dotPath };
-        return this.canvasDotsCache;
-    },
-
-    getInfoText() {
-        if (this.widthWidget && this.heightWidget) {
-            const width = this.widthWidget.value;
-            const height = this.heightWidget.value;
-            const mp = ((width * height) / 1000000).toFixed(3).replace(/0$/, "");
-            const pResolution = formatClosestPResolution(width, height);
-            const aspectRatio = aspectRatioString(width, height);
-
-            return `${width} × ${height}  |  ${mp} MP ${pResolution}  |  ${aspectRatio}`;
-        }
-        return "";
-    },
-
-    drawInfoText(ctx, y) {
-        const text = this.getInfoText();
-        if (text) {
-            const node = this.node;
-
-            ctx.fillStyle = UI.inset;
-            ctx.beginPath();
-            ctx.roundRect(10, y - 9, (this.getWorkspaceSize?.() ?? node.size)[0] - 20, 18, 5);
-            ctx.fill();
-            ctx.fillStyle = UI.text;
-            ctx.font = UI.font;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(text, (this.getWorkspaceSize?.() ?? node.size)[0] / 2, y, (this.getWorkspaceSize?.() ?? node.size)[0] - 36);
-        }
     },
 
     getCalcInfoMessage() {
@@ -273,7 +64,7 @@ export const drawingMethods = {
         return this.measureContext;
     },
 
-    measureCalcInfoMessage(ctx = null) {
+    measureCalcInfoMessage(ctx = null,width=(this.getWorkspaceSize?.() ?? this.node.size)[0]) {
         const message = this.getCalcInfoMessage();
         if (!message) return { boxHeight: 0 };
 
@@ -282,7 +73,7 @@ export const drawingMethods = {
         const paddingTop = 8;
         const paddingBottom = 8;
         const lineHeight = 14;
-        const maxWidth = (this.getWorkspaceSize?.() ?? this.node.size)[0] - 40 - (paddingX * 2);
+        const maxWidth = width - 40 - (paddingX * 2);
         const words = message.split(' ');
         const lines = [];
         let currentLine = '';

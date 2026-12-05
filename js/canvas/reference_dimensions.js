@@ -1,14 +1,9 @@
 // The interactive editor preserves the edited axis where possible. Exact integer
 // ratios can require huge jumps, so fall back to rounding the companion axis.
 // Explicit model/preset/scaling calculations retain their existing semantics.
-export function editDimensions({width,height,axis,value,locked=false,ratio,props={},canvas=false}){
+export function editDimensions({width,height,axis,value,locked=false,ratio}){
     const limit=(v,min,max)=>Math.max(min,Math.min(max,Math.round(v)));
-    const bounds=(a)=>{
-        const max=limit(Number(canvas?props["canvas_max_"+a]:32768)||32768,1,32768);
-        const min=limit(Math.max(64,Number(canvas?props["canvas_min_"+a]:64)||64),1,max);
-        return [min,max];
-    };
-    const [minW,maxW]=bounds("x"),[minH,maxH]=bounds("y");
+    const minW=64,maxW=32768,minH=64,maxH=32768;
     const w=Number(width),h=Number(height),target=Number(value);
     if(!Number.isFinite(target))return {width:w,height:h};
     if(!locked)return axis==="width"?{width:limit(target,minW,maxW),height:h}:{width:w,height:limit(target,minH,maxH)};

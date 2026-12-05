@@ -28,7 +28,12 @@ export class CustomValueDialogManager {
         // Determine the type and current value based on the control key
         let valueType, currentValue, propertyName, minValue = 0.01, integerOnly = false;
         
-        if (valueAreaKey === 'scaleValueArea') {
+        if(valueAreaKey==="baseMPValueArea"){
+            valueType="Base Megapixels";
+            currentValue=this.rm.getFormatState().targetMP;
+            propertyName="baseTargetMegapixels";
+            minValue=0.1;
+        } else if (valueAreaKey === 'scaleValueArea') {
             valueType = 'Scale Factor';
             currentValue = this.rm.node.properties.upscaleValue;
             propertyName = 'upscaleValue';
@@ -143,6 +148,7 @@ export class CustomValueDialogManager {
         const cancelBtn = dialog.querySelector('#cancelBtn');
         const applyBtn = dialog.querySelector('#applyBtn');
         
+        if(valueType==="Base Megapixels")infoMsg.textContent="Supported target: 0.1–30 MP (0.1 MP steps).";
         if (valueType === 'Scale Factor') {
             infoMsg.textContent = 'Tip: Use /2 for 0.5x, /4 for 0.25x, etc.';
         }
@@ -193,6 +199,9 @@ export class CustomValueDialogManager {
                 validationMsg.textContent = errorMsg;
                 applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
                 return false;
+            } else if (!Number.isFinite(value)||(valueType==="Base Megapixels"&&value>30)) {
+                validationMsg.textContent=valueType==="Base Megapixels"?"Value must be ≤ 30 MP":"Enter a finite value";
+                applyBtn.disabled=true;applyBtn.style.opacity="0.5";return false;
             } else if (integerOnly && !Number.isInteger(value)) {
                 validationMsg.textContent = 'Value must be a whole number';
                 applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
@@ -268,7 +277,9 @@ export class CustomValueDialogManager {
     async applyCustomValue(propertyName, value, valueType) {
         const props = this.rm.node.properties;
         
-        if (propertyName === 'upscaleValue') {
+        if(propertyName==="baseTargetMegapixels"){
+            this.rm.setBaseTargetMP(value);
+        } else if (propertyName === 'upscaleValue') {
             props.upscaleValue = value;
             if (props.rescaleMode === 'manual') {
                 this.rm.updateRescaleValue();
@@ -333,7 +344,7 @@ export class CustomValueDialogManager {
             return value.toFixed(1) + 'x';
         } else if (valueType === 'Resolution Scale') {
             return '×' + value.toFixed(2);
-        } else if (valueType === 'Megapixels') {
+        } else if (valueType === 'Megapixels' || valueType==='Base Megapixels') {
             return value.toFixed(1) + 'MP';
         } else if (valueType === 'Width' || valueType === 'Height') {
             return value.toString() + 'px';

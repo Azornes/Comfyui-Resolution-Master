@@ -76,7 +76,7 @@ export function installWorkspaceWidget(controller) {
             controller.handleMouseMove(p,null,null);
         } else if (pointerId === null) {
             controller.handleMouseHover(p,null,null);
-            canvas.title = controller.tooltips?.[controller.hoverElement] || "";
+            canvas.title = controller.hoverElement==="workspaceStatusBtn"?controller.workspaceFeedback?.details||"":controller.tooltips?.[controller.hoverElement] || "";
         }
     };
     const finish = (e, applyFinal = false) => {
@@ -115,6 +115,7 @@ export function installWorkspaceWidget(controller) {
     requestDraw();
     return {
         widget,root,requestDraw,
+        cancelGesture:()=>finish(null),
         resume() {
             if(!disposed)return;
             disposed=false;

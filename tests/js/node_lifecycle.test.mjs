@@ -8,7 +8,7 @@ function fixture(overrides={}) {
             {name:"auto_detect",value:false},{name:"target_resolution",value:720}],
         setSize(size){this.size=[...size];},
         ...overrides};
-    const c=Object.assign({},nodeLifecycleMethods,{node,collapsedSections:{extraControls:false},
+    const c=Object.assign({},nodeLifecycleMethods,{node,
         requestCanvasUpdate(){},stopAutoDetect(){},cancelBackendCalculation(){}});
     c.initializeProperties();
     return c;
@@ -73,15 +73,24 @@ test("mode and focus controls request native sizing only on explicit changes",()
     c.bindBackendWidgets();
     let draws=0;
     c.workspaceSurface={requestDraw(){draws++;}};
+    c.controls={compactToggleBtn:{x:1},tab_scaling:{x:2},baseMPSlider:{x:3}};
+    c.sliderKnobAreas={baseMPSlider:{}};
+    c.activeFormatTab="scaling";
+    const before=[c.widthWidget.value,c.heightWidget.value,c.node.properties.rescaleMode];
+    c.setFocusMode(true);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value,c.node.properties.rescaleMode],before);
+    assert.deepEqual(Object.keys(c.controls),["compactToggleBtn"]);
+    assert.deepEqual(c.sliderKnobAreas,{});
+    assert.equal(c.activeFormatTab,"scaling");
     c.setFocusMode(true);
     assert.equal(c.node.properties.section_extraControls_collapsed,true);
-    assert.deepEqual(c.node.size,[600,270]);
+    assert.deepEqual(c.node.size,[600,474]);
     c.setWorkspaceMode("Manual Sliders");
     assert.equal(c.modeWidget.value,"Manual Sliders");
     assert.deepEqual(c.node.size,[600,145]);
     c.setWorkspaceMode("Manual");
     c.setFocusMode(false);
-    assert.equal(c.node.size[1],794);
+    assert.equal(c.node.size[1],800);
     assert.equal(draws,4);
 });
 
@@ -95,3 +104,41 @@ test("cleanup is idempotent and stops async work before releasing the DOM surfac
     c.disposeWorkspace();
     assert.deepEqual(calls,["stop","cancel","dispose"]);
 });
+
+test("view transition has one persisted state, preserves requested expanded size and brackets history",()=>{
+    const calls=[];
+    const c=fixture({size:[700,1200],graph:{beforeChange(){calls.push("before");},afterChange(){calls.push("after");}},updateArea(){calls.push("area");}});
+    c.workspaceSurface={requestDraw(){},cancelGesture(){calls.push("cancel");}};
+    assert.equal(c.setFocusMode(true),true);
+    assert.equal(c.isCompactWorkspace(),true);
+    assert.equal(c.node.properties.workspaceExpandedHeight,1200);
+    assert.ok(c.node.size[1]<600);
+    assert.equal(c.setFocusMode(true),false);
+    c.setFocusMode(false);
+    assert.deepEqual(c.node.size,[700,1200]);
+    assert.deepEqual(calls,["before","cancel","area","after","before","cancel","area","after"]);
+    c.node.properties.section_extraControls_collapsed=true;
+    c.handleNativePropertyChange("section_extraControls_collapsed");
+    assert.ok(c.node.size[1]<600);
+    assert.equal(calls.filter(s=>s==="before").length,2);
+    assert.throws(()=>c.withWorkspaceChange(()=>{throw Error("failure");}),/failure/);
+    assert.equal(calls.at(-1),"after");
+});
+test("native parameter fallback preserves the persisted compact preference",()=>{
+    const c=fixture({properties:{section_extraControls_collapsed:true},inputs:[{name:"width",type:"INT",link:7}]});
+    c.bindBackendWidgets();c.workspaceSurface={widget:{hidden:false},requestDraw(){}};
+    c.syncNativeWidgetVisibility();assert.ok(c.workspaceSurface.widget.hidden);
+    assert.ok(c.isCompactWorkspace());
+    c.node.inputs[0].link=null;c.syncNativeWidgetVisibility();
+    assert.equal(c.workspaceSurface.widget.hidden,false);assert.equal(c.node.size[1],474);
+    assert.ok(c.isCompactWorkspace());
+});
+
+ test("modern host canvas transaction events are paired on the owning graph",()=>{
+    const c=fixture(),calls=[];const graph={beforeChange(){calls.push("graph-before");},afterChange(){calls.push("graph-after");}};
+    c.node.graph=graph;c.app={canvas:{graph,emitBeforeChange(){calls.push("canvas-before");},emitAfterChange(){calls.push("canvas-after");}}};
+    c.withWorkspaceChange(()=>calls.push("change"));
+    assert.deepEqual(calls,["graph-before","canvas-before","change","canvas-after","graph-after"]);
+    calls.length=0;c.app.canvas.graph={};c.withWorkspaceChange(()=>calls.push("change"));
+    assert.deepEqual(calls,["graph-before","change","graph-after"]);
+ });
