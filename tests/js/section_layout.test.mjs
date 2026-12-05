@@ -116,3 +116,9 @@ test("semantic control actions do not require mouse coordinates or hit testing",
     assert.equal(activateControl(c,"notAControl"),false);
     assert.deepEqual(calls,["aspectLockBtn","resolutionRadio","widthValueArea"]);
 });
+
+ test("tab reselection is idempotent and switching removes only inactive panel hitboxes",()=>{
+    const c=Object.assign({},interactionMethods,{controls:{swapBtn:{x:1},baseMPSlider:{tab:"resolution"}},sliderKnobAreas:{baseMPSlider:{}},requestCanvasUpdate(){this.redraws=(this.redraws||0)+1;}});
+    c.selectWorkspaceTab("resolution");assert.ok(c.controls.baseMPSlider);assert.equal(c.redraws,undefined);
+    c.selectWorkspaceTab("scaling");assert.equal(c.activeFormatTab,"scaling");assert.equal(c.controls.baseMPSlider,undefined);assert.ok(c.controls.swapBtn);assert.equal(c.redraws,1);
+});

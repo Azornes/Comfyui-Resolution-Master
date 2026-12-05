@@ -41,7 +41,7 @@ export const formatEditorMethods = {
         });
     },
     selectWorkspaceTab(tab){
-        if(!TABS.includes(tab))return;
+        if(!TABS.includes(tab)||tab===(this.activeFormatTab||"resolution"))return;
         this.activeFormatTab=tab;
         // Only permanent controls remain active until the next rendering pass.
         for(const [key,rect] of Object.entries(this.controls??{}))if(rect.tab)delete this.controls[key];

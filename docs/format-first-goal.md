@@ -23,3 +23,5 @@ Renderer and interaction entry points were rewritten. Separate base target and s
 
 ## M03 review (test design)
 Replaced obsolete three-column fingerprint assertions with direct browser invariants: all 25 pills, exactly one active tab, stable geometry, identical frame at 1 and 20 MP, 0.1/30 endpoints, 2 MP lock, exact swap, drag without drift, native keyboard and zoom. Host regression uses real image/model/downstream links and validates tab switching, keyboard-driven 20 MP, swap and persisted ratio/budget across workflow reload. The original three-card fingerprint is no longer an applicable acceptance criterion; the reference palette remains. Awaiting actual CI results before approval.
+
+M03 first execution: commit 9b30177, run 47548050229: 81 JS + 48 Python and Chromium passed; nine actual browser screenshots inspected. Rounded pills, stable tab content, frame/metrics and labels are visually coherent. Host failed just after activating the already-selected Resolution tab: controls were invalidated synchronously before RAF. Fixed idempotent tab activation, added direct regression and host wait for the newly rendered control. Full host rerun remains required.

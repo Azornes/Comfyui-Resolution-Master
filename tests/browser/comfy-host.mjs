@@ -75,6 +75,7 @@ try {
         assert.equal(s.customCount,1);
         await surface.getByRole("button",{name:"Resolution",exact:true}).focus();
         await surface.getByRole("button",{name:"Resolution",exact:true}).press("Enter");
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.baseMPSlider,nodeId);
         const visible=await inspect();
         assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
         const activate=async name=>{const button=surface.getByRole("button",{name,exact:true});await button.focus();await button.press("Enter");};
@@ -88,6 +89,8 @@ try {
         assert.equal(landscape.ratio,16/9);assert.equal(landscape.targetMP,20);
         for(const tab of ["Resolution","Scaling","Automation"]){
             await activate(tab);
+            const marker={Resolution:"baseMPSlider",Scaling:"scaleSlider",Automation:"autoDetectToggle"}[tab];
+            await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.[key],{id:nodeId,key:marker});
             await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-"+tab.toLowerCase()+".png"});
         }
         await page.evaluate(id=>{
