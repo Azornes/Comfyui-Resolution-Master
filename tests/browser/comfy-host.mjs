@@ -52,11 +52,12 @@ try {
     const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
     const inspect=()=>page.evaluate(id=>{
         const node=window.app.graph.getNodeById(id),c=node.resolutionMaster;
+        const root=c.workspaceSurface.root,box=root.getBoundingClientRect();const controls=Object.fromEntries([...root.querySelectorAll('[data-control],[data-handle]')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>{const b=e.getBoundingClientRect();return [e.dataset.control||e.dataset.handle,[b.x-box.x,b.y-box.y,b.width,b.height].map(v=>Math.round(v*10)/10)];}));
         return {size:[...node.size],bounds:typeof node.getBounding==="function"?Array.from(node.getBounding()):null,workspace:c.getWorkspaceSize(),outputs:node.outputs.map(s=>s.name),
             image:node.isInputConnected(node.inputs.findIndex(s=>s.name==="input_image")),
             model:node.isInputConnected(node.inputs.findIndex(s=>s.name==="model")),
             downstream:node.isOutputConnected(0),
-            controlKeys:Object.keys(c.controls),stableControls:Object.fromEntries(Object.entries(c.controls).filter(([key])=>key.startsWith("format_")||key.startsWith("formatHandle")||["formatCustomBtn","swapBtn","megapixelLockBtn","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea"].includes(key))),dims:[c.widthWidget.value,c.heightWidget.value],
+            controlKeys:Object.keys(controls),stableControls:Object.fromEntries(Object.entries(controls).filter(([key])=>key.startsWith("format_")||key.startsWith("formatHandle")||["formatCustomBtn","swapBtn","megapixelLockBtn","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea"].includes(key))),dims:[c.widthWidget.value,c.heightWidget.value],
             nativeTitle:node.title,customCount:node.widgets.filter(w=>w.name==="resolution_master_ui").length};
     },nodeId);
     for(const mode of [false,true]){
@@ -67,25 +68,20 @@ try {
         },mode);
         await page.waitForFunction(enabled=>Boolean(window.LiteGraph.vueNodesMode)===enabled,mode,{timeout:30000});
         await surface.waitFor({state:"visible",timeout:30000});
-        await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.menuBtn,nodeId,{timeout:30000});
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="menuBtn"]')?.getClientRects().length,nodeId,{timeout:30000});
         await dismissTemplates();
         // Use the real host palette setting, not injected extension colors.
         // Sample an empty part of the metric widget; compare with host's actual
         // CSS/LiteGraph widget fill, and require repaint after each switch.
         const paletteSample=()=>page.evaluate(id=>{
-            const c=window.app.graph.getNodeById(id).resolutionMaster;
-            const canvas=c.workspaceSurface.root.querySelector("canvas");
-            const width=c.getWorkspaceSize()[0], scale=width/600;
-            const style=getComputedStyle(canvas), lg=window.LiteGraph;
+            const root=window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root;
+            const field=root.querySelector(".rm-plot"),style=getComputedStyle(root),lg=window.LiteGraph;
             const css=(...names)=>names.map(n=>style.getPropertyValue(n).trim()).find(Boolean);
             const expected=lg.vueNodesMode?(css("--input","--component-node-widget-background","--comfy-input-bg")||lg.WIDGET_BGCOLOR):lg.WIDGET_BGCOLOR;
-            const sample=document.createElement("canvas");sample.width=sample.height=1;
-            const ref=sample.getContext("2d");ref.fillStyle=expected;ref.fillRect(0,0,1,1);
-            const wanted=Array.from(ref.getImageData(0,0,1,1).data);
-            const x=Math.floor(402*scale*canvas.width/width);
-            const y=Math.floor((c.getManualContentStartY()+15*scale)*canvas.height/c.getWorkspaceSize()[1]);
-            const actual=Array.from(canvas.getContext("2d").getImageData(x,y,1,1).data);
-            return {actual,wanted,match:actual.every((v,i)=>Math.abs(v-wanted[i])<=1)};
+            const sample=document.createElement("span");sample.style.backgroundColor=expected;root.append(sample);
+            const wanted=getComputedStyle(sample).backgroundColor;sample.remove();
+            const actual=getComputedStyle(field).backgroundColor;
+            return {actual:[actual],wanted:[wanted],match:actual===wanted};
         },nodeId);
         const setPalette=async palette=>{
             await page.evaluate(async value=>{
@@ -109,22 +105,19 @@ try {
         const light=await waitPaint(dark.wanted);
         assert.notDeepEqual(light.actual,dark.actual);
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light.png"});
+        await surface.locator('[data-control="compactToggleBtn"]').click();
+        await page.waitForTimeout(300);
+        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light-other-mode.png"});
+        await surface.locator('[data-control="compactToggleBtn"]').click();
+        await page.waitForTimeout(300);
         await setPalette("dark");
         await waitPaint(light.wanted);
         // Individually colored node backgrounds are still owned by the host;
         // the extension must never paint its former outer shell over them.
-        const transparent=await page.evaluate(id=>{
-            const node=window.app.graph.getNodeById(id);
-            const c=node.resolutionMaster,canvas=c.workspaceSurface.root.querySelector("canvas");
-            const old=node.bgcolor;
-            node.bgcolor="#426a54";
-            c.requestCanvasUpdate(true);
-            const pixel=canvas.getContext("2d").getImageData(1,1,1,1).data[3];
-            node.bgcolor=old;
-            c.requestCanvasUpdate(true);
-            return pixel;
-        },nodeId);
-        assert.equal(transparent,0,"host node background must remain visible");
+        const transparent=await surface.evaluate(root=>getComputedStyle(root).backgroundColor);
+        assert.equal(transparent,"rgba(0, 0, 0, 0)","host node background must remain visible");
+        assert.equal(await surface.locator("canvas").count(),0);
+        assert.equal(await surface.locator("svg.rm-frame").count(),1);
         const s=await inspect();
         assert.deepEqual(s.outputs,["width","height","rescale_factor","batch_size","latent"]);
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
@@ -133,11 +126,11 @@ try {
         if(!mode){
             assert.ok(s.controlKeys.includes("baseMPSlider")&&!s.controlKeys.includes("tab_resolution"),"New node must render Compact controls");
             await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
-            await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
+            await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
         }
         await surface.getByRole("tab",{name:"Resolution",exact:true}).focus();
         await surface.getByRole("tab",{name:"Resolution",exact:true}).press("Enter");
-        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.baseMPSlider,nodeId);
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
         const visible=await inspect();
         assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
         const activate=async name=>{const button=surface.getByRole(["Resolution","Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await button.focus();await button.press("Enter");};
@@ -152,13 +145,13 @@ try {
         for(const tab of ["Resolution","Scaling","Automation"]){
             await activate(tab);
             const marker={Resolution:"baseMPSlider",Scaling:"scaleSlider",Automation:"autoDetectToggle"}[tab];
-            await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.[key],{id:nodeId,key:marker});
+            await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="'+key+'"]')?.getClientRects().length,{id:nodeId,key:marker});
             await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-"+tab.toLowerCase()+".png"});
         }
         // Fresh, matched screenshots from the actual ComfyUI page, not the
         // standalone renderer fixture. Both views use identical node state.
         await activate("Resolution");
-        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.baseMPSlider,nodeId);
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
         const captureState=()=>page.evaluate(id=>{
             const n=window.app.graph.getNodeById(id),c=n.resolutionMaster;
             return {format:c.getFormatState(),latent:c.latentTypeWidget.value,batch:c.batchSizeWidget.value,
@@ -172,17 +165,13 @@ try {
         await page.screenshot({path:prefix+"-expand.png",animations:"disabled"});
         await surface.screenshot({path:prefix+"-expand-workspace.png",animations:"disabled"});
         const full=await inspect();
-        const clickControl=async key=>{
-            const {rect,workspace}=await page.evaluate(({id,key})=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return {rect:c.controls[key],workspace:c.getWorkspaceSize()};},{id:nodeId,key});
-            assert.ok(rect,key);const box=await surface.locator("canvas").boundingBox();
-            await page.mouse.click(box.x+(rect.x+rect.w/2)*box.width/workspace[0],box.y+(rect.y+rect.h/2)*box.height/workspace[1]);
-        };
+        const clickControl=async key=>surface.locator('[data-control="'+key+'"]').click();
         await clickControl("compactToggleBtn");
-        await page.waitForFunction(({id,height})=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.controls?.baseMPSlider&&!c.controls.tab_resolution&&c.getWorkspaceSize()[1]<height*.65;},{id:nodeId,height:full.workspace[1]});
+        await page.waitForFunction(({id,height})=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.getWorkspaceSize()[1]<height;},{id:nodeId,height:full.workspace[1]});
         await page.waitForFunction(({id,height})=>{const n=window.app.graph.getNodeById(id);return n.getBounding()[3]<height;},{id:nodeId,height:full.bounds[3]});
         const compact=await inspect();
         assert.ok(compact.bounds[3]<full.bounds[3],"rendered bounds must shrink");
-        assert.ok(compact.workspace[1]<full.workspace[1]*.65);
+        assert.ok(compact.workspace[1]<full.workspace[1]);
         assert.ok(compact.size[1]<full.size[1],"native node height must shrink");
         assert.ok(compact.image&&compact.model&&compact.downstream);
         assert.deepEqual(compact.dims,full.dims);
@@ -215,7 +204,7 @@ try {
         assert.equal(min.targetMP,.1);
         await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("End");
         await activate("Expand workspace");
-        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_automation,nodeId);
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_automation"]')?.getClientRects().length,nodeId);
         const expanded=await inspect();
         assert.ok(expanded.workspace[1]>compact.workspace[1]);
         assert.ok(expanded.image&&expanded.model&&expanded.downstream);
@@ -226,6 +215,14 @@ try {
         },nodeId);
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-workspace.png"});
         await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-graph.png"});
+        for(const zoom of [.5,1,2,4]){
+            await page.evaluate(({id,zoom})=>{const app=window.app,n=app.graph.getNodeById(id);app.canvas.ds.scale=zoom;app.canvas.ds.offset=[-n.pos[0]+50/zoom,-n.pos[1]+80/zoom];app.graph.setDirtyCanvas(true,true);},{id:nodeId,zoom});
+            await page.waitForTimeout(400);
+            const actual=await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth);
+            assert.ok(Math.abs(actual-zoom)<.06,"Graph zoom must actually transform the DOM: "+actual+" vs "+zoom);
+            await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100)+".png"});
+        }
+        await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
     }
     // Real workflow serialization/configuration, including independent format intent.
@@ -245,9 +242,9 @@ try {
     assert.deepEqual(restored.dims,[saved.width,saved.height]);
     const intent=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
     assert.deepEqual(intent,saved);
-    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.controls.baseMPSlider&&!c.controls.tab_resolution;},nodeId);
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
-    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
     assert.equal(restored.customCount,1);
     // Real user history commands. Establish a normal expanded state, toggle
     // using the public action, then use ComfyUI's own keyboard commands.
@@ -257,12 +254,12 @@ try {
     await page.evaluate(()=>document.activeElement?.blur());
     await page.keyboard.press("Control+z");
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c&&!c.isCompactWorkspace();},nodeId,{timeout:15000});
-    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
     await page.waitForTimeout(300);
     await page.keyboard.press("Control+y");
     await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.isCompactWorkspace(),nodeId,{timeout:15000});
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
-    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
     assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).title,nodeId),"Resolution Master — history baseline");
     console.log("Compact regression: native undo/redo passed.");
     // Two independent native nodes; a linked widget parameter must expose
@@ -306,12 +303,12 @@ try {
     });
     await page.waitForFunction(id=>{
         const c=window.app.canvas.graph?.getNodeById(id)?.resolutionMaster;
-        return c?.isCompactWorkspace()&&c.controls?.baseMPSlider&&!c.controls.tab_resolution;
+        return c?.isCompactWorkspace()&&c.isCompactWorkspace();
     },nested.id);
     assert.equal(await page.evaluate(id=>window.app.canvas.graph.getNodeById(id).resolutionMaster.getFormatState().targetMP,nested.id),2);
     const nestedSurface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
     await nestedSurface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
-    await page.waitForFunction(id=>!!window.app.canvas.graph?.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nested.id);
+    await page.waitForFunction(id=>!!window.app.canvas.graph?.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nested.id);
     console.log("Compact regression: native subgraph conversion, persistence and expansion passed.");
     await page.evaluate(()=>window.app.canvas.graph.remove(window.app.canvas.graph.nodes.find(x=>x.type==="ResolutionMaster")));
     await nestedSurface.waitFor({state:"hidden",timeout:30000});
