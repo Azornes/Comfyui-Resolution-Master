@@ -1,8 +1,6 @@
-import { formatClosestPResolution } from "../scaling/scaling_math.js";
 import { drawReferenceWorkspace } from "./reference_workspace.js";
 import { referenceMinimumHeight, PALETTE } from "./reference_layout.js";
 import { UI } from "./canvas_theme.js";
-import { aspectRatioString } from "../canvas/aspect_ratio_math.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
 import { getModelInfoMessage } from "../calculations/model_profiles.js";

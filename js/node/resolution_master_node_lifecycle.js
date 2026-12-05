@@ -124,7 +124,7 @@ export const nodeLifecycleMethods = {
         } else if(this.node.properties.autoDetect && this.node.graph) {
             this.startAutoDetect?.();
         }
-        if(changed&&!linked)this.resizeWorkspace(true);
+        if(changed&&!linked)this.resizeWorkspace(true,true);
     },
     restoreWidgetState() {
         const p=this.node.properties;
@@ -159,7 +159,7 @@ export const nodeLifecycleMethods = {
             node.setSize?.([width,height]);
             node.updateArea?.();
         }
-        this.workspaceSurface.requestDraw();
+        this.workspaceSurface.requestDraw?.();
         this.requestCanvasUpdate?.(true);
     },
     setWorkspaceMode(mode) {

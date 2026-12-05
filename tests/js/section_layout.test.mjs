@@ -50,13 +50,13 @@ test("ratio lock, stepper, unlock and bounds operate on real dimension values",(
 test("rendered workspace size is independent of requested native node geometry",()=>{
     const c=Object.assign({},nodeLifecycleMethods,{
         node:{size:[600,1600],properties:{mode:"Manual",preferred_expanded_height:1600}},
-        collapsedSections:{extraControls:false},_workspaceSize:[580,770]
+        _workspaceSize:[580,770]
     });
     const h=c.calculateNeededHeight();
     assert.equal(h,Math.ceil(referenceMinimumHeight(580,2)));
     assert.deepEqual(c.node.size,[600,1600]);
     assert.deepEqual(c.getWorkspaceSize(),[580,770]);
-    c.collapsedSections.extraControls=true;
+    c.node.properties.section_extraControls_collapsed=true;
     assert.equal(c.calculateNeededHeight(),Math.ceil(referenceMinimumHeight(580,2,true)));
 });
 test("legacy slot migration repairs names without changing links or slot indexes",()=>{
@@ -137,4 +137,23 @@ test("compact geometry retains essential regions and saves at least 40% of works
         assert.ok(short.footer.y+short.footer.h<2+short.height);
         assert.equal(short.tabs,undefined);
     }
+});
+
+test("compact status preserves full warnings and automation separately",async()=>{
+    const {workspaceFeedback}=await import("../../js/drawing/reference_status.js");
+    const c={node:{properties:{autoDetect:true,autoResizeOnChange:true,rescaleValue:1},inputs:[]},formatNotice:"Incompatible target / alignment — reduce alignment or change target",latentTypeWidget:{value:"latent_4x8"}};
+    const f=workspaceFeedback(c,1024,768,{ratio:4/3,targetMP:.786432,actualMP:.786432});
+    assert.equal(f.short,"Target rejected");assert.match(f.auto,/Auto on · Resize/);
+    assert.match(f.details,/Incompatible target/);assert.match(f.details,/No image input/);
+});
+test("pointer dispatch forwards Shift to shared format gesture",()=>{
+    const c=Object.assign({},interactionMethods,{node:{pos:[10,20]},activeDrag:"format",moveFormatDrag(...args){this.received=args;}});
+    c.handleMouseMove({canvasX:30,canvasY:40,buttons:1,shiftKey:true});
+    assert.deepEqual(c.received,[20,20,true]);
+});
+test("model info menu expands hidden content without changing base resolution",()=>{
+    const p={selectedCategory:"Standard",mode:"Manual",showCalcInfo:false,section_extraControls_collapsed:true};
+    const c=Object.assign({},interactionMethods,{node:{properties:p},isCompactWorkspace:()=>p.section_extraControls_collapsed,withWorkspaceChange:fn=>fn(),setFocusMode(value){p.section_extraControls_collapsed=value;},resizeWorkspace(){},requestCanvasUpdate(){}});
+    c.handleToggleClick("calcInfoToggle");assert.equal(p.showCalcInfo,true);assert.equal(p.section_extraControls_collapsed,false);
+    c.handleToggleClick("calcInfoToggle");assert.equal(p.showCalcInfo,false);
 });

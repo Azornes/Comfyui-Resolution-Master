@@ -33,5 +33,5 @@ export function workspaceFeedback(controller,width,height,state){
     if(p.autoDetect&&!host.available)warnings.push({short:"Waiting for image",detail:host.label});
     const auto=workspaceStatus(p).auto;
     const short=warnings[0]?.short??host.footer;
-    return {host,auto,short,warning:warnings.length>0,details:[auto,...warnings.map(w=>w.detail)].join("\n")};
+    return {host,auto,short,warning:warnings.length>0,details:[auto,"Status: "+host.footer,...warnings.map(w=>w.detail)].join("\n")};
 }

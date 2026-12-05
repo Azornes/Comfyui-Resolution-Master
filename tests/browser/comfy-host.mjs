@@ -51,7 +51,7 @@ try {
     const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
     const inspect=()=>page.evaluate(id=>{
         const node=window.app.graph.getNodeById(id),c=node.resolutionMaster;
-        return {size:[...node.size],workspace:c.getWorkspaceSize(),outputs:node.outputs.map(s=>s.name),
+        return {size:[...node.size],bounds:typeof node.getBounding==="function"?Array.from(node.getBounding()):null,workspace:c.getWorkspaceSize(),outputs:node.outputs.map(s=>s.name),
             image:node.isInputConnected(node.inputs.findIndex(s=>s.name==="input_image")),
             model:node.isInputConnected(node.inputs.findIndex(s=>s.name==="model")),
             downstream:node.isOutputConnected(0),
@@ -110,9 +110,16 @@ try {
         await page.screenshot({path:prefix+"-expand.png",animations:"disabled"});
         await surface.screenshot({path:prefix+"-expand-workspace.png",animations:"disabled"});
         const full=await inspect();
-        await activate("Compact workspace");
+        const clickControl=async key=>{
+            const {rect,workspace}=await page.evaluate(({id,key})=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return {rect:c.controls[key],workspace:c.getWorkspaceSize()};},{id:nodeId,key});
+            assert.ok(rect,key);const box=await surface.locator("canvas").boundingBox();
+            await page.mouse.click(box.x+(rect.x+rect.w/2)*box.width/workspace[0],box.y+(rect.y+rect.h/2)*box.height/workspace[1]);
+        };
+        await clickControl("compactToggleBtn");
         await page.waitForFunction(({id,height})=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.controls?.baseMPSlider&&!c.controls.tab_resolution&&c.getWorkspaceSize()[1]<height*.65;},{id:nodeId,height:full.workspace[1]});
+        await page.waitForFunction(({id,height})=>{const n=window.app.graph.getNodeById(id);return n.getBounding()[3]<height;},{id:nodeId,height:full.bounds[3]});
         const compact=await inspect();
+        assert.ok(compact.bounds[3]<full.bounds[3],"rendered bounds must shrink");
         assert.ok(compact.workspace[1]<full.workspace[1]*.65);
         assert.ok(compact.size[1]<full.size[1],"native node height must shrink");
         assert.ok(compact.image&&compact.model&&compact.downstream);
@@ -133,6 +140,13 @@ try {
         console.log("Matched real Playwright screenshots",prefix,JSON.stringify(beforeCapture));
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact.png"});
         await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact-graph.png"});
+        await clickControl("format_4:3");
+        const pointerRatio=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio,nodeId);
+        assert.equal(pointerRatio,4/3);
+        await clickControl("swapBtn");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio,nodeId),3/4);
+        await clickControl("megapixelLockBtn");
+        await clickControl("megapixelLockBtn");
         await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
         const min=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
         assert.equal(min.targetMP,.1);
@@ -168,10 +182,36 @@ try {
     assert.deepEqual(restored.dims,[saved.width,saved.height]);
     const intent=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
     assert.deepEqual(intent,saved);
-    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.collapsedSections?.extraControls&&c.controls.baseMPSlider&&!c.controls.tab_resolution;},nodeId);
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.controls.baseMPSlider&&!c.controls.tab_resolution;},nodeId);
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.controls?.tab_resolution,nodeId);
     assert.equal(restored.customCount,1);
+    // Two independent native nodes; a linked widget parameter must expose
+    // the native controls without losing the compact preference.
+    const secondId=await page.evaluate(id=>{
+        const app=window.app,source=app.graph.getNodeById(id),second=window.LiteGraph.createNode("ResolutionMaster");
+        second.pos=[1050,550];app.graph.add(second);
+        second.resolutionMaster.setFocusMode(true);
+        if(second.inputs.findIndex(s=>s.name==="width")<0)second.addInput("width","INT",{widget:{name:"width"}});
+        const slot=second.inputs.findIndex(s=>s.name==="width");
+        source.connect(0,second,slot);
+        return second.id;
+    },nodeId);
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.hasLinkedParameter()&&c.workspaceSurface.widget.hidden;},secondId);
+    await page.evaluate(id=>{const n=window.app.graph.getNodeById(id);n.disconnectInput(n.inputs.findIndex(s=>s.name==="width"));},secondId);
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.isCompactWorkspace()&&!c.workspaceSurface.widget.hidden;},secondId);
+    assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.isCompactWorkspace(),nodeId),false);
+    await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
+    // Toggle while detection is enabled, without restarting it as a side effect.
+    await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        c.handleToggleClick("autoDetectToggle");const timer=c.dimensionCheckInterval;
+        if(!timer)throw Error("auto detection did not start");
+        c.setFocusMode(true);if(c.dimensionCheckInterval!==timer)throw Error("compact restarted detection");
+        c.setFocusMode(false);if(c.dimensionCheckInterval!==timer)throw Error("expand restarted detection");
+        c.handleToggleClick("autoDetectToggle");
+    },nodeId);
+    console.log("Compact regression: native rendered bounds, pointer actions, independent nodes, linked widget fallback and active auto detection passed.");
     await page.evaluate(id=>{
         const n=window.app.graph.getNodeById(id);
         window.app.graph.remove(n);

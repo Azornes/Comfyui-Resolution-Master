@@ -1,7 +1,7 @@
 import { referenceLayout, PALETTE as C, latentLabel, REFERENCE_FONT } from "./reference_layout.js";
 import { referenceStatus, workspaceFeedback } from "./reference_status.js";
 import { drawFormatFrame } from "./format_frame.js";
-import { formatState,FORMAT_GROUPS,parseRatio,ratioLabel,TABS,MP_MIN,MP_MAX,alignmentFor,mpPosition,formatErrors } from "../canvas/format_model.js";
+import { formatState,FORMAT_GROUPS,parseRatio,ratioLabel,TABS,MP_MIN,MP_MAX,alignmentFor,mpPosition } from "../canvas/format_model.js";
 import { isManualControlDisabled, workspaceStatus } from "./section_layout.js";
 
 const iconPaths={
@@ -162,7 +162,7 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         text(state.locked?"MP locked":"MP unlocked",lock.x+24*s,lock.y+lock.h/2,12,state.locked?C.green:C.text,600,"left",lock.w-27*s);
     }
     if(!compact)mpLock(fr(360,3,112,27));
-    text(state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square",575*s,startY+(fy0+17)*s,11,C.muted,500,"right");
+    text(state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square",575*s,fy0+17*s,11,C.muted,500,"right");
     FORMAT_GROUPS.forEach((g,i)=>{
         const y=(compact?32:34)+i*(compact?28:36);
         if(compact){
@@ -212,12 +212,14 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         // is readable in a details dialog and announced to assistive technology.
         text(rules.length>32?rules.slice(0,29)+"…":rules,125*s,fy,11,p.autoDetect?C.green:C.muted,500,"left",235*s);
         const statusRect=within(L.footer,360,4,204,22);
-        button("workspaceStatusBtn",statusRect,feedback.short+"  ·  Details",{active:feedback.warning});
+        register("workspaceStatusBtn",statusRect);
+        box(statusRect,feedback.warning?"#362d21":"#213b34",feedback.warning?"#a88a53":"#63a687",7);
+        text(feedback.short+" · Details",statusRect.x+statusRect.w/2,statusRect.y+statusRect.h/2,11,feedback.warning?"#f1cf94":C.green,550,"center",statusRect.w-12*s);
         ctx.restore();
         return L;
     }
     box(L.feedback,warning?"#362d21":C.inset,warning?"#a88a53":C.border,7);
-    if(warning){register("workspaceStatusBtn",L.feedback);text(feedback.short+" · "+feedback.details.split("\n")[1]+"  ·  Details",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,"#f1cf94",500,"left",L.feedback.w-20*s);}
+    if(warning){register("workspaceStatusBtn",L.feedback);text(feedback.short+" — open details",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,"#f1cf94",500,"left",L.feedback.w-20*s);}
     else text("Drag handles · Shift: snap to preset  |  MP lock applies to format changes",L.feedback.x+10*s,L.feedback.y+L.feedback.h/2,11,C.muted,500,"left",L.feedback.w-20*s);
     box(L.tabs,C.inset,C.border,8);
     TABS.forEach((id,i)=>{

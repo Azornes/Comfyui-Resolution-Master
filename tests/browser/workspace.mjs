@@ -24,7 +24,7 @@ try {
             node: { size: [600, 830], min_size: [560, 200], pos: [0,0], flags: {}, inputs:[{name:"input_image",link:1}], intpos: {x:.5,y:.375},
                 properties: {...DEFAULT_NODE_PROPERTIES, valueX:1024, valueY:768, autoDetect:true, autoResizeOnChange:true} },
             widthWidget: {value:1024}, heightWidget: {value:768}, batchSizeWidget:{value:1}, latentTypeWidget:{value:"latent_4x8"},
-            collapsedSections:{extraControls:false}, controls:{}, icons:{}, tooltips,
+            controls:{}, icons:{}, tooltips,
             detectedDimensions:{width:1024,height:768},
             getAutoDetectLiveStatus(){return {code:"live",text:"Live: supported",textColor:"#9bd5bb"};},
             syncBackendFallbackWidgets(){},
@@ -44,7 +44,7 @@ try {
             globalThis.syncAccessibility?.();
         }
         ctrl.workspaceSurface={requestDraw:render};
-        const point=e=>{const rect=canvas.getBoundingClientRect();return {canvasX:(e.clientX-rect.left)*ctrl.node.size[0]/rect.width,canvasY:(e.clientY-rect.top)*ctrl.node.size[1]/rect.height,buttons:e.buttons,clientX:e.clientX,clientY:e.clientY};};
+        const point=e=>{const rect=canvas.getBoundingClientRect();return {canvasX:(e.clientX-rect.left)*ctrl.node.size[0]/rect.width,canvasY:(e.clientY-rect.top)*ctrl.node.size[1]/rect.height,buttons:e.buttons,shiftKey:e.shiftKey,clientX:e.clientX,clientY:e.clientY};};
         canvas.addEventListener("pointerdown",e=>{ctrl.handleMouseDown(point(e),null,null);if(ctrl.activeDrag)canvas.setPointerCapture(e.pointerId);});
         canvas.addEventListener("pointermove",e=>{if(ctrl.activeDrag)ctrl.handleMouseMove(point(e),null,null);});
         canvas.addEventListener("pointerup",e=>{if(ctrl.activeDrag){ctrl.handleMouseMove({...point(e),buttons:1},null,null);ctrl.handleMouseUp(e);}});
@@ -161,7 +161,7 @@ try {
         assert.ok(short.size[1]<full.size[1]*.60);
         assert.deepEqual(short.controls.compactToggleBtn,fullToggle);
         assert.deepEqual(short.format,full.format);
-        for(const [key,value] of Object.entries(full.properties))if(key!=="section_extraControls_collapsed")assert.deepEqual(short.properties[key],value,key);
+        for(const [key,value] of Object.entries(full.properties))if(!["section_extraControls_collapsed","workspaceExpandedHeight"].includes(key))assert.deepEqual(short.properties[key],value,key);
         assert.equal(Object.keys(short.controls).filter(k=>k.startsWith("format_")).length,25);
         assert.ok(["baseMPSlider","baseMPValueArea","megapixelLockBtn","headerLatValueArea","formatHandleX","formatHandleY","autoDetectToggle","swapBtn","formatCustomBtn"].every(k=>short.controls[k]));
         assert.ok(!Object.keys(short.controls).some(k=>k.startsWith("tab_")||k.startsWith("baseMP_")||["latValueArea","scaleSlider","categoryDropdown","baseAlignmentDropdown"].includes(k)));
@@ -192,6 +192,17 @@ try {
     assert.equal(compactPortrait.format.targetMP,.1);
     await clickControl("swapBtn");
     assert.equal((await snapshot()).format.ratio,16/9);
+    // Real pointer modifier and compact warning details.
+    const handle=await pointFor("formatHandleX");
+    await page.keyboard.down("Shift");await page.mouse.move(handle.x,handle.y);await page.mouse.down();await page.mouse.move(handle.x-30,handle.y,{steps:5});await page.mouse.up();await page.keyboard.up("Shift");
+    const snapped=await snapshot();
+    const isPreset=await page.evaluate(async ratio=>{const {FORMAT_PRESETS,parseRatio}=await import("/js/canvas/format_model.js");return FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-ratio)<1e-8);},snapped.format.ratio);
+    assert.ok(isPreset,"Shift drag must end on a standard format");
+    await page.evaluate(()=>ctrl.formatFailure("Incompatible target / alignment — reduce alignment or change target"));
+    await clickControl("workspaceStatusBtn");
+    await page.getByRole("dialog",{name:"Resolution Master status"}).waitFor();
+    assert.match(await page.getByRole("dialog",{name:"Resolution Master status"}).textContent(),/Incompatible target/);
+    await page.getByRole("button",{name:"Close",exact:true}).click();
     await clickControl("compactToggleBtn");
     assert.equal((await snapshot()).format.targetMP,.1);
     assert.ok((await snapshot()).controls.baseMP_20);

@@ -14,3 +14,5 @@ Keep the accepted visual design and existing backend contract. Work in PR #2. No
 - Review each milestone; final CI and new host screenshots. No merge.
 
 M01 review: one persisted view field, native geometry updates and balanced transaction bracket implemented. Existing exact-size calculations untouched. Remember requested expanded height (not measured height), preserve width, native link fallback. M02 review: region-relative layout, shared feedback with explicit details, actual Shift modifier, obsolete canvas-only functions removed. Final unit/browser/host proof still required.
+
+M03 implementation: updated unit contracts and regression tests; added status details and Shift pointer checks, real rendered bounds, independent nodes, linked-width native fallback, active detection and view-state restore. Undo/redo and subgraph coverage still require actual host verification. No backend changes.
