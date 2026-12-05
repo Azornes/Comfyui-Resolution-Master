@@ -1,12 +1,12 @@
 # Format-first workspace — owner-approved change request (2026-12-05)
 
-This supersedes only the layout and frame semantics of the previous reference; preserve its graphite/lavender visual language and native ComfyUI host integration. Base: merged PR #1. No unrelated rewrites. Draft until verified.
+This document defines frame and calculation semantics. The current [design reference](design-reference.md) and [shared workspace contract](compact-mode-goal.md) govern visual presentation: solid fills, no duplicate title or violet outer rim, identical compact upper geometry in both modes. Preserve native ComfyUI host integration. No unrelated rewrites. Draft until verified.
 
 ## Contract
 - Centered normalized aspect-ratio editor independent of resolution. Same requested aspect always produces identical frame geometry. Drag axis handles, choose pills, enter custom ratio or swap orientation. No old pixel-coordinate canvas in the primary or compact workspace.
-- Two labelled Landscape/Portrait rows include every Standard preset ratio and its reciprocal, plus Square and Custom. Model and custom *resolution* presets remain available as explicit exact-size choices.
+- Two compact Landscape/Portrait rows with orientation symbols include every Standard preset ratio and its reciprocal, plus Square and Custom. Model and custom *resolution* presets remain available as explicit exact-size choices.
 - Resolution tab: base target 0.1–30 MP, editable and slider; lock holds the requested pixel budget across format edits; unlocked preserves long edge on format changes. Show requested vs actual after alignment. Existing scaling target is separate (also supports 0.1–30 MP). No implicit GPU allocation.
-- Resolution / Scaling / Automation tabs directly below format controls; constant outer geometry, stable footer, stale hitboxes cleared; preserve one-shot vs automatic semantics, all scaling strategies, model profile, native ports, batch and latent selectors.
+- Expanded Resolution / Scaling / Automation tabs below the shared format controls and feedback; constant geometry across tabs, stable footer, stale hitboxes cleared; preserve one-shot vs automatic semantics, all scaling strategies, model profile, native ports, batch and latent selectors.
 - A persistent requested ratio and base pixel target are separate from actual integer dimensions. Explicit dimension edits, presets, external inputs and automatic operations retain authority and establish a new base target; lock governs format editing only, not automation. Legacy dimensions migrate without a size change. Base alignment is independently configurable and defaults to latent divisibility; scaling/automation snap remains separate. See [review remediation](review-remediation.md). Avoid excessive rounding jumps; show actual dimensions and area, do not claim exact equality.
 - Existing host DOM widget, serialization and calculations retained. No fake connectors or extra global host patches.
 

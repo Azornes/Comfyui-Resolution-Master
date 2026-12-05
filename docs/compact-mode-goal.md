@@ -1,17 +1,20 @@
-# Compact workspace — implementation contract
+# Compact and expanded workspace — implementation contract
 
-> Follow-up owner adjustment: native ComfyUI is the only title bar. References below to the internal header now mean the four functional controls above the aspect editor; no repeated title/icon/subtitle. Both modes reuse that strip and the compact editor, ratio catalogue and six-row table unchanged. The MP lock stays beside Size and latent is selected only in the toolbar. Expanded minimum height is reduced by 60 design units; extra vertical resizing affects only the advanced panel.
-2026-12-05. Owner accepted the content/layout direction in chat; exact artwork is not a new pixel-perfect reference. Current PR #2 expanded renderer is the design authority.
-## Objective
-A shortened version of the same workspace, never a separate node or execution mode. Keep the normalized aspect editor on the upper left and existing metrics on the right, with full landscape/portrait pill catalogue below. Keep 1:1, Custom and Swap. The compact MP block includes the same nonlinear 0.1–30 MP slider and numeric value, lock alongside; omit MP quick buttons. Latent selector only in header in compact. No tabs, model/preset/alignment panels or duplicate output factor. Keep real status/warnings and quick automation toggle. Both variants use the same drawing primitives and actions.
-## Milestones / tasks / acceptance
-M01 Layout and architecture: shared geometry for compact and expanded, same width, ~40% shorter workspace; use existing persisted section_extraControls_collapsed flag, migrate legacy canvas-only to compact, preserve backend mode and native connections. Review geometry and single state path.
-M02 Renderer and interaction: same header with explicit Compact/Expand button next to menu, constant position; retain all aspect pills, orientation symbols, normalized plot, six metric rows, MP slider/field/lock, status; hide advanced controls/hitboxes; no changes to calculation state when toggling. Ensure keyboard label changes and focus stays on toggle. Reuse shared MP rendering and lock components. Preserve legacy Manual Sliders mode and menu access to full workspace. Review renderer and state.
-M03 Host / regression: check compact bounds, controls, size reduction, pointer/keyboard toggle, format and MP operations, active tab restore, no advanced state changes, compact workflow reload, both native host renderers with connections; capture actual screenshots. Review all gates, report limitations. No merge without user request.
-## M01 design review
-Existing compact flag currently renders a frame-only legacy branch. Replace that branch entirely; retain only the serialized flag and use the native DOM widget with dynamic measured height. Preserve width to avoid cramming 25 format pills. Place mode action in the header adjacent to the existing menu, not the footer. The header must not move when mode changes. No new backend widget or mode.
+Owner-approved layout and visual refinements, 2026-12-05. See [design reference](design-reference.md) for visual language and [format-first goal](format-first-goal.md) for calculation semantics.
 
-## M02 review
-The frame-only branch was replaced with the same renderer. Compact height is 472 vs 794 at equal width (-40.6% workspace). Header, palette, output colors, aspect model, MP calculation and native graph interfaces are shared. Compact-specific geometry is limited to the shorter plot, six metric rows, tighter pill rows, MP block and footer. The header toggle stays at identical coordinates. Found and fixed a shared accessibility-control parent issue: controls move from tab panels to permanent content and back; toggle focus is retained. The existing Manual Sliders variant stays independent. No extra backend fields.
-## M03 test tasks
-Unit geometry and state transition; browser pointer/keyboard, 560/600/720 widths, 25 pills, no stale controls, MP range, retained tab and values; native Classic/Vue height, connectivity and saved compact workflow restoration. Capture actual compact screenshots. CI verification required.
+## Shared upper workspace
+- Native ComfyUI provides the only node title; no duplicate name, icon or subtitle, including Manual Sliders mode.
+- One shared toolbar, left to right: Compact/Expand, live image status/action, latent format, menu. The mode action has an invariant location, accessible name and keyboard focus.
+- Identical normalized aspect editor, fixed six-row metrics table and compact format catalogue (25 ratios, Custom, Swap) in both modes. Keep both row heights and control coordinates unchanged at equal node widths, including during vertical resizing. The MP lock is a single icon beside actual Size; the only latent selector is in the toolbar.
+- Flat fills, no custom outer rim or gradients; retain colored frame, functional outlines, semantic colors and native host connections.
+
+## Lower workspace
+Compact uses the base MP field and nonlinear 0.1–30 MP slider, status details and automation toggle. Expanded exposes Resolution, Scaling and Automation tabs, MP quick values, model/preset/alignment controls and the expanded footer. Keep independent scaling and base targets, explicit actions and saved active tab. No obsolete advanced hitboxes remain when collapsed.
+
+At 600 design units of width, minimum workspace heights are 472 (Compact) and 734 (Expanded), a 35.7% reduction. Additional expanded height belongs to the lower advanced panel, not the shared upper layout. Native ComfyUI owns rendered node bounds. Preserve the existing serialized section_extraControls_collapsed flag, saved expanded size and backend contract; default new nodes to Compact. Legacy Manual Sliders retains width/height sliders, help and menu.
+
+## Acceptance
+- Unit tests: shared geometry at 560/600/720 widths, invariant upper regions, state and native slot contract, preserved calculation semantics.
+- Browser tests: actual Canvas shell path has one fill and no stroke, no repeated node title or gradients, same frame and control hitboxes across mode transitions; real dialog fills; all format, MP, keyboard and pointer operations.
+- Native Classic and Vue: connected graph, stable upper controls, appropriate rendered bounds, workflow roundtrip, zoom and keyboard behavior. Capture real screenshots in both modes.
+- Report actual CI and visual verification; never merge on a failed or incomplete gate without explicit user direction.
