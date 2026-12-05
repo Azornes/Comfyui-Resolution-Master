@@ -42,9 +42,6 @@ const VALUES = Object.freeze({
     scaleValueArea:"scaleValueArea",resolutionValueArea:"resolutionValueArea",megapixelsValueArea:"megapixelsValueArea",batchSizeValueArea:"batchSizeValueArea",snapValueArea:"snapValueArea"
 });
 const TOGGLES = new Set(["autoDetectToggle","smartFitToggle","calcInfoToggle"]);
-export function isSliderControl(key) {
-    return Object.hasOwn(SLIDER,key) || ["widthSlider","heightSlider","snapSlider"].includes(key);
-}
 // Semantic actions are shared by pointer and keyboard; coordinates are only
 // passed to menus/dialogs as an anchor, never used to find the control again.
 export function activateControl(controller, key, anchor) {

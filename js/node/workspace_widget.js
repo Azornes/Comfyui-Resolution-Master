@@ -28,7 +28,7 @@ export function installWorkspaceWidget(controller){
     const width=()=>root.clientWidth||Number(node.size?.[0])||REFERENCE_WIDTH;
     const getHeight=()=>measuredHeight||controller.calculateNeededHeight(width());
     const render=()=>{
-        if(disposed||controller._disposed)return;
+        if(disposed||controller._disposed||widget?.hidden)return;
         view.render();
         if(!root.isConnected||!styleReady||widget?.hidden||node.flags?.collapsed)return;
         const h=Math.ceil(content.offsetHeight);
@@ -64,7 +64,6 @@ export function installWorkspaceWidget(controller){
         if(ok){styleReady=true;requestDraw();}
         else if(!disposed){
             // A broken stylesheet must never hide the usable native inputs.
-            widget.hidden=true;
             surface.available=false;
             controller.syncNativeWidgetVisibility?.();
             node.setSize?.(node.computeSize?.()??node.size);

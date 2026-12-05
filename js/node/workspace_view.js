@@ -54,7 +54,7 @@ const tpl=id=>[
 
 /** Stable visible elements own their focus, hit target and accessibility. */
 export function createWorkspaceView(controller,root){
-    const doc=root.ownerDocument,id="rm-"+(++nextId);
+    const id="rm-"+(++nextId);
     root.innerHTML='<div class="rm-content">'+tpl(id)+'</div>';
     const controls=new Map([...root.querySelectorAll("[data-control]")].map(el=>[el.dataset.control,el]));
     const values=new Map([...root.querySelectorAll("[data-value]")].map(el=>[el.dataset.value,el]));
@@ -101,7 +101,7 @@ export function createWorkspaceView(controller,root){
     // Suppress graph shortcuts only while an actual widget is being operated.
     root.addEventListener("keydown",e=>e.stopPropagation());
     root.addEventListener("keyup",e=>e.stopPropagation());
-    root.addEventListener("pointerdown",e=>{if(e.target.closest("button,input,[data-handle]"))e.stopPropagation();});
+    root.addEventListener("pointerdown",e=>{if(e.target.closest("button,input,label,[data-handle]"))e.stopPropagation();});
     let gesture=null;
     const point=e=>{
         const matrix=svg.getScreenCTM();
@@ -162,7 +162,7 @@ export function createWorkspaceView(controller,root){
             if(key.startsWith("tab_")){const selected=key.slice(4)===tab;el.tabIndex=selected?0:-1;el.setAttribute("aria-selected",String(selected));}
             if(SLIDER[key]){
                 const [value,min,max,step]=SLIDER[key];
-                if(key==="baseMPSlider"){el.min=0;el.max=1;el.step=".0001";el.value=mpPosition(state.targetMP);el.setAttribute("aria-valuetext",state.targetMP.toFixed(2)+" MP");}
+                if(key==="baseMPSlider"){el.min=0;el.max=1;el.step=".0001";const pos=mpPosition(state.targetMP);if(Math.abs(Number(el.value)-pos)>.0001)el.value=pos;el.setAttribute("aria-valuetext",state.targetMP.toFixed(2)+" MP");}
                 else{el.min=p[min];el.max=p[max];el.step=p[step];el.value=p[value];}
             }
         }

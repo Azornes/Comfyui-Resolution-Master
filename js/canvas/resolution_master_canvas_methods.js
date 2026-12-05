@@ -117,11 +117,5 @@ export const canvasMethods = {
         } finally {
             performanceDiagnostics.end(diagnosticsToken);
         }
-    },
-
-    isPointInControl(x, y, control) {
-        if (!control) return false;
-        return x >= control.x && x <= control.x + control.w &&
-               y >= control.y && y <= control.y + control.h;
     }
 };

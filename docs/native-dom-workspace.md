@@ -28,3 +28,9 @@ Use addDOMWidget and its sizing/lifecycle options; do not attach to host DOM or 
 
 ## Evidence policy
 Record milestone results with commit, run, test evidence and outstanding regressions. Mock browser harness is useful for isolation but cannot replace real host captures. No fabricated or reconstructed screenshots. If host cannot run, leave PR draft and report blocker.
+
+## Implementation checkpoints (not acceptance)
+- M01-T02: verified upstream stable release tags ComfyUI v0.47.0 and frontend v1.62.0; CI now targets both exact versions in classic and Vue modes.
+- M02/M03: workspace_view.js and workspace.css implement visible DOM, SVG geometry and intrinsic sizing, with existing semantic dispatch. Shared upper toolbar columns are fixed across modes. Footer reports status instead of repeating output factor. Removed legacy workspace draw modules and invisible accessibility overlay.
+- M04: replaced canvas fixture and pixel-paint assertions with DOM/SVG assertions, real host regression script captures actual graph zoom. Unit checks passed on 75c9cdcb before final review changes; full browser/host checks remain required.
+- M05: OPEN. No final visual comparison, performance certification, screenshot delivery or Ready transition until actual host artifacts and full CI results are verified.
