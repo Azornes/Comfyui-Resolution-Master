@@ -17,7 +17,7 @@ Use addDOMWidget and its sizing/lifecycle options; do not attach to host DOM or 
 ## Milestones / gates
 - [x] M01-T01: inspect workspace, controller, geometry, semantic dispatch, math, theme, lifecycle and CI; identify root cause and host integration. Full repository/test audit still pending.
 - [ ] M01-T02: verify exact latest stable backend/frontend versions and review all relevant tests and dependency edges.
-- [ ] M02-T01: build semantic HTML workspace with shared upper section, real controls, SVG aspect editor with pointer capture and keyboard equivalent. Preserve all modes and tab actions. Verify no visible canvas, no fake accessibility overlay, no lost focus during updates.
+- [ ] M02-T01: build semantic HTML workspace with shared upper section, real controls, HTML/CSS aspect editor with pointer capture and keyboard equivalent. Preserve all modes and tab actions. Verify no visible canvas, no fake accessibility overlay, no lost focus during updates.
 - [ ] M02-T02: replace workspace mount with DOM renderer, native sizing, clean disposal/re-add and theme changes. Preserve linked-parameter fallback and saved widget values. Test host in both renderers.
 - [ ] M03-T01: use one spacing scale and shared edge alignment, remove redundant frames, output factor and actual-value duplicates; keep actual vs target deviation visible. Keep contextual help and one latent selector.
 - [ ] M03-T02: verify native themes, custom node colors and contrast, narrow/wide nodes, fixed metrics geometry, compact default and compact/expanded upper parity.
@@ -31,6 +31,10 @@ Record milestone results with commit, run, test evidence and outstanding regress
 
 ## Implementation checkpoints (not acceptance)
 - M01-T02: verified upstream stable release tags ComfyUI v0.47.0 and frontend v1.62.0; CI now targets both exact versions in classic and Vue modes.
-- M02/M03: workspace_view.js and workspace.css implement visible DOM, SVG geometry and intrinsic sizing, with existing semantic dispatch. Shared upper toolbar columns are fixed across modes. Footer reports status instead of repeating output factor. Removed legacy workspace draw modules and invisible accessibility overlay.
-- M04: replaced canvas fixture and pixel-paint assertions with DOM/SVG assertions, real host regression script captures actual graph zoom. Unit checks passed on 75c9cdcb before final review changes; full browser/host checks remain required.
+- M02/M03: workspace_view.js and workspace.css implement visible DOM, HTML/CSS geometry and intrinsic sizing, with existing semantic dispatch. Shared upper toolbar columns are fixed across modes. Footer reports status instead of repeating output factor. Removed legacy workspace draw modules and invisible accessibility overlay.
+- M04: replaced canvas fixture and pixel-paint assertions with DOM/HTML geometry assertions, real host regression script captures actual graph zoom. Unit checks passed on 75c9cdcb before final review changes; full browser/host checks remain required.
 - M05: OPEN. No final visual comparison, performance certification, screenshot delivery or Ready transition until actual host artifacts and full CI results are verified.
+
+## Native-first refinement (M02-T03)
+The core Resolution Selector's RESOLUTION_PREVIEW is read-only (https://docs.comfy.org/built-in-nodes/ResolutionSelector), so it cannot replace the editable frame, handles and Shift snapping without functionality loss. Retain the supported addDOMWidget integration and native schema widgets; use one visible HTML/CSS preview plane and the existing pure format geometry and controller actions. No SVG or canvas is needed for the preview. Static SVG icons remain only as small scalable glyphs, not an independent renderer or text surface. Native schema widgets remain the fallback; do not import private Vue components or mutate graph geometry to place controls.
+- [ ] M02-T03: verify real HTML frame aspect, pointer capture/cancel, keyboard control, theme/dot visibility, responsive sizing and zoom in both host renderers; no SVG inside the preview. Rerun checks on the new head.

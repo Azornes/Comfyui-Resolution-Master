@@ -117,7 +117,8 @@ try {
         const transparent=await surface.evaluate(root=>getComputedStyle(root).backgroundColor);
         assert.equal(transparent,"rgba(0, 0, 0, 0)","host node background must remain visible");
         assert.equal(await surface.locator("canvas").count(),0);
-        assert.equal(await surface.locator("svg.rm-frame").count(),1);
+        assert.equal(await surface.locator("div.rm-frame").count(),1);
+         assert.equal(await surface.locator(".rm-plot svg").count(),0);
         const s=await inspect();
         assert.deepEqual(s.outputs,["width","height","rescale_factor","batch_size","latent"]);
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");

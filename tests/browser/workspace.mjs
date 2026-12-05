@@ -42,7 +42,9 @@ try {
  const state=()=>page.evaluate(()=>ctrl.getFormatState());
  const geom=()=>root.locator(".rm-upper").boundingBox();
  assert.equal(await root.locator("canvas").count(),0);
- assert.equal(await root.locator("svg.rm-frame").count(),1);
+ assert.equal(await root.locator("div.rm-frame").count(),1);
+ assert.equal(await root.locator(".rm-plot svg").count(),0);
+ assert.equal(await root.locator(".rm-plot [role=slider]").count(),4);
  assert.equal(await root.getAttribute("data-compact"),"true");
  const before=await geom();await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"false");assert.deepEqual(await geom(),before);
  await control("megapixelLockBtn").click();await control("baseMP_20").click();await control("format_9:16").click();
@@ -50,6 +52,25 @@ try {
  await control("swapBtn").click();assert.equal((await state()).ratio,16/9);
  const handle=root.locator('[data-handle="formatHandleX"]');const start=await handle.boundingBox();const old=(await state()).ratio;
  await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();await page.mouse.move(start.x+start.width/2+30,start.y+start.height/2,{steps:5});await page.mouse.up();assert.notEqual((await state()).ratio,old);
+ const frameBox=await root.locator(".rm-plot [data-frame]").boundingBox();
+ assert.ok(Math.abs(frameBox.width/frameBox.height/(await state()).ratio-1)<.01,"HTML rectangle must preserve target ratio");
+ const keyboardOld=(await state()).ratio;await handle.press("ArrowRight");assert.ok((await state()).ratio>keyboardOld);
+ // A 20 CSS pixel drag must produce the same ratio at different graph scales.
+ const results=[];
+ for(const zoom of [.5,1,2,4]){
+   await root.evaluate((el,z)=>{el.style.transformOrigin="top left";el.style.transform="scale("+z+")";},zoom);
+   await page.evaluate(()=>{ctrl.selectFormatRatio(1);render();});
+   const box=await handle.boundingBox();const x=box.x+box.width/2,y=box.y+box.height/2;
+   await page.setViewportSize({width:Math.max(1100,Math.ceil(x+20*zoom+50)),height:Math.max(1200,Math.ceil(y+50))});
+   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+20*zoom,y,{steps:4});await page.mouse.up();
+   const ratio=(await state()).ratio;assert.ok(ratio>1);results.push(ratio);
+ }
+ assert.ok(results.every(r=>Math.abs(r/results[0]-1)<.015),"drag must be zoom invariant");
+ await root.evaluate(el=>el.style.transform="");
+ await page.setViewportSize({width:1100,height:1200});
+ await page.evaluate(()=>{ctrl.node.properties.canvas_dots=false;render();});
+ assert.equal(await root.locator(".rm-frame").getAttribute("data-dots"),"false");
+ await page.evaluate(()=>{ctrl.node.properties.canvas_dots=true;render();});
  await control("baseMPSlider").press("Home");assert.equal((await state()).targetMP,.1);
  await control("baseMPSlider").press("End");assert.equal((await state()).targetMP,30);
  await control("tab_resolution").press("ArrowRight");assert.equal(await control("tab_scaling").getAttribute("aria-selected"),"true");assert.ok(await control("scaleSlider").isVisible());

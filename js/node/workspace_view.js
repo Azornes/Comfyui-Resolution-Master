@@ -29,13 +29,13 @@ const quick=[.1,1,2,4,8,16,20,30];
 const handles=[["formatHandleX","x","right"],["formatHandleLeft","x","left"],["formatHandleY","y","top"],["formatHandleBottom","y","bottom"]];
 const scaling=[["upscaleRadio","Multiplier","scaleSlider","scaleValueArea","scaleBtn","manual"],["resolutionRadio","Target resolution (16:9 equivalent)","resolutionDropdown","resolutionValueArea","resolutionBtn","resolution"],["megapixelsRadio","Target megapixels","megapixelsSlider","megapixelsValueArea","megapixelsBtn","megapixels"]];
 const rules=[["autoFitBtn","autoFitCheckbox","Fit to preset"],["autoResizeBtn","autoResizeCheckbox","Resize using scaling"],["autoSnapBtn","autoSnapCheckbox","Snap to alignment"],["autoCalcBtn","customCalcCheckbox","Apply model rules"]];
-const plot={x:0,y:0,w:340,h:210};
+const defaultPlot={x:0,y:0,w:340,h:210};
 const tpl=id=>[
     '<div class="rm-upper"><div class="rm-editor"><div class="rm-toolbar">',
     btn("compactToggleBtn"),btn("liveHeaderBtn"),btn("headerLatValueArea"),btn("menuBtn","⋮"),'</div>',
-    '<div class="rm-plot" title="Drag handles; hold Shift to snap to a preset. Arrow keys also adjust a focused handle."><svg class="rm-frame" viewBox="0 0 340 210" preserveAspectRatio="xMidYMid meet" aria-label="Aspect ratio editor"><defs><pattern id="'+id+'-dots" width="11" height="11" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r=".65" fill="currentColor"/></pattern></defs><rect data-dots width="340" height="210" fill="url(#'+id+'-dots)"/><rect data-frame/><path data-cross fill="none"/>',
-    ...handles.map(([key,axis,side])=>'<circle data-handle="'+key+'" tabindex="0" role="slider" aria-label="Adjust aspect ratio, '+side+' handle" aria-valuemin="0.03125" aria-valuemax="32" r="6"/>'),
-    '</svg><span class="rm-ratio-label" data-value="frameRatio"></span></div></div>',
+    '<div class="rm-plot" title="Drag handles; hold Shift to snap to a preset. Arrow keys also adjust a focused handle."><div class="rm-frame" role="group" aria-label="Aspect ratio editor"><div data-frame aria-hidden="true"></div>',
+    ...handles.map(([key,axis,side])=>'<div data-handle="'+key+'" tabindex="0" role="slider" aria-label="Adjust aspect ratio, '+side+' handle" aria-valuemin="0.03125" aria-valuemax="32"></div>'),
+    '<span class="rm-ratio-label" data-value="frameRatio"></span></div></div></div>',
     '<div class="rm-metrics">',metric("width","Width","widthValueArea"),metric("height","Height","heightValueArea"),metric("ratio","Target ratio"),metric("size","Size"),metric("output","Output"),metric("batch","Batch","batchSizeValueArea"),'</div></div>',
     '<section class="rm-formats"><div class="rm-format-heading"><strong>Aspect ratio</strong>',btn("format_1:1","1:1"),btn("formatCustomBtn","Custom"),btn("swapBtn",icon("swap")+" Swap"),'<span data-value="orientation"></span></div>',
     ...FORMAT_GROUPS.map(group=>'<div class="rm-format-row" aria-label="'+group.label+'"><span class="rm-orientation '+group.label.toLowerCase()+'" title="'+group.label+'"></span>'+group.ratios.map(r=>btn("format_"+r,r)).join("")+'</div>'),'</section>',
@@ -59,7 +59,11 @@ export function createWorkspaceView(controller,root){
     const controls=new Map([...root.querySelectorAll("[data-control]")].map(el=>[el.dataset.control,el]));
     const values=new Map([...root.querySelectorAll("[data-value]")].map(el=>[el.dataset.value,el]));
     const panels=new Map([...root.querySelectorAll("[data-panel]")].map(el=>[el.dataset.panel,el]));
-    const svg=root.querySelector(".rm-frame"),frame=svg.querySelector("[data-frame]"),cross=svg.querySelector("[data-cross]");
+    const plane=root.querySelector(".rm-frame"),frame=plane.querySelector("[data-frame]");
+    const handleElements=new Map(handles.map(([key])=>[key,plane.querySelector('[data-handle="'+key+'"]')]));
+    // Layout dimensions are unscaled CSS pixels; screen coordinates include graph zoom.
+    const plotSize=()=>plane.clientWidth>0&&plane.clientHeight>0
+        ? {x:0,y:0,w:plane.clientWidth,h:plane.clientHeight}:defaultPlot;
     const control=key=>controls.get(key);
     const set=(key,text)=>{const el=control(key)||values.get(key);if(el&&el.textContent!==String(text))el.textContent=String(text);};
     const pressed=(key,on)=>control(key).setAttribute("aria-pressed",String(on));
@@ -104,22 +108,25 @@ export function createWorkspaceView(controller,root){
     root.addEventListener("pointerdown",e=>{if(e.target.closest("button,input,label,[data-handle]"))e.stopPropagation();});
     let gesture=null;
     const point=e=>{
-        const matrix=svg.getScreenCTM();
-        return matrix?new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()):null;
+        const rect=plane.getBoundingClientRect();
+        if(!(rect.width>0&&rect.height>0))return null;
+        const plot=gesture?.plot??plotSize();
+        return {x:(e.clientX-rect.left)*plot.w/rect.width,y:(e.clientY-rect.top)*plot.h/rect.height};
     };
     const finish=(e,apply=false)=>{
         if(!gesture||(e&&gesture.id!==e.pointerId))return;
-        const current=gesture;gesture=null;
+        const current=gesture;
         if(apply){const p=point(e);if(p)controller.moveFormatDrag(p.x,p.y,e.shiftKey);}
+        gesture=null;
         controller.finishFormatDrag();
         if(current.el.hasPointerCapture?.(current.id))current.el.releasePointerCapture(current.id);
     };
     for(const [key,axis,side] of handles){
-        const el=svg.querySelector('[data-handle="'+key+'"]');
+        const el=handleElements.get(key);
         el.addEventListener("pointerdown",e=>{
             if(e.button!==0||gesture||blocked())return;
             const p=point(e);if(!p||!controller.beginFormatDrag(axis,p.x,p.y))return;
-            e.preventDefault();e.stopPropagation();el.focus();gesture={id:e.pointerId,el};el.setPointerCapture(e.pointerId);
+            e.preventDefault();e.stopPropagation();el.focus({preventScroll:true});gesture={id:e.pointerId,el,plot:plotSize()};el.setPointerCapture(e.pointerId);
         });
         el.addEventListener("pointermove",e=>{
             if(gesture?.id!==e.pointerId||blocked())return;
@@ -134,7 +141,8 @@ export function createWorkspaceView(controller,root){
             if(!direction)return;
             e.preventDefault();
             const r=controller.getFormatState().ratio;
-            controller.selectFormatRatio(ratioFromGesture(r,"x",direction*(e.shiftKey?16:2),plot.w,e.shiftKey));
+            const extent=plotSize().w;
+            controller.selectFormatRatio(ratioFromGesture(r,"x",direction*(e.shiftKey?16:2)*extent/defaultPlot.w,extent,e.shiftKey));
         });
     }
     function render(){
@@ -176,18 +184,20 @@ export function createWorkspaceView(controller,root){
         control("megapixelLockBtn").title=state.locked?"Locked: format changes keep target megapixels":"Unlocked: format changes keep the long edge";
         set("orientation",state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square");
         set("frameRatio",ratioLabel(state.ratio));
-        const f=formatFrame(plot,state.ratio,19);
+        const plot=plotSize(),padding=19*Math.min(plot.w/defaultPlot.w,plot.h/defaultPlot.h);
+        const f=formatFrame(plot,state.ratio,padding);
         controller.formatGeometry={plot,frame:f};
-        for(const [key,value] of Object.entries({x:f.x,y:f.y,width:f.w,height:f.h}))frame.setAttribute(key,value);
+        const percent=(n,extent)=>100*n/extent+"%";
+        Object.assign(frame.style,{left:percent(f.x,plot.w),top:percent(f.y,plot.h),width:percent(f.w,plot.w),height:percent(f.h,plot.h)});
         const cx=f.x+f.w/2,cy=f.y+f.h/2;
-        cross.setAttribute("d","M"+cx+" "+f.y+"V"+(f.y+f.h)+" M"+f.x+" "+cy+"H"+(f.x+f.w));
-        svg.querySelector("[data-dots]").style.display=p.canvas_dots===false?"none":"";
+        plane.dataset.dots=String(p.canvas_dots!==false);
         for(const [key,axis,side] of handles){
-            const el=svg.querySelector('[data-handle="'+key+'"]');
-            const visible=!(side==="left"&&f.w<20)&&!(side==="bottom"&&f.h<20);
-            el.style.display=visible?"":"none";el.setAttribute("tabindex",visible?"0":"-1");
-            el.setAttribute("cx",side==="left"?f.x:side==="right"?f.x+f.w:cx);
-            el.setAttribute("cy",side==="top"?f.y:side==="bottom"?f.y+f.h:cy);
+            const el=handleElements.get(key);
+            // Preserve a captured handle until the gesture completes.
+            const visible=gesture?.el===el||!(side==="left"&&f.w<20)&&!(side==="bottom"&&f.h<20);
+            el.hidden=!visible;el.tabIndex=visible?0:-1;
+            el.style.left=percent(side==="left"?f.x:side==="right"?f.x+f.w:cx,plot.w);
+            el.style.top=percent(side==="top"?f.y:side==="bottom"?f.y+f.h:cy,plot.h);
             el.setAttribute("aria-valuenow",state.ratio);el.setAttribute("aria-valuetext",ratioLabel(state.ratio));
         }
         set("baseMPValueArea",Number(state.targetMP.toFixed(2))+" MP");
