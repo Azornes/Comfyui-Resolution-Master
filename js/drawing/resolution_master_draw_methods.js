@@ -38,7 +38,7 @@ export const drawingMethods = {
             ["compactHelpBtn",width-56,"?"]
         ];
         ctx.save();
-        ctx.font="600 13px "+UI.fontFamily;ctx.textBaseline="middle";
+        ctx.font=UI.label;ctx.textBaseline="middle";
         for(const [key,x,label] of controls) {
             this.controls[key]={x,y,w:size,h:size};
             ctx.fillStyle=UI.field;ctx.strokeStyle=UI.border;
@@ -157,7 +157,7 @@ export const drawingMethods = {
         const range = max - min;
         const pos = range > 0 ? Math.max(0, Math.min(1, (value - min) / range)) : 0;
         if (pos > 0) {
-            ctx.fillStyle = UI.accent;
+            ctx.fillStyle = UI.indicator;
             ctx.beginPath();
             ctx.roundRect(x, y + h / 2 - 3, w * pos, 6, 3);
             ctx.fill();
@@ -178,9 +178,9 @@ export const drawingMethods = {
         ctx.save();
         if (isKnobHovered) {
             ctx.shadowColor = UI.focus;
-            ctx.shadowBlur = 6;
+            ctx.shadowBlur = 2;
         }
-        ctx.fillStyle = isKnobHovered ? UI.text : UI.accent;
+        ctx.fillStyle = isKnobHovered ? UI.text : UI.indicator;
         ctx.strokeStyle = isKnobHovered ? UI.focus : UI.border;
         ctx.lineWidth = isKnobHovered ? 1.4 : 1;
         ctx.beginPath();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {resolveCanvasTheme} from "../../js/drawing/canvas_theme.js";
+import {resolveCanvasTheme,contrastRatio,visibleColor,subscribeNativeTheme} from "../../js/drawing/canvas_theme.js";
 
 test("Classic uses host widget palette and font; Vue uses scoped CSS tokens",()=>{
     const old=globalThis.LiteGraph;

@@ -46,13 +46,13 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     let panelControl=false;
     const register = (key, r) => { if (key) controls[key] = panelControl?{...r,tab}:r; return r; };
     const hovered = key => controller.hoverElement === key;
-    function box(r, fill, border = null, radius = 7, lineWidth = 1) {
+    function box(r, fill, border = null, radius = C.radius, lineWidth = C.borderWidth) {
         ctx.beginPath(); ctx.roundRect(r.x,r.y,r.w,r.h,Math.min(radius*s,r.h/2,r.w/2));
         if (fill) {ctx.fillStyle=fill;ctx.fill();}
-        if (border) {ctx.strokeStyle=border;ctx.lineWidth=lineWidth*s;ctx.stroke();}
+        if (border && lineWidth>0) {ctx.strokeStyle=border;ctx.lineWidth=lineWidth*s;ctx.stroke();}
     }
     function text(t,x,y,size=12,color=C.text,weight=400,align="left",max) {
-        ctx.font=weight+" "+size*s+"px "+C.fontFamily;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillStyle=color;
+        ctx.font=weight+" "+size*C.baseFont/12*s+"px "+C.fontFamily;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillStyle=color;
         if(max==null)ctx.fillText(String(t),x,y);else ctx.fillText(String(t),x,y,Math.max(1,max));
     }
     function line(x1,y1,x2,y2,color=C.divider) {
@@ -72,14 +72,14 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     }
     function field(key,r,label,{arrow=false,color=C.text,disabled=false,selected=false}={}) {
         if(!disabled) register(key,r);
-        box(r,selected?C.active:C.field,hovered(key)?C.focus:(selected?C.accent:C.border),C.radius);
-        text(label,r.x+8*s,r.y+r.h/2,12,disabled?C.disabled:color,400,"left",r.w-(arrow?24:16)*s);
+        box(r,selected?C.active:hovered(key)?C.hover:C.field,selected?C.selectedIndicator:C.border,C.radius,selected?Math.max(1,C.borderWidth):C.borderWidth);
+        text(label,r.x+8*s,r.y+r.h/2,12,disabled?C.disabled:selected?C.selectionText:color,400,"left",r.w-(arrow?24:16)*s);
         if(arrow)glyph("▾",r.x+r.w-12*s,r.y+r.h/2,13);
     }
     function button(key,r,label,{active=false,disabled=false}={}) {
         register(key,r);
-        box(r,active?C.active:C.field,hovered(key)?C.focus:(active?C.accent:C.border),C.radius);
-        text(label,r.x+r.w/2,r.y+r.h/2,12,disabled?C.disabled:C.text,500,"center",r.w-8*s);
+        box(r,active?C.active:hovered(key)?C.hover:C.field,active?C.selectedIndicator:C.border,C.radius,active?Math.max(1,C.borderWidth):C.borderWidth);
+        text(label,r.x+r.w/2,r.y+r.h/2,12,disabled?C.disabled:active?C.selectionText:C.text,500,"center",r.w-8*s);
     }
     function chip(key,r,label,green=false) {
         register(key,r);
@@ -89,25 +89,25 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     function check(key,r,on,disabled=false) {
         register(key,r);
         const d=15*s,x=r.x+(r.w-d)/2,y=r.y+(r.h-d)/2;
-        box({x,y,w:d,h:d},on?C.active:C.fieldBottom,disabled?C.disabled:on?C.accent:C.muted,3,1.3);
-        if(on){ctx.beginPath();ctx.moveTo(x+3*s,y+7*s);ctx.lineTo(x+6*s,y+11*s);ctx.lineTo(x+12*s,y+4*s);ctx.strokeStyle=disabled?C.disabled:C.accent;ctx.lineWidth=1.6*s;ctx.stroke();}
+        box({x,y,w:d,h:d},on?C.active:C.fieldBottom,disabled?C.disabled:on?C.selectedIndicator:C.indicator,3,1.3);
+        if(on){ctx.beginPath();ctx.moveTo(x+3*s,y+7*s);ctx.lineTo(x+6*s,y+11*s);ctx.lineTo(x+12*s,y+4*s);ctx.strokeStyle=disabled?C.disabled:C.selectedIndicator;ctx.lineWidth=1.6*s;ctx.stroke();}
     }
     function toggle(key,r,on) {
-        register(key,r);box(r,on?C.accent:C.fieldBottom,C.border,10);
-        ctx.beginPath();ctx.arc(r.x+(on?r.w-r.h/2:r.h/2),r.y+r.h/2,r.h/2-2*s,0,Math.PI*2);ctx.fillStyle=on?C.inset:C.text;ctx.fill();
+        register(key,r);box(r,on?C.switchOn:C.switchOff,null,r.h/(2*s));
+        ctx.beginPath();ctx.arc(r.x+(on?r.w-r.h/2:r.h/2),r.y+r.h/2,r.h/2-2*s,0,Math.PI*2);ctx.fillStyle=on?C.switchThumbOn:C.switchThumbOff;ctx.fill();
     }
     function radio(key,r,on) {
         register(key,r);
-        const d=13*s;ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,d/2,0,Math.PI*2);ctx.strokeStyle=on?C.accent:C.muted;ctx.lineWidth=1.4*s;ctx.stroke();
-        if(on){ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,3.2*s,0,Math.PI*2);ctx.fillStyle=C.accent;ctx.fill();}
+        const d=13*s;ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,d/2,0,Math.PI*2);ctx.strokeStyle=on?C.indicator:C.muted;ctx.lineWidth=1.4*s;ctx.stroke();
+        if(on){ctx.beginPath();ctx.arc(r.x+r.w/2,r.y+r.h/2,3.2*s,0,Math.PI*2);ctx.fillStyle=C.indicator;ctx.fill();}
     }
     function slider(key,r,value,min,max) {
         register(key,r);
         const t=key==="baseMPSlider"?mpPosition(value):max>min?Math.max(0,Math.min(1,(Number(value)-min)/(max-min))):0;
         const track={x:r.x,y:r.y+r.h/2-3*s,w:r.w,h:6*s};box(track,C.inset,C.border,3);
-        if(t>0)box({...track,w:track.w*t},C.accent,null,3);
+        if(t>0)box({...track,w:track.w*t},C.indicator,null,3);
         const x=r.x+r.w*t,y=r.y+r.h/2;
-        ctx.beginPath();ctx.arc(x,y,7*s,0,Math.PI*2);ctx.fillStyle=C.accent;ctx.fill();ctx.strokeStyle=C.inset;ctx.lineWidth=s;ctx.stroke();
+        ctx.beginPath();ctx.arc(x,y,7*s,0,Math.PI*2);ctx.fillStyle=C.indicator;ctx.fill();ctx.strokeStyle=C.inset;ctx.lineWidth=s;ctx.stroke();
         controller.sliderKnobAreas[key]={x:x-9*s,y:y-9*s,w:18*s,h:18*s};
     }
     ctx.save();
@@ -139,8 +139,8 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
             const lock={x:right-26*s,y:y-13*s,w:26*s,h:26*s};
             text(value,lock.x-6*s,y,14,color,650,"right",L.metrics.w-124*s);
             register("megapixelLockBtn",lock);
-            box(lock,state.locked?C.active:C.fieldBottom,state.locked?C.success:hovered("megapixelLockBtn")?C.focus:C.border,C.radius,1.4);
-            glyph(state.locked?"lock":"unlock",lock.x+lock.w/2,y,15,state.locked?C.success:C.muted);
+            box(lock,state.locked?C.active:C.fieldBottom,state.locked?C.selectedIndicator:hovered("megapixelLockBtn")?C.focus:C.border,C.radius,1.4);
+            glyph(state.locked?"lock":"unlock",lock.x+lock.w/2,y,15,state.locked?C.selectionText:C.text);
         }else text(value,right,y,14,color,650,"right",L.metrics.w-92*s);
         if(key)register(key,{x:L.metrics.x+5*s,y:y-13*s,w:L.metrics.w-10*s,h:26*s});
     });
@@ -150,8 +150,8 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     const fy0=L.formats.y;
     box(L.formats,C.panel,C.border,C.nodeRadius);
     const pill=(key,r,label,selected=false)=>{
-        register(key,r);box(r,selected?C.active:C.fieldBottom,selected?C.accent:hovered(key)?C.focus:C.border,C.radius,selected?1.5:1);
-        text(label,r.x+r.w/2,r.y+r.h/2,12,selected?C.text:C.muted,550,"center",r.w-5*s);
+        register(key,r);box(r,selected?C.active:hovered(key)?C.hover:C.fieldBottom,selected?C.selectedIndicator:C.border,C.radius,selected?Math.max(1.5,C.borderWidth):C.borderWidth);
+        text(label,r.x+r.w/2,r.y+r.h/2,12,selected?C.selectionText:C.text,500,"center",r.w-5*s);
     };
     text("Aspect ratio",24*s,fy0+17*s,12,C.text,600);
     pill("format_1:1",fr(146,3,52,27),"1:1",Math.abs(state.ratio-1)<1e-6);
@@ -217,8 +217,8 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     TABS.forEach((id,i)=>{
         const r=within(L.tabs,2+i*191,2,189,30);
         register("tab_"+id,r);
-        box(r,id===tab?C.active:C.fieldBottom,id===tab?C.accent:C.border,C.radius,id===tab?1.3:1);
-        text(id[0].toUpperCase()+id.slice(1),r.x+r.w/2,r.y+r.h/2,13,id===tab?C.text:C.muted,id===tab?650:500,"center");
+        box(r,id===tab?C.active:hovered("tab_"+id)?C.hover:C.fieldBottom,id===tab?C.selectedIndicator:C.border,C.radius,id===tab?Math.max(1.3,C.borderWidth):C.borderWidth);
+        text(id[0].toUpperCase()+id.slice(1),r.x+r.w/2,r.y+r.h/2,13,id===tab?C.selectionText:C.text,id===tab?600:400,"center");
     });
     box(L.panel,C.panel,C.border,C.nodeRadius);
     panelControl=true;

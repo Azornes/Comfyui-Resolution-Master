@@ -65,5 +65,5 @@ test("slider knob gets a brighter fill and glow on direct hover", () => {
     assert.equal(gradients.length, 0);
     assert.equal(knobPaint.fillStyle, resolveCanvasTheme(ctx).text);
     assert.equal(knobPaint.shadowColor, resolveCanvasTheme(ctx).focus);
-    assert.equal(knobPaint.shadowBlur, 6);
+    assert.equal(knobPaint.shadowBlur, 2);
 });

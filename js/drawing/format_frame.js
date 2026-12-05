@@ -18,18 +18,18 @@ export function drawFormatFrame(controller,ctx,plot,scale=1,C=resolveCanvasTheme
             ctx.beginPath();ctx.arc(x,y,.65*s,0,Math.PI*2);ctx.fill();
         }
     }
-    ctx.save();ctx.globalAlpha*=.13;ctx.fillStyle=C.accent;ctx.fillRect(frame.x,frame.y,frame.w,frame.h);ctx.restore();
-    ctx.strokeStyle=C.accent;ctx.lineWidth=2*s;ctx.strokeRect(frame.x,frame.y,frame.w,frame.h);
+    ctx.save();ctx.globalAlpha*=.13;ctx.fillStyle=C.frameAccent;ctx.fillRect(frame.x,frame.y,frame.w,frame.h);ctx.restore();
+    ctx.strokeStyle=C.frameAccent;ctx.lineWidth=2*s;ctx.strokeRect(frame.x,frame.y,frame.w,frame.h);
     const cx=frame.x+frame.w/2,cy=frame.y+frame.h/2;
-    ctx.save();ctx.globalAlpha*=.23;ctx.strokeStyle=C.accent;ctx.lineWidth=s;
+    ctx.save();ctx.globalAlpha*=.23;ctx.strokeStyle=C.frameAccent;ctx.lineWidth=s;
     ctx.setLineDash([4*s,5*s]);ctx.beginPath();ctx.moveTo(cx,frame.y);ctx.lineTo(cx,frame.y+frame.h);ctx.moveTo(frame.x,cy);ctx.lineTo(frame.x+frame.w,cy);ctx.stroke();ctx.restore();
-    ctx.font="600 "+(22*s)+"px "+C.fontFamily;ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.font="600 "+(22*C.baseFont/12*s)+"px "+C.fontFamily;ctx.textAlign="center";ctx.textBaseline="middle";
     ctx.fillStyle=C.text;ctx.fillText(ratioLabel(state.ratio),cx,cy,Math.max(1,plot.w-20*s));
     const handles=[
         ["formatHandleX",frame.x+frame.w,cy,C.text],
         ["formatHandleLeft",frame.x,cy,C.text],
-        ["formatHandleY",cx,frame.y,C.accent],
-        ["formatHandleBottom",cx,frame.y+frame.h,C.accent]
+        ["formatHandleY",cx,frame.y,C.frameAccent],
+        ["formatHandleBottom",cx,frame.y+frame.h,C.frameAccent]
     ];
     // Avoid overlapping opposing handles for very narrow formats: the two
     // orthogonal axes remain operable using the non-overlapping handles.
