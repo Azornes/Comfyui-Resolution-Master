@@ -75,7 +75,7 @@ try {
     }
     await page.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     assert.equal((await snapshot()).properties.section_extraControls_collapsed,false);
-    const permanent=["formatHandleX","formatHandleY","format_1:1","format_4:3","format_9:16","formatCustomBtn","swapBtn","megapixelLockBtn","tab_resolution","tab_scaling","tab_automation","widthValueArea","heightValueArea","batchSizeValueArea","latValueArea","menuBtn"];
+    const permanent=["formatHandleX","formatHandleY","format_1:1","format_4:3","format_9:16","formatCustomBtn","swapBtn","megapixelLockBtn","tab_resolution","tab_scaling","tab_automation","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea","menuBtn"];
     const perTab={
         resolution:["baseMPValueArea","baseMPSlider","baseMP_20","baseMP_30","categoryDropdown","presetDropdown","baseAlignmentDropdown","aspectLockBtn"],
         scaling:["scaleSlider","scaleValueArea","scaleBtn","upscaleRadio","resolutionDropdown","resolutionValueArea","resolutionBtn","resolutionRadio","megapixelsSlider","megapixelsValueArea","megapixelsBtn","megapixelsRadio","preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","snapStepDropdown"],
@@ -90,7 +90,7 @@ try {
             await clickControl("tab_"+tab);
             const state=await snapshot(),c=state.controls;
             assert.ok(permanent.every(k=>c[k]),"permanent format controls are missing");
-            assert.ok(state.plot.h>226*width/600,"Expanded editor must use recovered title space");
+            assert.ok(state.plot.h>184*width/600,"Expanded editor must use recovered title space");
             assert.equal(Object.keys(c).filter(k=>k.startsWith("format_")).length,25);
             assert.ok(perTab[tab].every(k=>c[k]),"missing "+tab+" controls");
             for(const other of tabs.filter(t=>t!==tab))assert.ok(perTab[other].every(k=>!c[k]),"stale "+other+" hitbox");
@@ -174,8 +174,16 @@ try {
         const full=await snapshot(),fullToggle=full.controls.compactToggleBtn;
         await clickControl("compactToggleBtn");
         const short=await snapshot();
-        assert.ok(short.size[1]<full.size[1]*.60);
+        assert.ok(short.size[1]<full.size[1]*.65);
         assert.deepEqual(short.controls.compactToggleBtn,fullToggle);
+        assert.deepEqual(short.plot,full.plot);
+        assert.deepEqual(short.frame,full.frame);
+        const stable=Object.keys(full.controls).filter(k=>k.startsWith("format_")||k.startsWith("formatHandle")||["formatCustomBtn","swapBtn","megapixelLockBtn","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea"].includes(k));
+        for(const key of stable)assert.deepEqual(short.controls[key],full.controls[key],key+" must not move");
+        assert.ok(!full.controls.latValueArea&&!short.controls.latValueArea,"Latent selector must occur only once");
+        const lock=page.getByRole("button",{name:"Lock megapixels",exact:true});
+        assert.equal(await lock.count(),1);
+        assert.equal(await lock.getAttribute("aria-pressed"),String(short.format.locked));
         assert.deepEqual(short.format,full.format);
         for(const [key,value] of Object.entries(full.properties))if(!["section_extraControls_collapsed","workspaceExpandedHeight"].includes(key))assert.deepEqual(short.properties[key],value,key);
         assert.equal(Object.keys(short.controls).filter(k=>k.startsWith("format_")).length,25);

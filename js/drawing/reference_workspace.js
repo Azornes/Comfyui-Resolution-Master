@@ -128,14 +128,20 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
         ["⌑","Target ratio",ratioLabel(state.ratio),C.muted,null],
         ["▧","Size",state.actualMP.toFixed(2)+" MP",C.muted,null],
         ["↗","Output",factor.toFixed(2)+"×",C.green,null],
-        ["▱","Batch",batch,C.muted,"batchSizeValueArea"],
-        ["▦","Latent",latent,C.height,"latValueArea"]
+        ["▱","Batch",batch,C.muted,"batchSizeValueArea"]
     ];
-    rows.filter((_,i)=>!compact||i!==6).forEach(([icon,name,value,color,key],i)=>{
+    rows.forEach(([icon,name,value,color,key],i)=>{
         const x=L.metrics.x+12*s,y=L.metricRows[i].y;
         if(i>0)line(x,y-L.metricStep/2,L.metrics.x+L.metrics.w-12*s,y-L.metricStep/2);
         glyph(icon,x+10*s,y,14);text(name,x+30*s,y,12,C.muted);
-        text(value,L.metrics.x+L.metrics.w-12*s,y,14,color,650,"right",L.metrics.w-92*s);
+        const right=L.metrics.x+L.metrics.w-12*s;
+        if(name==="Size"){
+            const lock={x:right-26*s,y:y-13*s,w:26*s,h:26*s};
+            text(value,lock.x-6*s,y,14,color,650,"right",L.metrics.w-124*s);
+            register("megapixelLockBtn",lock);
+            box(lock,state.locked?"#213b34":C.fieldBottom,state.locked?C.green:hovered("megapixelLockBtn")?C.lavender:C.border,7,1.4);
+            glyph(state.locked?"lock":"unlock",lock.x+lock.w/2,y,15,state.locked?C.green:C.muted);
+        }else text(value,right,y,14,color,650,"right",L.metrics.w-92*s);
         if(key)register(key,{x:L.metrics.x+5*s,y:y-13*s,w:L.metrics.w-10*s,h:26*s});
     });
     // The full catalogue is arranged in two matching rows. Square and
@@ -151,21 +157,12 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
     pill("format_1:1",fr(146,3,52,27),"1:1",Math.abs(state.ratio-1)<1e-6);
     pill("formatCustomBtn",fr(205,3,66,27),"Custom");
     pill("swapBtn",fr(278,3,75,27),"⇄  Swap");
-    function mpLock(lock){
-        register("megapixelLockBtn",lock);
-        box(lock,state.locked?"#213b34":C.fieldBottom,state.locked?C.green:C.border,14,1.4);
-        glyph(state.locked?"lock":"unlock",lock.x+13*s,lock.y+lock.h/2,14,state.locked?C.green:C.muted);
-        text(state.locked?"MP locked":"MP unlocked",lock.x+24*s,lock.y+lock.h/2,12,state.locked?C.green:C.text,600,"left",lock.w-27*s);
-    }
-    if(!compact)mpLock(fr(360,3,112,27));
     text(state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square",575*s,fy0+17*s,11,C.muted,500,"right");
     FORMAT_GROUPS.forEach((g,i)=>{
-        const y=(compact?32:34)+i*(compact?28:36);
-        if(compact){
-            const rw=i===0?18:12,rh=i===0?12:18;
-            box(fr(26+(18-rw)/2,y+(25-rh)/2,rw,rh),null,C.muted,2);
-        }else text(g.label,23*s,fy0+(y+15)*s,11,C.muted,500);
-        g.ratios.forEach((ratio,j)=>pill("format_"+ratio,fr((compact?51:83)+j*(compact?43.9:41.7),y,compact?41.9:39.7,compact?25:30),ratio,Math.abs(parseRatio(ratio)/state.ratio-1)<1e-6));
+        const y=32+i*28;
+        const rw=i===0?18:12,rh=i===0?12:18;
+        box(fr(26+(18-rw)/2,y+(25-rh)/2,rw,rh),null,C.muted,2);
+        g.ratios.forEach((ratio,j)=>pill("format_"+ratio,fr(51+j*43.9,y,41.9,25),ratio,Math.abs(parseRatio(ratio)/state.ratio-1)<1e-6));
     });
 
     const step=alignmentFor(p,controller.latentTypeWidget?.value);
@@ -180,7 +177,6 @@ export function drawReferenceWorkspace(controller, ctx, startY, extraHeight = 0,
             box(L.mp,C.panel,C.border,8);
             text("Target MP",25*s,y+16*s,12,C.muted,600);
             field("baseMPValueArea",at(104,4,94,24),Number(state.targetMP.toFixed(2))+" MP");
-            mpLock(at(204,4,112,24));
             slider("baseMPSlider",at(25,32,550,18),state.targetMP,MP_MIN,MP_MAX);
             text("0.1 MP",25*s,y+56*s,10,C.muted);
             text("4 MP",300*s,y+56*s,10,C.muted,400,"center");

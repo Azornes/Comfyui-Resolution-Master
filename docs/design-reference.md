@@ -1,6 +1,6 @@
 # Resolution Master — binding design reference
 
-> Latest owner adjustments: remove the custom violet outer rim, replace gradients with solid fills, and remove the duplicate internal title/icon/subtitle. Native ComfyUI supplies the only title. Keep the four functional controls above the enlarged aspect editor, with taller metrics beside it. Preserve total workspace height, lower sections, semantic colors and all behavior. These adjustments supersede the earlier rim, gradient and duplicate header requirements.
+> Latest owner adjustments: remove the custom violet outer rim, replace gradients with solid fills, and remove the duplicate internal title/icon/subtitle. Native ComfyUI supplies the only title. Keep the four functional controls above the enlarged aspect editor, with taller metrics beside it. Preserve total workspace height, lower sections, semantic colors and all behavior. Both modes now share the compact upper layout: identical aspect frame, ratio pills and fixed six-row metrics table. The MP lock is beside Size and latent is available only in the toolbar. Expanded height is reduced to remove the obsolete larger upper area. These adjustments supersede the earlier rim, gradient, duplicate header and view-specific upper geometry requirements.
 
 > Layout and frame behavior superseded by [format-first goal](format-first-goal.md) (2026-12-05). This original reference remains the authority for palette, typography and general visual language, not the former three-column layout.
 
