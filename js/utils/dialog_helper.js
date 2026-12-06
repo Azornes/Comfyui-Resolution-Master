@@ -96,7 +96,7 @@ export function createViewModeToggleBar({ currentMode = 'list', onToggle }) {
 
     const modeToggle = document.createElement('button');
     modeToggle.className = 'resolution-master-view-mode-toggle-btn';
-    modeToggle.textContent = isList ? '📝 List' : '🎨 Visual';
+    modeToggle.textContent = isList ? 'List' : 'Visual';
     modeToggle.style.cssText = `
         padding: 4px 12px;
         background: color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 20%, transparent);

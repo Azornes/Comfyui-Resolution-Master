@@ -1,7 +1,7 @@
 // preset_add_view_renderer.js - Renders the add/edit preset view
 
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
-import { glyphMarkup } from "../../utils/semantic_glyphs.js";
+import { glyphMarkup, setGlyphLabel } from "../../utils/semantic_glyphs.js";
 import { aspectRatioString } from "../../canvas/aspect_ratio_math.js";
 
 /**
@@ -431,7 +431,7 @@ export class PresetAddViewRenderer {
             // Check if name is empty
             if (!enteredName) {
                 nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                nameErrorMsg.textContent = '⚠️ Name is required';
+                setGlyphLabel(nameErrorMsg, "warning", 'Name is required', {size:12,after:3});
                 isValid = false;
             } else {
                 const customPresets = this.parentDialog.manager.getCustomPresets();
@@ -441,13 +441,13 @@ export class PresetAddViewRenderer {
                 if (this.parentDialog.editingPresetName) {
                     if (enteredName !== this.parentDialog.editingPresetName && nameExists) {
                         nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                        nameErrorMsg.textContent = `⚠️ Preset "${enteredName}" already exists`;
+                        setGlyphLabel(nameErrorMsg, "warning", `Preset "${enteredName}" already exists`, {size:12,after:3});
                         isValid = false;
                     }
                 } else {
                     if (nameExists) {
                         nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                        nameErrorMsg.textContent = `⚠️ Preset "${enteredName}" already exists`;
+                        setGlyphLabel(nameErrorMsg, "warning", `Preset "${enteredName}" already exists`, {size:12,after:3});
                         isValid = false;
                     }
                 }
@@ -456,14 +456,14 @@ export class PresetAddViewRenderer {
             // Check width
             if (!width || width < 64) {
                 widthInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                widthErrorMsg.textContent = '⚠️ Width must be at least 64px';
+                setGlyphLabel(widthErrorMsg, "warning", 'Width must be at least 64px', {size:12,after:3});
                 isValid = false;
             }
             
             // Check height
             if (!height || height < 64) {
                 heightInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                heightErrorMsg.textContent = '⚠️ Height must be at least 64px';
+                setGlyphLabel(heightErrorMsg, "warning", 'Height must be at least 64px', {size:12,after:3});
                 isValid = false;
             }
             

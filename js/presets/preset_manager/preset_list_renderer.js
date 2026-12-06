@@ -49,7 +49,7 @@ export class PresetListRenderer {
         const statsDiv = document.createElement('div');
         statsDiv.className = 'resolution-master-preset-list-stats';
         statsDiv.innerHTML = `
-            📊 <strong>${stats.categories}</strong> categories, 
+            ${glyphMarkup("summary",{size:14,after:3})}<strong>${stats.categories}</strong> categories, 
             <strong>${stats.presets}</strong> custom presets total
         `;
         
@@ -97,7 +97,7 @@ export class PresetListRenderer {
         const emptyState = document.createElement('div');
         emptyState.className = 'resolution-master-preset-list-empty';
         emptyState.innerHTML = `
-            <div class="resolution-master-preset-list-empty-icon">📦</div>
+            <div class="resolution-master-preset-list-empty-icon">${glyphMarkup("empty",{size:48})}</div>
             <div class="resolution-master-preset-list-empty-title">No custom presets yet</div>
             <div class="resolution-master-preset-list-empty-subtitle">Click "Add Preset" to create your first custom preset</div>
         `;
