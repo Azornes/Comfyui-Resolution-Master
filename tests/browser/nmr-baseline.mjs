@@ -27,7 +27,11 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         for(let i=0;i<30&&stable<3;i++){
             await settle();
             const next=await locator.boundingBox();
-            stable=next&&bounds&&Object.keys(next).every(k=>Math.abs(next[k]-bounds[k])<.1)?stable+1:0;
+            const observed=await state();
+            const matchesHost=locator!==surface||next&&
+                Math.abs(next.width-observed.workspace[0]*observed.zoom)<1.5&&
+                Math.abs(next.height-observed.workspace[1]*observed.zoom)<1.5;
+            stable=matchesHost&&next&&bounds&&Object.keys(next).every(k=>Math.abs(next[k]-bounds[k])<.1)?stable+1:0;
             bounds=next;
             if(stable<3)await page.waitForTimeout(80);
         }
@@ -43,8 +47,13 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 fontSize:style.fontSize,mask:style.maskImage};
         }));
         for(const glyph of visuals.filter(v=>v.role))assert.equal(glyph.mask,"none","Semantic glyph must not use a mask: "+glyph.role);
+        const before=await state();
         await page.screenshot({path:dir+"/"+name+".png",animations:"disabled"});
-        rows.push({name,bounds,state:await state(),visuals});
+        const after=await state(),finalBounds=await locator.boundingBox();
+        assert.deepEqual(after,before,"NMR state must not change while capturing "+name);
+        assert.ok(finalBounds&&Object.keys(bounds).every(k=>Math.abs(finalBounds[k]-bounds[k])<1.5),
+            "NMR bounds must remain stable during capture: "+name);
+        rows.push({name,bounds:finalBounds,state:after,visuals});
     };
     const control=key=>surface.locator('[data-control="'+key+'"]');
     const dropdown=page.locator(".resolution-master-searchable-dropdown").filter({visible:true});
@@ -94,8 +103,9 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         await setView("Manual",true);await capture("custom-manual-compact");
         await setView("Manual",false);await capture("custom-manual-expanded");
         await captureNmrGlyphs({page,surface,dir,theme:"custom"});
+        let priorPalette=await waitPaint();
         for(const theme of ["dark","light"]){
-            await setPalette(theme);await waitPaint();
+            await setPalette(theme);priorPalette=await waitPaint(priorPalette.wanted);
             await captureNmrGlyphs({page,surface,dir,theme});
             for(const mode of ["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"]){
                 const slug=mode.toLowerCase().replaceAll(" ","-");
