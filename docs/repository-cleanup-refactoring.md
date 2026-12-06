@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M02 next, implementation requires owner authorization.
+Status: ACTIVE — RCR-M02 IN_PROGRESS.
 Baseline: integrated main `5bd3cd98b04cf0444f8184c836681e75b27e58df`, tree `782b214790c91ee10a9d7b3c21dce4319ac2f53c` (RCR-M01); active regression contracts.
-Next step: RCR-M02 after owner authorization. Read predecessor [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for the verified inventory, preservation matrix and handoff.
+Next step: complete owner-authorized RCR-M02 implementation and review. Read predecessor [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for the verified inventory, preservation matrix and handoff.
 
 ## RCR-G01 — Goal
 
@@ -63,7 +63,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 ## Phase A — Cleanup
 
-### RCR-M02 — First-party frontend, assets and comments (PLANNED; next)
+### RCR-M02 — First-party frontend, assets and comments (IN_PROGRESS)
 
 IST: JS/CSS/DOM implementation evolved through canvas → DOM → monochrome; historical names, fields and helpers are candidates, not evidence.
 DANN: every first-party frontend source and asset is semantically audited, proven obsolete paths removed with exclusive dependents and comments; active behavior/architecture remains intact.
