@@ -60,6 +60,18 @@ try {
             controlKeys:Object.keys(controls),stableControls:Object.fromEntries(Object.entries(controls).filter(([key])=>key.startsWith("format_")||key.startsWith("formatHandle")||["formatCustomBtn","swapBtn","megapixelLockBtn","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea"].includes(key))),dims:[c.widthWidget.value,c.heightWidget.value],
             nativeTitle:node.title,customCount:node.widgets.filter(w=>w.name==="resolution_master_ui").length};
     },nodeId);
+    const checkMetricActions=async()=>{
+        const swap=surface.getByRole("button",{name:"Swap dimensions",exact:true});
+        const lock=surface.getByRole("button",{name:"Lock megapixels",exact:true});
+        assert.equal(await swap.count(),1);
+        assert.equal(await swap.textContent(),"");
+        assert.equal(await surface.locator(".rm-metric:has([data-value=ratio]) [data-control=swapBtn]").count(),1);
+        assert.equal(await surface.locator(".rm-format-heading [data-control=swapBtn]").count(),0);
+        const a=await swap.boundingBox(),b=await lock.boundingBox(),ratio=await surface.locator("[data-value=ratio]").boundingBox();
+        assert.ok(a&&b&&ratio);
+        assert.ok(Math.abs(a.x-b.x)<.5&&Math.abs(a.width-b.width)<.5&&Math.abs(a.height-b.height)<.5,"Metric action buttons must align");
+        assert.ok(a.y<b.y&&ratio.x+ratio.width<=a.x+.5,"Swap must sit next to Target ratio, above MP lock");
+    };
     for(const mode of [false,true]){
         await page.evaluate(async enabled=>{
             const app=window.app;
@@ -104,9 +116,11 @@ try {
         await setPalette("light");
         const light=await waitPaint(dark.wanted);
         assert.notDeepEqual(light.actual,dark.actual);
+        await checkMetricActions();
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light.png"});
         await surface.locator('[data-control="compactToggleBtn"]').click();
         await page.waitForTimeout(300);
+        await checkMetricActions();
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light-other-mode.png"});
         await surface.locator('[data-control="compactToggleBtn"]').click();
         await page.waitForTimeout(300);

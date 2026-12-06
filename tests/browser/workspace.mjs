@@ -46,10 +46,29 @@ try {
  assert.equal(await root.locator(".rm-plot svg").count(),0);
  assert.equal(await root.locator(".rm-plot [role=slider]").count(),4);
  assert.equal(await root.getAttribute("data-compact"),"true");
+ const metricActions=async()=>{
+   const swap=control("swapBtn"),lock=control("megapixelLockBtn");
+   assert.equal(await swap.count(),1);
+   assert.equal(await root.locator(".rm-format-heading [data-control=swapBtn]").count(),0);
+   assert.equal(await swap.textContent(),"");
+   assert.equal(await swap.getAttribute("aria-label"),"Swap dimensions");
+   assert.ok(await swap.getAttribute("title"));
+   assert.equal(await root.locator(".rm-metric:has([data-value=ratio]) [data-control=swapBtn]").count(),1);
+   assert.equal(await root.locator(".rm-metric:has([data-value=size]) [data-control=megapixelLockBtn]").count(),1);
+   const a=await swap.boundingBox(),b=await lock.boundingBox(),ratio=await root.locator("[data-value=ratio]").boundingBox();
+   assert.ok(a&&b&&ratio);
+   assert.equal(a.x,b.x);assert.equal(a.width,b.width);assert.equal(a.height,b.height);
+   assert.ok(a.y<b.y&&ratio.x+ratio.width<=a.x,"Swap must sit to the right of Target ratio, above the MP lock");
+   return {a,b};
+ };
+ const compactActions=await metricActions();
  const before=await geom();await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"false");assert.deepEqual(await geom(),before);
+ assert.deepEqual(await metricActions(),compactActions);
  await control("megapixelLockBtn").click();await control("baseMP_20").click();await control("format_9:16").click();
  assert.equal((await state()).targetMP,20);assert.equal((await state()).ratio,9/16);
- await control("swapBtn").click();assert.equal((await state()).ratio,16/9);
+ await control("swapBtn").click();assert.equal((await state()).ratio,16/9);assert.equal((await state()).targetMP,20);
+ await control("swapBtn").press("Enter");assert.equal((await state()).ratio,9/16);assert.equal((await state()).targetMP,20);
+ await control("swapBtn").press("Space");assert.equal((await state()).ratio,16/9);
  const handle=root.locator('[data-handle="formatHandleX"]');const start=await handle.boundingBox();const old=(await state()).ratio;
  await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();await page.mouse.move(start.x+start.width/2+30,start.y+start.height/2,{steps:5});await page.mouse.up();assert.notEqual((await state()).ratio,old);
  const frameBox=await root.locator(".rm-plot [data-frame]").boundingBox();
@@ -75,7 +94,7 @@ try {
  await control("baseMPSlider").press("End");assert.equal((await state()).targetMP,30);
  await control("tab_resolution").press("ArrowRight");assert.equal(await control("tab_scaling").getAttribute("aria-selected"),"true");assert.ok(await control("scaleSlider").isVisible());
  await control("tab_automation").click();assert.ok(await control("autoDetectToggle").isVisible());
- for(const width of [560,600,720]){await root.evaluate((el,w)=>el.style.width=w+"px",width);assert.ok(await root.evaluate(el=>el.scrollWidth<=el.clientWidth+1));}
+ for(const width of [560,600,720]){await root.evaluate((el,w)=>el.style.width=w+"px",width);assert.ok(await root.evaluate(el=>el.scrollWidth<=el.clientWidth+1));await metricActions();}
  await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"true");
  assert.deepEqual(errors,[]);console.log("DOM workspace regression passed");
 } finally{await browser.close();}
