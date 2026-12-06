@@ -218,9 +218,6 @@ export class CustomValueDialogManager {
         validateInput();
     }
     
-    /**
-     * Closes and cleans up the custom input dialog
-     */
     closeCustomInputDialog() {
         if (this.closeWrapper) {
             this.closeWrapper();

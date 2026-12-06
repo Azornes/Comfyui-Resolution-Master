@@ -3,9 +3,6 @@ import { glyphMarkup } from "../../utils/semantic_glyphs.js";
 import { DragDropHandler } from "./drag_drop_handler.js";
 import { PresetUIComponents } from "./preset_ui_components.js";
 
-/**
- * Renderer for the preset list view
- */
 export class PresetListRenderer {
     constructor(parentDialog) {
         this.parentDialog = parentDialog;
@@ -150,9 +147,6 @@ export class PresetListRenderer {
         return categoryHeader;
     }
 
-    /**
-     * Attaches drag & drop handlers to category header
-     */
     attachCategoryDragHandlers(categoryHeader, category, categoryIndex, container, categorySection) {
         categoryHeader.addEventListener('dragstart', (e) => {
             this.parentDialog.draggedCategoryName = category;
@@ -200,9 +194,6 @@ export class PresetListRenderer {
         this.attachCategorySectionDragHandlers(categorySection, category, categoryIndex, container, categoryHeader);
     }
 
-    /**
-     * Attaches drag & drop handlers to category section
-     */
     attachCategorySectionDragHandlers(categorySection, category, categoryIndex, container, categoryHeader) {
         categorySection.addEventListener('dragover', (e) => {
             if (this.parentDialog.draggedCategoryName && this.parentDialog.draggedCategoryName !== category) {
@@ -265,9 +256,6 @@ export class PresetListRenderer {
         });
     }
 
-    /**
-     * Creates category title element
-     */
     createCategoryTitle(category, presets) {
         const categoryTitle = document.createElement('div');
         categoryTitle.className = 'resolution-master-preset-list-category-title';
@@ -298,9 +286,6 @@ export class PresetListRenderer {
         return categoryTitle;
     }
 
-    /**
-     * Creates edit category button
-     */
     createEditCategoryButton(category) {
         const editCategoryBtn = document.createElement('button');
         editCategoryBtn.className = 'resolution-master-preset-list-edit-category-btn';
@@ -350,9 +335,6 @@ export class PresetListRenderer {
         return item;
     }
 
-    /**
-     * Attaches drag & drop handlers to preset item
-     */
     resetPresetDrag() {
         const drag = this.presetDrag;
         if (!drag) return;
@@ -435,9 +417,6 @@ export class PresetListRenderer {
         });
     }
 
-    /**
-     * Creates clone handle for duplicate drag & drop
-     */
     createCloneHandle(category, name) {
         const cloneHandle = document.createElement('div');
         cloneHandle.className = 'resolution-master-preset-list-clone-handle';
@@ -469,9 +448,6 @@ export class PresetListRenderer {
         return cloneHandle;
     }
 
-    /**
-     * Creates checkbox for bulk deletion
-     */
     createBulkDeleteCheckbox(category, name) {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
@@ -498,9 +474,6 @@ export class PresetListRenderer {
         return checkbox;
     }
 
-    /**
-     * Creates preset info section
-     */
     createPresetInfo(category, name, dims) {
         const info = document.createElement('div');
         info.className = 'resolution-master-preset-list-info';
@@ -531,9 +504,6 @@ export class PresetListRenderer {
         return info;
     }
 
-    /**
-     * Creates action buttons for preset item
-     */
     createActionButtons(category, name, dims) {
         const actions = document.createElement('div');
         actions.className = 'resolution-master-preset-list-actions';

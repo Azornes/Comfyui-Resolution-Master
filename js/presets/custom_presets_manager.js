@@ -89,9 +89,6 @@ export class CustomPresetsManager {
         this.loadCustomPresets();
     }
     
-    /**
-     * Loads custom presets from node properties
-     */
     loadCustomPresets() {
         this.lastError = null;
         this.recoveryJSON = null;

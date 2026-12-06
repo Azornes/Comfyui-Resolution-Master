@@ -50,16 +50,10 @@ export class PresetManagerDialog {
         this.registerTooltips();
     }
 
-    /**
-     * Registers all tooltips for the dialog
-     */
     registerTooltips() {
         this.tooltipManager.registerTooltips(presetManagerTooltips);
     }
 
-    /**
-     * Attaches tooltips to rendered elements
-     */
     attachTooltips() {
         const selectors = [
             '.resolution-master-preset-manager-footer button[id]',
@@ -85,9 +79,6 @@ export class PresetManagerDialog {
         });
     }
 
-    /**
-     * Shows the preset manager dialog
-     */
     show() {
         if (this.isActive) return;
 
@@ -168,9 +159,6 @@ export class PresetManagerDialog {
         this.attachTooltips();
     }
 
-    /**
-     * Renders the footer with action buttons
-     */
     renderFooter() {
         const footer = document.createElement('div');
         footer.className = 'resolution-master-preset-manager-footer';
@@ -263,9 +251,6 @@ export class PresetManagerDialog {
         this.container.appendChild(footer);
     }
 
-    /**
-     * Edits an existing preset
-     */
     editPreset(category, name, dims) {
         this.selectedCategory = category;
         this.editingPresetName = name;
@@ -289,9 +274,6 @@ export class PresetManagerDialog {
         }
     }
 
-    /**
-     * Imports presets from JSON
-     */
     importPresets() {
         const input = document.createElement('input');
         input.type = 'file';
@@ -326,9 +308,6 @@ export class PresetManagerDialog {
         input.click();
     }
 
-    /**
-     * Exports presets to JSON file
-     */
     exportPresets() {
         const json = this.manager.exportToJSON();
 
@@ -344,9 +323,6 @@ export class PresetManagerDialog {
         log.debug('Presets exported');
     }
 
-    /**
-     * Shows the category dropdown for selection
-     */
     showCategoryDropdown(event) {
         // Get ALL categories (built-in + custom)
         const builtInPresets = this.manager.rm.presetCategories; // Access built-in presets
@@ -506,9 +482,6 @@ export class PresetManagerDialog {
         });
     }
 
-    /**
-     * Cancels the current edit operation
-     */
     cancelEdit() {
         this.editingPresetName = null;
         this.editingPresetData = null;
@@ -517,9 +490,6 @@ export class PresetManagerDialog {
         this.renderDialog();
     }
 
-    /**
-     * Quickly adds a preset from the inline form
-     */
     quickAddPreset() {
         const nameInput = this.container?.querySelector('#quick-name-input');
         const widthInput = this.container?.querySelector('#quick-width-input');
@@ -590,9 +560,6 @@ export class PresetManagerDialog {
         this.renderDialog();
     }
 
-    /**
-     * Handles shift-click range selection of checkboxes
-     */
     handleShiftClickSelection(currentKey, checked) {
         const allCheckboxes = Array.from(this.container?.querySelectorAll('input[type="checkbox"][data-preset-key]') ?? []);
         
@@ -629,9 +596,6 @@ export class PresetManagerDialog {
         this.lastClickedPresetKey = currentKey;
     }
 
-    /**
-     * Updates the delete selected button state
-     */
     updateDeleteSelectedButton() {
         const deleteBtn = this.container?.querySelector('#delete-selected-btn');
         if (!deleteBtn) return;
@@ -662,16 +626,10 @@ export class PresetManagerDialog {
         }
     }
 
-    /**
-     * Shows JSON editor dialog (delegated to json_editor_dialog)
-     */
     showJSONEditor() {
         this.jsonEditor.show();
     }
 
-    /**
-     * Hides and cleans up the dialog
-     */
     hide() {
         this.listRenderer.resetPresetDrag();
         this.draggedCategoryName = null;

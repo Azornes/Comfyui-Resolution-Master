@@ -1,7 +1,4 @@
 
-/**
- * Helper class for handling drag & drop operations
- */
 export class DragDropHandler {
     /**
      * Sets a drop indicator line at the top of an element

@@ -7,18 +7,12 @@ import { createModalWrapper } from "../../utils/dialog_helper.js";
 
 const log = createModuleLogger('json_editor_dialog');
 
-/**
- * JSON Editor Dialog with JSONEditor library
- */
 export class JSONEditorDialog {
     constructor(parentDialog) {
         this.parentDialog = parentDialog;
         this.editor = null;
     }
 
-    /**
-     * Shows JSON editor dialog for direct JSON editing
-     */
     async show() {
         const currentJSON = this.parentDialog.manager.exportToJSON();
         let stopEditorTooltips = () => {};

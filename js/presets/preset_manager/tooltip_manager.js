@@ -1,6 +1,3 @@
-/**
- * Manager for displaying tooltips on DOM elements
- */
 export class TooltipManager {
     constructor(options = {}) {
         this.tooltipDelay = options.delay || 500; // ms - delay before showing tooltip
@@ -18,9 +15,6 @@ export class TooltipManager {
         this.handleClick = this.handleClick.bind(this);
     }
 
-    /**
-     * Creates the tooltip DOM element
-     */
     createTooltipElement() {
         this.tooltipElement = document.createElement('div');
         this.tooltipElement.className = 'tooltip-manager-tooltip';
@@ -214,9 +208,6 @@ export class TooltipManager {
         this.tooltipElement.style.opacity = '1';
     }
 
-    /**
-     * Hides the tooltip
-     */
     hideTooltip() {
         if (!this.tooltipElement) return;
         this.tooltipElement.style.opacity = '0';
@@ -255,9 +246,6 @@ export class TooltipManager {
         tooltip.style.top = `${tooltipY}px`;
     }
 
-    /**
-     * Cleans up the tooltip manager
-     */
     destroy() {
         if (this.tooltipTimer) {
             clearTimeout(this.tooltipTimer);

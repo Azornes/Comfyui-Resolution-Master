@@ -589,9 +589,6 @@ class Logger {
         }
         return null;
     }
-    /**
-     * Save logs to localStorage
-     */
     saveLogs() {
         if (typeof localStorage !== 'undefined' && this.config.saveToStorage) {
             try {
@@ -603,9 +600,6 @@ class Logger {
             }
         }
     }
-    /**
-     * Load logs from localStorage
-     */
     loadLogs() {
         if (typeof localStorage !== 'undefined' && this.config.saveToStorage) {
             try {
@@ -621,9 +615,6 @@ class Logger {
             }
         }
     }
-    /**
-     * Save configuration to localStorage
-     */
     saveConfig() {
         if (typeof localStorage !== 'undefined') {
             try {
@@ -634,9 +625,6 @@ class Logger {
             }
         }
     }
-    /**
-     * Load configuration from localStorage
-     */
     loadConfig() {
         if (typeof localStorage !== 'undefined') {
             try {
@@ -651,9 +639,6 @@ class Logger {
             }
         }
     }
-    /**
-     * Clear all logs
-     */
     clearLogs() {
         this.logs = [];
         if (typeof localStorage !== 'undefined') {

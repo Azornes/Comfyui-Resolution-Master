@@ -4,9 +4,6 @@ import { AspectRatioUtils } from "../aspect_ratio_utils.js";
 import { glyphMarkup, setGlyphLabel } from "../../utils/semantic_glyphs.js";
 import { aspectRatioString } from "../../canvas/aspect_ratio_math.js";
 
-/**
- * Renderer for the add/edit preset view
- */
 export class PresetAddViewRenderer {
     constructor(parentDialog) {
         this.parentDialog = parentDialog;
@@ -227,9 +224,6 @@ export class PresetAddViewRenderer {
         return dimensionsRow;
     }
 
-    /**
-     * Creates a dimension input group (width or height)
-     */
     createDimensionInput(label, inputId, errorId, value) {
         const group = document.createElement('div');
         group.style.cssText = 'flex: 1; display: flex; flex-direction: column; gap: 4px;';
@@ -335,9 +329,6 @@ export class PresetAddViewRenderer {
         return previewContainer;
     }
 
-    /**
-     * Sets up form validation and preview updates
-     */
     setupFormValidation(form) {
         const nameInput = form.querySelector('#quick-name-input');
         const widthInput = form.querySelector('#quick-width-input');
@@ -618,9 +609,6 @@ export class PresetAddViewRenderer {
         return column;
     }
 
-    /**
-     * Creates a preset item for the column view
-     */
     createPresetItemForColumn(preset) {
         const presetItem = document.createElement('div');
         presetItem.className = 'resolution-master-aspect-ratio-preset-item resolution-master-aspect-ratio-preset-item-column' + (preset.isHidden ? ' resolution-master-preset-is-hidden' : '');
@@ -672,9 +660,6 @@ export class PresetAddViewRenderer {
         return presetItem;
     }
 
-    /**
-     * Creates delete button for custom preset
-     */
     createDeleteButton(preset) {
         const deleteBtn = document.createElement('button');
         deleteBtn.className = 'resolution-master-aspect-ratio-preset-action-btn delete';
@@ -695,9 +680,6 @@ export class PresetAddViewRenderer {
         return deleteBtn;
     }
 
-    /**
-     * Creates toggle button for built-in preset
-     */
     createToggleButton(preset) {
         const isHidden = this.parentDialog.manager.isBuiltInPresetHidden(this.parentDialog.selectedCategory, preset.name);
         

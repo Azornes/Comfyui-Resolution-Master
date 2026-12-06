@@ -137,9 +137,6 @@ export class SearchableDropdown {
         setTimeout(() => this.searchInput.focus(), 50);
     }
 
-    /**
-     * Renders the filtered items list
-     */
     renderItems() {
         this.itemsContainer.innerHTML = '';
 
@@ -229,9 +226,6 @@ export class SearchableDropdown {
         this.updateCountIndicator();
     }
 
-    /**
-     * Filters items based on search input
-     */
     filterItems() {
         const searchTerm = this.searchInput.value.toLowerCase().trim();
         
@@ -248,9 +242,6 @@ export class SearchableDropdown {
         this.renderItems();
     }
 
-    /**
-     * Updates visual selection highlighting
-     */
     updateSelection() {
         const items = this.itemsContainer.querySelectorAll('.resolution-master-searchable-dropdown-item');
         items.forEach((item, index) => {
@@ -263,9 +254,6 @@ export class SearchableDropdown {
         });
     }
 
-    /**
-     * Updates the count indicator at the bottom
-     */
     updateCountIndicator() {
         const total = this.items.length;
         const shown = this.filteredItems.length;
@@ -294,9 +282,6 @@ export class SearchableDropdown {
         }
     }
 
-    /**
-     * Handles keyboard navigation
-     */
     handleKeyDown(e) {
         switch (e.key) {
             case 'ArrowDown':
@@ -396,9 +381,6 @@ export class SearchableDropdown {
         this.expandButton.textContent = 'Show Less';
     }
 
-    /**
-     * Toggles the expanded state of the dropdown list
-     */
     toggleExpand() {
         this.isExpanded = !this.isExpanded;
         
@@ -430,9 +412,6 @@ export class SearchableDropdown {
         this.hide();
     }
 
-    /**
-     * Hides and cleans up the dropdown
-     */
     hide() {
         if (this.modalWrapper) {
             const wrapper = this.modalWrapper;

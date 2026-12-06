@@ -2,9 +2,6 @@ import { isPresetKey } from "../custom_presets_manager.js";
 
 import { createModalWrapper } from "../../utils/dialog_helper.js";
 
-/**
- * Manager for rename dialogs (categories and presets)
- */
 export class RenameDialogManager {
     constructor(parentDialog) {
         this.parentDialog = parentDialog;
