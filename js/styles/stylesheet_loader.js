@@ -1,17 +1,9 @@
-/**
- * Stylesheet Loader
- * Loads all CSS files for the resolution master components
- */
-
 import { addStylesheet, getUrl } from "../utils/resource_manager.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 
 const log = createModuleLogger('stylesheet_loader');
 let stylesLoaded = false;
 
-/**
- * Loads all CSS files for the application
- */
 export function loadAllStyles() {
     try {
         if (stylesLoaded) {
@@ -21,10 +13,9 @@ export function loadAllStyles() {
 
         log.info('Loading CSS files...');
         
-        // Load all CSS files using getUrl for proper path resolution
         const cssFiles = [
-            './styles/design-tokens.css',              // Design tokens - MUST BE FIRST!
-            './styles/shared-components.css',          // Shared component styles using cascade
+            './styles/design-tokens.css',              // Load tokens before dependent styles.
+            './styles/shared-components.css',
             './styles/aspect-ratio-selector.css',
             './styles/preset-manager-dialog.css',
             './styles/searchable-dropdown.css',
