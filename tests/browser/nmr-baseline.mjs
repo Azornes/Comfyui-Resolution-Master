@@ -331,7 +331,6 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         },{id:nodeId,original,fixtureCreated,originalPresets});
         await setPalette("dark");await waitPaint();
         await writeFile(dir+"/evidence.json",JSON.stringify({
-            historicalBaselineSha:"1be06306bb58f550d2f066187f2a408b9836ad09",
             testedPrHead:process.env.NMR_PR_HEAD||null,
             checkoutTree:execFileSync("git",["rev-parse","HEAD^{tree}"],{encoding:"utf8"}).trim(),
             host:JSON.parse(await readFile("host-artifacts/host-environment.json","utf8")),

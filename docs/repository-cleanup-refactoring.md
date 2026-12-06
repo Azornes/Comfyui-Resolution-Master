@@ -1,12 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: PLANNED — planning only; implementation requires owner authorization and RCR-G00.
-Planning inspection: main observed 2026-12-06 at ac715629999a6e585478c23e79aad8fb07660d3a (recursive tree returned complete, truncated=false). This is not the implementation baseline. The actual baseline is the integrated main after RCR-G00; resolve its exact commit and tree at M01.
-Next step: RCR-G00 before RCR-M01; no production changes in the planning PR.
-
-## RCR-G00 — Owner-directed baseline reset (BLOCKED until integration)
-
-Before any regular cleanup, delete all superseded Resolution Master milestone plans, design references, review records, migration instructions and execution evidence from the working repository. Do not archive, move, consolidate, or copy their historical content into new documents. Remove their dangling links, old reference fingerprints and purely historical reporting dependencies; keep active functional tests and necessary current contract assertions independent of the deleted files. The dedicated [baseline reset PR #14](https://github.com/Justify87/Comfyui-Resolution-Master/pull/14) must be verified and integrated before M01. Remove this transitional PR reference and gate section from the active plan once satisfied. The current implemented node, its observable behavior, active tests and public compatibility contracts define the new baseline; no earlier work package, screenshot, design target or historical acceptance gate remains binding. This is not a claim that former gates passed. Check current problems against current evidence, without reopening past programs. Do not rewrite Git history.
+Status: PLANNED — implementation requires a separate owner authorization.
+Baseline: the current integrated node and active regression contracts. Resolve the exact main commit and tree at M01.
+Next step: RCR-M01 after implementation authorization.
 
 ## RCR-G01 — Goal
 
@@ -42,7 +38,7 @@ Primary sources from Ladies Explorer Android:
 
 ## Execution and tracking
 
-IDs: RCR-G00 entry gate; RCR-G01 goal; RCR-M01…M09 ordered milestones; RCR-Mnn-Tnn tasks; RCR-Mnn-R01 fresh milestone review; RCR-Mnn-Fnn findings; RCR-Mnn-Ann corrective actions; RCR-Mnn-G01 milestone gates; RCR-G02 cleanup gate; RCR-G03 final gate. IDs never reused. Each milestone has binding IST → DANN and task scope. Status: PLANNED → READY → IN_PROGRESS → REVIEW → VERIFIED; BLOCKED when prerequisite/evidence absent. VERIFIED means required evidence on exact reviewed revision and integrated result confirmed; no status advancement from PR creation or green unrelated run. Initially all milestones PLANNED; M01 becomes READY only after RCR-G00 and owner approval. Keep one current plan with milestone statuses; PRs are the detailed evidence, not a second roadmap. Remove completed task descriptions, obsolete transitional notes, satisfied dependencies and completed milestone sections from the active plan in the corresponding integration PR. Do not keep completed-task archives, evidence logs, design snapshots or parallel histories in the tree. Git and PRs already record prior work; do not rewrite history. At completion delete the temporary plan itself; only genuinely current product/usage documentation and necessary permanent code/test contracts remain.
+IDs: RCR-G01 goal; RCR-M01…M09 ordered milestones; RCR-Mnn-Tnn tasks; RCR-Mnn-R01 fresh milestone review; RCR-Mnn-Fnn findings; RCR-Mnn-Ann corrective actions; RCR-Mnn-G01 milestone gates; RCR-G02 cleanup gate; RCR-G03 final gate. IDs never reused. Each milestone has binding IST → DANN and task scope. Status: PLANNED → READY → IN_PROGRESS → REVIEW → VERIFIED; BLOCKED when prerequisite/evidence absent. VERIFIED means required evidence on exact reviewed revision and integrated result confirmed; no status advancement from PR creation or green unrelated run. Initially all milestones PLANNED; M01 becomes READY after owner approval. Keep one current plan with milestone statuses; PRs are the detailed evidence, not a second roadmap. Remove completed task descriptions, obsolete transitional notes, satisfied dependencies and completed milestone sections from the active plan in the corresponding integration PR. Do not keep completed-task archives, evidence logs, design snapshots or parallel histories in the tree. Git and PRs already record prior work; do not rewrite history. At completion delete the temporary plan itself; only genuinely current product/usage documentation and necessary permanent code/test contracts remain.
 
 One milestone per branch and draft PR, based on integrated main; avoid overlapping scopes. Record base/head/tree, inventory coverage, concrete candidates and proof, preserved contract, changed/deleted files, commands/logs, test run IDs/artifact links, open findings, handoff and limitations. Read predecessor PRs and reverify carried candidates. Keep PR draft during implementation, review and correction; only owner authorizes Ready and merge. Never interpret a draft check as a required Ready gate. Verify final head, integration candidate/tree and required jobs after approval; rerun if source or effective base changes. Merge only with explicit authorization; verify integrated main and next prerequisite. No releases/tags/publishing or repository administration in this program unless separately requested.
 
@@ -67,11 +63,11 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 ## Phase A — Cleanup
 
-### RCR-M01 — Baseline, inventory and preservation matrix (PLANNED; after G00)
+### RCR-M01 — Baseline, inventory and preservation matrix (PLANNED)
 
 IST: post-reset integrated implementation, active DOM/monochrome architecture, current regression suite and potentially dynamic contracts; no full RCR inventory or exact implementation baseline.
 DANN: every tracked path and relevant contract is assigned, actual reachable entrypoints are mapped, baseline evidence and limitations are established, and the cleanup is bounded.
-- RCR-M01-T01: resolve main SHA/tree, recursive tracked-file inventory with one primary task per file; identify generated/vendor/binary/license, docs and test assets. Verify RCR-G00, inspect current open PRs and active CI. Record any current conflicts and entry blockers.
+- RCR-M01-T01: resolve main SHA/tree, recursive tracked-file inventory with one primary task per file; identify generated/vendor/binary/license, docs and test assets. Inspect current open PRs and active CI. Record any current conflicts and entry blockers.
 - RCR-M01-T02: map public host and cross-language/schema/serialization contracts, current/legacy workflow and preset data, JS mixins/exports/events, dynamic selectors, routes, flags, package/release entrypoints. Build preservation matrix and candidate handoff.
 - RCR-M01-T03: obtain exact-baseline test/CI logs and real screenshots or run existing suites on exact baseline; separate pre-existing failures from regressions. Establish per-file candidate evidence method, optional diagnostic usage and meaningful complexity baseline (files/symbols/delegations/state owners/call routes as applicable; no numeric quotas).
 - RCR-M01-R01/G01: review inventory coverage, provenance, dynamic callers and actual baseline. Gate: no unassigned tracked file; no invented evidence; current risks and conflicting active work resolved or explicitly block dependent milestone. Review plan against current host contracts.

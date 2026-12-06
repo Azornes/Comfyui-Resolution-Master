@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
-import { writeNmrInventory } from "./nmr-glyph-probe.mjs";
 import { captureTextProbe, isolateHostCompositing } from "./nmr-text-probe.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -10,7 +9,6 @@ import { readFile } from "node:fs/promises";
 
 const browser=await chromium.launch({headless:true});
 await mkdir("host-artifacts",{recursive:true});
-await writeNmrInventory();
 try {
     const dpr=Number(process.env.NMR_DPR||1);
     assert.ok([1,2].includes(dpr));
