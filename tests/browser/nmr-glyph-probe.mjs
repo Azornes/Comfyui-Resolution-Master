@@ -89,22 +89,35 @@ export async function captureNmrGlyphs({page,surface,dir,theme}){
                 const c=document.createElement("canvas");c.width=image.width;c.height=image.height;
                 const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(image,0,0);
                 const data=ctx.getImageData(0,0,c.width,c.height).data;
-                const delta=fg.map((v,i)=>v-bg[i]),norm=delta.reduce((sum,v)=>sum+v*v,0);
+                const delta=fg.map((v,i)=>v-bg[i]);
                 const sx=c.width/bounds.width,sy=c.height/bounds.height;
                 return bounds.slots.map(slot=>{
                     let ink=0,offColor=0,peak=0,signature=2166136261;
+                    const sums=[0,0,0];
+                    const left=Math.ceil(slot.x*sx),right=Math.floor((slot.x+slot.w)*sx);
+                    const coverage=(x,y)=>[0,1,2].map(i=>(data[4*(y*c.width+x)+i]-bg[i])/delta[i]);
                     for(let y=Math.ceil(slot.y*sy);y<Math.floor((slot.y+slot.h)*sy);y++){
-                        for(let x=Math.ceil(slot.x*sx);x<Math.floor((slot.x+slot.w)*sx);x++){
-                            const diff=[0,1,2].map(i=>data[4*(y*c.width+x)+i]-bg[i]);
-                            const alpha=diff.reduce((sum,v,i)=>sum+v*delta[i],0)/norm;
+                        for(let x=left;x<right;x++){
+                            const a=coverage(x,y),alpha=a.reduce((sum,v)=>sum+v,0)/3;
+                            a.forEach((v,i)=>sums[i]+=v);
                             signature=Math.imul(signature^(alpha>.18?1:0),16777619)>>>0;
-                            if(Math.max(...diff.map(Math.abs))<8)continue;
                             if(alpha>.05)ink++;
                             peak=Math.max(peak,alpha);
-                            if(alpha<-.05||alpha>1.05||diff.some((v,i)=>Math.abs(v-alpha*delta[i])>14))offColor++;
+                            // LCD antialiasing can legitimately offset RGB channel
+                            // coverage by a subpixel. Reject out-of-range paint
+                            // and persistent hue, not isolated edge differences.
+                            if(a.some(v=>v<-.06||v>1.06))offColor++;
+                            else if(x>left&&x<right-1){
+                                const prev=coverage(x-1,y),next=coverage(x+1,y);
+                                const smooth=a.map((v,i)=>(prev[i]+v+next[i])/3);
+                                if(Math.max(...smooth)-Math.min(...smooth)>.35)offColor++;
+                            }
                         }
                     }
-                    return {key:slot.key,ink,offColor,peak,signature};
+                    const imbalance=Math.max(...sums)-Math.min(...sums);
+                    const mean=sums.reduce((sum,v)=>sum+v,0)/3;
+                    if(imbalance>Math.max(2*sx*sy,.12*mean))offColor++;
+                    return {key:slot.key,ink,offColor,peak,signature,coverage:sums,imbalance};
                 });
             },{png:png.toString("base64"),bounds,fg,bg});
             assert.equal(samples.find(s=>s.key==="blank-16").ink,0,"blank control must be detected");
