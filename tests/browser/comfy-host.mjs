@@ -556,7 +556,65 @@ try {
             p.hide();if(!p.manager.importFromJSON(backup,false))throw Error("pointer fixture restore failed");
         },{id:nodeId,backup:pointerBackup});
     }
-    await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
+    // Real recovery route, including export of the exact damaged bytes and
+    // user-confirmed repair. A failed load is not an empty writable document.
+    const damaged='{"Legacy":{"Good":{"width":640,"height":480},"Bad":{"width":0,"height":480}}}';
+    const recoveryBackup=await page.evaluate(({id,damaged})=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog;
+        const backup=c.node.properties.customPresetsJSON;
+        c.node.properties.customPresetsJSON=damaged;p.manager.loadCustomPresets();p.show();
+        return backup;
+    },{id:nodeId,damaged});
+    const recoveryDialog=page.locator(".resolution-master-preset-manager-dialog");
+    const repairEditor=page.locator(".resolution-master-json-editor-dialog");
+    const recoveryState=()=>page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,m=c.presetManagerDialog.manager;
+        return {raw:c.node.properties.customPresetsJSON,exported:m.exportToJSON(),recovery:m.needsRecovery};
+    },nodeId);
+    try{
+        await recoveryDialog.getByRole("alert").waitFor({state:"visible"});
+        assert.equal(await recoveryDialog.locator("#add-preset-btn").count(),0);
+        assert.equal(await recoveryDialog.locator("#delete-selected-btn").count(),0);
+        assert.deepEqual(await recoveryState(),{raw:damaged,exported:damaged,recovery:true});
+        await page.screenshot({path:"host-artifacts/preset-recovery.png"});
+        const downloadPromise=page.waitForEvent("download");
+        await recoveryDialog.locator("#export-btn").click();
+        const download=await downloadPromise;
+        assert.equal(await readFile(await download.path(),"utf8"),damaged);
+        await recoveryDialog.locator("#edit-json-btn").click();
+        await repairEditor.waitFor({state:"visible"});
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
+        const repaired={Legacy:{Good:{width:640,height:480}}};
+        await page.evaluate(({id,repaired})=>{
+            const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
+            if(e.get().Legacy.Good.width!==640||e.get().Legacy.Bad.width!==0)throw Error("original data missing from recovery editor");
+            e.setMode("tree");e.set(repaired);
+        },{id:nodeId,repaired});
+        const answer=async accept=>{
+            const confirmation=page.waitForEvent("dialog").then(async dialog=>{
+                assert.match(dialog.message(),/Replace the damaged preset document/);
+                if(accept)await dialog.accept();else await dialog.dismiss();
+            });
+            await repairEditor.locator("#json-editor-apply-btn").click();await confirmation;
+        };
+        await answer(false);
+        assert.deepEqual(await recoveryState(),{raw:damaged,exported:damaged,recovery:true});
+        await answer(true);
+        await repairEditor.waitFor({state:"hidden"});
+        const state=await recoveryState();
+        assert.equal(state.recovery,false);
+        assert.deepEqual(JSON.parse(state.raw),{customPresets:repaired,hiddenBuiltInPresets:{}});
+        assert.deepEqual(JSON.parse(state.exported),JSON.parse(state.raw));
+        await recoveryDialog.locator("#add-preset-btn").waitFor({state:"visible"});
+        await writeFile("host-artifacts/preset-recovery.json",JSON.stringify({dpr,rawExport:true,readOnly:true,declinedRepairPreserved:true,explicitRepair:true},null,2));
+    }finally{
+        await page.evaluate(({id,backup})=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog;
+            document.querySelector(".resolution-master-json-editor-close-btn")?.click();
+            p.hide();c.node.properties.customPresetsJSON=backup;p.manager.loadCustomPresets();c.requestCanvasUpdate(true);
+        },{id:nodeId,backup:recoveryBackup});
+    }
+        await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
     // Toggle while detection is enabled, without restarting it as a side effect.
     await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;

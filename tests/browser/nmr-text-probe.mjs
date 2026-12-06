@@ -11,7 +11,7 @@ export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
         const ancestors=[];
         for(let a=el;a;a=a.parentElement){
             const cs=getComputedStyle(a);
-            ancestors.push({tag:a.localName,classes:String(a.className),transform:cs.transform,
+            ancestors.push({tag:a.localName,classes:String(a.className),probeId:a.getAttribute("data-nmr-compositing-probe"),transform:cs.transform,
                 transformOrigin:cs.transformOrigin,willChange:cs.willChange,contain:cs.contain,
                 filter:cs.filter,clipPath:cs.clipPath,isolation:cs.isolation,opacity:cs.opacity,backfaceVisibility:cs.backfaceVisibility,
                 animations:a.getAnimations().map(anim=>({playState:anim.playState,currentTime:anim.currentTime,transform:anim.effect?.getKeyframes?.().map(k=>k.transform).filter(Boolean)})),
@@ -91,88 +91,130 @@ export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
 }
 
 
-// Test-only intervention on the disposable pinned host. Never write these
-// styles or touch host animations from production extension code.
+// Test-only intervention on the disposable pinned host. A failed
+// intervention is explicitly invalid evidence, not a failed product test.
+// Restoration of the original host and graph geometry remains mandatory.
 export async function isolateHostCompositing({page,label,clip,zoom,prefix,dpr,baseline}){
     const chain=await label.evaluateHandle(el=>{
         const entries=[];
         for(let a=el;a;a=a.parentElement){
             const cs=getComputedStyle(a);
             const properties=["filter","clip-path","contain","transform"];
-            entries.push({el,computed:Object.fromEntries(properties.map(p=>[p,cs.getPropertyValue(p)])),
-                original:Object.fromEntries(properties.map(p=>[p,[a.style.getPropertyValue(p),a.style.getPropertyPriority(p)]])),
+            const id=String(entries.length);
+            const previous=a.getAttribute("data-nmr-compositing-probe");
+            a.setAttribute("data-nmr-compositing-probe",id);
+            entries.push({el:a,id,previous,computed:Object.fromEntries(properties.map(p=>[p,cs.getPropertyValue(p)])),
                 animations:a.getAnimations().filter(anim=>anim.effect?.getKeyframes?.().some(k=>k.transform)).map(anim=>({
                     anim,effect:anim.effect,time:anim.currentTime,state:anim.playState
                 }))});
         }
         return entries;
     });
-    const restore=()=>chain.evaluate(entries=>{
-        for(const entry of entries){
-            for(const [name,[value,priority]] of Object.entries(entry.original)){
-                if(value)entry.el.style.setProperty(name,value,priority);else entry.el.style.removeProperty(name);
-            }
-            for(const a of entry.animations){
+    let stylesheet=null;
+    const restore=async()=>{
+        if(stylesheet){await stylesheet.evaluate(el=>el.remove());await stylesheet.dispose();stylesheet=null;}
+        await chain.evaluate(entries=>{
+            for(const e of entries)for(const a of e.animations){
                 if(a.anim.effect!==a.effect){
                     a.anim.effect=a.effect;
                     if(a.state==="paused")a.anim.pause();
                     else if(a.state==="running")a.anim.play();
                     a.anim.currentTime=a.time;
+                    if(a.state==="finished")a.anim.finish();
                 }
             }
-        }
-    });
+        });
+    };
     const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const variants=[
-        ["filter-only",["filter"]],
-        ["clip-only",["clip"]],
-        ["contain-only",["contain"]],
-        ["matrix2d-only",["matrix2d"]],
-        ["animation-only",["animation"]],
+        ["filter-only",["filter"]],["clip-only",["clip"]],["contain-only",["contain"]],
+        ["matrix2d-only",["matrix2d"]],["animation-only",["animation"]],
         ["combined",["filter","clip","contain","matrix2d","animation"]]
     ];
     const results=[];
+    const write=()=>writeFile(prefix+"-compositing-ab.json",JSON.stringify({
+        zoom,dpr,baseline:baseline.edgeEnergyRatio,results,scope:"isolated test-only interventions"
+    },null,2));
     try{
         for(const [name,changes] of variants){
-            await restore();
+            await restore();await settle();
             const interventions=await chain.evaluate((entries,changes)=>{
                 const applied=[];
                 for(const e of entries){
-                    const record=(name,value)=>{e.el.style.setProperty(name,value,"important");applied.push({classes:String(e.el.className),name,value});};
+                    const record=(property,value)=>applied.push({id:e.id,classes:String(e.el.className),property,value});
                     if(changes.includes("filter")&&e.computed.filter!=="none")record("filter","none");
                     if(changes.includes("clip")&&e.computed["clip-path"]!=="none")record("clip-path","none");
                     if(changes.includes("contain")&&e.computed.contain!=="none")record("contain","none");
                     if(changes.includes("animation")&&e.animations.length){
                         for(const a of e.animations)a.anim.effect=null;
                         record("transform",e.computed.transform);
-                        applied.push({classes:String(e.el.className),name:"detached transform animation",count:e.animations.length});
+                        record("animation-detached",String(e.animations.length));
                     }
                     if(changes.includes("matrix2d")&&e.computed.transform.startsWith("matrix3d(")){
                         const m=new DOMMatrix(e.computed.transform);
-                        // Preserve the XY plane exactly; reject perspective
-                        // or rotations into Z rather than changing geometry.
                         if([m.m13,m.m14,m.m23,m.m24,m.m31,m.m32,m.m34,m.m43].some(x=>Math.abs(x)>1e-8)||Math.abs(m.m44-1)>1e-8)
-                            throw Error("non-planar host transform");
+                            continue;
                         record("transform","matrix("+[m.a,m.b,m.c,m.d,m.e,m.f].join(",")+")");
                     }
                 }
                 return applied;
             },changes);
-            if(!interventions.length){results.push({name,skipped:"no matching ancestor effect"});continue;}
+            if(!interventions.length){results.push({name,valid:false,reason:"no matching ancestor effect"});await write();continue;}
+            const css=interventions.filter(i=>i.property!=="animation-detached").map(i=>'[data-nmr-compositing-probe="'+i.id+'"]{'+i.property+':'+i.value+'!important}').join("\n");
+            stylesheet=await page.addStyleTag({content:css});
             await settle();
             const bounds=await label.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
-            for(const key of ["x","y","width","height"])assert.ok(Math.abs(bounds[key]-baseline.style[key])<.75,name+" changed text geometry "+key);
-            assert.equal(await page.evaluate(()=>window.app.canvas.ds.scale),zoom);
+            const displacement=Object.fromEntries(Object.keys(bounds).map(k=>[k,bounds[k]-baseline.style[k]]));
+            const scale=await page.evaluate(()=>window.app.canvas.ds.scale);
+            if(scale!==zoom||Object.values(displacement).some(v=>Math.abs(v)>.75)){
+                results.push({name,valid:false,reason:"text geometry or graph zoom changed",interventions,displacement,scale});
+                await write();continue;
+            }
             const result=await captureTextProbe({page,label,clip,zoom,prefix:prefix+"-"+name,dpr});
-            results.push({name,interventions,edgeEnergyRatio:result.edgeEnergyRatio,owned:result.owned,direct:result.direct,ancestors:result.style.ancestors});
+            const reasons=[];
+            // Verify the actual captured ancestor state, not just the intended
+            // intervention. A Vue rerender must never masquerade as an A/B result.
+            for(const i of interventions){
+                const observed=result.style.ancestors.find(a=>a.probeId===i.id);
+                if(!observed){reasons.push("ancestor replaced: "+i.id);continue;}
+                if(i.property==="animation-detached"){
+                    if(observed.animations.some(a=>a.transform?.length))reasons.push("animation still active: "+i.id);
+                }else if(i.property==="transform"){
+                    // A later intervention in the combined case supersedes
+                    // the earlier transform of the same element.
+                    if(interventions.slice(interventions.indexOf(i)+1).some(j=>j.id===i.id&&j.property==="transform"))continue;
+                    if(i.value.startsWith("matrix(")&&!observed.transform.startsWith("matrix("))reasons.push("2D transform not applied: "+i.id);
+                    else if(observed.transform.replaceAll(" ","")!==i.value.replaceAll(" ","")){
+                        const equal=await page.evaluate(({x,y})=>{
+                            const a=new DOMMatrix(x),b=new DOMMatrix(y);
+                            return [...a.toFloat64Array()].every((v,k)=>Math.abs(v-b.toFloat64Array()[k])<.01);
+                        },{x:observed.transform,y:i.value});
+                        if(!equal)reasons.push("transform not applied: "+i.id);
+                    }
+                }else{
+                    const key=i.property==="clip-path"?"clipPath":i.property;
+                    if(observed[key]!==i.value)reasons.push(i.property+" not applied: "+i.id);
+                }
+            }
+            if(JSON.stringify(result.background)!==JSON.stringify(baseline.background))reasons.push("background changed");
+            results.push({name,valid:!reasons.length,reasons,interventions,displacement,edgeEnergyRatio:result.edgeEnergyRatio,
+                owned:result.owned,direct:result.direct,ancestors:result.style.ancestors});
+            await write();
         }
     }finally{
-        await restore();await settle();await chain.dispose();
+        await restore();
+        await chain.evaluate(entries=>{
+            for(const e of entries){
+                if(e.previous===null)e.el.removeAttribute("data-nmr-compositing-probe");
+                else e.el.setAttribute("data-nmr-compositing-probe",e.previous);
+            }
+        });
+        await settle();await chain.dispose();
     }
     const restored=await captureTextProbe({page,label,clip,zoom,prefix:prefix+"-restored",dpr});
     assert.ok(Math.abs(restored.edgeEnergyRatio-baseline.edgeEnergyRatio)<.08,"diagnostic host rendering must be restored");
     await writeFile(prefix+"-compositing-ab.json",JSON.stringify({
         zoom,dpr,baseline:baseline.edgeEnergyRatio,restored:restored.edgeEnergyRatio,results,
-        scope:"isolated test-only interventions; no production host style or animation override"
+        scope:"isolated test-only interventions; invalid comparisons are not evidence of cause"
     },null,2));
 }

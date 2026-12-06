@@ -441,13 +441,16 @@ export class PresetListRenderer {
                     const sourceIndex = Object.keys(manager.getCustomPresets()[category]).indexOf(drag.name);
                     if (sourceIndex < index) index--;
                     changed = manager.reorderPresets(category, drag.name, index);
-                } else {
+                } else if (!manager.presetExists(category,drag.name)) {
                     changed = manager.movePreset(drag.category, drag.name, category, index);
+                } else {
+                    return; // A rejected collision is not a storage error.
                 }
             } finally {
                 this.resetPresetDrag();
             }
             if (changed) this.parentDialog.renderDialog();
+            else if(manager.lastError)alert(manager.lastError);
         });
     }
 

@@ -25,16 +25,7 @@ const log = createModuleLogger('preset_manager_dialog');
 export class PresetManagerDialog {
     constructor(customPresetsManager) {
         this.manager = customPresetsManager;
-        this.dialog = null;
         this.currentView = 'list'; // 'list' or 'add'
-        this.editingPresetId = null;
-        this.editingCategoryId = null;
-        this.quickAddShape = 'landscape';
-        this.quickAddCategory = null;
-        this.columnMode = 'aspect_ratio'; // or 'simple'
-        this.selectedPresets = new Set(); // For multi-selection with Shift
-        this.lastSelectedIndex = -1; // For Shift-click range selection
-        this.selectedBulkCategory = null;
         
         // Dialog state
         this.isActive = false;
