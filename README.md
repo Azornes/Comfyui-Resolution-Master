@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/f15ea0c2-0a65-4578-b2c7-db812bf4020c
 - **Smart Rescaling**: Automatic calculation of rescale factors for upscaling workflows
 - **Snap Button**: Round current dimensions to the scaling/automation snap value (independent of base alignment)
 - **Real-time Info Display**: Shows current resolution, megapixels, p-value and aspect ratio
-- **Visual Output Values**: Color-coded clickable values at output slots (blue/pink/green)
+- **Visual Output Values**: Native workspace metrics with editable width, height and batch size
 
 ### 📐 Advanced Scaling Options
 - **Manual Scale**: Direct multiplier control (ex. 2.0x)
@@ -105,7 +105,7 @@ saved workflows working.
 
 ### Manual Install
 1. Install [ComfyUi](https://github.com/comfyanonymous/ComfyUI). I use [portable](https://docs.comfy.org/installation/comfyui_portable_windows) version.
-2. Clone this repo into `custom_modules`:
+2. Clone the node into `custom_nodes`:
     ```bash
     cd ComfyUI/custom_nodes/
     git clone https://github.com/Azornes/Comfyui-Resolution-Master.git
@@ -120,9 +120,9 @@ saved workflows working.
 
 1. Add the "Resolution Master" node to your workflow
 2. Connect the outputs to your image generation nodes:
-   - `width`: Current width value (click the blue number to set custom width)
-   - `height`: Current height value (click the pink number to set custom height)
-   - `rescale_factor`: Calculated scale factor for upscaling (green number)
+   - `width`: Current width value (click the Width metric to edit)
+   - `height`: Current height value (click the Height metric to edit)
+   - `rescale_factor`: Calculated scale factor for upscaling
 
 ### Workflow Examples
 
@@ -330,7 +330,7 @@ The Preset Manager supports advanced drag & drop with visual feedback:
 Advanced users can directly edit the preset configuration as JSON:
 
 - **Multiple Editor Modes**: Code, Tree, Form, Text, View, Preview
-- **Syntax Highlighting**: VS Code-style dark theme (Twilight)
+- **Editor appearance**: Follows the native ComfyUI theme
 - **Real-time Validation**: Instant feedback on JSON syntax errors
 - **Drag & Drop**: Drop .json files directly into the editor to load them
 - **Full Editing**: Add, remove, or modify categories and presets
@@ -455,7 +455,7 @@ The detailed controls are described in **Understanding the Controls > Auto-Detec
   - Connect directly to KSampler or other sampling nodes
   - Eliminates the need for a separate "Empty Latent Image" node
 
-Values are shown directly at output slots for quick reference.
+Width, height, output multiplier and batch size are shown in the workspace metrics.
 
 ### Rescale Factor Modes
 
@@ -625,7 +625,7 @@ You can either apply this tweak manually or report it to the mixlab authors so i
 - Mark the PR ready for review only when its changes and review are complete. Ready, reopen and subsequent commits select tests from the entire merge-candidate diff: known documentation/metadata only uses scope and gate; frontend/browser changes run JavaScript, browser and real-host tests; backend changes run Python and real-host tests; unit-test-only changes run their own suite. Workflow, packaging and unknown changes run all suites. Mixed changes combine selections.
 - Before retargeting a PR, convert it to draft; update it against the intended current base, then mark it ready again. If the base advances, update the branch and require a new check on the resulting candidate. Title and description edits do not trigger or cancel CI. Before every merge verify the current base, head, tested merge candidate/tree and the latest Ready-run `merge-gate` conclusion is **success** with all selected jobs successful. Never accept skipped, stale, pending, cancelled or failed checks; correct failures and recheck. Merge only with owner approval.
 - In GitHub branch rules for `main`, require a pull request, the `merge-gate` status check from GitHub Actions, an up-to-date branch, and no bypass (including administrators). Until these settings are active, enforce the same checks explicitly; the workflow alone cannot block merges. See [required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
-- Ordinary pushes to main do not duplicate regression tests. Run **Resolution Master regression checks** manually for full-suite verification when needed; its result is named `manual-regression-result` and cannot substitute for the PR gate. Release, registry publishing and scheduled badge workflows remain separate.
+- Ordinary pushes to main do not duplicate regression tests. Run **Resolution Master regression checks** manually for full-suite verification when needed; its result is named `manual-regression-result` and cannot substitute for the PR gate. Release and registry publishing remain separate. The README badges link to the original Azornes project; this fork does not maintain independent clone/download statistics.
 
 ---
 
