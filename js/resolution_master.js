@@ -25,17 +25,10 @@ class ResolutionMasterCanvas {
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init
         this._pendingCanvasUpdate = false;
         this._isApplyingAutoSize = false;
-        this.scrollOffset = 0;
-        this.dropdownOpen = null;
         this.customValueDialogManager = new CustomValueDialogManager(this, app);
         this.searchableDropdown = new SearchableDropdown();
         this.customPresetsManager = new CustomPresetsManager(this);
         this.presetManagerDialog = new PresetManagerDialog(this.customPresetsManager);
-        this.tooltipElement = null;
-        this.tooltipTimer = null;
-        this.tooltipDelay = 500; 
-        this.showTooltip = false;
-        this.tooltipMousePos = null; 
         this.detectedDimensions = null;
         this.restoredAutoDetectDimensions = null;
         this.autoDetectWorkflowRestorePending = false;
