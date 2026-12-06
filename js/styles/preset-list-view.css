@@ -70,11 +70,6 @@
     flex: 1;
 }
 
-.resolution-master-preset-list-category-icon {
-    margin-left: var(--spacing-6);
-    vertical-align: middle;
-}
-
 /* Preset Item - Dragging State */
 .resolution-master-preset-list-item.dragging {
     opacity: 0.5;

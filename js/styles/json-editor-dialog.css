@@ -152,7 +152,6 @@
 }
 
 /* Footer Sections */
-.resolution-master-json-editor-footer-left,
 .resolution-master-json-editor-footer-right {
     display: flex;
     gap: var(--spacing-12);

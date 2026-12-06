@@ -262,7 +262,6 @@
    ======================================== */
 
 /* All text inputs share common styles */
-.resolution-master-preset-add-form-input,
 .resolution-master-rename-dialog-input,
 .resolution-master-searchable-dropdown-search {
     padding: var(--spacing-8) var(--spacing-12);
@@ -274,7 +273,6 @@
 }
 
 /* Keyboard focus accessibility for inputs */
-.resolution-master-preset-add-form-input:focus-visible,
 .resolution-master-rename-dialog-input:focus-visible,
 .resolution-master-searchable-dropdown-search:focus-visible {
     outline: 2px solid var(--rm-color-primary);
@@ -283,10 +281,6 @@
 }
 
 /* Specific input sizes */
-.resolution-master-preset-add-form-input {
-    padding: var(--spacing-6);
-}
-
 .resolution-master-rename-dialog-input {
     width: 100%;
     font-size: var(--font-lg);
@@ -298,24 +292,14 @@
     border-bottom: 1px solid var(--rm-color-gray-800);
 }
 
-/* Input error state */
-.resolution-master-preset-add-form-input.error {
-    border-color: var(--rm-color-error-light);
-}
-
 /* ========================================
    FORM ELEMENTS - Labels
    ======================================== */
 
 /* All form labels share common styles */
-.resolution-master-preset-add-form-label,
 .resolution-master-rename-dialog-label {
     color: var(--rm-color-gray-200);
     font-weight: bold;
-}
-
-.resolution-master-preset-add-form-label {
-    font-size: var(--font-sm);
 }
 
 .resolution-master-preset-add-category-label {
@@ -333,24 +317,10 @@
    ======================================== */
 
 /* All validation/error messages share common styles */
-.resolution-master-preset-add-form-error,
-.resolution-master-preset-add-validation,
 .resolution-master-rename-dialog-validation,
 .resolution-master-json-editor-validation {
     color: var(--rm-color-error-light);
     font-size: var(--font-sm);
-}
-
-.resolution-master-preset-add-form-error {
-    margin-top: var(--spacing-2);
-    min-height: 14px;
-}
-
-.resolution-master-preset-add-validation {
-    font-size: var(--font-md);
-    margin-top: var(--spacing-4);
-    margin-bottom: var(--spacing-8);
-    min-height: 14px;
 }
 
 .resolution-master-rename-dialog-validation {

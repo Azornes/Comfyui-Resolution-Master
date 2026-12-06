@@ -54,14 +54,6 @@
     color: var(--rm-color-white);
 }
 
-/* Custom Preset Indicator */
-.resolution-master-searchable-dropdown-item-custom-indicator {
-    width: 14px;
-    height: 14px;
-    margin-left: var(--spacing-6);
-    vertical-align: middle;
-}
-
 /* Search Highlight */
 .resolution-master-searchable-dropdown-highlight {
     background: var(--rm-color-primary);
@@ -84,11 +76,6 @@
     color: var(--rm-color-primary);
     font-size: var(--font-sm);
     margin-top: var(--spacing-8);
-}
-
-.resolution-master-searchable-dropdown-custom-hint {
-    color: var(--rm-color-primary);
-    font-size: var(--font-sm);
 }
 
 /* Use Custom Value Button */

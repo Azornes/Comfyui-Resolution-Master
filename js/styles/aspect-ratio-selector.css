@@ -205,27 +205,3 @@
     border-top: 1px solid var(--rm-color-gray-700);
     cursor: pointer;
 }
-
-/* ========================================
-   CUSTOM SCROLLBAR
-   ======================================== */
-
-.resolution-master-aspect-ratio-scrollable::-webkit-scrollbar {
-    height: 12px;
-    width: 12px;
-}
-
-.resolution-master-aspect-ratio-scrollable::-webkit-scrollbar-track {
-    background: var(--rm-overlay-dark-20);
-    border-radius: var(--radius-md);
-}
-
-.resolution-master-aspect-ratio-scrollable::-webkit-scrollbar-thumb {
-    background: var(--rm-color-gray-600);
-    border-radius: var(--radius-lg);
-    border: 2px solid var(--rm-overlay-dark-20);
-}
-
-.resolution-master-aspect-ratio-scrollable::-webkit-scrollbar-thumb:hover {
-    background: var(--rm-color-gray-500);
-}
