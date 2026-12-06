@@ -1,7 +1,7 @@
 // searchable_dropdown.js - A searchable dropdown component for better UX with large lists
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { glyphMarkup } from "../utils/semantic_glyphs.js";
-import { createModalWrapper, createViewModeToggleBar } from "../utils/dialog_helper.js";
+import { createModalWrapper } from "../utils/dialog_helper.js";
 
 const log = createModuleLogger('searchable_dropdown');
 
@@ -80,23 +80,6 @@ export class SearchableDropdown {
         this.container.style.top = `${initialTop}px`;
         this.originalTop = initialTop; // Store original position for later restoration
 
-        // Create mode toggle (at the very top) if onModeChange is provided
-        if (options.onModeChange) {
-            const modeToggleContainer = createViewModeToggleBar({
-                currentMode: options.currentMode || 'list',
-                onToggle: (newMode) => {
-                    const callback = this.callback;
-                    const items = this.items;
-                    this.hide();
-                    
-                    if (options.onModeChange) {
-                        options.onModeChange(newMode, items, { callback, event: options.event });
-                    }
-                }
-            });
-            this.container.appendChild(modeToggleContainer);
-        }
-        
         // Create title if provided
         if (options.title) {
             const titleContainer = document.createElement('div');

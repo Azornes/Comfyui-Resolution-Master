@@ -37,7 +37,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         }
         assert.equal(stable,3,"NMR reference geometry must settle: "+name);
         assert.ok(bounds?.width>0&&bounds?.height>0,"NMR reference surface must be rendered: "+name);
-        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
+        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon,.resolution-master-ratio-silhouette,.resolution-master-ratio-silhouette-shape")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
             const style=getComputedStyle(el),b=el.getBoundingClientRect();
             const origin=root.getBoundingClientRect();
             return {tag:el.localName,role:el.dataset.rmGlyph||null,control:el.dataset.control||null,text:el.textContent,
@@ -207,6 +207,16 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await manager.locator("#category-select-btn").click();
             await capture(theme+"-category-dropdown",dropdown);
             await dropdown.getByText(fixtureCategory,{exact:true}).click();
+            const silhouettes=manager.locator(".resolution-master-ratio-silhouette");
+            assert.ok(await silhouettes.count()>0,"Live preset columns must contain native silhouettes");
+            const geometry=await silhouettes.first().evaluate(el=>{
+                const shape=el.firstElementChild,style=getComputedStyle(shape);
+                return {slot:[el.offsetWidth,el.offsetHeight],ratio:parseFloat(shape.style.width)/parseFloat(shape.style.height),tag:shape.localName,outline:style.outlineStyle,mask:style.maskImage,vector:el.querySelector("svg,img")!==null};
+            });
+            assert.deepEqual(geometry.slot,[20,20]);
+            assert.ok(Math.abs(geometry.ratio-3/4)<1e-10,"Portrait fixture silhouette must preserve ratio");
+            assert.equal(geometry.tag,"span");assert.equal(geometry.outline,"solid");
+            assert.equal(geometry.mask,"none");assert.equal(geometry.vector,false);
             await capture(theme+"-preset-add-ratios",manager);
             await manager.locator(".resolution-master-preset-add-rename-category-btn").click();
             const rename=page.locator(".resolution-master-rename-dialog");
@@ -235,6 +245,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 el.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:files}));
             });
             await editor.getByText(/Please drop a \.json file/).waitFor({state:"visible"});
+            assert.equal(await editor.locator('[data-rm-glyph="error"]').count(),1);
             await capture(theme+"-json-error",editor);
             await editor.locator(".resolution-master-json-editor-close-btn").click();
             await manager.locator(".resolution-master-preset-manager-close-btn").click();

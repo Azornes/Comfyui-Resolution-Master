@@ -1,4 +1,3 @@
-import { glyphMarkup } from "../utils/semantic_glyphs.js";
 // aspect_ratio_utils.js - Shared utilities for aspect ratio calculations and rendering
 import { gcd } from "../canvas/aspect_ratio_math.js";
 
@@ -119,91 +118,6 @@ export class AspectRatioUtils {
         }
         
         return sortedGrouped;
-    }
-
-    /**
-     * Creates a preset column with list of presets for a given aspect ratio
-     * Unified method used by both aspect_ratio_selector and preset_add_view_renderer
-     * @param {string} ratio - Aspect ratio string (e.g., "16:9")
-     * @param {Array} presetList - Array of preset objects
-     * @param {Object} options - Configuration options
-     * @param {Function} options.renderPresetItem - Function to render individual preset item
-     * @returns {HTMLElement} Column element
-     */
-    static createPresetColumn(ratio, presetList, options = {}) {
-        const column = document.createElement('div');
-        column.className = 'resolution-master-aspect-ratio-column';
-
-        // Icon at the top
-        const firstPreset = presetList[0];
-        const iconContainer = document.createElement('div');
-        iconContainer.className = 'resolution-master-aspect-ratio-column-icon';
-        iconContainer.appendChild(this.createAspectRatioSilhouette(firstPreset?.width, firstPreset?.height));
-        column.appendChild(iconContainer);
-
-        // Ratio text below icon
-        const ratioText = document.createElement('div');
-        ratioText.className = 'resolution-master-aspect-ratio-column-title';
-        ratioText.textContent = ratio;
-        column.appendChild(ratioText);
-
-        // Preset list (vertical scrollable)
-        const presetListContainer = document.createElement('div');
-        presetListContainer.className = 'resolution-master-aspect-ratio-column-list';
-
-        // Render each preset using provided function
-        presetList.forEach(preset => {
-            const presetItem = options.renderPresetItem 
-                ? options.renderPresetItem(preset)
-                : this.createDefaultPresetItem(preset, options);
-            presetListContainer.appendChild(presetItem);
-        });
-
-        column.appendChild(presetListContainer);
-        return column;
-    }
-
-    /**
-     * Creates a default preset item (used by aspect_ratio_selector)
-     * @param {Object} preset - Preset object
-     * @param {Object} options - Configuration options
-     * @returns {HTMLElement} Preset item element
-     */
-    static createDefaultPresetItem(preset, options = {}) {
-        const { selectedPreset, onPresetClick } = options;
-        const isSelected = selectedPreset === preset.name;
-        
-        const presetItem = document.createElement('div');
-        presetItem.className = 'resolution-master-aspect-ratio-preset-item' + (isSelected ? ' selected' : '');
-        presetItem.setAttribute('data-preset-item', 'true');
-        presetItem.setAttribute('data-preset-name', preset.name);
-        presetItem.setAttribute('data-preset-dimensions', `${preset.width}×${preset.height}`);
-
-        // Preset name with custom icon if applicable
-        const nameDiv = document.createElement('div');
-        nameDiv.className = 'resolution-master-aspect-ratio-preset-item-name';
-        nameDiv.textContent = preset.name;
-        if (preset.isCustom) {
-            const marker = document.createElement('span');
-            marker.className = 'resolution-master-aspect-ratio-preset-custom-icon';
-            marker.innerHTML = glyphMarkup("custom",{size:12});
-            nameDiv.appendChild(marker);
-        }
-        
-        // Dimensions below name
-        const dimensionsDiv = document.createElement('div');
-        dimensionsDiv.className = 'resolution-master-aspect-ratio-preset-item-dims';
-        dimensionsDiv.textContent = `${preset.width}×${preset.height}`;
-
-        presetItem.appendChild(nameDiv);
-        presetItem.appendChild(dimensionsDiv);
-
-        // Click handler
-        if (onPresetClick) {
-            presetItem.addEventListener('click', () => onPresetClick(preset.name));
-        }
-
-        return presetItem;
     }
 
     /**

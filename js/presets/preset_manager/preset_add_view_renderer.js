@@ -620,16 +620,27 @@ export class PresetAddViewRenderer {
     }
 
     /**
-     * Creates a column for one aspect ratio (using unified aspect_ratio_utils method)
-     * @param {string} ratio - Aspect ratio string
-     * @param {Array} presetList - List of presets for this ratio
-     * @returns {HTMLElement} Column element
+     * Build the live preset column, using the shared ratio geometry.
      */
     createRatioColumn(ratio, presetList) {
-        // Use unified method from aspect_ratio_utils with custom preset item renderer
-        return AspectRatioUtils.createPresetColumn(ratio, presetList, {
-            renderPresetItem: (preset) => this.createPresetItemForColumn(preset)
-        });
+        const column = document.createElement('div');
+        column.className = 'resolution-master-aspect-ratio-column';
+        const firstPreset = presetList[0];
+        const icon = document.createElement('div');
+        icon.className = 'resolution-master-aspect-ratio-column-icon';
+        icon.appendChild(AspectRatioUtils.createAspectRatioSilhouette(firstPreset?.width, firstPreset?.height));
+        column.appendChild(icon);
+
+        const title = document.createElement('div');
+        title.className = 'resolution-master-aspect-ratio-column-title';
+        title.textContent = ratio;
+        column.appendChild(title);
+
+        const list = document.createElement('div');
+        list.className = 'resolution-master-aspect-ratio-column-list';
+        for (const preset of presetList) list.appendChild(this.createPresetItemForColumn(preset));
+        column.appendChild(list);
+        return column;
     }
 
     /**

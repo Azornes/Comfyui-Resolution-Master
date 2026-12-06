@@ -1,6 +1,6 @@
 # NMR — Native Monochrome Rendering
-Status: NMR-M03 IN_PROGRESS — owner-authorized progression; visual gates remain evidence-based.
-Scope: branch `refactor/nmr-m03-workspace-parity` based on main `1defd91efe13957b03194d3287c96aa2380fbd17`.
+Status: NMR-M04 IN_PROGRESS — owner-authorized progression; visual gates remain evidence-based.
+Scope: branch `refactor/nmr-m04-presets-dialogs` based on main `6b0d1939938075a281a2d98f335ec41553423cce`.
 Execution and evidence: [NMR evidence log](native-monochrome-rendering-evidence.md). The historical source audit below remains a reference, not current acceptance evidence.
 Audited source baseline: `02f96ae9e02c4933ee614919297873d1b0cc1fbb` (2026-12-06).
 Parent contract: [Native DOM workspace migration](native-dom-workspace.md), design-reference.md and existing PR behavior. This plan tightens the parent plan's static SVG exception; it does not waive its gates.
