@@ -20,6 +20,7 @@ try {
     await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
     assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);
     const backendCommit=execFileSync("git",["-C",".host/ComfyUI","rev-parse","HEAD"],{encoding:"utf8"}).trim();
+    assert.equal(backendCommit,"4ff9e8438fef74e5953a852e9ce22b738f0c837a","backend checkout must match pinned v0.47.0 commit");
     const frontendDigest=createHash("sha256").update(await readFile("/tmp/comfy-frontend.zip")).digest("hex");
     assert.equal(frontendDigest,"f0eddb9bf28317e6309542e723a5d0f5dbc04a9e0a40dcd6ee0d47a867cbf0a6");
     const index=await page.request.get("http://127.0.0.1:8188/");
@@ -315,22 +316,39 @@ try {
             await page.screenshot({path:prefix+".png"});
             // Actual host reference under the same graph zoom, not a synthetic
             // render or a pixel-equality assertion across different font sizes.
-            const label=await surface.locator(".rm-metric-label").first().boundingBox();
-            const viewport=page.viewportSize();
-            const clipped=label&&{x:Math.max(0,Math.floor(label.x)),y:Math.max(0,Math.floor(label.y)),
-                width:Math.min(Math.ceil(label.width),viewport.width-Math.max(0,Math.floor(label.x))),
-                height:Math.min(Math.ceil(label.height),viewport.height-Math.max(0,Math.floor(label.y)))};
-            if(clipped?.width>0&&clipped?.height>0)await page.screenshot({path:prefix+"-owned-label.png",clip:clipped});
+            const label=surface.locator(".rm-metric-label").first();
+            const labelBounds=()=>label.evaluate(el=>{
+                const range=document.createRange();range.selectNodeContents(el);
+                const r=range.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};
+            });
+            const originalLabel=await labelBounds();
+            // Pan instead of clipping the actual text at 400% graph zoom.
+            await page.evaluate(({x,y,zoom})=>{
+                const app=window.app,offset=app.canvas.ds.offset;
+                app.canvas.ds.offset=[offset[0]+(200-x)/zoom,offset[1]+(250-y)/zoom];
+                app.graph.setDirtyCanvas(true,true);
+            },{x:originalLabel.x,y:originalLabel.y,zoom});
+            await page.waitForFunction(id=>{
+                const root=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root;
+                const el=root?.querySelector(".rm-metric-label");if(!el)return false;
+                const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();
+                return Math.abs(b.x-200)<3&&Math.abs(b.y-250)<3;
+            },nodeId);
+            const viewport=page.viewportSize(),b=await labelBounds();
+            const clipped={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
+            assert.ok(clipped.x>=0&&clipped.y>=0&&clipped.x+clipped.width<=viewport.width&&clipped.y+clipped.height<=viewport.height,"full label must be visible at zoom "+zoom);
+            assert.ok(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth)-zoom)<.06);
+            await page.screenshot({path:prefix+"-owned-label.png",clip:clipped});
             const reference=await page.evaluate(zoom=>{
                 const app=window.app,n=app.graph.nodes.find(n=>n.type==="EmptyLatentImage");
                 if(!n)throw Error("Missing built-in reference node");
-                app.canvas.ds.offset=[-n.pos[0]+50/zoom,-n.pos[1]+160/zoom];
+                app.canvas.ds.offset=[-n.pos[0]+150/zoom,-n.pos[1]+220/zoom];
                 app.graph.setDirtyCanvas(true,true);
                 return {id:n.id,type:n.type,zoom:app.canvas.ds.scale,position:[...n.pos],size:[...n.size]};
             },zoom);
             await page.waitForTimeout(400);
             assert.equal(reference.zoom,zoom);
-            await page.screenshot({path:prefix+"-native-reference.png",clip:{x:40,y:Math.max(0,160-35*zoom),width:Math.min(1200,Math.ceil(reference.size[0]*zoom)+20),height:Math.min(1000,Math.ceil(reference.size[1]*zoom)+35*zoom)}});
+            await page.screenshot({path:prefix+"-native-reference.png",clip:{x:140,y:Math.max(0,220-35*zoom),width:Math.min(1200,Math.ceil(reference.size[0]*zoom)+20),height:Math.min(1000,Math.ceil(reference.size[1]*zoom)+35*zoom)}});
             await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});

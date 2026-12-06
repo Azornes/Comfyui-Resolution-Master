@@ -83,7 +83,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Comfy-Org/ComfyUI
-          ref: v0.47.0
+          # Exact commit observed in the pinned v0.47.0 host capture.
+          ref: 4ff9e8438fef74e5953a852e9ce22b738f0c837a
           path: .host/ComfyUI
       - uses: actions/setup-python@v5
         with:
