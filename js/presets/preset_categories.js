@@ -1,4 +1,3 @@
-// Preset categories for ResolutionMaster
 
 export const presetCategories = {
     'Standard': {
@@ -85,7 +84,6 @@ export const presetCategories = {
         '3:4 Portrait (Official)': { width: 1104, height: 1472 },
         '3:2 Landscape': { width: 1584, height: 1056 },
         '2:3 Portrait': { width: 1056, height: 1584 },
-        // Tests Presets
         '1:1 Square-1024': { width: 1024, height: 1024 },
         '3:4 Portrait': { width: 768, height: 1024 }
     },

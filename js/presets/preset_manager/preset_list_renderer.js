@@ -32,12 +32,6 @@ export class PresetListRenderer {
         });
     }
 
-    /**
-     * Creates the stats header
-     * @param {Object} stats - Statistics object
-     * @param {HTMLElement} container - Parent container
-     * @returns {HTMLElement} Stats div
-     */
     createStatsHeader(stats, container) {
         const statsDiv = document.createElement('div');
         statsDiv.className = 'resolution-master-preset-list-stats';
@@ -80,10 +74,6 @@ export class PresetListRenderer {
         return statsDiv;
     }
 
-    /**
-     * Creates the empty state message
-     * @returns {HTMLElement} Empty state div
-     */
     createEmptyState() {
         const emptyState = document.createElement('div');
         emptyState.className = 'resolution-master-preset-list-empty';
@@ -95,14 +85,6 @@ export class PresetListRenderer {
         return emptyState;
     }
 
-    /**
-     * Creates a category section
-     * @param {string} category - Category name
-     * @param {Object} presets - Presets in category
-     * @param {number} categoryIndex - Category index
-     * @param {HTMLElement} container - Parent container
-     * @returns {HTMLElement} Category section
-     */
     createCategorySection(category, presets, categoryIndex, container) {
         const categorySection = document.createElement('div');
         categorySection.className = 'resolution-master-preset-list-category-section';
@@ -120,15 +102,6 @@ export class PresetListRenderer {
         return categorySection;
     }
 
-    /**
-     * Creates a category header
-     * @param {string} category - Category name
-     * @param {Object} presets - Presets in category
-     * @param {number} categoryIndex - Category index
-     * @param {HTMLElement} container - Parent container
-     * @param {HTMLElement} categorySection - Category section element
-     * @returns {HTMLElement} Category header
-     */
     createCategoryHeader(category, presets, categoryIndex, container, categorySection) {
         const categoryHeader = document.createElement('div');
         categoryHeader.draggable = true;
@@ -265,7 +238,6 @@ export class PresetListRenderer {
         nameElement.textContent = category;
         nameElement.style.cursor = 'pointer';
         
-        // Add double-click handler only to the name
         nameElement.addEventListener('dblclick', (e) => {
             e.stopPropagation();
             this.parentDialog.renameDialogManager.startRenamingCategory(nameElement, category);
@@ -304,14 +276,6 @@ export class PresetListRenderer {
         return editCategoryBtn;
     }
 
-    /**
-     * Creates a preset item element for the list
-     * @param {string} category - Category name
-     * @param {string} name - Preset name
-     * @param {Object} dims - Dimensions {width, height}
-     * @param {number} presetIndex - Preset index
-     * @returns {HTMLElement} Preset item
-     */
     createPresetItem(category, name, dims, presetIndex) {
         const item = document.createElement('div');
         item.draggable = true;
@@ -423,7 +387,6 @@ export class PresetListRenderer {
         cloneHandle.draggable = true;
         cloneHandle.innerHTML = glyphMarkup("duplicate",{size:16});
         
-        // Prevent the clone handle from being selected as text
         cloneHandle.style.userSelect = 'none';
         cloneHandle.style.cursor = 'grab';
         

@@ -8,7 +8,7 @@ test("AspectRatioUtils.calculateAspectRatio returns correct rounded strings", ()
     assert.equal(AspectRatioUtils.calculateAspectRatio(1024, 1024), "1:1");
     assert.equal(AspectRatioUtils.calculateAspectRatio(1200, 800), "3:2");
     assert.equal(AspectRatioUtils.calculateAspectRatio(1280, 720), "16:9");
-    // AspectRatioUtils has a 2% tolerance to match common ratios
+    // Common-ratio matching uses an absolute ratio difference of 0.02.
     assert.equal(AspectRatioUtils.calculateAspectRatio(1000, 560), "16:9"); 
 });
 

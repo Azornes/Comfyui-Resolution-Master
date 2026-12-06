@@ -105,9 +105,6 @@ export class PresetManagerDialog {
         this.renderDialog();
     }
 
-    /**
-     * Renders the dialog content based on current view
-     */
     renderDialog() {
         this.listRenderer.resetPresetDrag();
         this.draggedCategoryName = null;
@@ -177,7 +174,6 @@ export class PresetManagerDialog {
             addBtn.id = 'add-preset-btn';
             if(!this.manager.needsRecovery)leftButtons.appendChild(addBtn);
 
-            // Delete selected button (only shown when there are selected items)
             const selectedCount = this.selectedPresetsForDeletion.size;
             const btnText = selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Delete Selected';
             const deleteSelectedBtn = PresetUIComponents.createFooterButton(btnText, 'secondary', () => {
@@ -240,7 +236,7 @@ export class PresetManagerDialog {
                 this.currentView = 'list';
                 this.editingPresetName = null;
                 this.editingPresetData = null;
-                this.selectedCategory = null; // Reset selected category
+                this.selectedCategory = null;
                 this.renderDialog();
             });
             backBtn.id = 'back-btn';
@@ -263,13 +259,10 @@ export class PresetManagerDialog {
         this.renderDialog();
     }
 
-    /**
-     * Deletes a preset after confirmation
-     */
     deletePreset(category, name) {
         if (confirm(`Delete preset "${name}" from category "${category}"?`)) {
             if(!this.manager.deletePreset(category,name)){alert(this.manager.lastError||'Could not delete preset.');return;}
-            this.renderDialog(); // Refresh view
+            this.renderDialog();
             log.debug(`Deleted preset: ${category}/${name}`);
         }
     }
@@ -286,12 +279,11 @@ export class PresetManagerDialog {
             const reader = new FileReader();
             reader.onload = (event) => {
                 try {
-                    // Use importFromJSON which expects a JSON string and merge=true
                     const recovering=this.manager.needsRecovery;
                     if(recovering&&!confirm('Replace the damaged preset document with this file? Export the original first if needed.'))return;
                     const success = this.manager.importFromJSON(event.target.result, !recovering);
                     if (success) {
-                        this.renderDialog(); // Refresh view
+                        this.renderDialog();
                         log.debug('Presets imported successfully');
                         alert('Presets imported successfully!');
                     } else {
@@ -324,12 +316,10 @@ export class PresetManagerDialog {
     }
 
     showCategoryDropdown(event) {
-        // Get ALL categories (built-in + custom)
-        const builtInPresets = this.manager.rm.presetCategories; // Access built-in presets
+        const builtInPresets = this.manager.rm.presetCategories;
         const mergedPresets = this.manager.getMergedPresets(builtInPresets);
         
         const categoryObjects = Object.keys(mergedPresets).map(categoryName => {
-            // A category is truly custom if it does NOT exist in built-in categories
             const isTrulyCustom = !builtInPresets.hasOwnProperty(categoryName);
             return {
                 text: categoryName,
@@ -348,7 +338,7 @@ export class PresetManagerDialog {
                 }
                 this.selectedCategory = selectedCategory;
                 this.editingPresetName = null; // Reset editing mode when category changes
-                this.editingPresetData = null; // Reset editing data
+                this.editingPresetData = null;
                 this.renderDialog();
             }
         });
@@ -388,7 +378,6 @@ export class PresetManagerDialog {
             flex: 1;
         `;
 
-        // Get ALL presets (built-in + custom) for this category
         const builtInPresets = this.manager.rm.presetCategories;
         const mergedPresets = this.manager.getMergedPresets(builtInPresets);
         const categoryPresets = mergedPresets[this.selectedCategory] || {};
@@ -610,9 +599,6 @@ export class PresetManagerDialog {
         deleteBtn.style.cursor = selectedCount > 0 ? 'pointer' : 'not-allowed';
     }
 
-    /**
-     * Deletes all selected presets after confirmation
-     */
     deleteSelectedPresets() {
         const selectedCount = this.selectedPresetsForDeletion.size;
         if (selectedCount === 0) return;

@@ -183,7 +183,7 @@ export class RenameDialogManager {
      */
     startRenamingCategory(titleElement, categoryName) {
         const originalText = titleElement.textContent;
-        const categoryNameOnly = categoryName; // Without the count
+        const categoryNameOnly = categoryName;
 
         this._setupInlineEdit(titleElement, {
             initialValue: categoryNameOnly,
@@ -212,12 +212,6 @@ export class RenameDialogManager {
         });
     }
 
-    /**
-     * Recreates category title element
-     * @param {string} text - Title text
-     * @param {string} categoryName - Category name
-     * @returns {HTMLElement} The title element
-     */
     recreateCategoryTitleElement(text, categoryName) {
         const newTitle = document.createElement('div');
         newTitle.className = 'resolution-master-rename-category-title';
@@ -262,14 +256,6 @@ export class RenameDialogManager {
         });
     }
 
-    /**
-     * Recreates preset name element
-     * @param {string} text - Name text
-     * @param {string} category - Category name
-     * @param {string} presetName - Preset name
-     * @param {Object} dims - Dimensions
-     * @returns {HTMLElement} The name element
-     */
     recreatePresetNameElement(text, category, presetName, dims) {
         const newNameElement = document.createElement('strong');
         newNameElement.className = 'resolution-master-rename-preset-name';
