@@ -42,10 +42,8 @@ LEVEL_MAP = {
     LogLevel.NONE: logging.CRITICAL + 1,
 }
 
-# ANSI reset sequence (all coloring uses LEVEL_THEME RGB values)
 ANSI_RESET = "\033[0m"
 
-# RGB color theme per log level
 LEVEL_THEME = {
     "DEBUG": (155, 89, 182),     # #9B59B6
     "INFO": (46, 204, 113),      # #2ECC71
@@ -400,12 +398,10 @@ class AzLogsLogger:
         if not self.enabled:
             return False
 
-        # Determine effective logging level, considering module and global settings
         effective_level = self.config["module_settings"].get(
             module, self.config["global_level"]
         )
 
-        # If effective level is NONE, logging is completely disabled
         if effective_level == LogLevel.NONE:
             return False
 
@@ -614,6 +610,5 @@ def set_file_logging(enabled=True, log_dir=None):
         logger.config["log_dir"] = log_dir
         os.makedirs(log_dir, exist_ok=True)
 
-    # Reset loggers to apply new settings
     logger.reset_loggers()
     return logger
