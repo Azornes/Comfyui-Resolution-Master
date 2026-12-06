@@ -81,7 +81,7 @@ export const modelProfiles = Object.freeze({
     "Display Resolutions": closestAspectProfile
 });
 
-export function getModelProfile(category) {
+function getModelProfile(category) {
     return modelProfiles[category] || null;
 }
 

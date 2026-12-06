@@ -1,6 +1,6 @@
 import { getModelInfoFeedback } from "../calculations/model_profiles.js";
 import { dimensionIntent } from "../canvas/format_model.js";
-import { findInputIndex, isInputConnected } from "./graph_inputs.js";
+import { isInputConnected } from "./graph_inputs.js";
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH } from "../drawing/reference_layout.js";
 import { installWorkspaceWidget } from "./workspace_widget.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";

@@ -53,7 +53,7 @@ function normalizePresetData(data) {
  * @param {number} newIndex - Target index
  * @returns {Object|null} Reordered object or null if key not found
  */
-export function reorderObjectEntries(obj, key, newIndex) {
+function reorderObjectEntries(obj, key, newIndex) {
     if (!obj || typeof obj !== 'object') return null;
     const entries = Object.entries(obj);
     const currentIndex = entries.findIndex(([k]) => k === key);
@@ -72,7 +72,7 @@ export function reorderObjectEntries(obj, key, newIndex) {
  * @param {Function} [valueUpdater] - Optional transformer function receiving current value
  * @returns {Object|null} Updated object or null if oldKey not found
  */
-export function updateObjectKeyOrderPreserved(obj, oldKey, newKey, valueUpdater = (v) => v) {
+function updateObjectKeyOrderPreserved(obj, oldKey, newKey, valueUpdater = (v) => v) {
     if (!obj || typeof obj !== 'object') return null;
     const entries = Object.entries(obj);
     const index = entries.findIndex(([k]) => k === oldKey);

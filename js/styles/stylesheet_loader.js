@@ -4,7 +4,7 @@ import { createModuleLogger } from "../log_system/log_funcs.js";
 const log = createModuleLogger('stylesheet_loader');
 let stylesLoaded = false;
 
-export function loadAllStyles() {
+function loadAllStyles() {
     try {
         if (stylesLoaded) {
             log.debug('CSS files already loaded, skipping');

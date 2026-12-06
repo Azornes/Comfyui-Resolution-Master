@@ -2,7 +2,7 @@ import { createWorkspaceView } from "./workspace_view.js";
 import { subscribeNativeTheme } from "../drawing/canvas_theme.js";
 import { REFERENCE_WIDTH } from "../drawing/reference_layout.js";
 
-export const WORKSPACE_WIDGET_NAME = "resolution_master_ui";
+const WORKSPACE_WIDGET_NAME = "resolution_master_ui";
 const styles=new WeakMap();
 function ensureStyles(doc){
     if(styles.has(doc))return styles.get(doc);
