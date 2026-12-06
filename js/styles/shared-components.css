@@ -441,7 +441,11 @@
     cursor: pointer;
 }
 
-.resolution-master-preset-list-item:hover,
+.resolution-master-preset-list-item:hover {
+    background: var(--rm-overlay-light-08);
+    border-color: var(--rm-color-gray-600);
+}
+
 /* Specific styling for preset list items */
 .resolution-master-preset-list-item {
     padding: var(--spacing-4) var(--spacing-8);
