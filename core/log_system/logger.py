@@ -314,11 +314,6 @@ class AzLogsLogger:
     def _load_config_from_env(self):
         """Load configuration from environment variables"""
 
-        if "AZLOGS_LOG_LEVEL" in os.environ:
-            level_name = os.environ["AZLOGS_LOG_LEVEL"].upper()
-            if hasattr(LogLevel, level_name):
-                self.config["global_level"] = getattr(LogLevel, level_name)
-
         if "AZLOGS_MODULE_LEVELS" in os.environ:
             try:
                 module_settings = json.loads(os.environ["AZLOGS_MODULE_LEVELS"])
@@ -334,14 +329,6 @@ class AzLogsLogger:
             self.config["use_colors"] = (
                 os.environ["AZLOGS_USE_COLORS"].lower() == "true"
             )
-
-        if "AZLOGS_LOG_TO_FILE" in os.environ:
-            self.config["log_to_file"] = (
-                os.environ["AZLOGS_LOG_TO_FILE"].lower() == "true"
-            )
-
-        if "AZLOGS_LOG_DIR" in os.environ:
-            self.config["log_dir"] = os.environ["AZLOGS_LOG_DIR"]
 
         if "AZLOGS_MAX_FILE_SIZE_MB" in os.environ:
             try:

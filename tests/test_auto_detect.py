@@ -355,6 +355,17 @@ class CalculateResolutionTests(unittest.TestCase):
         self.assertEqual(calc_res["width"], auto_calc_res["width"])
         self.assertEqual(calc_res["height"], auto_calc_res["height"])
 
+    def test_auto_fit_requires_selected_category(self):
+        presets = json.dumps({"square": {"width": 512, "height": 512}})
+        for action in ("auto_fit", "auto_detect"):
+            with self.subTest(action=action):
+                result = calculate_resolution(
+                    action, 700, 1000, auto_fit_on_change=True,
+                    selected_category="", presets_json=presets,
+                )
+                self.assertEqual((result["width"], result["height"]), (700, 1000))
+                self.assertNotIn("selected_preset", result)
+
     def test_invalid_dimensions_are_normalized_to_positive_integers(self):
         result = calculate_resolution("rescale", "invalid", 0)
 
