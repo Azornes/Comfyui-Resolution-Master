@@ -421,6 +421,68 @@ try {
     assert.deepEqual(isolation.states,[true,false]);
     assert.deepEqual(isolation.warnings,[3,0]);
     assert.ok(isolation.literal&&isolation.independent&&isolation.selection,JSON.stringify(isolation));
+    // Real dialog, actual DOM event handlers and model assertions. Synthetic
+    // DragEvents give deterministic placement; do not describe as OS pointer drag.
+    const presetInteractions=await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog,m=p.manager;
+        const backup=m.exportToJSON(),selected={category:c.node.properties.selectedCategory,preset:c.node.properties.selectedPreset};
+        const A="NMR drag A",B="NMR drag B";
+        const row=(category,name)=>[...p.container.querySelectorAll("[data-preset-name]")].find(el=>el.dataset.category===category&&el.dataset.presetName===name);
+        const drag=(source,target,after=false)=>{
+            if(!source||!target)throw Error("missing preset drag target");
+            const dataTransfer=new DataTransfer();
+            const rect=target.getBoundingClientRect(),clientY=after?rect.bottom-1:rect.top+1;
+            source.dispatchEvent(new DragEvent("dragstart",{bubbles:true,cancelable:true,dataTransfer}));
+            const over=new DragEvent("dragover",{bubbles:true,cancelable:true,dataTransfer,clientY});
+            target.dispatchEvent(over);
+            if(!over.defaultPrevented)throw Error("target did not accept drag");
+            const indicator=[...target.classList].some(x=>x.startsWith("resolution-master-drag-drop-indicator"));
+            target.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer,clientY}));
+            source.dispatchEvent(new DragEvent("dragend",{bubbles:true,cancelable:true,dataTransfer}));
+            return indicator;
+        };
+        const clone=(category,name)=>row(category,name).querySelector(".resolution-master-preset-list-clone-handle");
+        try{
+            if(m.categoryExists(A)||m.categoryExists(B))throw Error("fixture categories exist");
+            m.addPreset(A,"First",768,1024);m.addPreset(A,"Second",1024,768);m.addPreset(A,"Third",896,896);
+            m.addPreset(B,"First",512,512);
+            p.show();
+            const reorderIndicator=drag(row(A,"First"),row(A,"Second"),true);
+            const reorder=Object.keys(m.getCustomPresets()[A]).join(",")==="Second,First,Third";
+            const cloneIndicator=drag(clone(A,"First"),row(A,"First"),true);
+            const selfClone=Object.keys(m.getCustomPresets()[A]).join(",")==="Second,First,First (1),Third";
+            const crossIndicator=drag(clone(A,"First"),row(B,"First"),false);
+            const crossClone=m.presetExists(B,"First (1)")&&m.getCustomPresets()[B]["First (1)"].width===768;
+            const collisionBefore=m.exportToJSON();
+            const collisionIndicator=drag(row(A,"First"),row(B,"First"),false);
+            const collision=m.exportToJSON()===collisionBefore;
+            const moveIndicator=drag(row(A,"Third"),row(B,"First"),true);
+            const move=!m.presetExists(A,"Third")&&m.presetExists(B,"Third");
+            const cat=p.container.querySelector('[data-category-name="'+B+'"] .resolution-master-preset-list-category-header');
+            drag(cat,p.container.querySelector(".resolution-master-preset-list-stats"));
+            const categoryOrder=Object.keys(m.getCustomPresets())[0]===B;
+            // Hide/unhide a real built-in via its existing action, without changing fixture data.
+            const builtIn=Object.keys(m.rm.presetCategories)[0];
+            p.currentView="add";p.selectedCategory=builtIn;p.renderDialog();
+            const toggle=p.container.querySelector(".resolution-master-aspect-ratio-preset-action-btn.hide");
+            if(!toggle)throw Error("missing built-in hide action");
+            const name=toggle.parentElement.querySelector(".resolution-master-aspect-ratio-preset-item-name").textContent;
+            toggle.click();
+            const hidden=m.isBuiltInPresetHidden(builtIn,name);
+            const unhide=[...p.container.querySelectorAll(".resolution-master-aspect-ratio-preset-action-btn.unhide")].find(el=>el.parentElement.querySelector(".resolution-master-aspect-ratio-preset-item-name").textContent===name);
+            if(!unhide)throw Error("missing unhide action");
+            unhide.click();
+            const visible=!m.isBuiltInPresetHidden(builtIn,name);
+            p.hide();p.show();
+            const reopen=!p.listRenderer.presetDrag&&p.selectedPresetsForDeletion.size===0&&!!row(B,"Third");
+            return {reorderIndicator,reorder,cloneIndicator,selfClone,crossIndicator,crossClone,collisionIndicator,collision,moveIndicator,move,categoryOrder,hidden,visible,reopen};
+        } finally{
+            p.hide();m.importFromJSON(backup,false);
+            c.node.properties.selectedCategory=selected.category;c.node.properties.selectedPreset=selected.preset;c.requestCanvasUpdate(true);
+        }
+    },nodeId);
+    assert.ok(Object.values(presetInteractions).every(Boolean),JSON.stringify(presetInteractions));
+    await writeFile("host-artifacts/preset-interactions.json",JSON.stringify({dpr,method:"real host DOM synthetic DragEvents",results:presetInteractions},null,2));
     await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
     // Toggle while detection is enabled, without restarting it as a side effect.
     await page.evaluate(id=>{

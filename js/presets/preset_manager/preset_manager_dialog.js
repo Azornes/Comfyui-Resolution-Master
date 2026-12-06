@@ -150,6 +150,8 @@ export class PresetManagerDialog {
      * Renders the dialog content based on current view
      */
     renderDialog() {
+        this.listRenderer.resetPresetDrag();
+        this.draggedCategoryName = null;
         if (this.presetPreviewResizeHandler) {
             window.removeEventListener('resize', this.presetPreviewResizeHandler);
             this.presetPreviewResizeHandler = null;
@@ -744,6 +746,8 @@ export class PresetManagerDialog {
      * Hides and cleans up the dialog
      */
     hide() {
+        this.listRenderer.resetPresetDrag();
+        this.draggedCategoryName = null;
         // Remove resize event listener if it exists
         if (this.presetPreviewResizeHandler) {
             window.removeEventListener('resize', this.presetPreviewResizeHandler);
