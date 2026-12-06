@@ -435,8 +435,7 @@ export class PresetListRenderer {
                     for (let suffix = 1; manager.presetExists(category, targetName); suffix++) {
                         targetName = drag.name + " (" + suffix + ")";
                     }
-                    changed = manager.duplicatePreset(drag.category, drag.name, category, targetName, manager.rm.presetCategories);
-                    if (changed) manager.reorderPresets(category, targetName, index);
+                    changed = manager.duplicatePreset(drag.category, drag.name, category, targetName, manager.rm.presetCategories,index);
                 } else if (drag.category === category) {
                     // The insertion slot is measured before removal of the source.
                     const sourceIndex = Object.keys(manager.getCustomPresets()[category]).indexOf(drag.name);
