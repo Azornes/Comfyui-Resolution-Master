@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
+import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
 
 export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,setPalette,waitPaint}) {
     const dir="host-artifacts/nmr-baseline/"+renderer;
@@ -47,6 +48,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 fontSize:style.fontSize,mask:style.maskImage};
         }));
         for(const glyph of visuals.filter(v=>v.role))assert.equal(glyph.mask,"none","Semantic glyph must not use a mask: "+glyph.role);
+        await assertOwnedRendering(locator,name);
         const before=await state();
         await page.screenshot({path:dir+"/"+name+".png",animations:"disabled"});
         const after=await state(),finalBounds=await locator.boundingBox();
