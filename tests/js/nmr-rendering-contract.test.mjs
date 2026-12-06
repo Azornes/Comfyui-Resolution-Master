@@ -1,37 +1,53 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GLYPH_ROLES, SVG_GLYPH_ROLES, glyphMarkup } from "../../js/utils/semantic_glyphs.js";
 
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const registry="js/utils/semantic_glyphs.js";
 const colorProbe="js/drawing/canvas_theme.js";
-const walk=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>{
-    const path=join(dir,entry.name);
-    if(entry.isDirectory())return relative(root,path)==="js/lib"?[]:walk(path);
-    return /\.(js|css)$/.test(path)?[path]:[];
-});
-const owned=walk(join(root,"js")).map(path=>[relative(root,path).replaceAll("\\","/"),readFileSync(path,"utf8")]);
+const vendor=new Set(["js/lib/jsoneditor.min.js","js/lib/jsoneditor.min.css","js/lib/img/jsoneditor-icons.svg"]);
+const paths=execFileSync("git",["ls-files","-z"],{cwd:root,encoding:"utf8"}).split("\0").filter(Boolean);
+const owned=paths.filter(path=>path.startsWith("js/")&&!vendor.has(path)&&/\.(js|css|html)$/.test(path))
+    .map(path=>[path,readFileSync(join(root,path),"utf8")]);
 
-test("owned rendering sources cannot reintroduce image icons or parallel SVG renderers",()=>{
-    for(const [path,source] of owned){
-        assert.doesNotMatch(source,/\bnew\s+Image\s*\(|data:image\/svg|<img\b|\bcreateElement\s*\(\s*["']img["']/i,path);
-        assert.doesNotMatch(source,/(?:\bmask(?:-image)?|\bmaskImage)\s*[:=]\s*["'\x60]?\s*url\s*\(/i,path);
-        if(path!==registry){
-            assert.doesNotMatch(source,/<svg\b|\bcreateElement(?:NS)?\s*\([^;\n]*["']svg["']/i,path);
-        }
-        // Detached 1x1 CSS color parsing is not a visual rendering surface.
-        if(path!==colorProbe)assert.doesNotMatch(source,/<canvas\b|\bcreateElement\s*\(\s*["']canvas["']/i,path);
-        assert.doesNotMatch(source,/[\u{1F300}-\u{1FAFF}]|[\u2600-\u27BF]\uFE0F/u,path);
-    }
+// Target known rendering sinks and import/resource patterns, rather than
+// scanning arbitrary user labels or treating every SVG-related word as markup.
+// This is a deliberately small source guard, not a JavaScript parser.
+function violations(path,source){
+    const result=[];
+    const code=source.replace(/^\s*\/\/[^\n]*$/gm,"").replace(/\/\*[\s\S]*?\*\//g,"");
+    const check=(regex,message)=>{if(regex.test(code))result.push(message);};
+    check(/(?:\bnew\s+Image\s*\(|\bcreateElement\s*\(\s*["']img["']|(?:innerHTML|outerHTML)\s*=\s*["'\x60]\s*<img\b)/i,"image rendering");
+    check(/data:image\/svg|(?:\bmask(?:-image)?|\bmaskImage)\s*[:=]\s*["'\x60]?\s*(?:url|image-set)\s*\(/i,"image mask/data SVG");
+    if(path!==registry)check(/<svg[\s>]|createElement(?:NS)?\s*\([^;\n]*["']svg["']/i,"parallel SVG");
+    if(path!==colorProbe)check(/<canvas[\s>]|createElement\s*\(\s*["']canvas["']/i,"owned canvas");
+    check(/(?:from\s*|import\s*\(\s*)["'][^"']*(?:icon_utils\.js|lucide|fontawesome|heroicons|iconify)[^"']*["']/i,"external/deleted icon dependency");
+    check(/(?:background(?:-image)?|backgroundImage|content)\s*[:=]\s*["'\x60]?\s*url\s*\(/i,"image resource");
+    return result;
+}
+test("owned rendering sources cannot reintroduce deleted image paths",()=>{
+    assert.equal(existsSync(join(root,"js/utils/icon_utils.js")),false);
+    assert.ok(owned.some(([path])=>path==="js/lib/jsoneditor.theme_native.css"));
+    for(const [path,source] of owned)assert.deepEqual(violations(path,source),[],path);
     const probe=owned.find(([path])=>path===colorProbe)[1];
     assert.equal([...probe.matchAll(/\bcreateElement\s*\(\s*["']canvas["']/g)].length,1);
     assert.match(probe,/\.width\s*=\s*\w+\.height\s*=\s*1\b/);
     assert.doesNotMatch(probe,/\b(?:appendChild|append|prepend|insertBefore)\s*\(/);
 });
-
+test("source guard distinguishes native geometry, labels and forbidden sinks",()=>{
+    assert.deepEqual(violations("js/example.js",'// new Image()\nlabel.textContent="SVGA 🔒";'),[]);
+    for(const [source,expected] of [
+        ['const icon = new Image()',"image rendering"],
+        ['document.createElementNS("http://www.w3.org/2000/svg","svg")',"parallel SVG"],
+        ['el.style.maskImage="url(icon.svg)"',"image mask/data SVG"],
+        ['import {Icon} from "lucide"',"external/deleted icon dependency"],
+        ['document.createElement("canvas")',"owned canvas"]
+    ])assert.ok(violations("js/example.js",source).includes(expected),source);
+});
 test("SVG exceptions are explicitly documented, current and monochrome",()=>{
     const plan=readFileSync(join(root,"docs/native-monochrome-rendering.md"),"utf8");
     const section=plan.split("## Approved SVG exception ledger")[1]?.split("\n## ")[0];

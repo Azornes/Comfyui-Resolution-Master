@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
+import { assertOwnedRendering, exerciseRenderingGuard } from "./nmr-rendering-contract.mjs";
 const browser=await chromium.launch({headless:true});
 try {
  const page=await browser.newPage({viewport:{width:1100,height:1200}});
@@ -79,6 +79,7 @@ try {
    assert.ok(r.button.y<m.button.y);
    return {a:r.button,b:m.button};
  };
+ await exerciseRenderingGuard(page);
  await assertOwnedRendering(root,"fixture compact");
  const compactActions=await metricActions();
  const before=await geom();await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"false");assert.deepEqual(await geom(),before);
