@@ -129,8 +129,25 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 c.node.properties.showCalcInfo=true;c.node.properties.selectedCategory="Standard";c.requestCanvasUpdate(true);
             },nodeId);
             const info=surface.locator("[data-value=modelInfo]");
+            const assertInlineInfo=async role=>{
+                const geometry=await info.evaluate((el,role)=>{
+                    const glyph=el.querySelector('[data-rm-glyph="'+role+'"]'),text=el.querySelector(".rm-model-info-message");
+                    const range=document.createRange();range.setStart(text.firstChild,0);range.setEnd(text.firstChild,1);
+                    const first=range.getBoundingClientRect(),icon=glyph.getBoundingClientRect(),box=el.getBoundingClientRect();
+                    const lineHeight=parseFloat(getComputedStyle(el).lineHeight);
+                    return {iconRight:icon.right,textLeft:first.left,iconCenter:icon.top+icon.height/2,
+                        textCenter:first.top+first.height/2,lineHeight,infoHeight:box.height,
+                        actualLines:[...text.getClientRects()].length,display:getComputedStyle(glyph).display};
+                },role);
+                assert.ok(geometry.textLeft>=geometry.iconRight-.5&&
+                    Math.abs(geometry.iconCenter-geometry.textCenter)<geometry.lineHeight*.5,
+                    "Model info glyph and first character must share the same line: "+JSON.stringify(geometry));
+                assert.ok(geometry.infoHeight<=geometry.lineHeight*geometry.actualLines+2,
+                    "Model info must not allocate an extra glyph-only line: "+JSON.stringify(geometry));
+            };
             await info.locator('[data-rm-glyph="tip"]').waitFor({state:"visible"});
             assert.match(await info.textContent(),/Uses the closest preset aspect ratio/);
+            await assertInlineInfo("tip");
             await capture(theme+"-model-info",surface);
             await page.evaluate(id=>{
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
@@ -138,6 +155,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             },nodeId);
             await info.locator('[data-rm-glyph="warning"]').waitFor({state:"visible"});
             assert.match(await info.textContent(),/Custom calculation not available/);
+            await assertInlineInfo("warning");
             await capture(theme+"-model-info-unavailable",surface);
             await page.evaluate(id=>{
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
