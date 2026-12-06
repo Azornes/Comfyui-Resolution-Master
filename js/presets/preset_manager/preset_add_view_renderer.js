@@ -170,6 +170,7 @@ export class PresetAddViewRenderer {
         // Button container for + and X buttons
         const buttonContainer = this.createButtonContainer();
         quickAddForm.appendChild(buttonContainer);
+        this.setupFormValidation(quickAddForm);
 
         return quickAddForm;
     }
@@ -343,19 +344,16 @@ export class PresetAddViewRenderer {
         previewContainer.appendChild(previewLabel);
         previewContainer.appendChild(previewCanvas);
 
-        // Set up event listeners after adding to DOM
-        setTimeout(() => this.setupFormValidation(), 0);
-
         return previewContainer;
     }
 
     /**
      * Sets up form validation and preview updates
      */
-    setupFormValidation() {
-        const nameInput = document.getElementById('quick-name-input');
-        const widthInput = document.getElementById('quick-width-input');
-        const heightInput = document.getElementById('quick-height-input');
+    setupFormValidation(form) {
+        const nameInput = form.querySelector('#quick-name-input');
+        const widthInput = form.querySelector('#quick-width-input');
+        const heightInput = form.querySelector('#quick-height-input');
         
         if (!nameInput || !widthInput || !heightInput) return;
 
@@ -363,9 +361,9 @@ export class PresetAddViewRenderer {
         const updatePreviewShape = () => {
             const width = parseInt(widthInput.value) || 0;
             const height = parseInt(heightInput.value) || 0;
-            const previewShape = document.getElementById('preview-shape');
-            const previewText = document.getElementById('preview-text');
-            const previewCanvas = document.getElementById('preview-canvas');
+            const previewShape = form.querySelector('#preview-shape');
+            const previewText = form.querySelector('#preview-text');
+            const previewCanvas = form.querySelector('#preview-canvas');
             
             if (!previewShape || !previewText) return;
             
@@ -407,10 +405,10 @@ export class PresetAddViewRenderer {
 
         // Validation function
         const validateForm = () => {
-            const nameErrorMsg = document.getElementById('name-error-msg');
-            const widthErrorMsg = document.getElementById('width-error-msg');
-            const heightErrorMsg = document.getElementById('height-error-msg');
-            const addButton = document.getElementById('quick-add-button');
+            const nameErrorMsg = form.querySelector('#name-error-msg');
+            const widthErrorMsg = form.querySelector('#width-error-msg');
+            const heightErrorMsg = form.querySelector('#height-error-msg');
+            const addButton = form.querySelector('#quick-add-button');
             
             if (!nameErrorMsg || !widthErrorMsg || !heightErrorMsg || !addButton) return;
             
@@ -513,6 +511,7 @@ export class PresetAddViewRenderer {
         const addButton = document.createElement('button');
         addButton.id = 'quick-add-button';
         addButton.textContent = isEditMode ? 'OK' : '+';
+        addButton.setAttribute('aria-label', isEditMode ? 'Save preset' : 'Add preset');
         // Tooltip handled by tooltip_manager
         const buttonFontSize = isEditMode ? '14px' : '20px';
         
@@ -544,6 +543,7 @@ export class PresetAddViewRenderer {
         if (this.parentDialog.editingPresetName) {
             const cancelButton = document.createElement('button');
             cancelButton.textContent = '✕';
+            cancelButton.setAttribute('aria-label', 'Cancel preset edit');
             // Tooltip handled by tooltip_manager
             cancelButton.style.cssText = `
                 padding: 4px 12px;

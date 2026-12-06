@@ -350,6 +350,37 @@ try {
     await page.evaluate(id=>{const n=window.app.graph.getNodeById(id);n.disconnectInput(n.inputs.findIndex(s=>s.name==="width"));},secondId);
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.isCompactWorkspace()&&!c.workspaceSurface.widget.hidden;},secondId);
     assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.isCompactWorkspace(),nodeId),false);
+    // Actual host: two node-owned preset dialogs must not share form or selection state.
+    const isolation=await page.evaluate(({id,secondId})=>{
+        const a=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+        const b=window.app.graph.getNodeById(secondId).resolutionMaster.presetManagerDialog;
+        const category="NMR | isolated",name='<img src=x onerror=alert(1)> | portrait';
+        const beforeA=a.manager.exportToJSON(),beforeB=b.manager.exportToJSON();
+        try {
+            a.manager.addPreset(category,name,768,1024);b.manager.addPreset(category,name,768,1024);
+            for(const p of [a,b]){p.show();p.currentView="add";p.selectedCategory=category;p.renderDialog();}
+            const fields=(p,key)=>p.container.querySelector("#"+key);
+            const fill=(p,key,value)=>{const el=fields(p,key);el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));};
+            fill(b,"quick-name-input","Second only");fill(b,"quick-width-input","640");fill(b,"quick-height-input","896");
+            const states=[fields(a,"quick-add-button").disabled,fields(b,"quick-add-button").disabled];
+            const warnings=[a.container.querySelectorAll('[data-rm-glyph="warning"]').length,b.container.querySelectorAll('[data-rm-glyph="warning"]').length];
+            const literal=[a,b].every(p=>[...p.container.querySelectorAll(".resolution-master-aspect-ratio-preset-item-name")].some(el=>el.textContent===name&&!el.querySelector("img")));
+            fields(b,"quick-add-button").click();
+            const independent=!a.manager.presetExists(category,"Second only")&&b.manager.presetExists(category,"Second only");
+            for(const p of [a,b]){p.currentView="list";p.renderDialog();}
+            const key=JSON.stringify([category,name]);
+            const checkbox=[...b.container.querySelectorAll("[data-preset-key]")].find(el=>el.dataset.presetKey===key);
+            checkbox.click();
+            const selection=b.selectedPresetsForDeletion.has(key)&&a.selectedPresetsForDeletion.size===0&&
+                fields(a,"delete-selected-btn").disabled&&!fields(b,"delete-selected-btn").disabled;
+            return {states,warnings,literal,independent,selection};
+        } finally {
+            a.hide();b.hide();a.manager.importFromJSON(beforeA,false);b.manager.importFromJSON(beforeB,false);
+        }
+    },{id:nodeId,secondId});
+    assert.deepEqual(isolation.states,[true,false]);
+    assert.deepEqual(isolation.warnings,[3,0]);
+    assert.ok(isolation.literal&&isolation.independent&&isolation.selection,JSON.stringify(isolation));
     await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
     // Toggle while detection is enabled, without restarting it as a side effect.
     await page.evaluate(id=>{

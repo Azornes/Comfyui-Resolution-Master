@@ -2,7 +2,7 @@
 // This is reference evidence, not visual acceptance or a synthetic fixture.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
 
 export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,setPalette,waitPaint}) {
@@ -223,15 +223,28 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await capture(theme+"-rename-category",rename);
             await rename.locator("#renameCancelBtn").click();
             await manager.locator("#back-btn").click();
+            const exported=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
+            const downloadEvent=page.waitForEvent("download");
+            await manager.locator("#export-btn").click();
+            const download=await downloadEvent;
+            assert.equal(download.suggestedFilename(),"custom-presets.json");
+            assert.deepEqual(JSON.parse(await readFile(await download.path(),"utf8")),JSON.parse(exported));
+            const chooserEvent=page.waitForEvent("filechooser");
+            await manager.locator("#import-btn").click();
+            const chooser=await chooserEvent;
+            page.once("dialog",dialog=>dialog.accept());
+            await chooser.setFiles({name:"nmr-roundtrip.json",mimeType:"application/json",buffer:Buffer.from(exported)});
+            await page.waitForFunction(({id,exported})=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON()===exported,{id:nodeId,exported});
             await manager.locator("#edit-json-btn").click();
             await editor.waitFor({state:"visible"});
             await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
             for(const mode of ["code","tree","form","text","view","preview"]){
                 const actual=await page.evaluate(({id,mode})=>{
                     const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
-                    e.setMode(mode);return e.getMode();
+                    e.setMode(mode);return {mode:e.getMode(),data:e.get()};
                 },{id:nodeId,mode});
-                assert.equal(actual,mode);
+                assert.equal(actual.mode,mode);
+                assert.deepEqual(actual.data,JSON.parse(exported),"JSON roundtrip in "+mode);
                 await capture(theme+"-json-"+mode,editor);
             }
             const editorBody=editor.locator(".resolution-master-json-editor-container");
@@ -247,7 +260,13 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await editor.getByText(/Please drop a \.json file/).waitFor({state:"visible"});
             assert.equal(await editor.locator('[data-rm-glyph="error"]').count(),1);
             await capture(theme+"-json-error",editor);
-            await editor.locator(".resolution-master-json-editor-close-btn").click();
+            await page.evaluate(({id,exported})=>{
+                const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
+                e.setMode("tree");e.set(JSON.parse(exported));
+            },{id:nodeId,exported});
+            await editor.locator("#json-editor-apply-btn").click();
+            await editor.waitFor({state:"hidden"});
+            assert.deepEqual(JSON.parse(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId)),JSON.parse(exported));
             await manager.locator(".resolution-master-preset-manager-close-btn").click();
         }
     } finally {

@@ -325,7 +325,7 @@ export class PresetListRenderer {
         editCategoryBtn.addEventListener('click', () => {
             this.parentDialog.currentView = 'add';
             this.parentDialog.selectedCategory = category;
-            this.parentDialog.editingPreset = null;
+
             this.parentDialog.editingPresetName = null;
             this.parentDialog.editingPresetData = null;
             this.parentDialog.renderDialog();
@@ -565,7 +565,7 @@ export class PresetListRenderer {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'resolution-master-preset-list-checkbox';
-        const presetKey = `${category}|${name}`;
+        const presetKey = JSON.stringify([category, name]);
         checkbox.dataset.presetKey = presetKey;
         checkbox.checked = this.parentDialog.selectedPresetsForDeletion.has(presetKey);
         checkbox.addEventListener('click', (e) => {

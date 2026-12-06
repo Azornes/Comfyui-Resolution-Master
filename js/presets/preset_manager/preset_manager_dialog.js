@@ -39,6 +39,8 @@ export class PresetManagerDialog {
         // Dialog state
         this.isActive = false;
         this.container = null;
+        this.presetsGrid = null;
+        this.presetPreviewContainer = null;
         this.overlay = null;
         
         // Bulk deletion
@@ -122,7 +124,8 @@ export class PresetManagerDialog {
 
         this.isActive = true;
         this.currentView = 'list';
-        this.editingPreset = null;
+        this.editingPresetName = null;
+        this.editingPresetData = null;
         this.selectedPresetsForDeletion.clear(); // Clear selection when opening dialog
         this.lastClickedPresetKey = null; // Reset last clicked for shift-click
 
@@ -147,6 +150,13 @@ export class PresetManagerDialog {
      * Renders the dialog content based on current view
      */
     renderDialog() {
+        if (this.presetPreviewResizeHandler) {
+            window.removeEventListener('resize', this.presetPreviewResizeHandler);
+            this.presetPreviewResizeHandler = null;
+        }
+        this.presetsGrid = null;
+        this.presetPreviewContainer = null;
+        this.horizontalScrollState.indicator = null;
         this.container.innerHTML = '';
 
         // Header
@@ -160,6 +170,7 @@ export class PresetManagerDialog {
         const closeBtn = document.createElement('button');
         closeBtn.className = 'resolution-master-preset-manager-close-btn';
         closeBtn.textContent = '✕';
+        closeBtn.setAttribute('aria-label', 'Close preset manager');
         closeBtn.addEventListener('click', () => this.hide());
 
         header.appendChild(title);
@@ -199,7 +210,8 @@ export class PresetManagerDialog {
         if (this.currentView === 'list') {
             const addBtn = PresetUIComponents.createFooterButton("Add Preset", 'primary', () => {
                 this.currentView = 'add';
-                this.editingPreset = null;
+                this.editingPresetName = null;
+                this.editingPresetData = null;
                 this.renderDialog();
             });
             setGlyphLabel(addBtn,"add"," Add Preset",{size:18,after:4});
@@ -270,7 +282,8 @@ export class PresetManagerDialog {
                 }
                 
                 this.currentView = 'list';
-                this.editingPreset = null;
+                this.editingPresetName = null;
+                this.editingPresetData = null;
                 this.selectedCategory = null; // Reset selected category
                 this.renderDialog();
             });
@@ -307,62 +320,6 @@ export class PresetManagerDialog {
             this.renderDialog(); // Refresh view
             log.debug(`Deleted preset: ${category}/${name}`);
         }
-    }
-
-    /**
-     * Saves the preset (add or edit)
-     */
-    savePreset() {
-        const categoryInput = document.getElementById('category-input');
-        const nameInput = document.getElementById('name-input');
-        const widthInput = document.getElementById('width-input');
-        const heightInput = document.getElementById('height-input');
-        const validationMsg = document.getElementById('validation-msg');
-
-        const category = categoryInput.value.trim();
-        const name = nameInput.value.trim();
-        const width = parseInt(widthInput.value);
-        const height = parseInt(heightInput.value);
-
-        // Validation
-        if (!category) {
-            validationMsg.textContent = 'Category is required';
-            categoryInput.focus();
-            return;
-        }
-
-        if (!name) {
-            validationMsg.textContent = 'Preset name is required';
-            nameInput.focus();
-            return;
-        }
-
-        if (!width || width < 64) {
-            validationMsg.textContent = 'Width must be at least 64px';
-            widthInput.focus();
-            return;
-        }
-
-        if (!height || height < 64) {
-            validationMsg.textContent = 'Height must be at least 64px';
-            heightInput.focus();
-            return;
-        }
-
-        // If editing, delete the old preset first (in case category or name changed)
-        if (this.editingPreset) {
-            this.manager.deletePreset(this.editingPreset.category, this.editingPreset.name);
-        }
-
-        // Add/update preset
-        this.manager.addPreset(category, name, width, height);
-
-        log.debug(`Saved preset: ${category}/${name} (${width}×${height})`);
-
-        // Return to list view
-        this.currentView = 'list';
-        this.editingPreset = null;
-        this.renderDialog();
     }
 
     /**
@@ -444,12 +401,6 @@ export class PresetManagerDialog {
                 this.selectedCategory = selectedCategory;
                 this.editingPresetName = null; // Reset editing mode when category changes
                 this.editingPresetData = null; // Reset editing data
-                // Update button text and re-render to show quick add form and preview
-                const categoryBtn = document.getElementById('category-select-btn');
-                if (categoryBtn) {
-                    categoryBtn.textContent = selectedCategory;
-                    categoryBtn.style.color = 'var(--foreground, var(--input-text, #ddd))';
-                }
                 // Re-render the add view to show quick add form and preview
                 this.renderDialog();
             }
@@ -561,6 +512,7 @@ export class PresetManagerDialog {
 
         // Update scroll indicators after DOM renders (using requestAnimationFrame to ensure layout is complete)
         requestAnimationFrame(() => {
+            if (this.presetsGrid !== presetsGrid || !this.container?.contains(presetsGrid)) return;
             // Restore scroll positions after DOM is recreated
             // Restore horizontal scroll of main grid
             presetsGrid.scrollLeft = gridScrollLeft;
@@ -610,12 +562,12 @@ export class PresetManagerDialog {
      * Quickly adds a preset from the inline form
      */
     quickAddPreset() {
-        const nameInput = document.getElementById('quick-name-input');
-        const widthInput = document.getElementById('quick-width-input');
-        const heightInput = document.getElementById('quick-height-input');
-        const validationMsg = document.getElementById('validation-msg');
-        const quickAddTitle = document.getElementById('quick-add-title');
+        const nameInput = this.container?.querySelector('#quick-name-input');
+        const widthInput = this.container?.querySelector('#quick-width-input');
+        const heightInput = this.container?.querySelector('#quick-height-input');
+        const validationMsg = this.container?.querySelector('#validation-msg');
 
+        if (!nameInput || !widthInput || !heightInput || !validationMsg) return;
         if (!this.selectedCategory) {
             validationMsg.textContent = 'Please select a category first';
             return;
@@ -676,10 +628,7 @@ export class PresetManagerDialog {
         heightInput.value = '';
         validationMsg.textContent = '';
 
-        // Update preview and re-render to hide cancel button
-        this.updatePresetPreview();
-        
-        // Re-render to hide cancel button
+        // Rendering creates the new preview once.
         this.renderDialog();
     }
 
@@ -688,7 +637,7 @@ export class PresetManagerDialog {
      */
     handleShiftClickSelection(currentKey, checked) {
         // Get all checkboxes in DOM order
-        const allCheckboxes = Array.from(document.querySelectorAll('input[type="checkbox"][data-preset-key]'));
+        const allCheckboxes = Array.from(this.container?.querySelectorAll('input[type="checkbox"][data-preset-key]') ?? []);
         
         // Find indices
         const lastIndex = allCheckboxes.findIndex(cb => cb.dataset.presetKey === this.lastClickedPresetKey);
@@ -729,7 +678,7 @@ export class PresetManagerDialog {
      * Updates the delete selected button state
      */
     updateDeleteSelectedButton() {
-        const deleteBtn = document.getElementById('delete-selected-btn');
+        const deleteBtn = this.container?.querySelector('#delete-selected-btn');
         if (!deleteBtn) return;
 
         const selectedCount = this.selectedPresetsForDeletion.size;
@@ -752,7 +701,7 @@ export class PresetManagerDialog {
         if (confirm(`Delete ${selectedCount} selected preset(s)?`)) {
             // Delete all selected presets
             this.selectedPresetsForDeletion.forEach(presetKey => {
-                const [category, name] = presetKey.split('|');
+                const [category, name] = JSON.parse(presetKey);
                 this.manager.deletePreset(category, name);
                 log.debug(`Deleted preset: ${category}/${name}`);
             });
@@ -841,7 +790,8 @@ export class PresetManagerDialog {
         this.overlay = null;
         this.isActive = false;
         this.currentView = 'list';
-        this.editingPreset = null;
+        this.editingPresetName = null;
+        this.editingPresetData = null;
         this.selectedPresetsForDeletion.clear();
         this.lastClickedPresetKey = null; // Reset last clicked for shift-click
     }
