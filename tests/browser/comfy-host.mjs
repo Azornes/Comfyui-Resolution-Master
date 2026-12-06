@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
-import { captureTextProbe, isolateHostCompositing } from "./nmr-text-probe.mjs";
+import { captureTextProbe } from "./nmr-text-probe.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -346,7 +346,6 @@ try {
                 return crop;
             };
             if(mode&&zoom===4){
-                await isolateHostCompositing({page,label,clip:clipped,zoom,prefix,dpr,baseline:textProbe});
                 const heightLabel=surface.locator(".rm-metric-label").filter({hasText:/^Height$/}).first();
                 ownedHeightProbe=await captureTextProbe({page,label:heightLabel,clip:await cropText(heightLabel),zoom,prefix:prefix+"-owned-height",dpr,includeScaled:true});
             }

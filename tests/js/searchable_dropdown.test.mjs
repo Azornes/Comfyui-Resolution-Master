@@ -49,7 +49,7 @@ class MockElement {
             height: 350
         };
     }
-    focus() {}
+    focus() { this.focused = true; }
     select() {}
     querySelector(selector) {
         return new MockElement('div');
@@ -77,14 +77,20 @@ globalThis.document = {
     body: new MockElement('body')
 };
 
-test("SearchableDropdown toggleExpand and applyExpandedState updates maxHeight", async () => {
+test("SearchableDropdown toggleExpand and applyExpandedState updates maxHeight", async t => {
     const { SearchableDropdown } = await import("../../js/components/searchable_dropdown.js");
     const dropdown = new SearchableDropdown();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.after(() => dropdown.hide());
     const mockItems = ["Item A", "Item B", "Item C"];
+    const expandedChanges = [];
     
     dropdown.show(mockItems, {
-        event: { clientX: 100, clientY: 200 }
+        event: { clientX: 100, clientY: 200 },
+        onExpandedChange: value => expandedChanges.push(value)
     });
+    t.mock.timers.tick(50);
+    assert.equal(dropdown.searchInput.focused, true);
     
     assert.equal(dropdown.isExpanded, false);
     
@@ -93,8 +99,8 @@ test("SearchableDropdown toggleExpand and applyExpandedState updates maxHeight",
     assert.equal(dropdown.isExpanded, true);
     
     // Check that expanded height styles are applied
-    assert.ok(dropdown.itemsContainer.style.maxHeight);
-    assert.ok(dropdown.container.style.maxHeight);
+    assert.equal(dropdown.itemsContainer.style.maxHeight, "84px");
+    assert.equal(dropdown.container.style.maxHeight, "84px");
     assert.equal(dropdown.expandButton.textContent, "Show Less");
     
     // Toggle collapse
@@ -104,24 +110,27 @@ test("SearchableDropdown toggleExpand and applyExpandedState updates maxHeight",
     assert.equal(dropdown.container.style.maxHeight, "400px");
     assert.equal(dropdown.expandButton.textContent, "Show All");
     
-    // Wait for the setTimeout focus to fire before hiding
-    await new Promise(resolve => setTimeout(resolve, 100));
-    
-    dropdown.hide();
+    assert.deepEqual(expandedChanges, [true, false]);
 });
 
-test("SearchableDropdown mousedown on overlay hides dropdown", async () => {
+test("SearchableDropdown mousedown on overlay hides dropdown", async t => {
     const { SearchableDropdown } = await import("../../js/components/searchable_dropdown.js");
     const dropdown = new SearchableDropdown();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.after(() => dropdown.hide());
     dropdown.show(["Item 1", "Item 2"], {});
+    t.mock.timers.tick(50);
 
     assert.equal(dropdown.isActive, true);
     assert.ok(dropdown.overlay);
-
-    await new Promise(resolve => setTimeout(resolve, 60));
+    const { overlay, container } = dropdown;
+    assert.deepEqual(document.body.children, [overlay, container]);
 
     dropdown.overlay.mousedown();
     assert.equal(dropdown.isActive, false);
     assert.equal(dropdown.container, null);
     assert.equal(dropdown.overlay, null);
+    assert.equal(container.parentNode, null);
+    assert.equal(overlay.parentNode, null);
+    assert.deepEqual(document.body.children, []);
 });
