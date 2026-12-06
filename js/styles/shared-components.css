@@ -232,7 +232,6 @@
    ======================================== */
 
 /* Secondary buttons (Cancel, Format, etc.) */
-.resolution-master-json-editor-format-btn,
 .resolution-master-json-editor-cancel-btn,
 .resolution-master-rename-dialog-cancel-btn,
 .resolution-master-preset-ui-footer-btn-secondary {
@@ -241,7 +240,6 @@
     color: var(--rm-color-gray-100);
 }
 
-.resolution-master-json-editor-format-btn:hover,
 .resolution-master-json-editor-cancel-btn:hover,
 .resolution-master-rename-dialog-cancel-btn:hover,
 .resolution-master-preset-ui-footer-btn-secondary:hover {

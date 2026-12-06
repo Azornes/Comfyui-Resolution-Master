@@ -47,9 +47,6 @@ export const nodeLifecycleMethods = {
     getWorkspaceSize() {
         return this._workspaceSize ?? this.node.size;
     },
-    isVueNodesMode() {
-        return globalThis.LiteGraph?.vueNodesMode === true;
-    },
     isCompactWorkspace() { return this.node.properties.section_extraControls_collapsed === true; },
     calculateNeededHeight(width = this.getWorkspaceSize()[0]) {
         const p=this.node.properties;

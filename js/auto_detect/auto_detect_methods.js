@@ -19,10 +19,6 @@ const AUTO_DETECT_WIDGET_WATCHERS_PROP = "__resolutionMasterAutoDetectWatchers";
 const AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP = "__resolutionMasterAutoDetectOriginalCallback";
 const AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP = "__resolutionMasterAutoDetectPatchedCallback";
 
-export function getImageInputSlot(node) {
-    return node?.inputs?.[findInputIndex(node, "input_image")];
-}
-
 export const autoDetectMethods = {
     startAutoDetect() {
         if (this.dimensionCheckInterval) {
@@ -369,20 +365,6 @@ export const autoDetectMethods = {
         }
         if (this.autoDetectHeightWidget) {
             this.autoDetectHeightWidget.value = height;
-        }
-    },
-
-    syncAutoDetectSourceState() {
-        if (!this.node?.properties?.autoDetect) return;
-
-        const sourceNode = this.getConnectedSourceNode();
-        if (shouldSuppressBackendFallback(sourceNode)) {
-            this.autoDetectWorkflowRestorePending = false;
-            this.restoredAutoDetectDimensions = null;
-            this.setAutoDetectSource('frontend-empty');
-            this.setRawAutoDetectDimensions(null);
-        } else if (this.node.properties.autoDetectSource === 'frontend-empty') {
-            this.setAutoDetectSource('backend');
         }
     },
 

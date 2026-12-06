@@ -39,7 +39,6 @@ export const tooltips = {
     autoSnapBtn: "Round the current size to the selected snap step now.",
     autoSnapCheckbox: "When a new image is detected, round its size to the selected snap step.",
     detectedInfo: "Click to use the detected image size directly.",
-    autoDetectLiveStatus: "Shows whether size updates immediately or only after running the workflow.",
     
     // Preset controls
     categoryDropdown: "Choose a preset category.",
@@ -64,8 +63,7 @@ export const tooltips = {
     snapStepDropdown: "Choose the snap step or apply snapping now.",
     menuBtn: "Open preset management, model rules, focus mode and help.",
     headerLatValueArea: "Choose latent type: 4x8 or Flux.2 128x16. Like native ComfyUI nodes, the tensor floors non-divisible dimensions; Width and Height outputs keep the requested size.",
-    liveHeaderBtn: "Apply detected dimensions.",
-    extraControlsHeader: "Switch between workspace and canvas-only focus view."
+    liveHeaderBtn: "Apply detected dimensions."
 };
 
 // Tooltips for Preset Manager Dialog
@@ -85,7 +83,6 @@ export const presetManagerTooltips = {
     'quick-add-button': 'Add this preset or save the current preset changes.',
     
     // List view
-    'manage-presets-btn': 'Open the preset manager to add, edit, hide, or delete presets.',
     'resolution-master-preset-list-edit-btn': 'Edit this preset.',
     'resolution-master-preset-list-delete-btn': 'Delete this custom preset.',
     'resolution-master-preset-toggle-btn': 'Toggle visibility of this built-in preset.',
@@ -103,7 +100,6 @@ export const presetManagerTooltips = {
     
     // JSON Editor Dialog
     'json-editor-close-btn': 'Close the JSON editor without saving.',
-    'json-editor-format-btn': 'Auto-format JSON with proper indentation (Ctrl+Shift+F).',
     'json-editor-cancel-btn': 'Discard changes and close the editor.',
     'json-editor-apply-btn': 'Apply this JSON and replace the current preset configuration.'
 };
