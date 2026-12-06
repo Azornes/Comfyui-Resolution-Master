@@ -1,7 +1,7 @@
 // preset_add_view_renderer.js - Renders the add/edit preset view
 
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
-import { glyphMarkup } from "../../utils/semantic_glyphs.js";
+import { glyphMarkup, setGlyphLabel } from "../../utils/semantic_glyphs.js";
 import { aspectRatioString } from "../../canvas/aspect_ratio_math.js";
 
 /**
@@ -170,6 +170,7 @@ export class PresetAddViewRenderer {
         // Button container for + and X buttons
         const buttonContainer = this.createButtonContainer();
         quickAddForm.appendChild(buttonContainer);
+        this.setupFormValidation(quickAddForm);
 
         return quickAddForm;
     }
@@ -343,19 +344,16 @@ export class PresetAddViewRenderer {
         previewContainer.appendChild(previewLabel);
         previewContainer.appendChild(previewCanvas);
 
-        // Set up event listeners after adding to DOM
-        setTimeout(() => this.setupFormValidation(), 0);
-
         return previewContainer;
     }
 
     /**
      * Sets up form validation and preview updates
      */
-    setupFormValidation() {
-        const nameInput = document.getElementById('quick-name-input');
-        const widthInput = document.getElementById('quick-width-input');
-        const heightInput = document.getElementById('quick-height-input');
+    setupFormValidation(form) {
+        const nameInput = form.querySelector('#quick-name-input');
+        const widthInput = form.querySelector('#quick-width-input');
+        const heightInput = form.querySelector('#quick-height-input');
         
         if (!nameInput || !widthInput || !heightInput) return;
 
@@ -363,9 +361,9 @@ export class PresetAddViewRenderer {
         const updatePreviewShape = () => {
             const width = parseInt(widthInput.value) || 0;
             const height = parseInt(heightInput.value) || 0;
-            const previewShape = document.getElementById('preview-shape');
-            const previewText = document.getElementById('preview-text');
-            const previewCanvas = document.getElementById('preview-canvas');
+            const previewShape = form.querySelector('#preview-shape');
+            const previewText = form.querySelector('#preview-text');
+            const previewCanvas = form.querySelector('#preview-canvas');
             
             if (!previewShape || !previewText) return;
             
@@ -407,10 +405,10 @@ export class PresetAddViewRenderer {
 
         // Validation function
         const validateForm = () => {
-            const nameErrorMsg = document.getElementById('name-error-msg');
-            const widthErrorMsg = document.getElementById('width-error-msg');
-            const heightErrorMsg = document.getElementById('height-error-msg');
-            const addButton = document.getElementById('quick-add-button');
+            const nameErrorMsg = form.querySelector('#name-error-msg');
+            const widthErrorMsg = form.querySelector('#width-error-msg');
+            const heightErrorMsg = form.querySelector('#height-error-msg');
+            const addButton = form.querySelector('#quick-add-button');
             
             if (!nameErrorMsg || !widthErrorMsg || !heightErrorMsg || !addButton) return;
             
@@ -431,7 +429,7 @@ export class PresetAddViewRenderer {
             // Check if name is empty
             if (!enteredName) {
                 nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                nameErrorMsg.textContent = '⚠️ Name is required';
+                setGlyphLabel(nameErrorMsg, "warning", 'Name is required', {size:12,after:3});
                 isValid = false;
             } else {
                 const customPresets = this.parentDialog.manager.getCustomPresets();
@@ -441,13 +439,13 @@ export class PresetAddViewRenderer {
                 if (this.parentDialog.editingPresetName) {
                     if (enteredName !== this.parentDialog.editingPresetName && nameExists) {
                         nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                        nameErrorMsg.textContent = `⚠️ Preset "${enteredName}" already exists`;
+                        setGlyphLabel(nameErrorMsg, "warning", `Preset "${enteredName}" already exists`, {size:12,after:3});
                         isValid = false;
                     }
                 } else {
                     if (nameExists) {
                         nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                        nameErrorMsg.textContent = `⚠️ Preset "${enteredName}" already exists`;
+                        setGlyphLabel(nameErrorMsg, "warning", `Preset "${enteredName}" already exists`, {size:12,after:3});
                         isValid = false;
                     }
                 }
@@ -456,14 +454,14 @@ export class PresetAddViewRenderer {
             // Check width
             if (!width || width < 64) {
                 widthInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                widthErrorMsg.textContent = '⚠️ Width must be at least 64px';
+                setGlyphLabel(widthErrorMsg, "warning", 'Width must be at least 64px', {size:12,after:3});
                 isValid = false;
             }
             
             // Check height
             if (!height || height < 64) {
                 heightInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                heightErrorMsg.textContent = '⚠️ Height must be at least 64px';
+                setGlyphLabel(heightErrorMsg, "warning", 'Height must be at least 64px', {size:12,after:3});
                 isValid = false;
             }
             
@@ -513,6 +511,7 @@ export class PresetAddViewRenderer {
         const addButton = document.createElement('button');
         addButton.id = 'quick-add-button';
         addButton.textContent = isEditMode ? 'OK' : '+';
+        addButton.setAttribute('aria-label', isEditMode ? 'Save preset' : 'Add preset');
         // Tooltip handled by tooltip_manager
         const buttonFontSize = isEditMode ? '14px' : '20px';
         
@@ -544,6 +543,7 @@ export class PresetAddViewRenderer {
         if (this.parentDialog.editingPresetName) {
             const cancelButton = document.createElement('button');
             cancelButton.textContent = '✕';
+            cancelButton.setAttribute('aria-label', 'Cancel preset edit');
             // Tooltip handled by tooltip_manager
             cancelButton.style.cssText = `
                 padding: 4px 12px;
@@ -620,16 +620,27 @@ export class PresetAddViewRenderer {
     }
 
     /**
-     * Creates a column for one aspect ratio (using unified aspect_ratio_utils method)
-     * @param {string} ratio - Aspect ratio string
-     * @param {Array} presetList - List of presets for this ratio
-     * @returns {HTMLElement} Column element
+     * Build the live preset column, using the shared ratio geometry.
      */
     createRatioColumn(ratio, presetList) {
-        // Use unified method from aspect_ratio_utils with custom preset item renderer
-        return AspectRatioUtils.createPresetColumn(ratio, presetList, {
-            renderPresetItem: (preset) => this.createPresetItemForColumn(preset)
-        });
+        const column = document.createElement('div');
+        column.className = 'resolution-master-aspect-ratio-column';
+        const firstPreset = presetList[0];
+        const icon = document.createElement('div');
+        icon.className = 'resolution-master-aspect-ratio-column-icon';
+        icon.appendChild(AspectRatioUtils.createAspectRatioSilhouette(firstPreset?.width, firstPreset?.height));
+        column.appendChild(icon);
+
+        const title = document.createElement('div');
+        title.className = 'resolution-master-aspect-ratio-column-title';
+        title.textContent = ratio;
+        column.appendChild(title);
+
+        const list = document.createElement('div');
+        list.className = 'resolution-master-aspect-ratio-column-list';
+        for (const preset of presetList) list.appendChild(this.createPresetItemForColumn(preset));
+        column.appendChild(list);
+        return column;
     }
 
     /**

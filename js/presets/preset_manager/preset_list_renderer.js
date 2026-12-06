@@ -49,7 +49,7 @@ export class PresetListRenderer {
         const statsDiv = document.createElement('div');
         statsDiv.className = 'resolution-master-preset-list-stats';
         statsDiv.innerHTML = `
-            📊 <strong>${stats.categories}</strong> categories, 
+            ${glyphMarkup("summary",{size:14,after:3})}<strong>${stats.categories}</strong> categories, 
             <strong>${stats.presets}</strong> custom presets total
         `;
         
@@ -97,7 +97,7 @@ export class PresetListRenderer {
         const emptyState = document.createElement('div');
         emptyState.className = 'resolution-master-preset-list-empty';
         emptyState.innerHTML = `
-            <div class="resolution-master-preset-list-empty-icon">📦</div>
+            <div class="resolution-master-preset-list-empty-icon">${glyphMarkup("empty",{size:48})}</div>
             <div class="resolution-master-preset-list-empty-title">No custom presets yet</div>
             <div class="resolution-master-preset-list-empty-subtitle">Click "Add Preset" to create your first custom preset</div>
         `;
@@ -325,7 +325,7 @@ export class PresetListRenderer {
         editCategoryBtn.addEventListener('click', () => {
             this.parentDialog.currentView = 'add';
             this.parentDialog.selectedCategory = category;
-            this.parentDialog.editingPreset = null;
+
             this.parentDialog.editingPresetName = null;
             this.parentDialog.editingPresetData = null;
             this.parentDialog.renderDialog();
@@ -565,7 +565,7 @@ export class PresetListRenderer {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'resolution-master-preset-list-checkbox';
-        const presetKey = `${category}|${name}`;
+        const presetKey = JSON.stringify([category, name]);
         checkbox.dataset.presetKey = presetKey;
         checkbox.checked = this.parentDialog.selectedPresetsForDeletion.has(presetKey);
         checkbox.addEventListener('click', (e) => {

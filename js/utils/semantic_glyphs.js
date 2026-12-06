@@ -7,7 +7,11 @@ const TEXT = Object.freeze({
     "import": "↓",
     "export": "↑",
     "star": "★",
-    "warning": "⚠︎"
+    "warning": "⚠︎",
+    "success": "✓",
+    "error": "✕",
+    "summary": "≡",
+    "empty": "□"
 });
 const VECTOR = Object.freeze({
     "width": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 5H20V19H4Z M1 12H23 M1 12L4 9 M1 12L4 15 M23 12L20 9 M23 12L20 15\"/></svg>",
@@ -29,7 +33,7 @@ const VECTOR = Object.freeze({
 });
 export const GLYPH_ROLES=Object.freeze([...Object.keys(TEXT),...Object.keys(VECTOR)]);
 export const SVG_GLYPH_ROLES=Object.freeze(Object.keys(VECTOR));
-const SIZES=new Set([12,14,15,16,18,20,24]);
+const SIZES=new Set([12,14,15,16,18,20,24,48]);
 const GAPS=new Set([0,3,4,6]);
 
 /** Closed static markup: no user text or arbitrary HTML is interpolated. */

@@ -1,5 +1,6 @@
 // json_editor_dialog.js - JSON editor using JSONEditor library
 
+import { glyphMarkup, setGlyphLabel } from '../../utils/semantic_glyphs.js';
 import { TooltipManager } from './tooltip_manager.js';
 import { presetManagerTooltips } from '../../config/resolution_master_tooltips.js';
 import { createModuleLogger } from "../../log_system/log_funcs.js";
@@ -104,7 +105,7 @@ export class JSONEditorDialog {
         const validationMsg = document.createElement('div');
         validationMsg.className = 'resolution-master-json-editor-validation';
         validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
-        validationMsg.textContent = '✓ Valid JSON';
+        setGlyphLabel(validationMsg, "success", 'Valid JSON', {after:3});
         
         // Initialize JSONEditor with full functionality
         const options = {
@@ -115,16 +116,16 @@ export class JSONEditorDialog {
             enableTransform: true,
             onError: (err) => {
                 validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
-                validationMsg.textContent = `❌ ${err.toString()}`;
+                setGlyphLabel(validationMsg, "error", `${err.toString()}`, {after:3});
             },
             onChangeText: (jsonText) => {
                 try {
                     JSON.parse(jsonText);
                     validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
-                    validationMsg.textContent = '✓ Valid JSON';
+                    setGlyphLabel(validationMsg, "success", 'Valid JSON', {after:3});
                 } catch (e) {
                     validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
-                    validationMsg.textContent = `❌ ${e.message}`;
+                    setGlyphLabel(validationMsg, "error", `${e.message}`, {after:3});
                 }
             }
         };
@@ -285,7 +286,7 @@ export class JSONEditorDialog {
                     fileName: file.name
                 });
                 validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
-                validationMsg.textContent = '❌ Please drop a .json file';
+                setGlyphLabel(validationMsg, "error", 'Please drop a .json file', {after:3});
                 return;
             }
 
@@ -305,14 +306,14 @@ export class JSONEditorDialog {
                         fileName: file.name,
                         fileSize: file.size
                     });
-                    validationMsg.textContent = `✓ Loaded: ${file.name}`;
+                    setGlyphLabel(validationMsg, "success", `Loaded: ${file.name}`, {after:3});
                 } catch (error) {
                     validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                     log.warn('Invalid JSON file dropped into JSON editor', {
                         fileName: file.name,
                         error: error.message
                     });
-                    validationMsg.textContent = `❌ Invalid JSON in ${file.name}: ${error.message}`;
+                    setGlyphLabel(validationMsg, "error", `Invalid JSON in ${file.name}: ${error.message}`, {after:3});
                 }
             };
             
@@ -321,7 +322,7 @@ export class JSONEditorDialog {
                 log.error('Failed to read dropped JSON file', {
                     fileName: file.name
                 });
-                validationMsg.textContent = `❌ Error reading file: ${file.name}`;
+                setGlyphLabel(validationMsg, "error", `Error reading file: ${file.name}`, {after:3});
             };
             
             reader.readAsText(file);
@@ -363,7 +364,7 @@ export class JSONEditorDialog {
 
         const summary = document.createElement('summary');
         summary.className = 'resolution-master-json-editor-info-summary';
-        summary.innerHTML = '💡 <strong>Direct JSON editing</strong>';
+        summary.innerHTML = glyphMarkup("tip", {after:4}) + '<strong>Direct JSON editing</strong>';
 
         const content = document.createElement('div');
         content.className = 'resolution-master-json-editor-info-content';
@@ -443,7 +444,7 @@ export class JSONEditorDialog {
                 if (success) {
                     validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
                     log.info('JSON editor changes applied');
-                    validationMsg.textContent = '✓ Changes applied successfully!';
+                    setGlyphLabel(validationMsg, "success", 'Changes applied successfully!', {after:3});
                     
                     // Close dialog immediately and refresh main dialog
                     onClose();
@@ -451,14 +452,14 @@ export class JSONEditorDialog {
                 } else {
                     validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                     log.warn('JSON editor import returned false');
-                    validationMsg.textContent = '❌ Failed to apply changes. Check console for details.';
+                    setGlyphLabel(validationMsg, "error", 'Failed to apply changes. Check console for details.', {after:3});
                 }
             } catch (error) {
                 validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                 log.warn('Failed to apply JSON editor changes', {
                     error: error.message
                 });
-                validationMsg.textContent = `❌ Invalid JSON: ${error.message}`;
+                setGlyphLabel(validationMsg, "error", `Invalid JSON: ${error.message}`, {after:3});
             }
         });
         

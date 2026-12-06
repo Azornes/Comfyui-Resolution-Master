@@ -118,7 +118,7 @@
 }
 
 .resolution-master-json-editor-container.drag-over::before {
-    content: '📄 Drop JSON file here';
+    content: 'Drop JSON file here';
     position: absolute;
     top: 50%;
     left: 50%;
