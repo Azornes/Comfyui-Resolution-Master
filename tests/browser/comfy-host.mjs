@@ -67,7 +67,8 @@ try {
         const swap=surface.getByRole("button",{name:"Swap dimensions",exact:true});
         const lock=surface.getByRole("button",{name:"Lock megapixels",exact:true});
         assert.equal(await swap.count(),1);
-        assert.equal(await swap.textContent(),"");
+        assert.equal(await swap.textContent(),"⇄");
+        assert.equal(await swap.locator('[data-rm-glyph="swap"]').getAttribute("aria-hidden"),"true");
         assert.equal(await surface.locator(".rm-format-heading [data-control=swapBtn]").count(),0);
         const metrics=await surface.evaluate(root=>["ratio","size"].map((name,i)=>{
             const value=root.querySelector('[data-value="'+name+'"]');

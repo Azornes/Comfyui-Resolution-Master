@@ -1,13 +1,3 @@
-import { mock } from "node:test";
-
-// Mock the icon_utils.js module to prevent it from importing scripts/app.js
-mock.module("../../js/utils/icon_utils.js", {
-    namedExports: {
-        loadIcons: () => {},
-        getIconHtml: () => ""
-    }
-});
-
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -130,13 +120,12 @@ test("AspectRatioUtils.createDefaultPresetItem safely renders preset name as tex
         width: 1024,
         height: 1024,
         isCustom: true
-    }, {
-        customPresetIcon: { src: "icon.svg" }
     });
 
     const nameDiv = item.children[0];
     assert.equal(nameDiv.textContent, maliciousName);
     assert.equal(nameDiv.children.length, 1);
-    assert.equal(nameDiv.children[0].tagName, "img");
+    assert.equal(nameDiv.children[0].tagName, "span");
+    assert.match(nameDiv.children[0].innerHTML,/data-rm-glyph="custom"/);
     assert.equal(nameDiv.children[0].className, "resolution-master-aspect-ratio-preset-custom-icon");
 });

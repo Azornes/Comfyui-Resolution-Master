@@ -1,6 +1,6 @@
 // searchable_dropdown.js - A searchable dropdown component for better UX with large lists
 import { createModuleLogger } from "../log_system/log_funcs.js";
-import { loadIcons, getIconHtml } from "../utils/icon_utils.js";
+import { glyphMarkup } from "../utils/semantic_glyphs.js";
 import { createModalWrapper, createViewModeToggleBar } from "../utils/dialog_helper.js";
 
 const log = createModuleLogger('searchable_dropdown');
@@ -24,11 +24,6 @@ export class SearchableDropdown {
         this.DEFAULT_MAX_HEIGHT = 300; // Default max-height of itemsContainer
         this.EXPANDED_BOTTOM_MARGIN = 0; // Bottom margin when expanded
         
-        // Load custom preset icon
-        this.customPresetIcon = null;
-        const icons = {};
-        loadIcons(icons);
-        this.customPresetIcon = icons.customPreset;
     }
 
     /**
@@ -223,9 +218,7 @@ export class SearchableDropdown {
             const itemElement = document.createElement('div');
             itemElement.className = 'resolution-master-searchable-dropdown-item';
 
-            // Add custom preset indicator (SVG icon) if this is a custom preset - on the RIGHT side
-            const customIndicator = isCustom && this.customPresetIcon ? 
-                getIconHtml(this.customPresetIcon,"",14,"margin-left:6px;vertical-align:middle;") : '';
+            const customIndicator = isCustom ? glyphMarkup("custom",{before:6}) : '';
 
             // Highlight matching text
             if (searchTerm) {

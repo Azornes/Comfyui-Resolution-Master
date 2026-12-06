@@ -50,7 +50,8 @@ try {
    const swap=control("swapBtn"),lock=control("megapixelLockBtn");
    assert.equal(await swap.count(),1);
    assert.equal(await root.locator(".rm-format-heading [data-control=swapBtn]").count(),0);
-   assert.equal(await swap.textContent(),"");
+   assert.equal(await swap.textContent(),"⇄");
+        assert.equal(await swap.locator('[data-rm-glyph="swap"]').getAttribute("aria-hidden"),"true");
    assert.equal(await swap.getAttribute("aria-label"),"Swap dimensions");
    assert.ok(await swap.getAttribute("title"));
    const result=await root.evaluate(el=>{

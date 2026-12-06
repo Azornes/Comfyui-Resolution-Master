@@ -1,6 +1,5 @@
 // rename_dialog_manager.js - Rename dialogs for categories and presets
 
-import { getIconHtml } from "../../utils/icon_utils.js";
 import { createModalWrapper } from "../../utils/dialog_helper.js";
 
 /**

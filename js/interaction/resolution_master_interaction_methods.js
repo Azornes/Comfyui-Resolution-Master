@@ -3,7 +3,7 @@ import { mpFromPosition } from "../canvas/format_model.js";
 import { editDimensions } from "../canvas/reference_dimensions.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
-import { inlineSvgIcons } from "../utils/icon_utils.js";
+import { glyphMarkup } from "../utils/semantic_glyphs.js";
 import { roundSliderValue } from "../utils/slider_precision.js";
 
 const log = createModuleLogger('resolution_master_interaction_methods');
@@ -114,7 +114,7 @@ export const interactionMethods = {
 
                 <section>
                     <div style="display:grid; grid-template-columns:26px minmax(0, 1fr); align-items:center; column-gap:10px; color:inherit;">
-                        <span style="display:flex; align-items:center; justify-content:center; width:26px; color:inherit;">${inlineSvgIcons.tip}</span>
+                        <span style="display:flex; align-items:center; justify-content:center; width:26px; color:inherit;">${glyphMarkup("tip",{size:24})}</span>
                         <div style="font-size:24px; line-height:1.2; font-weight:800; color:inherit;">Tip</div>
                     </div>
                     <div style="margin:13px 0 0 36px; color:var(--muted-foreground,var(--descrip-text,#999)); font-size:18px; line-height:1.45;">Click most numeric values to enter a custom value.</div>
@@ -122,11 +122,11 @@ export const interactionMethods = {
             </div>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; padding:20px 40px 24px; border-top:1px solid var(--border,var(--border-color,#666));">
                 <div style="display:flex; align-items:center; gap:14px; min-width:0; color:var(--muted-foreground,var(--descrip-text,#999)); font-size:18px; line-height:1.4;">
-                    <span style="display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:50%; color:var(--warning,var(--input-text,#ddd)); background:var(--input,var(--comfy-input-bg,#222)); border:1px solid var(--border,var(--border-color,#666));">${inlineSvgIcons.star}</span>
+                    <span style="display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:50%; color:var(--warning,var(--input-text,#ddd)); background:var(--input,var(--comfy-input-bg,#222)); border:1px solid var(--border,var(--border-color,#666));">${glyphMarkup("star",{size:18})}</span>
                     <span>If this node helps you, please consider <span style="color:inherit; font-weight:700;">starring</span> the repository.</span>
                 </div>
                 <a href="https://github.com/Azornes/Comfyui-Resolution-Master" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:44px; padding:0 18px; border:1px solid var(--border,var(--border-color,#666)); border-radius:7px; color:inherit; background:var(--input,var(--comfy-input-bg,#222)); text-decoration:none; font-size:18px; white-space:nowrap;">
-                    <span style="color:inherit;">${inlineSvgIcons.github}</span>
+                    <span style="color:inherit;">${glyphMarkup("github",{size:18})}</span>
                     <span>Go to GitHub</span>
                 </a>
             </div>

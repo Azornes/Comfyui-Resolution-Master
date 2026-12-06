@@ -9,7 +9,7 @@ import "../../styles/stylesheet_loader.js";
 import { createModuleLogger } from "../../log_system/log_funcs.js";
 import { SearchableDropdown } from "../../components/searchable_dropdown.js";
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
-import { loadIcons, getIconHtml } from "../../utils/icon_utils.js";
+import { setGlyphLabel } from "../../utils/semantic_glyphs.js";
 import { presetManagerTooltips } from "../../config/resolution_master_tooltips.js";
 import { PresetUIComponents } from './preset_ui_components.js';
 import { DragDropHandler } from './drag_drop_handler.js';
@@ -57,21 +57,6 @@ export class PresetManagerDialog {
         // searchable_dropdown instance
         this.searchableDropdown = new SearchableDropdown();
         
-        // Icons container
-        const iconContainer = {};
-        
-        loadIcons(iconContainer);
-
-        
-        // Assign icons to properties with correct names
-        this.deleteIcon = iconContainer.delete;
-        this.importIcon = iconContainer.import;
-        this.exportIcon = iconContainer.export;
-        this.editIcon = iconContainer.edit;
-        this.customPresetIcon = iconContainer.customPreset;
-        this.dragAndDuplicateIcon = iconContainer.dragAndDuplicate;
-        this.addPlusIcon = iconContainer.add_plus;
-        this.settingsIcon = iconContainer.settings;
         
         // Initialize helper modules
         this.uiComponents = new PresetUIComponents(this);
@@ -170,8 +155,7 @@ export class PresetManagerDialog {
 
         const title = document.createElement('div');
         title.className = 'resolution-master-preset-manager-title';
-        const settingsIconHtml = getIconHtml(this.settingsIcon, '⚙', 24, 'vertical-align: middle; margin-right: 6px;');
-        title.innerHTML = settingsIconHtml + ' Custom Presets Manager';
+        setGlyphLabel(title,"settings"," Custom Presets Manager",{size:24,after:6});
 
         const closeBtn = document.createElement('button');
         closeBtn.className = 'resolution-master-preset-manager-close-btn';
@@ -213,22 +197,22 @@ export class PresetManagerDialog {
         leftButtons.className = 'resolution-master-preset-manager-footer-left';
 
         if (this.currentView === 'list') {
-            const addPlusIconHtml = getIconHtml(this.addPlusIcon, '➕', 18, 'vertical-align: middle; margin-right: 4px;');
-            const addBtn = PresetUIComponents.createFooterButton(addPlusIconHtml + ' Add Preset', 'primary', () => {
+            const addBtn = PresetUIComponents.createFooterButton("Add Preset", 'primary', () => {
                 this.currentView = 'add';
                 this.editingPreset = null;
                 this.renderDialog();
             });
+            setGlyphLabel(addBtn,"add"," Add Preset",{size:18,after:4});
             addBtn.id = 'add-preset-btn';
             leftButtons.appendChild(addBtn);
 
             // Delete selected button (only shown when there are selected items)
             const selectedCount = this.selectedPresetsForDeletion.size;
-            const deleteIconHtml = this.deleteIcon ? getIconHtml(this.deleteIcon,"",14,"vertical-align:middle;margin-right:4px;") : '🗑️ ';
             const btnText = selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Delete Selected';
-            const deleteSelectedBtn = PresetUIComponents.createFooterButton(deleteIconHtml + btnText, 'secondary', () => {
+            const deleteSelectedBtn = PresetUIComponents.createFooterButton(btnText, 'secondary', () => {
                 this.deleteSelectedPresets();
             });
+            setGlyphLabel(deleteSelectedBtn,"delete",btnText,{after:4});
             deleteSelectedBtn.id = 'delete-selected-btn';
             
             // Apply danger styling when items are selected
@@ -259,17 +243,17 @@ export class PresetManagerDialog {
             
             leftButtons.appendChild(deleteSelectedBtn);
 
-            const importIconHtml = getIconHtml(this.importIcon, '📥', 18, 'vertical-align: middle; margin-right: 4px;');
-            const importBtn = PresetUIComponents.createFooterButton(importIconHtml + ' Import', 'secondary', () => {
+            const importBtn = PresetUIComponents.createFooterButton("Import", 'secondary', () => {
                 this.importPresets();
             });
+            setGlyphLabel(importBtn,"import"," Import",{size:18,after:4});
             importBtn.id = 'import-btn';
             leftButtons.appendChild(importBtn);
 
-            const exportIconHtml = getIconHtml(this.exportIcon, '📤', 18, 'vertical-align: middle; margin-right: 4px;');
-            const exportBtn = PresetUIComponents.createFooterButton(exportIconHtml + ' Export', 'secondary', () => {
+            const exportBtn = PresetUIComponents.createFooterButton("Export", 'secondary', () => {
                 this.exportPresets();
             });
+            setGlyphLabel(exportBtn,"export"," Export",{size:18,after:4});
             exportBtn.id = 'export-btn';
             leftButtons.appendChild(exportBtn);
 
@@ -749,9 +733,8 @@ export class PresetManagerDialog {
         if (!deleteBtn) return;
 
         const selectedCount = this.selectedPresetsForDeletion.size;
-        const deleteIconHtml = this.deleteIcon ? getIconHtml(this.deleteIcon,"",14,"vertical-align:middle;margin-right:4px;") : '🗑️ ';
         const btnText = selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Delete Selected';
-        deleteBtn.innerHTML = deleteIconHtml + btnText;
+        setGlyphLabel(deleteBtn,"delete",btnText,{after:4});
         deleteBtn.disabled = selectedCount === 0;
         deleteBtn.style.background = selectedCount > 0 ? 'var(--destructive, var(--error-text, #f55))' : 'var(--border, var(--border-color, #666))';
         deleteBtn.style.color = selectedCount > 0 ? 'var(--foreground, var(--input-text, #ddd))' : 'var(--muted-foreground, var(--descrip-text, #999))';
