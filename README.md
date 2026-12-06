@@ -18,17 +18,7 @@
   <img src="https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Ko-Fi"></a>
 </p>
 
-<p align="center">
-  <strong>🔹 <a href="https://github.com/Azornes/Comfyui-Resolution-Master/tree/main?tab=readme-ov-file#-installation">Quick Start</a></strong>
-  &nbsp; | &nbsp;
-  <strong>⚠️ <a href="https://github.com/Azornes/Comfyui-Resolution-Master/tree/main?tab=readme-ov-file#%EF%B8%8F-known-issues--compatibility">Known Issues</a></strong>
-</p>
-
-
-
-https://github.com/user-attachments/assets/f9b51c0f-677c-410e-8980-3f75bb4f8032
-
-https://github.com/user-attachments/assets/f15ea0c2-0a65-4578-b2c7-db812bf4020c
+[Quick Start](#installation) · [Known Issues / Compatibility](#known-issues--compatibility)
 
 ---
 
@@ -97,7 +87,7 @@ saved workflows working.
 
 ---
 
-## 🚀 Installation
+## Installation
 
 ### Install via ComfyUI-Manager
 1. Search `Comfyui-Resolution-Master` in ComfyUI-Manager to install the published upstream node. To test this fork, use the manual installation below.
@@ -132,9 +122,9 @@ If you want to resize an input image using Resolution Master:
 1. **Load Image**: Add a "Load Image" node and connect your image.
 2. **Connect to Resolution Master**: Link the image output to the input of Resolution Master.
 3. **Configure Resolution Master**:
-   - Enable **Auto-Detect** toggle to read input image dimensions.
+   - Enable **Detect connected image** toggle to read input image dimensions.
    - Select a preset or set target resolution/aspect ratio.
-   - Use **Auto-Fit** or **Auto-Resize** for automatic adaptation.
+   - Enable the desired automatic actions in Automation (see [Automation](#automation--detection-and-model-rules)).
 4. **Resize Image**: Connect Resolution Master's `width` and `height` outputs to a "Resize Image" node's width/height inputs.
 5. **Connect Image**: Link the original image from "Load Image" to the "Resize Image" node's image input.
 6. **Output**: The resized image will match your target specifications.
@@ -168,41 +158,34 @@ New nodes open in **Compact** mode by default. Use **Compact** above the aspect 
 - Choose model profile, exact-size preset and base alignment (Auto uses the latent divisor: 8 or 16 pixels). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the metrics; latent type remains editable above the aspect editor.
 - Ratio lock for numeric width/height edits is separate from MP lock; the menu retains snap, preset manager and help.
 
-### Scaling – output factor
-- Each of the **Multiplier**, **Target resolution (16:9 equivalent)** and **Target megapixels** rows has an **Apply** button that immediately changes the base dimensions.
-- **Prioritize Ratio Checkbox**: Preserves the current aspect ratio as the top priority when applying scaling. The final dimensions may be slightly above or below the selected scale, p-value, or megapixel target.
-- **Prioritize alignment** checkbox: Rounds scaled width and height to multiples of the selected Snap step. Works with manual scale, p-resolution, megapixels, and auto-resize. When both priority checkboxes are enabled, the closest size preserving the exact aspect ratio and Snap divisibility is used. This may differ substantially from the scaling target for unusual aspect ratios. Disabled by default.
-- **Radio buttons** select which scaling mode affects the `rescale_factor` output; the corresponding Apply button changes base dimensions immediately. The 16:9 pixel-equivalent resolution target preserves the existing area-based calculation; it is not a short-edge target.
+### Scaling and output factor
+
+The radio buttons select the **downstream `rescale_factor`**, not a change to the current base dimensions. The factor expresses scaling intent, not the ratio between the connected image and the current base size.
+
+- **Multiplier**: direct factor (default slider range 0.1–4.0).
+- **Target resolution (16:9 equivalent)**: calculate the factor from the area of a 16:9 image of the selected height; this is not a short-edge target.
+- **Target megapixels**: calculate the factor from the requested pixel count (default slider range 0.1–30 MP).
+
+Each row previews the resulting size and has an **Apply** button. Apply requests a backend calculation for that row and updates the base dimensions only when a current, valid result is accepted; a failed or superseded request does not apply the result. The selected downstream mode remains separate.
+
+**Prioritize ratio** preserves the exact integer aspect ratio; **Prioritize alignment** requires both dimensions to be divisible by the selected Snap step. Both are off by default. With alignment only, independent rounding can change the aspect ratio (1000×600 at 0.5× with 64px snap becomes 512×320). With ratio priority, especially when both constraints are enabled, the nearest valid dimensions can differ substantially from the target (1001×1000 at 0.1× with exact ratio alone remains 1001×1000).
+
+The **Snap** dropdown (also available from the workspace menu) offers 1, 8, 16, 32, 64, 128, 256, 512 and 1024 px, the current step, and **Custom…**. **Apply snap now** requests a calculation that rounds the base dimensions to the selected step, with a minimum of one step per axis. This step is independent of base alignment.
+
+For example, with automatic resizing and other automatic rules disabled, detecting a 512×512 image with the resolution radio set to 1080p gives a factor of about 2.81×. A 1024×1024 image gives about 1.41×. The resolution target stays unchanged; the factor is recalculated from the new base size. Manual mode retains its selected multiplier when the base changes.
 
 ### Automation – Detection and model rules
-- **Auto-detect Toggle**: ON/OFF switch for automatic dimension detection from connected images
-  - Monitors input connection every second
-  - Updates dimensions when new image is detected
-  - Shows the detected source status and dimensions when available
-- Auto-Detect buttons can be clicked manually. The checkbox beside each button enables that same action automatically for newly detected images.
-- **Fit to preset**: Finds the best matching preset for current dimensions
-  - Analyzes both aspect ratio and total pixels
-  - Checks both normal and flipped orientations
-  - Applies category-specific scaling when automatic Apply model rules is enabled
-- **Fit Checkbox**: Automatically run Fit when dimensions change
-  - Located next to the Fit button
-  - Only active when category is selected and image detected
-- **Resize using scaling**: Applies scaling based on the selected mode (Manual/Resolution/Megapixels)
-  - Integrates with active scaling mode from Scaling section
-  - Maintains manual scale value without reset to 1.0x
-- **Resize Checkbox**: Automatically apply scaling when new image is detected
-  - Works in sequence after Auto-fit (if enabled)
-  - Applies chosen scaling mode to detected dimensions
-- **Snap to alignment**: Snaps current dimensions to the configured snap value
-  - Uses the same snap logic as Apply snap now in the menu
-  - Prevents dimensions from snapping down to 0; small dimensions snap up to at least one snap step
-- **Snap Checkbox**: Automatically snap dimensions after Resize when a new image is detected
-  - Runs in sequence after Auto-Fit and Auto-Resize
-  - Useful for keeping detected or resized dimensions aligned to model-friendly multiples
-- **Detected dimensions**: Click the detected-size control to apply the detected image's original dimensions
-- **Apply model rules**: Applies model-specific calculations to current dimensions
-- **Calc Checkbox**: Automatically applies model-specific optimizations after Fit, Resize, and Snap
-- **Model info** in the menu shows or hides model information without changing Auto-Calc behavior.
+
+Enable **Detect connected image** to read connected source dimensions (source watchers and a one-second fallback poll). The detected-size control applies available detected dimensions directly. The status shows source availability and dimensions when known.
+
+Use the **Run now** buttons for the current dimensions. The adjacent **Automatic** checkboxes configure which actions run for newly detected dimensions, in this order:
+
+1. **Fit to preset** — find the closest active preset for the selected category using ratio and pixel count, including flipped orientations. **Smart fit** in the menu instead targets the closest preset aspect ratio while keeping the size near the current resolution, subject to the selected rules.
+2. **Resize using scaling** — apply the selected scaling mode and its priority settings.
+3. **Snap to alignment** — use the configured Snap step.
+4. **Apply model rules** — apply the selected model/category constraints.
+
+Fit and model-rule controls require a selected category, not an already detected image; automatic detection can be configured before it is enabled. Automation replaces the base dimensions and establishes a new MP budget. **Model info** in the menu shows the selected profile information without toggling automatic calculation.
 
 ---
 
@@ -215,10 +198,8 @@ You can customize various parameters by accessing the node's Properties panel in
 - `canvas_dots`: show or hide normalized editor dots.
 - Older canvas pixel coordinate range, step and snap properties are retained for workflow compatibility; the format editor ignores them.
 
-### Action Sliders Range
-- **`action_slider_snap_min`**: Minimum value for snap slider (default: 16)
-- **`action_slider_snap_max`**: Maximum value for snap slider (default: 256)
-- **`action_slider_snap_step`**: Step increment for snap slider (default: 16)
+### Legacy snap properties
+- `action_slider_snap_min`, `action_slider_snap_max`, `action_slider_snap_step` are retained legacy properties (defaults 16, 256, 16). They do not define the current Snap dropdown; see [Scaling and output factor](#scaling-and-output-factor).
 
 ### Scaling Sliders Range
 - **`scaling_slider_min`**: Minimum manual scale factor (default: 0.1)
@@ -233,15 +214,11 @@ You can customize various parameters by accessing the node's Properties panel in
   - Toggle it with the Compact/Expand button above the aspect editor.
 - The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. These flags are no longer created for new nodes; old workflows retain their serialized values. The Compact view uses a content-fit height. Expanding restores the previously requested expanded node height (at least the content minimum); native ComfyUI owns rendered bounds.
 
-### Example: High-resolution workflow
-Choose the desired aspect ratio and a target up to 30 MP. For an exact larger size, edit the width and height directly or select an exact-size preset. High resolutions can require substantial VRAM; the node does not guarantee model support.
-
 ### Working with Presets
 
-1. **Select a Category**: Choose from the dropdown (e.g., "SDXL", "Social Media")
-2. **Choose a Preset**: Select specific aspect ratio or resolution
-3. Optionally enable automatic **Apply model rules** in the Automation tab to use model-specific constraints.
-4. Selecting an exact-size preset applies it, including model rules when enabled.
+In the Resolution tab, select the model profile/category. If model-specific rules should apply on preset selection, enable the automatic **Apply model rules** checkbox in Automation before choosing the exact-size preset. Otherwise choose the preset directly; hidden presets are excluded.
+
+The base MP target is limited to 30 MP. Larger exact sizes can be entered through width/height or exact-size presets, up to 32768 pixels per axis. This does not guarantee model support or sufficient VRAM.
 
 ---
 
@@ -326,9 +303,7 @@ Advanced users can directly edit the preset configuration as JSON:
 - **Real-time Validation**: Instant feedback on JSON syntax errors
 - **Drag & Drop**: Drop .json files directly into the editor to load them
 - **Full Editing**: Add, remove, or modify categories and presets
-- **Import/Export**: 
-  - Apply changes to replace current configuration
-  - Export current configuration as JSON file
+- **Apply Changes** replaces the preset configuration; use **Cancel** to discard edits. Export and file import are available in the Preset Manager (see [Import/Export Presets](#importexport-presets)).
 - **All Features Available**: Sort, transform, search, and more
 
 **Access**: Click **"{ } Edit JSON"** button in Preset Manager footer
@@ -392,35 +367,6 @@ Advanced users can directly edit the preset configuration as JSON:
 7. **Visual Validation**: Watch the preview shape when creating presets to verify aspect ratio
 8. **Drag to Organize**: Quickly reorder presets and categories with drag & drop
 
-### Scaling Workflow
-
-The node provides three scaling methods that work together:
-
-1. **Set Base Resolution**: Use presets or manual input
-2. **Choose Scaling Method**:
-   - Manual: Direct multiplier
-   - Resolution: Target specific output resolution
-   - Megapixels: Target specific pixel count
-3. **Apply Scale**: Updates dimensions while maintaining aspect ratio
-   - Enable **Prioritize Ratio** when exact aspect ratio should matter more than hitting the scale target exactly. For example, a 3.0 MP target may resolve to 2.99 MP or 3.01 MP if that is the closest exact-ratio result.
-4. **Use Rescale Factor**: Connect to upscaling nodes in your workflow
-
-### Snap Functionality
-
-- **Apply snap now**: Rounds dimensions to nearest grid value
-- **Adjustable Grid**: 16px to 256px increments (adjustable via slider)
-- Model rules can further constrain snapped dimensions when enabled.
-- **Format drag**: Changes only the requested aspect ratio; Shift snaps to a preset. Base alignment is independent of this Snap setting.
-
-### Auto-Detect Automation Order
-
-The detailed controls are described in **Understanding the Controls > Automation**. When multiple Auto-Detect checkboxes are enabled, actions run in this order:
-
-1. **Fit**: Match the detected size to the closest preset.
-2. **Resize**: Apply the active scaling mode.
-3. **Snap**: Round dimensions to the configured snap value.
-4. **Calc**: Apply model-specific constraints.
-
 ---
 
 ## Output Values
@@ -437,88 +383,14 @@ The detailed controls are described in **Understanding the Controls > Automation
   - Connect to nodes that support batch processing
 - **latent** (LATENT): Generated empty latent tensor ready for sampling
   - Automatically created based on width, height, batch_size, and latent_type
-  - `latent_4x8`: `[batch_size, 4, height/8, width/8]` for SD/SDXL/Flux-style latents
-  - `latent_128x16`: `[batch_size, 128, height/16, width/16]` for Flux.2-style latents
+  - `latent_4x8`: `[batch_size, 4, floor(height/8), floor(width/8)]` for SD/SDXL-style latents
+  - `latent_128x16`: `[batch_size, 128, floor(height/16), floor(width/16)]` for Flux.2-style latents
   - Connect directly to KSampler or other sampling nodes
   - Eliminates the need for a separate "Empty Latent Image" node
 
 Width, height, output multiplier and batch size are shown in the workspace metrics.
 
-### Rescale Factor Modes
-
-The rescale factor adapts based on your selection (choose via radio buttons):
-- **Manual Mode**: Uses the manual scale slider value (adjustable 0.1x to 4.0x)
-- **Resolution Mode**: Calculates factor to reach target resolution (p-value based)
-- **Megapixels Mode**: Calculates factor to reach target pixel count (0.1 to 30 MP (default slider range))
-
-Each scaling row shows:
-- Apply button for immediate application
-- Adjustment method (slider/dropdown)
-- Calculated scale factor
-- Preview of resulting dimensions
-- Radio button to set as active rescale mode
-
-When **Prioritize Ratio** is enabled, the preview and applied dimensions use the closest exact aspect-ratio match. This can make the final output slightly different from the selected 1.1x, p-value, or MP target.
-
----
-
-## 🔧 Understanding rescale_factor Behavior
-
-**Important**: The `rescale_factor` output is **not** a simple "scale from input" value. It's a **workflow control parameter** designed for professional ComfyUI pipelines.
-
-### How rescale_factor Actually Works
-
-The `rescale_factor` represents your **scaling intent** for downstream nodes (like upscalers), not the relationship between input and current resolution.
-
-#### Key Concepts:
-
-1. **Base Resolution**: The current width/height values (set manually, via presets, or auto-detected)
-2. **Scaling Intent**: What you want to achieve (manual scale, target resolution, or target megapixels)
-3. **rescale_factor**: The calculated multiplier to achieve your scaling intent
-
-#### Three Scaling Modes Control rescale_factor:
-
-- **Manual Mode**: Uses the manual scale slider value (0.1x to 4.0x)
-- **Resolution Mode**: Calculates factor to reach target resolution (p-value based)
-- **Megapixels Mode**: Calculates factor to reach target pixel count (0.1 to 30 MP (default slider range))
-
-### Common Misconceptions
-
-❌ **Wrong**: "rescale_factor should reset to 1.0 when I connect a new image"
-✅ **Correct**: rescale_factor maintains your scaling intent regardless of input changes
-
-❌ **Wrong**: "rescale_factor should show the ratio between input and current resolution"
-✅ **Correct**: rescale_factor shows the multiplier needed to achieve your target scaling
-
-### Practical Example
-
-```
-Workflow Setup:
-1. Connect 512×512 image → auto-detect sets base resolution to 512×512
-2. Set resolution target to 1080p → rescale_factor calculates ~2.81x
-3. Connect different 1024×1024 image → base resolution updates to 1024×1024
-4. rescale_factor recalculates to ~1.41x (to still reach 1080p target)
-```
-
-**Why this happens**: Your scaling intent (reach 1080p) remains constant, but the required multiplier changes based on the new input resolution.
-
-### Auto-Detect + Scaling Workflow
-
-When using auto-detect with scaling:
-
-1. **Auto-detect updates base resolution** from connected images
-2. **Auto-Fit can match the detected size** to the closest preset when enabled
-3. **Auto-Resize can apply the active scaling mode** (manual/resolution/megapixel)
-4. **Auto-Snap can round the result** to the configured snap value when enabled
-5. **Auto-Calc can apply model-specific constraints** when enabled
-6. **rescale_factor recalculates** to maintain your scaling intent
-7. **Format editor drag operations** update base resolution but preserve scaling intent
-
-This design allows **resolution-independent workflows** where you can swap input images without breaking your scaling logic.
-
-### Format editor behavior
-
-The format frame does not encode absolute pixel dimensions. MP lock preserves the requested area during aspect changes; unlocked mode preserves the requested long edge where possible. Exact edits, presets and automation establish a new budget. The rescale factor always reflects the separate scaling intent.
+For mode selection, previews, constraints and examples of downstream scaling intent, see [Scaling and output factor](#scaling-and-output-factor).
 
 ---
 
@@ -530,8 +402,8 @@ Choose Auto base alignment for latent-compatible dimensions (8 or 16 px), or cho
 
 ### Example 2: SDXL Portrait Generation
 1. Select "SDXL" category
-2. Choose "3:4 Portrait (768×1024)"
-3. Enable automatic Apply model rules in the Automation tab for SDXL optimization
+2. Enable automatic **Apply model rules** in Automation if desired.
+3. Choose "3:4 Portrait (768×1024)" in Resolution.
 4. Connect to your SDXL workflow
 
 ### Example 3: Social Media Content
@@ -543,7 +415,7 @@ Choose Auto base alignment for latent-compatible dimensions (8 or 16 px), or cho
 ### Example 4: Flux Model Generation
 1. Select "Flux" category
 2. Enable automatic Apply model rules in the Automation tab for automatic constraints
-3. Choose any preset - dimensions auto-adjust to Flux requirements
+3. Choose an active exact-size preset; enabled model rules are requested before dimensions are applied.
 4. Node enforces 32px increments and 4MP limit
 
 ---
@@ -556,13 +428,9 @@ Choose Auto base alignment for latent-compatible dimensions (8 or 16 px), or cho
 4. **Monitor Info Messages**: Pay attention to mode-specific recommendations
 5. **Leverage Rescale Factor**: Connect to upscaling nodes for resolution-independent workflows
 
-### Working with High Resolutions (Above 2K)
-
-The format frame is resolution-independent. The base target supports 0.1–30 MP; explicit width/height edits and exact presets retain the existing per-axis maximum of 32768 pixels. These limits do not imply that a specific model or device can generate images at that size. Legacy canvas coordinate properties are ignored.
-
 ---
 
-## ⚠️ Known Issues / Compatibility
+## Known Issues / Compatibility
 
 #### Conflict with comfyui-mixlab-nodes
 
@@ -582,15 +450,15 @@ For older installations with rendering or interaction problems, disable Vue Node
 - Mark the PR ready for review only when its changes and review are complete. Ready, reopen and subsequent commits select tests from the entire merge-candidate diff: known documentation/metadata only uses scope and gate; frontend/browser changes run JavaScript, browser and real-host tests; backend changes run Python and real-host tests; unit-test-only changes run their own suite. Workflow, packaging and unknown changes run all suites. Mixed changes combine selections.
 - Before retargeting a PR, convert it to draft; update it against the intended current base, then mark it ready again. If the base advances, update the branch and require a new check on the resulting candidate. Title and description edits do not trigger or cancel CI. Before every merge verify the current base, head, tested merge candidate/tree and the latest Ready-run `merge-gate` conclusion is **success** with all selected jobs successful. Never accept skipped, stale, pending, cancelled or failed checks; correct failures and recheck. Merge only with owner approval.
 - In GitHub branch rules for `main`, require a pull request, the `merge-gate` status check from GitHub Actions, an up-to-date branch, and no bypass (including administrators). Until these settings are active, enforce the same checks explicitly; the workflow alone cannot block merges. See [required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
-- Ordinary pushes to main do not duplicate regression tests. Run **Resolution Master regression checks** manually for full-suite verification when needed; its result is named `manual-regression-result` and cannot substitute for the PR gate. Release and registry publishing remain separate. The README badges link to the original Azornes project; this fork does not maintain independent clone/download statistics.
-- Keep one authoritative description of each current contract. Remove obsolete code, assets, tests and docs with their exclusive consumers; verify dynamic and serialized consumers before deletion. Comments should explain constraints, units, lifecycle, concurrency, security, and non-obvious host behavior rather than restating the code. Keep attribution and required compatibility paths.
+- Ordinary pushes to main do not duplicate regression tests. Run **Resolution Master regression checks** manually for full-suite verification when needed; its result is named `manual-regression-result` and cannot substitute for the PR gate. Release and registry publishing remain separate. The upstream registry, statistics and sponsorship badges refer to the original Azornes project; this fork does not maintain independent clone/download statistics.
+- Keep one authoritative description of each current contract. Remove obsolete code, assets, tests and docs with their exclusive consumers; verify dynamic and serialized consumers before deletion. Comments should explain constraints, units, lifecycle, concurrency, security, and non-obvious host behavior rather than restating the code. Keep attribution and required compatibility paths. For bundled software, check copied and embedded sources as well as package dependencies.
 - The first-party interface uses native DOM/CSS and monochrome semantic glyphs, with deliberate vector exceptions in [semantic_glyphs.js](js/utils/semantic_glyphs.js). Preserve host rendering, focus, accessibility, theme and zoom; vendor JSONEditor rendering is a separate boundary. Keep real-host and negative-control assertions intact.
 
 ---
 
 ## 📜 License
 
-The first-party project is licensed under the [MIT License](LICENSE). The bundled [JSONEditor 10.4.2](https://github.com/josdejong/jsoneditor/tree/c7b52f59e5c1d710e6f36c6af48cfd4ad2e62507) by Jos de Jong is distributed under Apache-2.0; see its [LICENSE](js/lib/JSONEditor-LICENSE.txt) and [NOTICE](js/lib/JSONEditor-NOTICE.txt), together with the [third-party notices](js/lib/JSONEditor-THIRD-PARTY-NOTICES.txt) for its runtime dependencies.
+The first-party project is licensed under the [MIT License](LICENSE). The bundled [JSONEditor 10.4.2](https://github.com/josdejong/jsoneditor/tree/c7b52f59e5c1d710e6f36c6af48cfd4ad2e62507) by Jos de Jong is distributed under Apache-2.0; see its [LICENSE](js/lib/JSONEditor-LICENSE.txt) and [NOTICE](js/lib/JSONEditor-NOTICE.txt), together with the [third-party notices](js/lib/JSONEditor-THIRD-PARTY-NOTICES.txt) for its runtime dependencies and incorporated source code.
 
 ---
 

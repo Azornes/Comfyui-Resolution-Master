@@ -2,7 +2,7 @@
 
 Status: ACTIVE — RCR-M05 REVIEW.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: independent RCR-M05-R01 review of the implementation in draft [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20), based on verified integration of [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19). Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, and PR #19 for test cleanup and remaining toolchain diagnostics.
+Current step: independent correction review of RCR-M05-R01 findings after owner-authorized A01–A03 corrections in draft [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20), based on verified integration of [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19). Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, and PR #19 for test cleanup and remaining toolchain diagnostics.
 
 ## RCR-G01 — Goal
 

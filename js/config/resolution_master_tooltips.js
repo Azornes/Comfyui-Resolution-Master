@@ -68,7 +68,7 @@ export const presetManagerTooltips = {
     // Footer buttons
     'add-preset-btn': 'Add a custom resolution preset.',
     'delete-selected-btn': 'Delete the selected custom presets. Use Shift+Click to select a range.',
-    'import-btn': 'Import presets from a JSON file and merge them with your current presets.',
+    'import-btn': 'Merge presets from a JSON file; if stored data is damaged, confirm an explicit replacement instead.',
     'export-btn': 'Export your custom presets and hidden built-in presets to a JSON file.',
     'edit-json-btn': 'Edit the full preset configuration as JSON.',
     'back-btn': 'Return to the preset list.',
