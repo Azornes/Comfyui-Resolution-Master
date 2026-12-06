@@ -133,50 +133,6 @@
     z-index: 1000;
 }
 
-/* Line Numbers */
-.resolution-master-json-editor-line-numbers {
-    padding: var(--spacing-12) var(--spacing-8) var(--spacing-12) var(--spacing-4);
-    background: var(--rm-color-bg-dark-4);
-    color: var(--rm-color-gray-600);
-    font-family: var(--font-mono, monospace);
-    font-size: var(--font-base);
-    line-height: var(--line-height-normal);
-    text-align: right;
-    user-select: none;
-    border-right: 1px solid var(--rm-color-gray-900);
-    overflow: hidden;
-    min-width: 50px;
-}
-
-.resolution-master-json-editor-line-number {
-    height: var(--line-height-editor);
-}
-
-/* Editor Wrapper */
-.resolution-master-json-editor-wrapper {
-    flex: 1;
-    overflow: auto;
-    position: relative;
-}
-
-/* Code Editor */
-.resolution-master-json-editor-pre {
-    margin: 0;
-    padding: var(--spacing-12);
-    background: transparent;
-    font-family: var(--font-mono, monospace);
-    font-size: var(--font-base);
-    line-height: var(--line-height-normal);
-    overflow: visible;
-}
-
-.resolution-master-json-editor-code {
-    outline: none;
-    display: block;
-    white-space: pre;
-    color: var(--rm-color-gray-100);
-}
-
 /* Keep validation text vertically centered with balanced spacing. */
 .resolution-master-json-editor-validation {
     display: flex;

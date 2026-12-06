@@ -46,7 +46,6 @@ class ResolutionMasterCanvas {
         this.lastLivePreviewChangeAtMs = null;
         this.awaitingLivePreviewUntilMs = null;
         this.awaitingLivePreviewReason = null;
-        this.manuallySetByAutoFit = false;
         this.resolutions = [...RESOLUTION_OPTIONS];
 
         this.tooltips = tooltips;

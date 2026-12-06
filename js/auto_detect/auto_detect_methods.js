@@ -573,7 +573,6 @@ export const autoDetectMethods = {
                     height: dimensions.height
                 });
                 this.detectedDimensions = dimensions;
-                this.manuallySetByAutoFit = false;
                 this.setAutoDetectSource(dimensions.source === 'frontend' ? 'frontend' : 'backend');
                 this.setRawAutoDetectDimensions(dimensions);
                 this.requestCanvasUpdate(true);
@@ -593,7 +592,6 @@ export const autoDetectMethods = {
 
             if (hasNewDimensions) {
                 this.detectedDimensions = dimensions;
-                this.manuallySetByAutoFit = false;
                 log.info('Auto-detected image dimensions changed', {
                     nodeId: node.id ?? null,
                     source: dimensions.source,

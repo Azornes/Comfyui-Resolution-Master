@@ -265,7 +265,6 @@
 
 /* All text inputs share common styles */
 .resolution-master-preset-add-form-input,
-.resolution-master-preset-ui-form-input,
 .resolution-master-rename-dialog-input,
 .resolution-master-searchable-dropdown-search {
     padding: var(--spacing-8) var(--spacing-12);
@@ -278,7 +277,6 @@
 
 /* Keyboard focus accessibility for inputs */
 .resolution-master-preset-add-form-input:focus-visible,
-.resolution-master-preset-ui-form-input:focus-visible,
 .resolution-master-rename-dialog-input:focus-visible,
 .resolution-master-searchable-dropdown-search:focus-visible {
     outline: 2px solid var(--rm-color-primary);
@@ -289,12 +287,6 @@
 /* Specific input sizes */
 .resolution-master-preset-add-form-input {
     padding: var(--spacing-6);
-}
-
-.resolution-master-preset-ui-form-input {
-    padding: var(--spacing-10) var(--spacing-12);
-    border-radius: var(--radius-lg);
-    font-size: var(--font-lg);
 }
 
 .resolution-master-rename-dialog-input {
@@ -308,11 +300,6 @@
     border-bottom: 1px solid var(--rm-color-gray-800);
 }
 
-/* Input focus states */
-.resolution-master-preset-ui-form-input:focus {
-    border-color: var(--rm-color-primary);
-}
-
 /* Input error state */
 .resolution-master-preset-add-form-input.error {
     border-color: var(--rm-color-error-light);
@@ -324,7 +311,6 @@
 
 /* All form labels share common styles */
 .resolution-master-preset-add-form-label,
-.resolution-master-preset-ui-form-label,
 .resolution-master-rename-dialog-label {
     color: var(--rm-color-gray-200);
     font-weight: bold;
@@ -334,7 +320,6 @@
     font-size: var(--font-sm);
 }
 
-.resolution-master-preset-ui-form-label,
 .resolution-master-preset-add-category-label {
     font-size: var(--font-base);
 }
@@ -447,8 +432,7 @@
    ======================================== */
 
 /* Preset cards and items */
-.resolution-master-preset-list-item,
-.resolution-master-preset-ui-card {
+.resolution-master-preset-list-item {
     background: var(--rm-overlay-light-05);
     border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-md);
@@ -458,11 +442,6 @@
 }
 
 .resolution-master-preset-list-item:hover,
-.resolution-master-preset-ui-card:hover {
-    background: var(--rm-overlay-light-08);
-    border-color: var(--rm-color-gray-600);
-}
-
 /* Specific styling for preset list items */
 .resolution-master-preset-list-item {
     padding: var(--spacing-4) var(--spacing-8);
@@ -471,10 +450,6 @@
     align-items: center;
     justify-content: space-between;
     cursor: move;
-}
-
-.resolution-master-preset-ui-card:hover {
-    background: var(--rm-overlay-light-10);
 }
 
 /* ========================================
