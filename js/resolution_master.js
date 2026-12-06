@@ -24,8 +24,7 @@ class ResolutionMasterCanvas {
         this.node.configured = false;
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init
         this._pendingCanvasUpdate = false;
-        this._isApplyingAutoSize = false;
-        this.customValueDialogManager = new CustomValueDialogManager(this, app);
+        this.customValueDialogManager = new CustomValueDialogManager(this);
         this.searchableDropdown = new SearchableDropdown();
         this.customPresetsManager = new CustomPresetsManager(this);
         this.presetManagerDialog = new PresetManagerDialog(this.customPresetsManager);
