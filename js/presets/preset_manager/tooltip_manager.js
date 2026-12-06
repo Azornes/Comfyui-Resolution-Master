@@ -7,13 +7,11 @@ export class TooltipManager {
         this.maxWidth = options.maxWidth || 250; // Maximum tooltip width
         this.tooltipElement = null; // The DOM element for the tooltip
         this.tooltipTimer = null; // Timer for tooltip delay
-        this.currentTarget = null; // Currently hovered element
         this.tooltips = options.tooltips || {}; // Map of element IDs/classes to tooltip text
         
-        // Create tooltip DOM element
         this.createTooltipElement();
         
-        // Bind methods
+        // Keep stable callback identities for listener registration and removal.
         this.handleMouseEnter = this.handleMouseEnter.bind(this);
         this.handleMouseLeave = this.handleMouseLeave.bind(this);
         this.handleMouseMove = this.handleMouseMove.bind(this);
@@ -86,7 +84,7 @@ export class TooltipManager {
         element.addEventListener('mouseenter', this.handleMouseEnter);
         element.addEventListener('mouseleave', this.handleMouseLeave);
         element.addEventListener('mousemove', this.handleMouseMove);
-        element.addEventListener('click', this.handleClick); // Hide tooltip on click without clearing state
+        element.addEventListener('click', this.handleClick);
     }
 
     /**
@@ -108,7 +106,6 @@ export class TooltipManager {
      */
     handleMouseEnter(e) {
         const element = e.currentTarget;
-        this.currentTarget = element;
         
         // Get tooltip text
         const tooltipText = this.getTooltipText(element);
@@ -121,7 +118,7 @@ export class TooltipManager {
         
         // Start new timer
         this.tooltipTimer = setTimeout(() => {
-            this.showTooltip(element, tooltipText, e);
+            this.showTooltip(tooltipText, e);
         }, this.tooltipDelay);
     }
 
@@ -136,9 +133,7 @@ export class TooltipManager {
             this.tooltipTimer = null;
         }
         
-        // Hide tooltip
         this.hideTooltip();
-        this.currentTarget = null;
     }
 
     /**
@@ -153,7 +148,7 @@ export class TooltipManager {
     }
 
     /**
-     * Handles click event - hides tooltip without clearing currentTarget
+     * Hides the tooltip when a control is activated
      * @param {MouseEvent} e - Mouse event
      */
     handleClick(e) {
@@ -163,8 +158,6 @@ export class TooltipManager {
             this.tooltipTimer = null;
         }
         
-        // Hide tooltip but don't clear currentTarget
-        // This allows tooltips to work on subsequent elements
         this.hideTooltip();
     }
 
@@ -236,11 +229,10 @@ export class TooltipManager {
 
     /**
      * Shows the tooltip
-     * @param {HTMLElement} element - Element being hovered
      * @param {string} text - Tooltip text
      * @param {MouseEvent} e - Mouse event
      */
-    showTooltip(element, text, e) {
+    showTooltip(text, e) {
         this.tooltipElement.textContent = text;
         this.positionTooltip(e);
         this.tooltipElement.style.opacity = '1';
@@ -303,7 +295,6 @@ export class TooltipManager {
         }
         
         this.tooltipElement = null;
-        this.currentTarget = null;
         this.tooltips = {};
     }
 }

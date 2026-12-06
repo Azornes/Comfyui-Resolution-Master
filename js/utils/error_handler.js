@@ -1,6 +1,5 @@
 /**
  * error_handler - Centralized error handling
- * Removes repetitive error handling patterns across the project
  */
 import { createModuleLogger } from "../log_system/log_funcs.js";
 const log = createModuleLogger('error_handler');
@@ -14,7 +13,6 @@ const ErrorTypes = {
     CANVAS: 'CANVAS_ERROR',
     IMAGE_PROCESSING: 'IMAGE_PROCESSING_ERROR',
     STATE_MANAGEMENT: 'STATE_MANAGEMENT_ERROR',
-    USER_INPUT: 'USER_INPUT_ERROR',
     SYSTEM: 'SYSTEM_ERROR'
 };
 /**
@@ -117,7 +115,6 @@ class ErrorHandler {
         };
         switch (error.type) {
             case ErrorTypes.VALIDATION:
-            case ErrorTypes.USER_INPUT:
                 log.warn(logMessage, logDetails);
                 break;
             case ErrorTypes.NETWORK:

@@ -1,9 +1,4 @@
 import { glyphMarkup } from "../../utils/semantic_glyphs.js";
-// preset_ui_components.js - UI component creation helpers for preset_manager_dialog
-
-/**
- * Helper class for creating UI components used in preset_manager_dialog
- */
 export class PresetUIComponents {
     /**
      * Creates an action button for preset items
