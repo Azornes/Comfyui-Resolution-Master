@@ -69,7 +69,7 @@ Extensive preset library organized by use case:
 
 | Mode | Best For | Optimization Rules |
 |------|----------|--------------------|
-| **SDXL** | Stable Diffusion XL generation | Enforces officially supported fixed resolutions for optimal generation quality |
+| **SDXL** | Stable Diffusion XL generation | Selects the closest active SDXL preset size |
 | **Flux** | Flux image workflows | Uses 32px increments, keeps dimensions between 320px and 2560px, and limits output to 4.0 MP |
 | **Flux.2** | Flux.2 workflows | Uses 16px increments, edges from 320px to 3840px, up to 6 MP, and supports the `latent_128x16` latent type |
 | **Krea 2** | Krea 2 Turbo/RAW workflows | Finds the closest Krea 2 preset by dimensions and aspect ratio (multiples of 16, 1K–2K for Turbo, 1K for RAW) |
@@ -183,7 +183,7 @@ New nodes open in **Compact** mode by default. Use **Compact** above the aspect 
 - **Fit to preset**: Finds the best matching preset for current dimensions
   - Analyzes both aspect ratio and total pixels
   - Checks both normal and flipped orientations
-  - Applies category-specific scaling when Custom Calc is enabled
+  - Applies category-specific scaling when automatic Apply model rules is enabled
 - **Fit Checkbox**: Automatically run Fit when dimensions change
   - Located next to the Fit button
   - Only active when category is selected and image detected
@@ -551,7 +551,7 @@ Choose Auto base alignment for latent-compatible dimensions (8 or 16 px), or cho
 ## Tips & Best Practices
 
 1. **Start with Presets**: Use category presets as starting points, then fine-tune
-2. **Enable Custom Calc**: For SDXL, Flux, Flux.2, WAN, HiDream Dev, and Qwen-Image workflows to keep dimensions model-friendly
+2. **Enable Apply model rules** in Automation: use the selected model profile for category-specific dimensions
 3. **Use Snap for Clean Values**: Helps avoid odd dimensions that may cause issues
 4. **Monitor Info Messages**: Pay attention to mode-specific recommendations
 5. **Leverage Rescale Factor**: Connect to upscaling nodes for resolution-independent workflows

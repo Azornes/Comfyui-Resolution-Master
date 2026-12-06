@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M05 IN_PROGRESS.
+Status: ACTIVE — RCR-M05 REVIEW.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: owner-authorized RCR-M05 implementation based on verified integration of [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19). Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, and PR #19 for test cleanup and remaining toolchain diagnostics.
+Current step: independent RCR-M05-R01 review of the implementation in draft [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20), based on verified integration of [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19). Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, and PR #19 for test cleanup and remaining toolchain diagnostics.
 
 ## RCR-G01 — Goal
 
@@ -62,7 +62,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 ## Phase A — Cleanup
 
-### RCR-M05 — Build, workflows, dependencies, documentation and residual cleanup (IN_PROGRESS)
+### RCR-M05 — Build, workflows, dependencies, documentation and residual cleanup (REVIEW)
 
 IST: metadata, workflow scripts, bundled editor, current README and comments from several generations; need distinguish current product contracts and obsolete clutter.
 DANN: all remaining tracked files reviewed; obsolete tooling/dependencies/references/comments removed, current valid contracts preserved; whole repo cleanup complete.
@@ -83,7 +83,7 @@ All refactors require a concrete current redundancy/complexity/defect, a simpler
 
 IST: surviving JS/Python math, calculation configuration, model profiles, request/fallback paths and dimension intent may overlap; active behavior must be compared, not assumed.
 DANN: one clear authority per mathematical rule/state transition, minimal coherent cross-runtime contract, no equivalent redundant active implementations except justified runtime needs.
-- RCR-M06-T01: trace width/height/MP/ratio/alignment/scale from controls through setDimensions, native widgets, calculation settings, Python routes/backend execution, output and serialization. Establish parity cases (rounding, limits, exact/approx, locks, snap, model/latent, scaling intent). Identify actual duplicate calculations and unnecessary delegation/state writes.
+- RCR-M06-T01: trace width/height/MP/ratio/alignment/scale from controls through setDimensions, native widgets, calculation settings, Python routes/backend execution, output and serialization. Establish parity cases (rounding, limits, exact/approx, locks, snap, model/latent, scaling intent). Identify actual duplicate calculations and unnecessary delegation/state writes. Compare JS scaling/math and profile settings against Python auto_detect/calculation_api/aztoolkit, including non-finite input handling, legacy maps and all supported actions; preserve preview versus execution and stale versus failure semantics.
 - RCR-M06-T02: refactor proven equivalent calculations and transformations at their existing domain owner, remove superseded branches/wrappers; keep Python execution authority and genuinely necessary frontend preview/offline/fallback semantics. No network-only dependence, no stale result treated as failure, no new rounding or automation ordering. Cross-language parity fixtures where appropriate rather than a new shared-runtime framework.
 - RCR-M06-T03: repair evidenced domain/root-cause defects; consolidate only equivalent validation, state projections and request orchestration. Recheck invalid payloads, races, user edits during pending request, backend unavailability, model constraints and latent shapes.
 - RCR-M06-R01/G01: independent semantic comparison and regression matrix; gate documented reductions/justified retention, preserved output/rounding/intent and full applicable tests.
@@ -92,7 +92,7 @@ DANN: one clear authority per mathematical rule/state transition, minimal cohere
 
 IST: surviving controller mixins, DOM workspace, host redraw/geometry, input detection watchers, scheduling and state synchronization cross responsibilities.
 DANN: smallest coherent ownership for UI/host state, events and lifecycle, no redundant dispatch, redraw or stale work, robust create/configure/remove/restore and host-native rendering.
-- RCR-M07-T01: trace Object.assign groups, semantic dispatch, workspace/widget lifecycle, property synchronization, input and Auto-Detect watchers/timers/backend cache, linked fallback, undo/redo and graph/subgraph. Map actual ownership and concurrency guards; distinguish independent sources and native/DOM state.
+- RCR-M07-T01: trace Object.assign groups, semantic dispatch, workspace/widget lifecycle, property synchronization, input and Auto-Detect watchers/timers/backend cache, linked fallback, undo/redo and graph/subgraph. Map actual ownership and concurrency guards; distinguish independent sources and native/DOM state. Trace dimension-cache timestamps, source watcher invalidation and linked widget synchronization; stylesheet loader, workspace widget and resource manager have distinct active readiness/ownership paths, not proven dead code.
 - RCR-M07-T02: remove proven redundant active adapters and competing owners; replace coherent obsolete responsibilities in place with direct paths, cancel/dispose exactly once, preserve async generation/invalidations and host geometry. Evaluate style loading and redraw responsibilities only if equivalent; preserve meaningful CSS document readiness and native graph scheduling. Naming/folder changes only where materially clarifying after structure is settled.
 - RCR-M07-T03: address evidenced lifecycle/interaction defects at cause; preserve pointer/keyboard, focus, native widgets, compact/expanded geometry, no additional renderer or host-private mutation. Regress multiple instances, remove/re-add/clone, restore, connected parameters, source switching, late callbacks and disposal, both renderers.
 - RCR-M07-R01/G01: fresh ownership and host compatibility review; gate actual real-host functionality and matched screenshot checks, inherited visual/zoom/theme invariants, no speculative performance claim, full applicable CI.
@@ -103,7 +103,7 @@ IST: surviving preset management, UI renderers, editor/rename/drag handlers, too
 DANN: each state mutation/validation and reusable UI/support responsibility has clear owner, no redundant equivalent flows, robust transaction/recovery/cleanup, unchanged user features.
 - RCR-M08-T01: trace preset data owner, ordering, visibility, validation, save/import/export, all editor modes, mutation/rollback, dialogs and instance scope. Compare same-operation paths and redundant UI projections, retain distinct draft/persisted/recovery state.
 - RCR-M08-T02: simplify demonstrated duplicate mutation or UI plumbing using existing normalized/atomic preset boundary; remove exclusive replaced paths; preserve invalid original bytes, explicit valid replacement, failure handling and persisted selection. Keep full editor/vendor capabilities and accessible interactions.
-- RCR-M08-T03: audit active redundancy in shared dropdown/dialog helpers, resource/style, log/error/diagnostics; retain necessary debug/optional paths, avoid blanket generic utility layers or logging removal. Fix demonstrated leaks, bad failure semantics or duplicated responsibility at root, not new fallback chains.
+- RCR-M08-T03: audit active redundancy in shared dropdown/dialog helpers, resource/style, log/error/diagnostics; retain necessary debug/optional paths, avoid blanket generic utility layers or logging removal. Fix demonstrated leaks, bad failure semantics or duplicated responsibility at root, not new fallback chains. Revisit optional logger configuration/environment precedence and performance_diagnostics.js: disable() stops observers/timers but leaves installed host method wrappers in place. Assess ownership/restoration with actual callers and host compatibility; this is an active lifecycle candidate, not proven dead code or a demonstrated product regression.
 - RCR-M08-R01/G01: review storage safety, dialog lifecycle, actual file import/export and all modes, DnD, keyboard, theme and isolation. Gate unit plus actual host integration and full applicable CI, no feature loss.
 
 ## RCR-M09 — Integrated reconciliation and final review (PLANNED; after M08)
