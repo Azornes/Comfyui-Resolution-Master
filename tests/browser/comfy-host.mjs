@@ -3,16 +3,36 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
 import { writeNmrInventory } from "./nmr-glyph-probe.mjs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 const browser=await chromium.launch({headless:true});
 await mkdir("host-artifacts",{recursive:true});
 await writeNmrInventory();
 try {
-    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:1});
+    const dpr=Number(process.env.NMR_DPR||1);
+    assert.ok([1,2].includes(dpr));
+    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr});
     const errors=[];
     page.on("pageerror",error=>errors.push(error.message));
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
+    assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);
+    const backendCommit=execFileSync("git",["-C",".host/ComfyUI","rev-parse","HEAD"],{encoding:"utf8"}).trim();
+    const frontendDigest=createHash("sha256").update(await readFile("/tmp/comfy-frontend.zip")).digest("hex");
+    assert.equal(frontendDigest,"f0eddb9bf28317e6309542e723a5d0f5dbc04a9e0a40dcd6ee0d47a867cbf0a6");
+    const index=await page.request.get("http://127.0.0.1:8188/");
+    assert.ok(index.ok());
+    assert.equal(createHash("sha256").update(await index.body()).digest("hex"),
+        createHash("sha256").update(await readFile(".host/frontend/index.html")).digest("hex"),"served frontend must be pinned artifact");
+    const system=await page.request.get("http://127.0.0.1:8188/system_stats");
+    assert.ok(system.ok());
+    const observed=await system.json();
+    assert.equal(observed.system.comfyui_version,"0.47.0");
+    await writeFile("host-artifacts/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,
+        frontendRelease:"1.62.0",frontendDigest,browser:browser.version(),dpr,platform:process.platform,
+        checkout:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),prHead:process.env.NMR_PR_HEAD||null,runId:process.env.GITHUB_RUN_ID},null,2));
     const dismissTemplates=async()=>{
         await page.keyboard.press("Escape");
         const close=page.getByRole("button",{name:/^close$/i});
@@ -220,7 +240,7 @@ try {
         await writeFile(prefix+"-evidence.json",JSON.stringify({
             capturedAt:new Date().toISOString(),url:page.url(),browser:browser.version(),
             commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,renderer:mode?"Vue":"Classic",
-            viewport:page.viewportSize(),before:beforeCapture,after:afterCapture,
+            viewport:page.viewportSize(),devicePixelRatio:dpr,before:beforeCapture,after:afterCapture,
             expandedGeometry:full,compactGeometry:compact
         },null,2));
         console.log("Matched real Playwright screenshots",prefix,JSON.stringify(beforeCapture));
@@ -291,7 +311,27 @@ try {
                 assert.equal(glyph.mask,"none");
                 assert.equal(glyph.color,glyph.parentColor,"Glyph must inherit its owning foreground");
             }
-            await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100)+".png"});
+            const prefix="host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100);
+            await page.screenshot({path:prefix+".png"});
+            // Actual host reference under the same graph zoom, not a synthetic
+            // render or a pixel-equality assertion across different font sizes.
+            const label=await surface.locator(".rm-metric-label").first().boundingBox();
+            const viewport=page.viewportSize();
+            const clipped=label&&{x:Math.max(0,Math.floor(label.x)),y:Math.max(0,Math.floor(label.y)),
+                width:Math.min(Math.ceil(label.width),viewport.width-Math.max(0,Math.floor(label.x))),
+                height:Math.min(Math.ceil(label.height),viewport.height-Math.max(0,Math.floor(label.y)))};
+            if(clipped?.width>0&&clipped?.height>0)await page.screenshot({path:prefix+"-owned-label.png",clip:clipped});
+            const reference=await page.evaluate(zoom=>{
+                const app=window.app,n=app.graph.nodes.find(n=>n.type==="EmptyLatentImage");
+                if(!n)throw Error("Missing built-in reference node");
+                app.canvas.ds.offset=[-n.pos[0]+50/zoom,-n.pos[1]+160/zoom];
+                app.graph.setDirtyCanvas(true,true);
+                return {id:n.id,type:n.type,zoom:app.canvas.ds.scale,position:[...n.pos],size:[...n.size]};
+            },zoom);
+            await page.waitForTimeout(400);
+            assert.equal(reference.zoom,zoom);
+            await page.screenshot({path:prefix+"-native-reference.png",clip:{x:40,y:Math.max(0,160-35*zoom),width:Math.min(1200,Math.ceil(reference.size[0]*zoom)+20),height:Math.min(1000,Math.ceil(reference.size[1]*zoom)+35*zoom)}});
+            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});

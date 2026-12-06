@@ -282,7 +282,10 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         },{id:nodeId,category:fixtureCategory,name:fixtureName,original,fixtureCreated});
         await setPalette("dark");await waitPaint();
         await writeFile(dir+"/evidence.json",JSON.stringify({
-            referenceProductionSha:"1be06306bb58f550d2f066187f2a408b9836ad09",
+            historicalBaselineSha:"1be06306bb58f550d2f066187f2a408b9836ad09",
+            testedPrHead:process.env.NMR_PR_HEAD||null,
+            checkoutTree:execFileSync("git",["rev-parse","HEAD^{tree}"],{encoding:"utf8"}).trim(),
+            host:JSON.parse(await readFile("host-artifacts/host-environment.json","utf8")),
             captureCommit:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),
             productionTree:execFileSync("git",["rev-parse","HEAD:js"],{encoding:"utf8"}).trim(),
             testCommit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,

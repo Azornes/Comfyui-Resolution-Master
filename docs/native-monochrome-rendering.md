@@ -101,7 +101,7 @@ DANN: all project-owned secondary surfaces share the same glyph/geometry policy;
 
 ## Approved SVG exception ledger
 
-The current registry exceptions are retained to preserve optical detail and meaning. These are explicit architectural allowances, not proof of all-platform visual parity. Reassess on M05 review; do not extend without evidence and a matching test.
+The current registry exceptions are retained to preserve optical detail and meaning. Production role/size probes and runtime capture inventories supply evidence; an entry alone is not proof of optical equivalence. These are explicit architectural allowances, not proof of all-platform visual parity. Reassess on M05 review; do not extend without evidence and a matching test.
 
 | Role | Reason |
 |---|---|

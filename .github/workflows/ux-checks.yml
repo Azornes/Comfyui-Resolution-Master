@@ -60,7 +60,14 @@ jobs:
           if-no-files-found: ignore
   comfy-host:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        dpr: [1, 2]
+    timeout-minutes: 30
+    env:
+      NMR_DPR: ${{ matrix.dpr }}
+      NMR_PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -103,6 +110,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: real-comfy-host-previews
+          name: real-comfy-host-previews-dpr-${{ matrix.dpr }}
           path: host-artifacts/
           if-no-files-found: ignore
