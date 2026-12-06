@@ -52,8 +52,6 @@ function isIgnoredPreviewPlaceholder(sourceNode, preview) {
 }
 
 export const layerForgeDetector = {
-    id: "layerforge",
-    isSourceNode: isLayerForgeSourceNode,
     getDimensions: getLayerForgeDimensions,
     isIgnoredPreview: isIgnoredPreviewPlaceholder
 };

@@ -258,9 +258,6 @@
     cursor: text;
 }
 
-.resolution-master-json-editor-validation.valid {
-    color: var(--rm-color-success);
-}
 
 .resolution-master-preset-list-edit-category-btn,
 .resolution-master-preset-ui-action-btn {

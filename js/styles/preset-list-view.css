@@ -43,9 +43,6 @@
     transition: var(--transition-all);
 }
 
-.resolution-master-preset-list-category-header.dragging {
-    opacity: 0.5;
-}
 
 .resolution-master-preset-list-category-title {
     display: flex;
@@ -58,9 +55,6 @@
     flex: 1;
 }
 
-.resolution-master-preset-list-item.dragging {
-    opacity: 0.5;
-}
 
 .resolution-master-preset-list-checkbox {
     width: var(--spacing-16);

@@ -128,15 +128,6 @@
     padding: var(--spacing-5) var(--spacing-20);
 }
 
-.resolution-master-json-editor-container.valid {
-    color: var(--rm-color-success);
-    border-color: var(--rm-color-success);
-}
-
-.resolution-master-json-editor-container.invalid {
-    border-color: var(--rm-color-error-light);
-}
-
 .resolution-master-json-editor-footer-right {
     display: flex;
     gap: var(--spacing-12);

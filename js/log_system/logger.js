@@ -752,12 +752,6 @@ class Logger {
     }
 }
 export const logger = new Logger();
-export const debug = (module, ...args) => logger.debug(module, ...args);
-export const info = (module, ...args) => logger.info(module, ...args);
-export const warn = (module, ...args) => logger.warn(module, ...args);
-export const error = (module, ...args) => logger.error(module, ...args);
-export const exception = (module, ...args) => logger.exception(module, ...args);
-export const fatal = (module, ...args) => logger.fatal(module, ...args);
 if (typeof window !== 'undefined') {
     window[WINDOW_LOGGER_KEY] = logger;
 }

@@ -41,9 +41,6 @@
     text-align: left;
 }
 
-.resolution-master-preset-add-category-btn.selected {
-    color: var(--rm-color-white);
-}
 
 .resolution-master-preset-add-rename-category-btn {
     padding: var(--spacing-8) var(--spacing-12);

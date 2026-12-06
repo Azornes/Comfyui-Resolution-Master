@@ -105,8 +105,6 @@ function attachWatcher(controller, sourceNode) {
 }
 
 export const localImageGalleryDetector = {
-    id: "localimagegallery",
-    isSourceNode: isLocalImageGallerySourceNode,
     getDimensions: getLocalImageGalleryDimensions,
     isIgnoredPreview,
     shouldSuppressBackendFallback,
