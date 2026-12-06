@@ -18,7 +18,6 @@ from core.auto_detect import (
     calculate_target_resolution_from_scale,
     find_closest_preset,
     load_calculation_config,
-    load_presets,
 )
 
 
@@ -120,11 +119,14 @@ class FindClosestPresetTests(unittest.TestCase):
 
 
 class PresetLoadingTests(unittest.TestCase):
-    def test_load_presets_accepts_only_json_objects(self):
-        self.assertEqual(load_presets('{"square": {"width": 512, "height": 512}}')["square"]["width"], 512)
-        self.assertEqual(load_presets("[]"), {})
-        self.assertEqual(load_presets("not-json"), {})
-        self.assertEqual(load_presets(None), {})
+    def test_load_calculation_config_accepts_only_json_objects(self):
+        self.assertEqual(
+            load_calculation_config('{"square": {"width": 512, "height": 512}}'),
+            ({"square": {"width": 512, "height": 512}}, {}),
+        )
+        for invalid in ("[]", "not-json", None):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(load_calculation_config(invalid), ({}, {}))
 
     def test_calculation_config_extracts_profile_and_presets(self):
         config_json = json.dumps(

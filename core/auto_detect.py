@@ -91,11 +91,6 @@ def load_calculation_config(presets_json):
         return {}, {}
 
 
-def load_presets(presets_json):
-    presets, _profile = load_calculation_config(presets_json)
-    return presets
-
-
 def choose_best_scaling_option(current_pixels, option1, option2):
     option1_pixels = option1["width"] * option1["height"]
     option2_pixels = option2["width"] * option2["height"]
