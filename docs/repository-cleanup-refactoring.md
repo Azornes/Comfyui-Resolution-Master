@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: PLANNED — implementation requires a separate owner authorization.
-Baseline: the current integrated node and active regression contracts. Resolve the exact main commit and tree at M01.
-Next step: RCR-M01 after implementation authorization.
+Status: IN_PROGRESS — owner authorized RCR-M01.
+Baseline: integrated main `5bd3cd98b04cf0444f8184c836681e75b27e58df`, tree `782b214790c91ee10a9d7b3c21dce4319ac2f53c` (RCR-M01); active regression contracts.
+Next step: RCR-M01 evidence and independent review; RCR-M02 remains gated.
 
 ## RCR-G01 — Goal
 
@@ -63,7 +63,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 ## Phase A — Cleanup
 
-### RCR-M01 — Baseline, inventory and preservation matrix (PLANNED)
+### RCR-M01 — Baseline, inventory and preservation matrix (IN_PROGRESS)
 
 IST: post-reset integrated implementation, active DOM/monochrome architecture, current regression suite and potentially dynamic contracts; no full RCR inventory or exact implementation baseline.
 DANN: every tracked path and relevant contract is assigned, actual reachable entrypoints are mapped, baseline evidence and limitations are established, and the cleanup is bounded.
