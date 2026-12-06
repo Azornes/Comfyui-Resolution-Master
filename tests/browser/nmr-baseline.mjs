@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
+import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
 
 export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,setPalette,waitPaint}) {
     const dir="host-artifacts/nmr-baseline/"+renderer;
@@ -44,9 +45,10 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 x:b.x-origin.x,y:b.y-origin.y,pressed:el.getAttribute("aria-pressed"),disabled:el.disabled??null,
                 label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
                 width:b.width,height:b.height,color:style.color,font:style.fontFamily,
-                fontSize:style.fontSize,mask:style.maskImage};
+                fontSize:style.fontSize,slotWidth:style.width,slotHeight:style.height,mask:style.maskImage};
         }));
         for(const glyph of visuals.filter(v=>v.role))assert.equal(glyph.mask,"none","Semantic glyph must not use a mask: "+glyph.role);
+        await assertOwnedRendering(locator,name);
         const before=await state();
         await page.screenshot({path:dir+"/"+name+".png",animations:"disabled"});
         const after=await state(),finalBounds=await locator.boundingBox();
@@ -100,12 +102,9 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         },customId);
         await setPalette("dark");const previous=await waitPaint();
         await setPalette(customId);await waitPaint(previous.wanted);
-        await setView("Manual",true);await capture("custom-manual-compact");
-        await setView("Manual",false);await capture("custom-manual-expanded");
-        await captureNmrGlyphs({page,surface,dir,theme:"custom"});
         let priorPalette=await waitPaint();
-        for(const theme of ["dark","light"]){
-            await setPalette(theme);priorPalette=await waitPaint(priorPalette.wanted);
+        for(const theme of ["dark","light","custom"]){
+            await setPalette(theme==="custom"?customId:theme);priorPalette=await waitPaint(priorPalette.wanted);
             await captureNmrGlyphs({page,surface,dir,theme});
             for(const mode of ["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"]){
                 const slug=mode.toLowerCase().replaceAll(" ","-");
@@ -283,12 +282,17 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         },{id:nodeId,category:fixtureCategory,name:fixtureName,original,fixtureCreated});
         await setPalette("dark");await waitPaint();
         await writeFile(dir+"/evidence.json",JSON.stringify({
-            referenceProductionSha:"1be06306bb58f550d2f066187f2a408b9836ad09",
+            historicalBaselineSha:"1be06306bb58f550d2f066187f2a408b9836ad09",
+            testedPrHead:process.env.NMR_PR_HEAD||null,
+            checkoutTree:execFileSync("git",["rev-parse","HEAD^{tree}"],{encoding:"utf8"}).trim(),
+            host:JSON.parse(await readFile("host-artifacts/host-environment.json","utf8")),
             captureCommit:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),
             productionTree:execFileSync("git",["rev-parse","HEAD:js"],{encoding:"utf8"}).trim(),
             testCommit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,
             browser:browser.version(),url:page.url(),viewport:page.viewportSize(),
-            capturedAt:new Date().toISOString(),renderer,rows
+            capturedAt:new Date().toISOString(),renderer,
+            observedGlyphConsumers: Object.fromEntries([...new Set(rows.flatMap(r=>r.visuals.map(v=>v.role).filter(Boolean)))].sort().map(role=>[role,rows.filter(r=>r.visuals.some(v=>v.role===role)).map(r=>({capture:r.name,slots:[...new Set(r.visuals.filter(v=>v.role===role).map(v=>v.slotWidth))]}))])),
+            rows
         },null,2));
     }
 }

@@ -1,6 +1,6 @@
 # NMR — Native Monochrome Rendering
-Status: NMR-M04 IN_PROGRESS — owner-authorized progression; visual gates remain evidence-based.
-Scope: branch `refactor/nmr-m04-presets-dialogs` based on main `6b0d1939938075a281a2d98f335ec41553423cce`.
+Status: NMR-M05 IN_PROGRESS — owner-authorized progression; visual gates remain evidence-based.
+Scope: branch `refactor/nmr-m05-rendering-contract` based on main `1f1269cfc72cca3a988c63773110336a846e898a`.
 Execution and evidence: [NMR evidence log](native-monochrome-rendering-evidence.md). The historical source audit below remains a reference, not current acceptance evidence.
 Audited source baseline: `02f96ae9e02c4933ee614919297873d1b0cc1fbb` (2026-12-06).
 Parent contract: [Native DOM workspace migration](native-dom-workspace.md), design-reference.md and existing PR behavior. This plan tightens the parent plan's static SVG exception; it does not waive its gates.
@@ -98,6 +98,31 @@ DANN: all project-owned secondary surfaces share the same glyph/geometry policy;
 - [ ] NMR-M04-T03 — Review and migrate project-owned help, custom value, rename, status, tooltip, model/validation/empty messages and JSON wrapper symbols. Preserve JSONEditor/Ace vendor sprite/masks and all six modes, editor toolbar/search/validation, file-drop and theme integration. Check actual vendor colors; only minimal scoped theme improvements if necessary. Delete twilight CSS only with proven no references (including docs/package/host loading). Keep necessary vendor files unchanged.
 - [ ] NMR-M04-T04 — Re-run source/asset/consumer scan and exercise each dialog and branch (including multiple nodes). Delete orphan CSS, imports, tests for deleted internals and stale docs; retain useful regression coverage with new contracts. Audit text safety for user-defined preset names.
 - [ ] NMR-M04-R01 — Review every live and alternate surface against NMR-G01 and M01 inventory; check CRUD/import/export/JSON roundtrip and unchanged vendor boundaries. NMR-M04-G01: no remaining first-party img/mask/data-SVG rendering or undocumented exceptions; all secondary features pass.
+
+## Approved SVG exception ledger
+
+The current registry exceptions are retained to preserve optical detail and meaning. Production role/size probes and runtime capture inventories supply evidence; an entry alone is not proof of optical equivalence. These are explicit architectural allowances, not proof of all-platform visual parity. Reassess on M05 review; do not extend without evidence and a matching test.
+
+| Role | Reason |
+|---|---|
+| width | Outline and width arrows preserve the existing combined shape |
+| height | Existing optical arrow length and symmetry |
+| ratio | Crop corners are more specific than a plain rectangle |
+| size | Image-outline meaning and internal detail |
+| output | Opposing directional arrows with consistent stroke |
+| batch | Layer stack rather than overlapping box ambiguity |
+| lock | Consistent closed lock silhouette across fallback fonts |
+| unlock | Matched open lock silhouette across fallback fonts |
+| bolt | Existing outline and optical balance |
+| custom | Folder-heart distinction for custom presets |
+| delete | Reliable trash silhouette rather than emoji fallback |
+| edit | Existing pencil geometry |
+| settings | Folder-gear combination rather than a generic gear |
+| duplicate | Overlapping copy rectangles and plus |
+| tip | Recognizable bulb without emoji rendering |
+| github | Brand mark geometry |
+
+Only the registry owns these SVGs. JSONEditor/Ace's editor mount is a separate vendor subtree; the surrounding dialog is owned. The detached 1×1 canvas in canvas_theme.js parses CSS colors, not UI content.
 
 ## NMR-M05 — Enforce the architectural and visual contract
 IST: existing tests narrowly prohibit SVG inside plot, not all owned surfaces; some checks validate geometry but not monochrome rendering.

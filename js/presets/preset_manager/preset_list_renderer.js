@@ -11,6 +11,7 @@ import { PresetUIComponents } from "./preset_ui_components.js";
 export class PresetListRenderer {
     constructor(parentDialog) {
         this.parentDialog = parentDialog;
+        this.presetDrag = null;
     }
 
     /**
@@ -372,134 +373,90 @@ export class PresetListRenderer {
     /**
      * Attaches drag & drop handlers to preset item
      */
+    resetPresetDrag() {
+        const drag = this.presetDrag;
+        if (!drag) return;
+        drag.item.style.opacity = "";
+        DragDropHandler.clearDropIndicator(drag.item);
+        DragDropHandler.clearDropIndicator(drag.target);
+        this.presetDrag = null;
+    }
+
+    beginPresetDrag(item, category, name, duplicate, event) {
+        this.resetPresetDrag();
+        this.presetDrag = {item, category, name, duplicate, target: null};
+        item.style.opacity = "0.5";
+        event.dataTransfer.effectAllowed = duplicate ? "copy" : "move";
+        event.dataTransfer.setData("text/plain", name);
+        event.stopPropagation();
+    }
+
+    canDropPreset(category, name) {
+        const drag = this.presetDrag;
+        return drag && (drag.duplicate || drag.category !== category || drag.name !== name);
+    }
+
     attachPresetDragHandlers(item, category, name, presetIndex) {
-        item.addEventListener('dragstart', (e) => {
-            this.parentDialog.draggedPresetName = name;
-            this.parentDialog.draggedPresetCategory = category;
-            item.style.opacity = '0.5';
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/html', item.innerHTML);
+        item.addEventListener("dragstart", e => this.beginPresetDrag(item, category, name, false, e));
+        item.addEventListener("dragend", () => {
+            if (this.presetDrag?.item === item) this.resetPresetDrag();
         });
-
-        item.addEventListener('dragend', () => {
-            item.style.opacity = '1';
-            DragDropHandler.clearDropIndicator(item);
-            this.parentDialog.draggedPresetName = null;
-            this.parentDialog.draggedPresetCategory = null;
-        });
-
-        item.addEventListener('dragover', (e) => {
-            if (this.parentDialog.draggedPresetName && this.parentDialog.draggedPresetName !== name) {
-                e.preventDefault();
-                
-                // Set drop effect based on mode
-                if (this.parentDialog.isDuplicateMode) {
-                    e.dataTransfer.dropEffect = 'copy';
-                } else {
-                    e.dataTransfer.dropEffect = 'move';
-                }
-                
-                const rect = item.getBoundingClientRect();
-                const midpoint = rect.top + rect.height / 2;
-                
-                let color;
-                if (this.parentDialog.isDuplicateMode) {
-                    // Clone mode - use green/cyan to indicate copy
-                    color = 'clone'; // Green for clone
-                } else if (this.parentDialog.draggedPresetCategory === category) {
-                    // Same category reorder - blue
-                    color = 'reorder';
-                } else {
-                    // Different category move - orange or red if name exists
-                    const customPresets = this.parentDialog.manager.getCustomPresets();
-                    const targetCategoryPresets = customPresets[category] || {};
-                    const nameExists = Object.keys(targetCategoryPresets).includes(this.parentDialog.draggedPresetName);
-                    color = nameExists ? 'error' : 'move';
-                }
-                
-                if (e.clientY < midpoint) {
-                    DragDropHandler.setDropIndicatorTop(item, color);
-                } else {
-                    DragDropHandler.setDropIndicatorBottom(item, color);
-                }
+        item.addEventListener("dragover", e => {
+            if (!this.canDropPreset(category, name)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const drag = this.presetDrag;
+            if (drag.target !== item) DragDropHandler.clearDropIndicator(drag.target);
+            drag.target = item;
+            const collision = this.parentDialog.manager.presetExists(category, drag.name);
+            e.dataTransfer.dropEffect = drag.duplicate ? "copy" : drag.category !== category && collision ? "none" : "move";
+            const color = drag.duplicate ? "clone" : drag.category === category ? "reorder" : collision ? "error" : "move";
+            const rect = item.getBoundingClientRect();
+            if (e.clientY < rect.top + rect.height / 2) {
+                DragDropHandler.setDropIndicatorTop(item, color);
+            } else {
+                DragDropHandler.setDropIndicatorBottom(item, color);
             }
         });
-
-        item.addEventListener('dragleave', () => {
+        item.addEventListener("dragleave", () => {
             DragDropHandler.clearDropIndicator(item);
+            if (this.presetDrag?.target === item) this.presetDrag.target = null;
         });
-
-        item.addEventListener('drop', (e) => {
-            DragDropHandler.clearDropIndicator(item);
-            
-            if (this.parentDialog.draggedPresetName && this.parentDialog.draggedPresetName !== name) {
-                e.preventDefault();
-                e.stopPropagation();
-                
-                const rect = item.getBoundingClientRect();
-                const midpoint = rect.top + rect.height / 2;
-                let targetIndex = presetIndex;
-                
-                if (e.clientY >= midpoint) {
-                    targetIndex = presetIndex + 1;
-                }
-                
-                // Check if in duplicate mode
-                if (this.parentDialog.isDuplicateMode) {
-                    // CLONE MODE: Duplicate the preset
-                    const sourceName = this.parentDialog.draggedPresetName;
-                    const sourceCategory = this.parentDialog.draggedPresetCategory;
-                    
-                    // Generate unique name for the duplicate
-                    let targetName = sourceName;
-                    const customPresets = this.parentDialog.manager.getCustomPresets();
-                    const targetCategoryPresets = customPresets[category] || {};
-                    
-                    // If name exists in target category, add a suffix
-                    if (Object.keys(targetCategoryPresets).includes(targetName)) {
-                        let counter = 1;
-                        while (Object.keys(targetCategoryPresets).includes(`${sourceName} (${counter})`)) {
-                            counter++;
-                        }
-                        targetName = `${sourceName} (${counter})`;
+        item.addEventListener("drop", e => {
+            if (!this.canDropPreset(category, name)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const drag = this.presetDrag, manager = this.parentDialog.manager;
+            const rect = item.getBoundingClientRect();
+            let index = presetIndex + (e.clientY >= rect.top + rect.height / 2 ? 1 : 0);
+            let changed = false;
+            try {
+                if (drag.duplicate) {
+                    let targetName = drag.name;
+                    for (let suffix = 1; manager.presetExists(category, targetName); suffix++) {
+                        targetName = drag.name + " (" + suffix + ")";
                     }
-                    
-                    // Get built-in presets for duplicatePreset method
-                    const builtInPresets = this.parentDialog.manager.rm.presetCategories;
-                    
-                    // Duplicate the preset
-                    const success = this.parentDialog.manager.duplicatePreset(
-                        sourceCategory,
-                        sourceName,
-                        category,
-                        targetName,
-                        builtInPresets
-                    );
-                    
-                    if (success) {
-                        // If duplicated to same category, reorder it to the target position
-                        if (sourceCategory === category) {
-                            this.parentDialog.manager.reorderPresets(category, targetName, targetIndex);
-                        }
-                    }
+                    changed = manager.duplicatePreset(drag.category, drag.name, category, targetName, manager.rm.presetCategories);
+                    if (changed) manager.reorderPresets(category, targetName, index);
+                } else if (drag.category === category) {
+                    // The insertion slot is measured before removal of the source.
+                    const sourceIndex = Object.keys(manager.getCustomPresets()[category]).indexOf(drag.name);
+                    if (sourceIndex < index) index--;
+                    changed = manager.reorderPresets(category, drag.name, index);
                 } else {
-                    // MOVE MODE: Move or reorder the preset
-                    if (this.parentDialog.draggedPresetCategory === category) {
-                        this.parentDialog.manager.reorderPresets(category, this.parentDialog.draggedPresetName, targetIndex);
-                    } else {
-                        this.parentDialog.manager.movePreset(this.parentDialog.draggedPresetCategory, this.parentDialog.draggedPresetName, category, targetIndex);
-                    }
+                    changed = manager.movePreset(drag.category, drag.name, category, index);
                 }
-                
-                this.parentDialog.renderDialog();
+            } finally {
+                this.resetPresetDrag();
             }
+            if (changed) this.parentDialog.renderDialog();
         });
     }
 
     /**
      * Creates clone handle for duplicate drag & drop
      */
-    createCloneHandle(category, name, dims, presetIndex) {
+    createCloneHandle(category, name) {
         const cloneHandle = document.createElement('div');
         cloneHandle.className = 'resolution-master-preset-list-clone-handle';
         cloneHandle.draggable = true;
@@ -509,42 +466,16 @@ export class PresetListRenderer {
         cloneHandle.style.userSelect = 'none';
         cloneHandle.style.cursor = 'grab';
         
-        // Clone-specific drag handlers
-        cloneHandle.addEventListener('dragstart', (e) => {
-            // Set clone/duplicate mode
-            this.parentDialog.isDuplicateMode = true;
-            this.parentDialog.draggedPresetName = name;
-            this.parentDialog.draggedPresetCategory = category;
-            this.parentDialog.draggedPresetDims = dims;
-            
-            // Visual feedback
-            const item = cloneHandle.closest('.resolution-master-preset-list-item');
-            if (item) {
-                item.style.opacity = '0.5';
-            }
-            
-            e.dataTransfer.effectAllowed = 'copy';
-            e.dataTransfer.setData('text/html', cloneHandle.innerHTML);
-            e.stopPropagation(); // Prevent parent item drag
+        cloneHandle.addEventListener("dragstart", e => {
+            const item = cloneHandle.closest(".resolution-master-preset-list-item");
+            if (item) this.beginPresetDrag(item, category, name, true, e);
         });
-        
-        cloneHandle.addEventListener('dragend', (e) => {
-            // Reset clone mode
-            this.parentDialog.isDuplicateMode = false;
-            
-            // Reset visual feedback
-            const item = cloneHandle.closest('.resolution-master-preset-list-item');
-            if (item) {
-                item.style.opacity = '1';
-            }
-            
-            DragDropHandler.clearDropIndicator(item);
-            this.parentDialog.draggedPresetName = null;
-            this.parentDialog.draggedPresetCategory = null;
-            this.parentDialog.draggedPresetDims = null;
+        cloneHandle.addEventListener("dragend", e => {
+            const item = cloneHandle.closest(".resolution-master-preset-list-item");
+            if (this.presetDrag?.item === item) this.resetPresetDrag();
             e.stopPropagation();
         });
-        
+
         // Prevent click from bubbling
         cloneHandle.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -629,7 +560,7 @@ export class PresetListRenderer {
         actions.className = 'resolution-master-preset-list-actions';
 
         // Clone handle (first button)
-        const cloneHandle = this.createCloneHandle(category, name, dims, presetIndex);
+        const cloneHandle = this.createCloneHandle(category, name);
         actions.appendChild(cloneHandle);
 
         // Edit button

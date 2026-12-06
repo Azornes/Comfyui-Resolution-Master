@@ -3,16 +3,37 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
 import { writeNmrInventory } from "./nmr-glyph-probe.mjs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 const browser=await chromium.launch({headless:true});
 await mkdir("host-artifacts",{recursive:true});
 await writeNmrInventory();
 try {
-    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:1});
+    const dpr=Number(process.env.NMR_DPR||1);
+    assert.ok([1,2].includes(dpr));
+    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr});
     const errors=[];
     page.on("pageerror",error=>errors.push(error.message));
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
+    assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);
+    const backendCommit=execFileSync("git",["-C",".host/ComfyUI","rev-parse","HEAD"],{encoding:"utf8"}).trim();
+    assert.equal(backendCommit,"4ff9e8438fef74e5953a852e9ce22b738f0c837a","backend checkout must match pinned v0.47.0 commit");
+    const frontendDigest=createHash("sha256").update(await readFile("/tmp/comfy-frontend.zip")).digest("hex");
+    assert.equal(frontendDigest,"f0eddb9bf28317e6309542e723a5d0f5dbc04a9e0a40dcd6ee0d47a867cbf0a6");
+    const index=await page.request.get("http://127.0.0.1:8188/");
+    assert.ok(index.ok());
+    assert.equal(createHash("sha256").update(await index.body()).digest("hex"),
+        createHash("sha256").update(await readFile(".host/frontend/index.html")).digest("hex"),"served frontend must be pinned artifact");
+    const system=await page.request.get("http://127.0.0.1:8188/system_stats");
+    assert.ok(system.ok());
+    const observed=await system.json();
+    assert.equal(observed.system.comfyui_version,"0.47.0");
+    await writeFile("host-artifacts/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,
+        frontendRelease:"1.62.0",frontendDigest,browser:browser.version(),dpr,platform:process.platform,
+        checkout:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),prHead:process.env.NMR_PR_HEAD||null,runId:process.env.GITHUB_RUN_ID},null,2));
     const dismissTemplates=async()=>{
         await page.keyboard.press("Escape");
         const close=page.getByRole("button",{name:/^close$/i});
@@ -220,7 +241,7 @@ try {
         await writeFile(prefix+"-evidence.json",JSON.stringify({
             capturedAt:new Date().toISOString(),url:page.url(),browser:browser.version(),
             commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,renderer:mode?"Vue":"Classic",
-            viewport:page.viewportSize(),before:beforeCapture,after:afterCapture,
+            viewport:page.viewportSize(),devicePixelRatio:dpr,before:beforeCapture,after:afterCapture,
             expandedGeometry:full,compactGeometry:compact
         },null,2));
         console.log("Matched real Playwright screenshots",prefix,JSON.stringify(beforeCapture));
@@ -291,7 +312,44 @@ try {
                 assert.equal(glyph.mask,"none");
                 assert.equal(glyph.color,glyph.parentColor,"Glyph must inherit its owning foreground");
             }
-            await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100)+".png"});
+            const prefix="host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100);
+            await page.screenshot({path:prefix+".png"});
+            // Actual host reference under the same graph zoom, not a synthetic
+            // render or a pixel-equality assertion across different font sizes.
+            const label=surface.locator(".rm-metric-label").first();
+            const labelBounds=()=>label.evaluate(el=>{
+                const range=document.createRange();range.selectNodeContents(el);
+                const r=range.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};
+            });
+            const originalLabel=await labelBounds();
+            // Pan instead of clipping the actual text at 400% graph zoom.
+            await page.evaluate(({x,y,zoom})=>{
+                const app=window.app,offset=app.canvas.ds.offset;
+                app.canvas.ds.offset=[offset[0]+(200-x)/zoom,offset[1]+(250-y)/zoom];
+                app.graph.setDirtyCanvas(true,true);
+            },{x:originalLabel.x,y:originalLabel.y,zoom});
+            await page.waitForFunction(id=>{
+                const root=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root;
+                const el=root?.querySelector(".rm-metric-label");if(!el)return false;
+                const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();
+                return Math.abs(b.x-200)<3&&Math.abs(b.y-250)<3;
+            },nodeId);
+            const viewport=page.viewportSize(),b=await labelBounds();
+            const clipped={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
+            assert.ok(clipped.x>=0&&clipped.y>=0&&clipped.x+clipped.width<=viewport.width&&clipped.y+clipped.height<=viewport.height,"full label must be visible at zoom "+zoom);
+            assert.ok(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth)-zoom)<.06);
+            await page.screenshot({path:prefix+"-owned-label.png",clip:clipped});
+            const reference=await page.evaluate(zoom=>{
+                const app=window.app,n=app.graph.nodes.find(n=>n.type==="EmptyLatentImage");
+                if(!n)throw Error("Missing built-in reference node");
+                app.canvas.ds.offset=[-n.pos[0]+150/zoom,-n.pos[1]+220/zoom];
+                app.graph.setDirtyCanvas(true,true);
+                return {id:n.id,type:n.type,zoom:app.canvas.ds.scale,position:[...n.pos],size:[...n.size]};
+            },zoom);
+            await page.waitForTimeout(400);
+            assert.equal(reference.zoom,zoom);
+            await page.screenshot({path:prefix+"-native-reference.png",clip:{x:140,y:Math.max(0,220-35*zoom),width:Math.min(1200,Math.ceil(reference.size[0]*zoom)+20),height:Math.min(1000,Math.ceil(reference.size[1]*zoom)+35*zoom)}});
+            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
@@ -381,6 +439,68 @@ try {
     assert.deepEqual(isolation.states,[true,false]);
     assert.deepEqual(isolation.warnings,[3,0]);
     assert.ok(isolation.literal&&isolation.independent&&isolation.selection,JSON.stringify(isolation));
+    // Real dialog, actual DOM event handlers and model assertions. Synthetic
+    // DragEvents give deterministic placement; do not describe as OS pointer drag.
+    const presetInteractions=await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog,m=p.manager;
+        const backup=m.exportToJSON(),selected={category:c.node.properties.selectedCategory,preset:c.node.properties.selectedPreset};
+        const A="NMR drag A",B="NMR drag B";
+        const row=(category,name)=>[...p.container.querySelectorAll("[data-preset-name]")].find(el=>el.dataset.category===category&&el.dataset.presetName===name);
+        const drag=(source,target,after=false)=>{
+            if(!source||!target)throw Error("missing preset drag target");
+            const dataTransfer=new DataTransfer();
+            const rect=target.getBoundingClientRect(),clientY=after?rect.bottom-1:rect.top+1;
+            source.dispatchEvent(new DragEvent("dragstart",{bubbles:true,cancelable:true,dataTransfer}));
+            const over=new DragEvent("dragover",{bubbles:true,cancelable:true,dataTransfer,clientY});
+            target.dispatchEvent(over);
+            if(!over.defaultPrevented)throw Error("target did not accept drag");
+            const indicator=[...target.classList].some(x=>x.startsWith("resolution-master-drag-drop-indicator"));
+            target.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer,clientY}));
+            source.dispatchEvent(new DragEvent("dragend",{bubbles:true,cancelable:true,dataTransfer}));
+            return indicator;
+        };
+        const clone=(category,name)=>row(category,name).querySelector(".resolution-master-preset-list-clone-handle");
+        try{
+            if(m.categoryExists(A)||m.categoryExists(B))throw Error("fixture categories exist");
+            m.addPreset(A,"First",768,1024);m.addPreset(A,"Second",1024,768);m.addPreset(A,"Third",896,896);
+            m.addPreset(B,"First",512,512);
+            p.show();
+            const reorderIndicator=drag(row(A,"First"),row(A,"Second"),true);
+            const reorder=Object.keys(m.getCustomPresets()[A]).join(",")==="Second,First,Third";
+            const cloneIndicator=drag(clone(A,"First"),row(A,"First"),true);
+            const selfClone=Object.keys(m.getCustomPresets()[A]).join(",")==="Second,First,First (1),Third";
+            const crossIndicator=drag(clone(A,"First"),row(B,"First"),false);
+            const crossClone=m.presetExists(B,"First (1)")&&m.getCustomPresets()[B]["First (1)"].width===768;
+            const collisionBefore=m.exportToJSON();
+            const collisionIndicator=drag(row(A,"First"),row(B,"First"),false);
+            const collision=m.exportToJSON()===collisionBefore;
+            const moveIndicator=drag(row(A,"Third"),row(B,"First"),true);
+            const move=!m.presetExists(A,"Third")&&m.presetExists(B,"Third");
+            const cat=p.container.querySelector('[data-category-name="'+B+'"] .resolution-master-preset-list-category-header');
+            drag(cat,p.container.querySelector(".resolution-master-preset-list-stats"));
+            const categoryOrder=Object.keys(m.getCustomPresets())[0]===B;
+            // Hide/unhide a real built-in via its existing action, without changing fixture data.
+            const builtIn=Object.keys(m.rm.presetCategories)[0];
+            p.currentView="add";p.selectedCategory=builtIn;p.renderDialog();
+            const toggle=p.container.querySelector(".resolution-master-aspect-ratio-preset-action-btn.hide");
+            if(!toggle)throw Error("missing built-in hide action");
+            const name=toggle.parentElement.querySelector(".resolution-master-aspect-ratio-preset-item-name").textContent;
+            toggle.click();
+            const hidden=m.isBuiltInPresetHidden(builtIn,name);
+            const unhide=[...p.container.querySelectorAll(".resolution-master-aspect-ratio-preset-action-btn.unhide")].find(el=>el.parentElement.querySelector(".resolution-master-aspect-ratio-preset-item-name").textContent===name);
+            if(!unhide)throw Error("missing unhide action");
+            unhide.click();
+            const visible=!m.isBuiltInPresetHidden(builtIn,name);
+            p.hide();p.show();
+            const reopen=!p.listRenderer.presetDrag&&p.selectedPresetsForDeletion.size===0&&!!row(B,"Third");
+            return {reorderIndicator,reorder,cloneIndicator,selfClone,crossIndicator,crossClone,collisionIndicator,collision,moveIndicator,move,categoryOrder,hidden,visible,reopen};
+        } finally{
+            p.hide();m.importFromJSON(backup,false);
+            c.node.properties.selectedCategory=selected.category;c.node.properties.selectedPreset=selected.preset;c.requestCanvasUpdate(true);
+        }
+    },nodeId);
+    assert.ok(Object.values(presetInteractions).every(Boolean),JSON.stringify(presetInteractions));
+    await writeFile("host-artifacts/preset-interactions.json",JSON.stringify({dpr,method:"real host DOM synthetic DragEvents",results:presetInteractions},null,2));
     await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
     // Toggle while detection is enabled, without restarting it as a side effect.
     await page.evaluate(id=>{
