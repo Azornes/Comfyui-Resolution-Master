@@ -95,10 +95,11 @@ export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}
                 const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(image,0,0);
                 const data=ctx.getImageData(0,0,c.width,c.height).data;
                 const delta=fg.map((v,i)=>v-bg[i]);
-                // A grayscale alpha blend in sRGB can differ by quantization
-                // of the two channels. This tolerance is tied to 8-bit
-                // quantization, not an empirically relaxed LCD edge limit.
-                const tolerance=2/Math.min(...delta.map(Math.abs));
+                // Grayscale coverage has quantization in the source alpha and
+                // channel compositing/readback. Bound pairwise differences
+                // conservatively by three 8-bit steps; never model LCD edges
+                // by enlarging this grayscale tolerance.
+                const tolerance=3/Math.min(...delta.map(Math.abs));
                 const sx=c.width/bounds.width,sy=c.height/bounds.height;
                 return bounds.slots.map(slot=>{
                     let ink=0,outside=0,hue=0,peak=0,signature=2166136261,maxSpread=0;

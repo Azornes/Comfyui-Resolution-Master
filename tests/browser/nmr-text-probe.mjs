@@ -13,7 +13,8 @@ export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
             const cs=getComputedStyle(a);
             ancestors.push({tag:a.localName,classes:String(a.className),transform:cs.transform,
                 transformOrigin:cs.transformOrigin,willChange:cs.willChange,contain:cs.contain,
-                filter:cs.filter,opacity:cs.opacity,backfaceVisibility:cs.backfaceVisibility,
+                filter:cs.filter,clipPath:cs.clipPath,isolation:cs.isolation,opacity:cs.opacity,backfaceVisibility:cs.backfaceVisibility,
+                animations:a.getAnimations().map(anim=>({playState:anim.playState,currentTime:anim.currentTime,transform:anim.effect?.getKeyframes?.().map(k=>k.transform).filter(Boolean)})),
                 zoom:cs.zoom,contentVisibility:cs.contentVisibility});
         }
         return {text:el.textContent,x:b.x,y:b.y,width:b.width,height:b.height,
@@ -87,4 +88,91 @@ export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
         await writeFile(prefix+"-text-probe.json",JSON.stringify(result,null,2));
         return result;
     }finally{if(await reference.count())await reference.evaluate(el=>el.remove());}
+}
+
+
+// Test-only intervention on the disposable pinned host. Never write these
+// styles or touch host animations from production extension code.
+export async function isolateHostCompositing({page,label,clip,zoom,prefix,dpr,baseline}){
+    const chain=await label.evaluateHandle(el=>{
+        const entries=[];
+        for(let a=el;a;a=a.parentElement){
+            const cs=getComputedStyle(a);
+            const properties=["filter","clip-path","contain","transform"];
+            entries.push({el,computed:Object.fromEntries(properties.map(p=>[p,cs.getPropertyValue(p)])),
+                original:Object.fromEntries(properties.map(p=>[p,[a.style.getPropertyValue(p),a.style.getPropertyPriority(p)]])),
+                animations:a.getAnimations().filter(anim=>anim.effect?.getKeyframes?.().some(k=>k.transform)).map(anim=>({
+                    anim,effect:anim.effect,time:anim.currentTime,state:anim.playState
+                }))});
+        }
+        return entries;
+    });
+    const restore=()=>chain.evaluate(entries=>{
+        for(const entry of entries){
+            for(const [name,[value,priority]] of Object.entries(entry.original)){
+                if(value)entry.el.style.setProperty(name,value,priority);else entry.el.style.removeProperty(name);
+            }
+            for(const a of entry.animations){
+                if(a.anim.effect!==a.effect){
+                    a.anim.effect=a.effect;
+                    if(a.state==="paused")a.anim.pause();
+                    else if(a.state==="running")a.anim.play();
+                    a.anim.currentTime=a.time;
+                }
+            }
+        }
+    });
+    const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const variants=[
+        ["filter-only",["filter"]],
+        ["clip-only",["clip"]],
+        ["contain-only",["contain"]],
+        ["matrix2d-only",["matrix2d"]],
+        ["animation-only",["animation"]],
+        ["combined",["filter","clip","contain","matrix2d","animation"]]
+    ];
+    const results=[];
+    try{
+        for(const [name,changes] of variants){
+            await restore();
+            const interventions=await chain.evaluate((entries,changes)=>{
+                const applied=[];
+                for(const e of entries){
+                    const record=(name,value)=>{e.el.style.setProperty(name,value,"important");applied.push({classes:String(e.el.className),name,value});};
+                    if(changes.includes("filter")&&e.computed.filter!=="none")record("filter","none");
+                    if(changes.includes("clip")&&e.computed["clip-path"]!=="none")record("clip-path","none");
+                    if(changes.includes("contain")&&e.computed.contain!=="none")record("contain","none");
+                    if(changes.includes("animation")&&e.animations.length){
+                        for(const a of e.animations)a.anim.effect=null;
+                        record("transform",e.computed.transform);
+                        applied.push({classes:String(e.el.className),name:"detached transform animation",count:e.animations.length});
+                    }
+                    if(changes.includes("matrix2d")&&e.computed.transform.startsWith("matrix3d(")){
+                        const m=new DOMMatrix(e.computed.transform);
+                        // Preserve the XY plane exactly; reject perspective
+                        // or rotations into Z rather than changing geometry.
+                        if([m.m13,m.m14,m.m23,m.m24,m.m31,m.m32,m.m34,m.m43].some(x=>Math.abs(x)>1e-8)||Math.abs(m.m44-1)>1e-8)
+                            throw Error("non-planar host transform");
+                        record("transform","matrix("+[m.a,m.b,m.c,m.d,m.e,m.f].join(",")+")");
+                    }
+                }
+                return applied;
+            },changes);
+            if(!interventions.length){results.push({name,skipped:"no matching ancestor effect"});continue;}
+            await settle();
+            const bounds=await label.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
+            for(const key of ["x","y","width","height"])assert.ok(Math.abs(bounds[key]-baseline.style[key])<.75,name+" changed text geometry "+key);
+            assert.equal(await page.evaluate(()=>window.app.canvas.ds.scale),zoom);
+            const result=await captureTextProbe({page,label,clip,zoom,prefix:prefix+"-"+name,dpr});
+            results.push({name,interventions,edgeEnergyRatio:result.edgeEnergyRatio,owned:result.owned,direct:result.direct,ancestors:result.style.ancestors});
+        }
+    }finally{
+        await restore();await settle();await chain.dispose();
+    }
+    const restored=await captureTextProbe({page,label,clip,zoom,prefix:prefix+"-restored",dpr});
+    assert.ok(Math.abs(restored.edgeEnergyRatio-baseline.edgeEnergyRatio)<.08,"diagnostic host rendering must be restored");
+    await writeFile(prefix+"-compositing-ab.json",JSON.stringify({
+        zoom,dpr,baseline:baseline.edgeEnergyRatio,restored:restored.edgeEnergyRatio,results,
+        scope:"isolated test-only interventions; no production host style or animation override"
+    },null,2));
 }

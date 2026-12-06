@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
 import { writeNmrInventory } from "./nmr-glyph-probe.mjs";
-import { captureTextProbe } from "./nmr-text-probe.mjs";
+import { captureTextProbe, isolateHostCompositing } from "./nmr-text-probe.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -340,6 +340,7 @@ try {
             assert.ok(clipped.x>=0&&clipped.y>=0&&clipped.x+clipped.width<=viewport.width&&clipped.y+clipped.height<=viewport.height,"full label must be visible at zoom "+zoom);
             assert.ok(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth)-zoom)<.06);
             const textProbe=await captureTextProbe({page,label,clip:clipped,zoom,prefix,dpr});
+            if(mode&&zoom===4)await isolateHostCompositing({page,label,clip:clipped,zoom,prefix,dpr,baseline:textProbe});
             const reference=await page.evaluate(zoom=>{
                 const app=window.app,n=app.graph.nodes.find(n=>n.type==="EmptyLatentImage");
                 if(!n)throw Error("Missing built-in reference node");
@@ -350,7 +351,19 @@ try {
             await page.waitForTimeout(400);
             assert.equal(reference.zoom,zoom);
             await page.screenshot({path:prefix+"-native-reference.png",clip:{x:140,y:Math.max(0,220-35*zoom),width:Math.min(1200,Math.ceil(reference.size[0]*zoom)+20),height:Math.min(1000,Math.ceil(reference.size[1]*zoom)+35*zoom)}});
-            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe},null,2));
+            let nativeTextProbe=null;
+            if(mode&&zoom===4){
+                // Pinned upstream WidgetLayoutFieldLabel.vue provides this
+                // semantic part. Compare its actual text to its own matched
+                // direct reference rather than assuming equal font contrast.
+                const nativeLabel=page.locator('[data-node-id="'+reference.id+'"] [data-part="widget-label"]').filter({hasText:/^\s*width\s*$/i}).first();
+                await nativeLabel.waitFor({state:"visible"});
+                const nb=await nativeLabel.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
+                const nc={x:Math.floor(nb.x)-2,y:Math.floor(nb.y)-2,width:Math.ceil(nb.width)+5,height:Math.ceil(nb.height)+5};
+                assert.ok(nc.x>=0&&nc.y>=0&&nc.x+nc.width<=viewport.width&&nc.y+nc.height<=viewport.height,"native label crop must fit viewport");
+                nativeTextProbe=await captureTextProbe({page,label:nativeLabel,clip:nc,zoom,prefix:prefix+"-native",dpr});
+            }
+            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe,nativeTextProbe},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
