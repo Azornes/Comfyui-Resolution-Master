@@ -35,7 +35,6 @@ class ResolutionMasterCanvas {
         this.autoDetectStartedAtMs = null;
         this.dimensionCheckInterval = null;
         this.autoDetectCheckTimeout = null;
-        this.lastAutoDetectCheckReason = null;
         this.watchedLivePreviewSourceNode = null;
         this.watchedLivePreviewElement = null;
         this.watchedLivePreviewWidgets = new Set();
@@ -44,7 +43,6 @@ class ResolutionMasterCanvas {
         this.lastLivePreviewSignature = null;
         this.lastLivePreviewChangeAtMs = null;
         this.awaitingLivePreviewUntilMs = null;
-        this.awaitingLivePreviewReason = null;
         this.resolutions = [...RESOLUTION_OPTIONS];
 
         this.tooltips = tooltips;

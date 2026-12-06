@@ -23,7 +23,7 @@ export const autoDetectMethods = {
     startAutoDetect() {
         if (this.dimensionCheckInterval) {
             this.refreshLivePreviewWatcher();
-            this.scheduleAutoDetectCheck('auto-detect already running', 0);
+            this.scheduleAutoDetectCheck(0);
             return;
         }
         log.info('Auto-detect started', {
@@ -32,10 +32,10 @@ export const autoDetectMethods = {
         });
         this.autoDetectStartedAtMs = Date.now();
         this.refreshLivePreviewWatcher();
-        this.scheduleAutoDetectCheck('auto-detect started', 0);
+        this.scheduleAutoDetectCheck(0);
         this.dimensionCheckInterval = setInterval(() => {
             this.refreshLivePreviewWatcher();
-            this.scheduleAutoDetectCheck('fallback poll', 0);
+            this.scheduleAutoDetectCheck(0);
         }, AUTO_DETECT_FALLBACK_POLL_INTERVAL_MS);
     },
 
@@ -64,11 +64,10 @@ export const autoDetectMethods = {
         }
     },
 
-    scheduleAutoDetectCheck(reason = 'scheduled', delay = AUTO_DETECT_DEBOUNCE_MS) {
+    scheduleAutoDetectCheck(delay = AUTO_DETECT_DEBOUNCE_MS) {
         if (this._disposed || !this.node?.properties?.autoDetect) return;
 
         this.clearScheduledAutoDetectCheck();
-        this.lastAutoDetectCheckReason = reason;
         this.autoDetectCheckTimeout = setTimeout(() => {
             this.autoDetectCheckTimeout = null;
             this.refreshLivePreviewWatcher(false);
@@ -76,16 +75,14 @@ export const autoDetectMethods = {
         }, Math.max(0, delay));
     },
 
-    markLivePreviewPending(reason = 'frontend source changed') {
+    markLivePreviewPending() {
         this._detectionRevision = (this._detectionRevision ?? 0) + 1;
         this.lastLivePreviewChangeAtMs = Date.now();
         this.awaitingLivePreviewUntilMs = this.lastLivePreviewChangeAtMs + AUTO_DETECT_FRONTEND_PREVIEW_WAIT_MS;
-        this.awaitingLivePreviewReason = reason;
     },
 
     clearLivePreviewPending() {
         this.awaitingLivePreviewUntilMs = null;
-        this.awaitingLivePreviewReason = null;
     },
 
     isAwaitingLivePreview() {
@@ -211,10 +208,10 @@ export const autoDetectMethods = {
             if (nextSignature) {
                 this.clearLivePreviewPending();
             } else {
-                this.markLivePreviewPending('frontend preview cleared');
+                this.markLivePreviewPending();
             }
             if (scheduleOnChange) {
-                this.scheduleAutoDetectCheck(nextSignature ? 'frontend preview changed' : 'frontend preview cleared', 0);
+                this.scheduleAutoDetectCheck(0);
             }
         }
     },
@@ -246,8 +243,8 @@ export const autoDetectMethods = {
 
         if (!this.livePreviewElementChangeHandler) {
             this.livePreviewElementChangeHandler = () => {
-                this.markLivePreviewPending('preview image event');
-                this.scheduleAutoDetectCheck('preview image event', 0);
+                this.markLivePreviewPending();
+                this.scheduleAutoDetectCheck(0);
             };
         }
 
@@ -299,9 +296,9 @@ export const autoDetectMethods = {
 
         if (!this.livePreviewWidgetChangeHandler) {
             this.livePreviewWidgetChangeHandler = () => {
-                this.markLivePreviewPending('source widget changed');
-                this.scheduleAutoDetectCheck('source widget changed', 0);
-                globalThis.requestAnimationFrame?.(() => this.scheduleAutoDetectCheck('source widget changed after frame', 0));
+                this.markLivePreviewPending();
+                this.scheduleAutoDetectCheck(0);
+                globalThis.requestAnimationFrame?.(() => this.scheduleAutoDetectCheck(0));
             };
         }
 
@@ -483,7 +480,7 @@ export const autoDetectMethods = {
                 this.setRawAutoDetectDimensions(null);
                 return;
             } else if (this.isAwaitingLivePreview()) {
-                this.scheduleAutoDetectCheck('waiting for frontend preview', AUTO_DETECT_FRONTEND_PREVIEW_RETRY_MS);
+                this.scheduleAutoDetectCheck(AUTO_DETECT_FRONTEND_PREVIEW_RETRY_MS);
                 return;
             }
 
@@ -499,7 +496,7 @@ export const autoDetectMethods = {
                     backendTimestamp: backendDimensions.timestamp,
                     livePreviewChangeAt: this.lastLivePreviewChangeAtMs
                 });
-                this.scheduleAutoDetectCheck('stale backend cache ignored', AUTO_DETECT_FALLBACK_POLL_INTERVAL_MS);
+                this.scheduleAutoDetectCheck(AUTO_DETECT_FALLBACK_POLL_INTERVAL_MS);
                 return;
             }
 
@@ -584,7 +581,7 @@ export const autoDetectMethods = {
             this._isCheckingDimensions = false;
             if (this._pendingDimensionCheck) {
                 this._pendingDimensionCheck = false;
-                this.scheduleAutoDetectCheck('pending dimensions check', 0);
+                this.scheduleAutoDetectCheck(0);
             }
         }
     },

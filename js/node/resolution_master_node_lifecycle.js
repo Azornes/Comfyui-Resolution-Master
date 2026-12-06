@@ -258,8 +258,8 @@ export const nodeLifecycleMethods = {
         chain(node,"onConnectionsChange",()=>{
             this.syncNativeWidgetVisibility();
             if(node.properties.autoDetect&&!this.hasLinkedParameter()) {
-                this.markLivePreviewPending?.("connection changed");
-                this.scheduleAutoDetectCheck?.("connection changed",0);
+                this.markLivePreviewPending?.();
+                this.scheduleAutoDetectCheck?.(0);
             }
             this.requestCanvasUpdate?.(true);
         });

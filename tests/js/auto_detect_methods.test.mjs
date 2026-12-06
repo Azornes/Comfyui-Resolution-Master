@@ -44,7 +44,7 @@ function createController(sourceNode = null) {
     Object.assign(controller, autoDetectMethods);
 
     controller.refreshLivePreviewWatcher = () => {};
-    controller.scheduleAutoDetectCheck = (reason, delay) => schedules.push({ reason, delay });
+    controller.scheduleAutoDetectCheck = delay => schedules.push(delay);
     controller.getBackendDetectedDimensions = async () => null;
     controller.requestBackendCalculation = async (action, payload) => {
         requests.push({ action, payload });
@@ -113,10 +113,7 @@ test("stale backend cache is ignored after a frontend source change", async () =
 
     assert.equal(state.requests.length, 0);
     assert.equal(state.controller.detectedDimensions, null);
-    assert.deepEqual(state.schedules, [{
-        reason: "stale backend cache ignored",
-        delay: 1_000
-    }]);
+    assert.deepEqual(state.schedules, [1_000]);
 });
 
 
@@ -144,7 +141,7 @@ test("overlapping dimension checks are serialized and schedule one follow-up", a
 
     assert.equal(state.controller._isCheckingDimensions, false);
     assert.equal(state.controller._pendingDimensionCheck, false);
-    assert.deepEqual(state.schedules, [{ reason: "pending dimensions check", delay: 0 }]);
+    assert.deepEqual(state.schedules, [0]);
 });
 
 
@@ -283,7 +280,9 @@ test("async source widget callbacks notify watchers and are restored on teardown
     const result = await widget.callback("b.png");
 
     assert.equal(result, "loaded:b.png");
-    assert.equal(state.schedules[0].reason, "source widget changed");
+    assert.equal(state.schedules[0], 0);
+    assert.equal(state.controller._detectionRevision, 1);
+    assert.ok(state.controller.isAwaitingLivePreview());
     assert.notEqual(widget.callback, originalCallback);
 
     state.controller.detachLivePreviewWidgetWatchers();
