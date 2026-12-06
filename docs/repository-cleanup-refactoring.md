@@ -1,14 +1,14 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: IN_PROGRESS — owner authorized RCR-M01.
+Status: ACTIVE — RCR-M02 next, implementation requires owner authorization.
 Baseline: integrated main `5bd3cd98b04cf0444f8184c836681e75b27e58df`, tree `782b214790c91ee10a9d7b3c21dce4319ac2f53c` (RCR-M01); active regression contracts.
-Next step: RCR-M01 evidence and independent review; RCR-M02 remains gated.
+Next step: RCR-M02 after owner authorization. Read predecessor [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for the verified inventory, preservation matrix and handoff.
 
 ## RCR-G01 — Goal
 
 Make Resolution Master repository-wide as small, understandable, robust and maintainable as its actual product and ComfyUI contracts allow. Remove obsolete code, comments, assets, tests, wrappers, configuration and documentation first; only then simplify the surviving active architecture and fix demonstrated defects at their root. Prefer deletion and direct coherent replacement over additive patches. Preserve existing functionality, workflow compatibility, host integration and visual design. Neither line-count reduction nor zero warnings, zero SVG, fewer files or maximum abstraction is an independent success criterion.
 
-Phase A (M01–M05) is cleanup, including test/tool/documentation hygiene. Phase B (M06–M08) is semantic refactoring. M09 closes the whole program. RCR-G02 is the hard cleanup-to-refactoring gate; RCR-G03 is final acceptance. No active architectural restructuring, feature redesign, speculative migration or broad renaming in Phase A. Minimal deletions/edits needed for proven dead paths and preserved tests are cleanup; any active-path redesign is deferred to Phase B with a code anchor and evidence. A blocking correctness/security issue must not be hidden or left knowingly in a merged change: isolate a minimal causal fix in a separately authorized scope, or block the milestone. If necessary rebaseline.
+Phase A (remaining M02–M05) is cleanup, including test/tool/documentation hygiene. Phase B (M06–M08) is semantic refactoring. M09 closes the whole program. RCR-G02 is the hard cleanup-to-refactoring gate; RCR-G03 is final acceptance. No active architectural restructuring, feature redesign, speculative migration or broad renaming in Phase A. Minimal deletions/edits needed for proven dead paths and preserved tests are cleanup; any active-path redesign is deferred to Phase B with a code anchor and evidence. A blocking correctness/security issue must not be hidden or left knowingly in a merged change: isolate a minimal causal fix in a separately authorized scope, or block the milestone. If necessary rebaseline.
 
 ## Reference and adaptation
 
@@ -38,7 +38,7 @@ Primary sources from Ladies Explorer Android:
 
 ## Execution and tracking
 
-IDs: RCR-G01 goal; RCR-M01…M09 ordered milestones; RCR-Mnn-Tnn tasks; RCR-Mnn-R01 fresh milestone review; RCR-Mnn-Fnn findings; RCR-Mnn-Ann corrective actions; RCR-Mnn-G01 milestone gates; RCR-G02 cleanup gate; RCR-G03 final gate. IDs never reused. Each milestone has binding IST → DANN and task scope. Status: PLANNED → READY → IN_PROGRESS → REVIEW → VERIFIED; BLOCKED when prerequisite/evidence absent. VERIFIED means required evidence on exact reviewed revision and integrated result confirmed; no status advancement from PR creation or green unrelated run. Initially all milestones PLANNED; M01 becomes READY after owner approval. Keep one current plan with milestone statuses; PRs are the detailed evidence, not a second roadmap. Remove completed task descriptions, obsolete transitional notes, satisfied dependencies and completed milestone sections from the active plan in the corresponding integration PR. Do not keep completed-task archives, evidence logs, design snapshots or parallel histories in the tree. Git and PRs already record prior work; do not rewrite history. At completion delete the temporary plan itself; only genuinely current product/usage documentation and necessary permanent code/test contracts remain.
+IDs: RCR-G01 goal; RCR-M01…M09 ordered milestones; RCR-Mnn-Tnn tasks; RCR-Mnn-R01 fresh milestone review; RCR-Mnn-Fnn findings; RCR-Mnn-Ann corrective actions; RCR-Mnn-G01 milestone gates; RCR-G02 cleanup gate; RCR-G03 final gate. IDs never reused. Each milestone has binding IST → DANN and task scope. Status: PLANNED → READY → IN_PROGRESS → REVIEW → VERIFIED; BLOCKED when prerequisite/evidence absent. VERIFIED means required evidence on exact reviewed revision and integrated result confirmed; no status advancement from PR creation or green unrelated run. An eligible milestone becomes READY after owner approval. Keep one current plan with milestone statuses; PRs are the detailed evidence, not a second roadmap. Remove completed task descriptions, obsolete transitional notes, satisfied dependencies and completed milestone sections from the active plan in the corresponding integration PR. Do not keep completed-task archives, evidence logs, design snapshots or parallel histories in the tree. Git and PRs already record prior work; do not rewrite history. At completion delete the temporary plan itself; only genuinely current product/usage documentation and necessary permanent code/test contracts remain.
 
 One milestone per branch and draft PR, based on integrated main; avoid overlapping scopes. Record base/head/tree, inventory coverage, concrete candidates and proof, preserved contract, changed/deleted files, commands/logs, test run IDs/artifact links, open findings, handoff and limitations. Read predecessor PRs and reverify carried candidates. Keep PR draft during implementation, review and correction; only owner authorizes Ready and merge. Never interpret a draft check as a required Ready gate. Verify final head, integration candidate/tree and required jobs after approval; rerun if source or effective base changes. Merge only with explicit authorization; verify integrated main and next prerequisite. No releases/tags/publishing or repository administration in this program unless separately requested.
 
@@ -46,7 +46,7 @@ For each file assign primary milestone (not just directory). For each candidate 
 
 Every R01 starts fresh from goal, preserved contracts, baseline and diff; separate reviewer if available, otherwise explicitly procedural independent pass, not an implementation summary. Classify Fnn P0 correctness/security/data loss, P1 host/functional/visual/goal regression, P2 maintainability/coverage, P3 minor in scope. Record actual symptom, root cause, risk, affected path, corrective Ann, regression and proof. Correct at cause: delete dead branches, replace obsolete coherent responsibility, or retain good code; no layered workaround unless an external constraint demonstrably requires it. Re-review corrected diff and rerun affected tests and full applicable gate. No unresolved confirmed in-scope finding at gate; uncertain candidate must be resolved or blocked, not counted as dead; independently out-of-scope issue only defer with reason, no impact on the goal, and owner-visible handoff.
 
-### Durable cleanup rules (apply from M01 onward)
+### Durable cleanup rules
 
 Comments explain non-obvious why, invariants, units, lifecycle/concurrency, security, external contracts and necessary workarounds. Remove stale history, obvious paraphrases, decorative banners, commented-out code, obsolete TODOs and JSDoc/docstrings that merely repeat code. Preserve licenses, provenance, shebangs, tool directives, public docs, useful API contracts, necessary test and host workaround explanations; never strip mechanically. Documentation: one authoritative place per rule, link instead of repeat, preserve current valid contracts/anchors and distinguish current fact from a current goal; remove superseded development documents instead of keeping historical evidence in the tree. Tests exercise observable behavior, active entrypoints, real failure plus positive/negative controls, deterministic bounded waits and meaningful assertions; consolidate only proven equivalent checks across equivalent levels. No new framework, repository-wide formatting churn, dependency upgrade, CI acceleration or generic architecture initiative absent a concrete goal-critical need.
 
@@ -63,16 +63,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 ## Phase A — Cleanup
 
-### RCR-M01 — Baseline, inventory and preservation matrix (IN_PROGRESS)
-
-IST: post-reset integrated implementation, active DOM/monochrome architecture, current regression suite and potentially dynamic contracts; no full RCR inventory or exact implementation baseline.
-DANN: every tracked path and relevant contract is assigned, actual reachable entrypoints are mapped, baseline evidence and limitations are established, and the cleanup is bounded.
-- RCR-M01-T01: resolve main SHA/tree, recursive tracked-file inventory with one primary task per file; identify generated/vendor/binary/license, docs and test assets. Inspect current open PRs and active CI. Record any current conflicts and entry blockers.
-- RCR-M01-T02: map public host and cross-language/schema/serialization contracts, current/legacy workflow and preset data, JS mixins/exports/events, dynamic selectors, routes, flags, package/release entrypoints. Build preservation matrix and candidate handoff.
-- RCR-M01-T03: obtain exact-baseline test/CI logs and real screenshots or run existing suites on exact baseline; separate pre-existing failures from regressions. Establish per-file candidate evidence method, optional diagnostic usage and meaningful complexity baseline (files/symbols/delegations/state owners/call routes as applicable; no numeric quotas).
-- RCR-M01-R01/G01: review inventory coverage, provenance, dynamic callers and actual baseline. Gate: no unassigned tracked file; no invented evidence; current risks and conflicting active work resolved or explicitly block dependent milestone. Review plan against current host contracts.
-
-### RCR-M02 — First-party frontend, assets and comments (PLANNED; after M01)
+### RCR-M02 — First-party frontend, assets and comments (PLANNED; next)
 
 IST: JS/CSS/DOM implementation evolved through canvas → DOM → monochrome; historical names, fields and helpers are candidates, not evidence.
 DANN: every first-party frontend source and asset is semantically audited, proven obsolete paths removed with exclusive dependents and comments; active behavior/architecture remains intact.
@@ -110,7 +101,7 @@ DANN: all remaining tracked files reviewed; obsolete tooling/dependencies/refere
 
 ### RCR-G02 — Hard cleanup-to-refactoring gate
 
-M01–M05 must be verified and integrated on main. Reconcile inventory including added/deleted paths, all findings/decisions and actual test logs at the cleaned revision. Confirm first-party production, test, configuration, tooling, asset, comment and documentation cleanup completed before restructuring. Confirm no pending cleanup task disguised as refactoring, no weakened host/storage/security contracts or tests, and current rendering/host regressions remain effective. Record exact cleaned baseline and owner authorization to enter Phase B. Failure or missing required evidence = BLOCKED. No M06 implementation before this gate.
+All Phase A milestones must be verified and integrated on main. Reconcile inventory including added/deleted paths, all findings/decisions and actual test logs at the cleaned revision. Confirm first-party production, test, configuration, tooling, asset, comment and documentation cleanup completed before restructuring. Confirm no pending cleanup task disguised as refactoring, no weakened host/storage/security contracts or tests, and current rendering/host regressions remain effective. Record exact cleaned baseline and owner authorization to enter Phase B. Failure or missing required evidence = BLOCKED. No M06 implementation before this gate.
 
 ## Phase B — Refactoring and causal remediation
 
