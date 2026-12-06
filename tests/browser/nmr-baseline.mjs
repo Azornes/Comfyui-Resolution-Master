@@ -2,6 +2,7 @@
 // This is reference evidence, not visual acceptance or a synthetic fixture.
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
+import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
 
 export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,setPalette,waitPaint}) {
     const dir="host-artifacts/nmr-baseline/"+renderer;
@@ -22,7 +23,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         await settle();
         const bounds=await locator.boundingBox();
         assert.ok(bounds?.width>0&&bounds?.height>0,"NMR reference surface must be rendered: "+name);
-        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-icon],button")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
+        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-icon],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
             const style=getComputedStyle(el),b=el.getBoundingClientRect();
             return {tag:el.localName,control:el.dataset.control||null,text:el.textContent,
                 label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
@@ -63,8 +64,26 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             if(!m.addPreset("NMR baseline fixture","NMR portrait",768,1024))throw Error("NMR fixture creation failed");
         },nodeId);
         fixtureCreated=true;
+        const customId="nmr_reference_"+renderer;
+        // The pinned frontend's own colorPalette.spec.ts exercises this host
+        // API. This fixture is isolated to the disposable CI host profile.
+        await page.evaluate(async id=>{
+            const manager=window.app.extensionManager;
+            const palette={version:102,id,name:"NMR reference",colors:{node_slot:{},litegraph_base:{
+                WIDGET_BGCOLOR:"#26364a",WIDGET_TEXT_COLOR:"#e8efff",WIDGET_SECONDARY_TEXT_COLOR:"#d0d9eb",
+                NODE_DEFAULT_BGCOLOR:"#344157",WIDGET_OUTLINE_COLOR:"#5d738a"
+            },comfy_base:{"fg-color":"#e8efff","bg-color":"#202b39","comfy-input-bg":"#26364a",
+                "input-text":"#e8efff","descrip-text":"#d0d9eb","border-color":"#5d738a"}}};
+            await manager.colorPalette.addCustomColorPalette(palette);
+        },customId);
+        await setPalette("dark");const previous=await waitPaint();
+        await setPalette(customId);await waitPaint(previous.wanted);
+        await setView("Manual",true);await capture("custom-manual-compact");
+        await setView("Manual",false);await capture("custom-manual-expanded");
+        await captureNmrGlyphs({page,surface,dir,theme:"custom"});
         for(const theme of ["dark","light"]){
             await setPalette(theme);await waitPaint();
+            await captureNmrGlyphs({page,surface,dir,theme});
             for(const mode of ["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"]){
                 const slug=mode.toLowerCase().replaceAll(" ","-");
                 await setView(mode,true);
@@ -78,6 +97,27 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 await capture(theme+"-tab-"+tab);
             }
             await setView("Manual",false);
+            const settings=await page.evaluate(id=>{
+                const c=window.app.graph.getNodeById(id).resolutionMaster;
+                return {category:c.node.properties.selectedCategory,info:c.node.properties.showCalcInfo,notice:c.formatNotice};
+            },nodeId);
+            await page.evaluate(id=>{
+                const c=window.app.graph.getNodeById(id).resolutionMaster;
+                c.node.properties.showCalcInfo=true;c.node.properties.selectedCategory="Standard";c.requestCanvasUpdate(true);
+            },nodeId);
+            await capture(theme+"-model-info",surface);
+            await page.evaluate(id=>{
+                const c=window.app.graph.getNodeById(id).resolutionMaster;
+                c.selectFormatRatio(0);c.node.properties.selectedCategory="";c.selectWorkspaceTab("automation");c.requestCanvasUpdate(true);
+            },nodeId);
+            await page.waitForFunction(id=>window.app.graph.getNodeById(id).resolutionMaster.workspaceFeedback?.short==="Target rejected",nodeId);
+            assert.equal(await control("autoFitBtn").isDisabled(),true);
+            await capture(theme+"-error-disabled",surface);
+            await page.evaluate(({id,settings})=>{
+                const c=window.app.graph.getNodeById(id).resolutionMaster;
+                c.node.properties.selectedCategory=settings.category;c.node.properties.showCalcInfo=settings.info;
+                c.formatNotice=settings.notice;c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
+            },{id:nodeId,settings});
             for(const width of [560,600,720]){
                 await page.evaluate(({id,width})=>{
                     const n=window.app.graph.getNodeById(id);
@@ -102,11 +142,15 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await control("menuBtn").click();await capture(theme+"-menu",dropdown);
             await dropdown.getByText("Help",{exact:true}).click();
             const helpClose=page.locator("[data-close]").filter({visible:true});
-            await capture(theme+"-help",helpClose);
+            await capture(theme+"-help",helpClose.locator("xpath=../../.."));
             await helpClose.click();
             await control("menuBtn").click();
             await dropdown.getByText("Manage presets",{exact:true}).click();
             await capture(theme+"-preset-list",manager);
+            const select=manager.locator(".resolution-master-preset-list-checkbox").first();
+            await select.check();await capture(theme+"-preset-selected",manager);await select.uncheck();
+            await manager.locator(".resolution-master-preset-list-edit-btn").first().click();
+            await capture(theme+"-preset-edit",manager);await manager.locator("#back-btn").click();
             await manager.locator("#add-preset-btn").click();
             await capture(theme+"-preset-add-empty",manager);
             await manager.locator("#category-select-btn").click();
@@ -129,6 +173,18 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 assert.equal(actual,mode);
                 await capture(theme+"-json-"+mode,editor);
             }
+            const editorBody=editor.locator(".resolution-master-json-editor-container");
+            await editorBody.evaluate(el=>{
+                const files=new DataTransfer();files.items.add(new File(["not JSON"],"nmr-invalid.txt",{type:"text/plain"}));
+                el.dispatchEvent(new DragEvent("dragover",{bubbles:true,cancelable:true,dataTransfer:files}));
+            });
+            await capture(theme+"-json-file-drag",editor);
+            await editorBody.evaluate(el=>{
+                const files=new DataTransfer();files.items.add(new File(["not JSON"],"nmr-invalid.txt",{type:"text/plain"}));
+                el.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:files}));
+            });
+            await editor.getByText(/Please drop a \.json file/).waitFor({state:"visible"});
+            await capture(theme+"-json-error",editor);
             await editor.locator(".resolution-master-json-editor-close-btn").click();
             await manager.locator(".resolution-master-preset-manager-close-btn").click();
         }
