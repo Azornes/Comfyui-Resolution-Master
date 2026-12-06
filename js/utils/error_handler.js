@@ -218,29 +218,6 @@ export function withErrorHandling(fn, context) {
     };
 }
 /**
- * Decorator for class methods with automatic error handling
- * @param {string} context - Execution context
- */
-export function handleErrors(context) {
-    return function (target, propertyKey, descriptor) {
-        const originalMethod = descriptor.value;
-        descriptor.value = async function (...args) {
-            try {
-                return await originalMethod.apply(this, args);
-            }
-            catch (error) {
-                const handledError = errorHandler.handle(error, `${context}.${propertyKey}`, {
-                    className: target.constructor.name,
-                    methodName: propertyKey,
-                    arguments: args.length
-                });
-                throw handledError;
-            }
-        };
-        return descriptor;
-    };
-}
-/**
  * Helper function for creating validation errors
  * @param {string} message - Error message
  * @param {object} details - Validation details
@@ -248,66 +225,6 @@ export function handleErrors(context) {
  */
 export function createValidationError(message, details = {}) {
     return new AppError(message, ErrorTypes.VALIDATION, details);
-}
-/**
- * Helper function for creating network errors
- * @param {string} message - Error message
- * @param {object} details - Network details
- * @returns {AppError} Network error
- */
-export function createNetworkError(message, details = {}) {
-    return new AppError(message, ErrorTypes.NETWORK, details);
-}
-/**
- * Helper function for creating file errors
- * @param {string} message - Error message
- * @param {object} details - File details
- * @returns {AppError} File error
- */
-export function createFileError(message, details = {}) {
-    return new AppError(message, ErrorTypes.FILE_IO, details);
-}
-/**
- * Helper function for safely executing an operation
- * @param {() => Promise<T>} operation - Operation to execute
- * @param {T} fallbackValue - Fallback value in case of error
- * @param {string} context - Operation context
- * @returns {Promise<T>} Operation result or fallback value
- */
-export async function safeExecute(operation, fallbackValue, context = 'SafeExecute') {
-    try {
-        return await operation();
-    }
-    catch (error) {
-        errorHandler.handle(error, context);
-        return fallbackValue;
-    }
-}
-/**
- * Retries an operation with exponential backoff
- * @param {() => Promise<T>} operation - Operation to retry
- * @param {number} maxRetries - Maximum number of attempts
- * @param {number} baseDelay - Base delay in ms
- * @param {string} context - Operation context
- * @returns {Promise<T>} Operation result
- */
-export async function retryWithBackoff(operation, maxRetries = 3, baseDelay = 1000, context = 'RetryOperation') {
-    let lastError;
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        try {
-            return await operation();
-        }
-        catch (error) {
-            lastError = error;
-            if (attempt === maxRetries) {
-                break;
-            }
-            const delay = baseDelay * Math.pow(2, attempt);
-            log.warn(`Attempt ${attempt + 1} failed, retrying in ${delay}ms`, { error: lastError.message, context });
-            await new Promise(resolve => setTimeout(resolve, delay));
-        }
-    }
-    throw errorHandler.handle(lastError, context, { attempts: maxRetries + 1 });
 }
 export { errorHandler };
 export default errorHandler;
