@@ -1,6 +1,5 @@
 // preset_list_renderer.js - Renders the preset list view
 
-import { AspectRatioUtils } from "../aspect_ratio_utils.js";
 import { glyphMarkup } from "../../utils/semantic_glyphs.js";
 import { DragDropHandler } from "./drag_drop_handler.js";
 import { PresetUIComponents } from "./preset_ui_components.js";
@@ -361,7 +360,7 @@ export class PresetListRenderer {
         const info = this.createPresetInfo(category, name, dims);
 
         // Action buttons (includes clone handle, edit, and delete)
-        const actions = this.createActionButtons(category, name, dims, presetIndex);
+        const actions = this.createActionButtons(category, name, dims);
 
         item.appendChild(checkbox);
         item.appendChild(info);
@@ -555,7 +554,7 @@ export class PresetListRenderer {
     /**
      * Creates action buttons for preset item
      */
-    createActionButtons(category, name, dims, presetIndex) {
+    createActionButtons(category, name, dims) {
         const actions = document.createElement('div');
         actions.className = 'resolution-master-preset-list-actions';
 

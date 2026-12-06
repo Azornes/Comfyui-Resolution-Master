@@ -12,7 +12,6 @@ import { AspectRatioUtils } from "../aspect_ratio_utils.js";
 import { setGlyphLabel } from "../../utils/semantic_glyphs.js";
 import { presetManagerTooltips } from "../../config/resolution_master_tooltips.js";
 import { PresetUIComponents } from './preset_ui_components.js';
-import { DragDropHandler } from './drag_drop_handler.js';
 import { RenameDialogManager } from './rename_dialog_manager.js';
 import { JSONEditorDialog } from './json_editor_dialog.js';
 import { PresetListRenderer } from './preset_list_renderer.js';
@@ -39,8 +38,6 @@ export class PresetManagerDialog {
         // Dialog state
         this.isActive = false;
         this.container = null;
-        this.presetsGrid = null;
-        this.presetPreviewContainer = null;
         this.overlay = null;
         
         // Bulk deletion
@@ -61,8 +58,6 @@ export class PresetManagerDialog {
         
         
         // Initialize helper modules
-        this.uiComponents = new PresetUIComponents(this);
-        this.dragDropHandler = new DragDropHandler(this);
         this.renameDialogManager = new RenameDialogManager(this);
         this.jsonEditor = new JSONEditorDialog(this);
         this.listRenderer = new PresetListRenderer(this);
