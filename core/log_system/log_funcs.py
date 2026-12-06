@@ -54,7 +54,6 @@ try:
 except ImportError as e:
     _initialized = False
     _logger.error(f"Failed to initialize logger: {e}")
-    # Provide fallback values when import fails
     LOG_MODULE_NAME = None
     PROJECT_ALIASES = []
 
@@ -82,7 +81,6 @@ def _normalize_module_name(module_name):
         # Remove drive letter prefix (e.g. "E:." → "")
         if len(normalized) >= 2 and normalized[1] == ":":
             normalized = normalized[2:].lstrip(".")
-        # Strip .py extension if present
         if normalized.endswith(".py"):
             normalized = normalized[:-3]
         module_name = normalized
@@ -91,11 +89,9 @@ def _normalize_module_name(module_name):
     if not parts:
         return _default_module_name
 
-    # Strip __init__ suffix
     if parts[-1] == "__init__":
         parts = parts[:-1]
 
-    # Strip LOG_MODULE_NAME prefix if present (re-added later)
     if LOG_MODULE_NAME and parts and parts[0] == LOG_MODULE_NAME:
         parts = parts[1:]
 
@@ -104,7 +100,6 @@ def _normalize_module_name(module_name):
         idx = parts.index("custom_nodes")
         parts = parts[idx + 2:]  # skip custom_nodes + package folder
 
-    # Strip project aliases from config
     for alias in PROJECT_ALIASES:
         if alias in parts:
             parts = parts[parts.index(alias) + 1:]
