@@ -1,5 +1,5 @@
 import { createModuleLogger } from "../log_system/log_funcs.js";
-import { withErrorHandling, createValidationError, createNetworkError } from "./error_handler.js";
+import { withErrorHandling, createValidationError } from "./error_handler.js";
 const log = createModuleLogger('resource_manager');
 export const addStylesheet = withErrorHandling(function (url) {
     if (!url) {
@@ -38,21 +38,3 @@ export function getUrl(path, baseUrl) {
         return new URL("../" + path, import.meta.url).toString();
     }
 }
-export const loadTemplate = withErrorHandling(async function (path, baseUrl) {
-    if (!path) {
-        throw createValidationError("Path is required", { path });
-    }
-    const url = getUrl(path, baseUrl);
-    log.debug('Loading template:', { path, url });
-    const response = await fetch(url);
-    if (!response.ok) {
-        throw createNetworkError(`Failed to load template: ${url}`, {
-            url,
-            status: response.status,
-            statusText: response.statusText
-        });
-    }
-    const content = await response.text();
-    log.debug('Template loaded successfully:', { path, contentLength: content.length });
-    return content;
-}, 'loadTemplate');
