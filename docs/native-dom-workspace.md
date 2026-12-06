@@ -50,3 +50,5 @@ Goal: the ratio Swap is an icon-only sibling of the ratio text, using exactly th
 
 ## NMR integration handover (not acceptance)
 The [NMR plan](native-monochrome-rendering.md) and [evidence log](native-monochrome-rendering-evidence.md) extend the native DOM contract. Owner-authorized PR #11 merge advances implementation to NMR-M06; the final real-host DPR matrix and Windows browser checks remain outstanding. Parent gates stay unchecked until exact final source, full CI, real visual evidence and independent review reconcile. No claim of platform-wide rendering quality or performance improvement.
+
+The subsequent NMR-M06 diagnostic isolated the Vue host's drop-shadow filter as a dominant text-softening contributor at 400% graph zoom (test-only host intervention; no production override). See the [NMR evidence log](native-monochrome-rendering-evidence.md) for controlled A/B results and outstanding native parity verification. Keep the public DOM widget boundary; do not introduce host-private style hacks merely to pass a sharpness metric.

@@ -4,7 +4,26 @@ import { writeFile } from "node:fs/promises";
 // A matched direct-DOM reference isolates the graph/ancestor transform from
 // font, text, contrast, scale, and DPR. Native node screenshots are separate
 // host reference evidence; they need not have identical typography.
-export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
+async function actualFonts(page,locator){
+    const cdp=await page.context().newCDPSession(page);
+    const previous=await locator.evaluate(el=>{
+        const old=el.getAttribute("data-nmr-font-probe");el.setAttribute("data-nmr-font-probe","active");return old;
+    });
+    try{
+        await cdp.send("DOM.enable");await cdp.send("CSS.enable");
+        const {root}=await cdp.send("DOM.getDocument");
+        const {nodeId}=await cdp.send("DOM.querySelector",{nodeId:root.nodeId,selector:'[data-nmr-font-probe="active"]'});
+        assert.ok(nodeId,"font probe label must be present");
+        const {fonts}=await cdp.send("CSS.getPlatformFontsForNode",{nodeId});
+        assert.ok(fonts.some(f=>f.glyphCount>0),"actual rendered font must be identified");
+        return fonts;
+    }finally{
+        await locator.evaluate((el,old)=>old===null?el.removeAttribute("data-nmr-font-probe"):el.setAttribute("data-nmr-font-probe",old),previous);
+        await cdp.detach();
+    }
+}
+
+export async function captureTextProbe({page,label,clip,zoom,prefix,dpr,includeScaled=false}){
     const style=await label.evaluate(el=>{
         const s=getComputedStyle(el),range=document.createRange();range.selectNodeContents(el);
         const b=range.getBoundingClientRect();
@@ -21,9 +40,12 @@ export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
             fontFamily:s.fontFamily,fontSize:parseFloat(s.fontSize),fontWeight:s.fontWeight,
             fontStyle:s.fontStyle,fontStretch:s.fontStretch,letterSpacing:s.letterSpacing,
             lineHeight:s.lineHeight,fontKerning:s.fontKerning,fontFeatureSettings:s.fontFeatureSettings,
-            fontVariationSettings:s.fontVariationSettings,color:s.color,ancestors};
+            fontVariationSettings:s.fontVariationSettings,fontOpticalSizing:s.fontOpticalSizing,fontSynthesis:s.fontSynthesis,
+            textTransform:s.textTransform,textRendering:s.textRendering,color:s.color,ancestors};
     });
-    const owned=await page.screenshot({path:prefix+"-owned-label.png",clip,animations:"disabled"});
+    // Do not fast-forward the host\'s compositor animations for this diagnostic.
+    const fonts=includeScaled?await actualFonts(page,label):null;
+    const owned=await page.screenshot({path:prefix+"-owned-label.png",clip});
     const decode=async png=>page.evaluate(async base64=>{
         const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:"image/png"}));
         const canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;
@@ -50,7 +72,8 @@ export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
             Object.assign(el.style,{position:"absolute",whiteSpace:"pre",fontFamily:style.fontFamily,
                 fontSize:style.fontSize*zoom+"px",fontWeight:style.fontWeight,fontStyle:style.fontStyle,
                 fontStretch:style.fontStretch,fontKerning:style.fontKerning,fontFeatureSettings:style.fontFeatureSettings,
-                fontVariationSettings:style.fontVariationSettings,letterSpacing:style.letterSpacing==="normal"?"normal":parseFloat(style.letterSpacing)*zoom+"px",
+                fontVariationSettings:style.fontVariationSettings,fontOpticalSizing:style.fontOpticalSizing,fontSynthesis:style.fontSynthesis,
+                textTransform:style.textTransform,textRendering:style.textRendering,letterSpacing:style.letterSpacing==="normal"?"normal":parseFloat(style.letterSpacing)*zoom+"px",
                 lineHeight:style.lineHeight==="normal"?"normal":parseFloat(style.lineHeight)*zoom+"px",color:style.color,
                 left:"0px",top:"0px",padding:"0",margin:"0",border:"0"});
             root.append(el);document.body.append(root);
@@ -59,7 +82,22 @@ export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
             el.style.left=style.x-b.x+"px";el.style.top=style.y-b.y+"px";
         },{style,clip,zoom,background:image.background});
         await page.evaluate(()=>document.fonts.ready);
-        const direct=await reference.screenshot({path:prefix+"-direct-label.png",animations:"disabled"});
+        const direct=await reference.screenshot({path:prefix+"-direct-label.png"});
+        const directFonts=includeScaled?await actualFonts(page,reference.locator("span")):null;
+        let scaled=null,scaledFonts=null;
+        if(includeScaled){
+            // Preserve the actual CSS font size and optical sizing, rather
+            // than assuming a larger CSS font has identical glyph hinting.
+            await reference.locator("span").evaluate((el,{style,zoom})=>{
+                Object.assign(el.style,{fontSize:style.fontSize+"px",lineHeight:style.lineHeight,
+                    letterSpacing:style.letterSpacing,transformOrigin:"top left",transform:"scale("+zoom+")",left:"0px",top:"0px"});
+                const range=document.createRange();range.selectNodeContents(el);
+                const b=range.getBoundingClientRect();el.style.left=style.x-b.x+"px";el.style.top=style.y-b.y+"px";
+            },{style,zoom});
+            await page.evaluate(()=>document.fonts.ready);
+            scaled=await reference.screenshot({path:prefix+"-scaled-label.png"});
+            scaledFonts=await actualFonts(page,reference.locator("span"));
+        }
         const measurements=await page.evaluate(async({images,fg,bg})=>{
             const luminance=rgb=>rgb.reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
             const foreground=luminance(fg),background=luminance(bg),contrast=foreground-background;
@@ -80,10 +118,11 @@ export async function captureTextProbe({page,label,clip,zoom,prefix,dpr}){
                 return {width:c.width,height:c.height,ink,peak,intermediate,
                     edgeEnergy:gradient?energy/gradient:0,transitionPerInk:ink?intermediate/ink:0};
             }));
-        },{images:[owned.toString("base64"),direct.toString("base64")],fg:style.color.match(/[\d.]+/g).slice(0,3).map(Number),bg:image.background});
-        assert.ok(measurements.every(m=>m.ink>0&&m.peak>.3),"Both matched text samples must have visible ink");
+        },{images:[owned,direct,...(scaled?[scaled]:[])].map(png=>png.toString("base64")),fg:style.color.match(/[\d.]+/g).slice(0,3).map(Number),bg:image.background});
+        assert.ok(measurements.every(m=>m.ink>0&&m.peak>.3),"All matched text samples must have visible ink");
         const result={zoom,dpr,style,background:image.background,owned:measurements[0],direct:measurements[1],
             edgeEnergyRatio:measurements[0].edgeEnergy/measurements[1].edgeEnergy,
+            ...(scaled?{scaled:measurements[2],edgeEnergyScaledRatio:measurements[0].edgeEnergy/measurements[2].edgeEnergy,fonts:{owned:fonts,direct:directFonts,scaled:scaledFonts}}:{}),
             limitations:"Same glyph/size/foreground/background direct DOM control; actual host native reference is separate. Edge-energy ratio is diagnostic, not a preselected acceptance threshold."};
         await writeFile(prefix+"-text-probe.json",JSON.stringify(result,null,2));
         return result;

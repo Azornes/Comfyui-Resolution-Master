@@ -339,8 +339,19 @@ try {
             const clipped={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
             assert.ok(clipped.x>=0&&clipped.y>=0&&clipped.x+clipped.width<=viewport.width&&clipped.y+clipped.height<=viewport.height,"full label must be visible at zoom "+zoom);
             assert.ok(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth)-zoom)<.06);
-            const textProbe=await captureTextProbe({page,label,clip:clipped,zoom,prefix,dpr});
-            if(mode&&zoom===4)await isolateHostCompositing({page,label,clip:clipped,zoom,prefix,dpr,baseline:textProbe});
+            const textProbe=await captureTextProbe({page,label,clip:clipped,zoom,prefix,dpr,includeScaled:mode&&zoom===4});
+            let ownedHeightProbe=null;
+            const cropText=async loc=>{
+                const b=await loc.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
+                const crop={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
+                assert.ok(crop.x>=0&&crop.y>=0&&crop.x+crop.width<=viewport.width&&crop.y+crop.height<=viewport.height,"full reference label crop must fit viewport");
+                return crop;
+            };
+            if(mode&&zoom===4){
+                await isolateHostCompositing({page,label,clip:clipped,zoom,prefix,dpr,baseline:textProbe});
+                const heightLabel=surface.locator(".rm-metric-label").filter({hasText:/^Height$/}).first();
+                ownedHeightProbe=await captureTextProbe({page,label:heightLabel,clip:await cropText(heightLabel),zoom,prefix:prefix+"-owned-height",dpr,includeScaled:true});
+            }
             const reference=await page.evaluate(zoom=>{
                 const app=window.app,n=app.graph.nodes.find(n=>n.type==="EmptyLatentImage");
                 if(!n)throw Error("Missing built-in reference node");
@@ -356,14 +367,13 @@ try {
                 // Pinned upstream WidgetLayoutFieldLabel.vue provides this
                 // semantic part. Compare its actual text to its own matched
                 // direct reference rather than assuming equal font contrast.
-                const nativeLabel=page.locator('[data-node-id="'+reference.id+'"] [data-part="widget-label"]').filter({hasText:/^\s*width\s*$/i}).first();
+                // Width is linked in this graph, so its label is a port, not
+                // a native numeric widget. Height remains an actual widget.
+                const nativeLabel=page.locator('[data-node-id="'+reference.id+'"] [data-part="widget-label"]').filter({hasText:/^\s*height\s*$/i}).first();
                 await nativeLabel.waitFor({state:"visible"});
-                const nb=await nativeLabel.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
-                const nc={x:Math.floor(nb.x)-2,y:Math.floor(nb.y)-2,width:Math.ceil(nb.width)+5,height:Math.ceil(nb.height)+5};
-                assert.ok(nc.x>=0&&nc.y>=0&&nc.x+nc.width<=viewport.width&&nc.y+nc.height<=viewport.height,"native label crop must fit viewport");
-                nativeTextProbe=await captureTextProbe({page,label:nativeLabel,clip:nc,zoom,prefix:prefix+"-native",dpr});
+                nativeTextProbe=await captureTextProbe({page,label:nativeLabel,clip:await cropText(nativeLabel),zoom,prefix:prefix+"-native-height",dpr,includeScaled:true});
             }
-            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe,nativeTextProbe},null,2));
+            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe,ownedHeightProbe,nativeTextProbe},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
