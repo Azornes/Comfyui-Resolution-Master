@@ -1,4 +1,4 @@
-import { isPresetKey } from "../custom_presets_manager.js";
+import { isPresetKey, parsePresetDimension } from "../custom_presets_manager.js";
 // preset_add_view_renderer.js - Renders the add/edit preset view
 
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
@@ -360,8 +360,8 @@ export class PresetAddViewRenderer {
 
         // Function to update preview shape
         const updatePreviewShape = () => {
-            const width = parseInt(widthInput.value) || 0;
-            const height = parseInt(heightInput.value) || 0;
+            const width = parsePresetDimension(widthInput.value) || 0;
+            const height = parsePresetDimension(heightInput.value) || 0;
             const previewShape = form.querySelector('#preview-shape');
             const previewText = form.querySelector('#preview-text');
             const previewCanvas = form.querySelector('#preview-canvas');
@@ -414,8 +414,8 @@ export class PresetAddViewRenderer {
             if (!nameErrorMsg || !widthErrorMsg || !heightErrorMsg || !addButton) return;
             
             const enteredName = nameInput.value.trim();
-            const width = parseInt(widthInput.value);
-            const height = parseInt(heightInput.value);
+            const width = parsePresetDimension(widthInput.value);
+            const height = parsePresetDimension(heightInput.value);
             
             let isValid = true;
             
@@ -455,14 +455,14 @@ export class PresetAddViewRenderer {
             // Check width
             if (!width || width < 64) {
                 widthInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                setGlyphLabel(widthErrorMsg, "warning", 'Width must be at least 64px', {size:12,after:3});
+                setGlyphLabel(widthErrorMsg, "warning", 'Width must be a whole number of at least 64px', {size:12,after:3});
                 isValid = false;
             }
             
             // Check height
             if (!height || height < 64) {
                 heightInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                setGlyphLabel(heightErrorMsg, "warning", 'Height must be at least 64px', {size:12,after:3});
+                setGlyphLabel(heightErrorMsg, "warning", 'Height must be a whole number of at least 64px', {size:12,after:3});
                 isValid = false;
             }
             
@@ -716,7 +716,8 @@ export class PresetAddViewRenderer {
         deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (confirm(`Delete custom preset "${preset.name}"?`)) {
-                this.parentDialog.manager.deletePreset(this.parentDialog.selectedCategory, preset.name);
+                const m=this.parentDialog.manager;
+                if(!m.deletePreset(this.parentDialog.selectedCategory,preset.name)){alert(m.lastError||'Could not delete preset.');return;}
                 this.parentDialog.updatePresetPreview();
                 this.parentDialog.attachTooltips(); // Re-attach tooltips to new DOM elements
             }
@@ -740,7 +741,9 @@ export class PresetAddViewRenderer {
 
         toggleBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            this.parentDialog.manager.toggleBuiltInPresetVisibility(this.parentDialog.selectedCategory, preset.name);
+            const m=this.parentDialog.manager;
+            m.toggleBuiltInPresetVisibility(this.parentDialog.selectedCategory,preset.name);
+            if(m.lastError){alert(m.lastError);return;}
             this.parentDialog.updatePresetPreview();
             this.parentDialog.attachTooltips(); // Re-attach tooltips to new DOM elements
         });

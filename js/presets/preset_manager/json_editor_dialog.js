@@ -439,7 +439,9 @@ export class JSONEditorDialog {
                 const jsonString = JSON.stringify(jsonObject, null, 2);
                 
                 // Import with replace mode
-                const success = this.parentDialog.manager.importFromJSON(jsonString, false);
+                const manager=this.parentDialog.manager;
+                if(manager.needsRecovery&&!confirm('Replace the damaged preset document with these repaired contents?'))return;
+                const success = manager.importFromJSON(jsonString, false);
                 
                 if (success) {
                     validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
@@ -452,7 +454,7 @@ export class JSONEditorDialog {
                 } else {
                     validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                     log.warn('JSON editor import returned false');
-                    setGlyphLabel(validationMsg, "error", 'Failed to apply changes. Check console for details.', {after:3});
+                    setGlyphLabel(validationMsg, "error", 'Failed to apply changes. '+(manager.lastError||'Check console for details.'), {after:3});
                 }
             } catch (error) {
                 validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';

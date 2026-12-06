@@ -1,4 +1,4 @@
-import { isPresetKey } from "../custom_presets_manager.js";
+import { isPresetKey, parsePresetDimension } from "../custom_presets_manager.js";
 /**
  * preset_manager_dialog.js
  * Main dialog coordinator for managing custom presets
@@ -179,7 +179,13 @@ export class PresetManagerDialog {
         const content = document.createElement('div');
         content.className = 'resolution-master-preset-manager-content';
 
-        if (this.currentView === 'list') {
+        if (this.manager.needsRecovery) {
+            this.currentView = 'list';
+            const notice=document.createElement('p');
+            notice.setAttribute('role','alert');
+            setGlyphLabel(notice,"warning","Saved presets could not be loaded. The original data is preserved. Export it before repairing it with Edit JSON or explicitly replacing it with a valid file.",{after:4});
+            content.appendChild(notice);
+        } else if (this.currentView === 'list') {
             this.listRenderer.render(content);
         } else if (this.currentView === 'add') {
             this.addViewRenderer.render(content);
@@ -214,7 +220,7 @@ export class PresetManagerDialog {
             });
             setGlyphLabel(addBtn,"add"," Add Preset",{size:18,after:4});
             addBtn.id = 'add-preset-btn';
-            leftButtons.appendChild(addBtn);
+            if(!this.manager.needsRecovery)leftButtons.appendChild(addBtn);
 
             // Delete selected button (only shown when there are selected items)
             const selectedCount = this.selectedPresetsForDeletion.size;
@@ -251,7 +257,7 @@ export class PresetManagerDialog {
                 }
             });
             
-            leftButtons.appendChild(deleteSelectedBtn);
+            if(!this.manager.needsRecovery)leftButtons.appendChild(deleteSelectedBtn);
 
             const importBtn = PresetUIComponents.createFooterButton("Import", 'secondary', () => {
                 this.importPresets();
@@ -314,7 +320,7 @@ export class PresetManagerDialog {
      */
     deletePreset(category, name) {
         if (confirm(`Delete preset "${name}" from category "${category}"?`)) {
-            this.manager.deletePreset(category, name);
+            if(!this.manager.deletePreset(category,name)){alert(this.manager.lastError||'Could not delete preset.');return;}
             this.renderDialog(); // Refresh view
             log.debug(`Deleted preset: ${category}/${name}`);
         }
@@ -336,13 +342,15 @@ export class PresetManagerDialog {
             reader.onload = (event) => {
                 try {
                     // Use importFromJSON which expects a JSON string and merge=true
-                    const success = this.manager.importFromJSON(event.target.result, true);
+                    const recovering=this.manager.needsRecovery;
+                    if(recovering&&!confirm('Replace the damaged preset document with this file? Export the original first if needed.'))return;
+                    const success = this.manager.importFromJSON(event.target.result, !recovering);
                     if (success) {
                         this.renderDialog(); // Refresh view
                         log.debug('Presets imported successfully');
                         alert('Presets imported successfully!');
                     } else {
-                        throw new Error('Import failed');
+                        throw new Error(this.manager.lastError || 'Import failed');
                     }
                 } catch (error) {
                     alert('Error importing presets: ' + error.message);
@@ -576,24 +584,24 @@ export class PresetManagerDialog {
         }
 
         const name = nameInput.value.trim();
-        const width = parseInt(widthInput.value);
-        const height = parseInt(heightInput.value);
+        const width = parsePresetDimension(widthInput.value);
+        const height = parsePresetDimension(heightInput.value);
 
         // Validation
-        if (!name) {
-            validationMsg.textContent = 'Preset name is required';
+        if (!isPresetKey(name)) {
+            validationMsg.textContent = 'Choose a non-empty, non-reserved preset name';
             nameInput.focus();
             return;
         }
 
         if (!width || width < 64) {
-            validationMsg.textContent = 'Width must be at least 64px';
+            validationMsg.textContent = 'Width must be a whole number of at least 64px';
             widthInput.focus();
             return;
         }
 
         if (!height || height < 64) {
-            validationMsg.textContent = 'Height must be at least 64px';
+            validationMsg.textContent = 'Height must be a whole number of at least 64px';
             heightInput.focus();
             return;
         }
@@ -609,7 +617,7 @@ export class PresetManagerDialog {
             );
             
             if (!success) {
-                validationMsg.textContent = 'Failed to update preset. It may already exist.';
+                validationMsg.textContent = this.manager.lastError || 'Failed to update preset.';
                 return;
             }
             
@@ -617,7 +625,7 @@ export class PresetManagerDialog {
         } else {
             // Add new preset
             if (!this.manager.addPreset(this.selectedCategory, name, width, height)) {
-                validationMsg.textContent = 'Invalid preset name or dimensions.';
+                validationMsg.textContent = this.manager.lastError || 'Could not add preset.';
                 return;
             }
             log.debug(`Added preset: ${this.selectedCategory}/${name} (${width}×${height})`);
@@ -705,11 +713,8 @@ export class PresetManagerDialog {
 
         if (confirm(`Delete ${selectedCount} selected preset(s)?`)) {
             // Delete all selected presets
-            this.selectedPresetsForDeletion.forEach(presetKey => {
-                const [category, name] = JSON.parse(presetKey);
-                this.manager.deletePreset(category, name);
-                log.debug(`Deleted preset: ${category}/${name}`);
-            });
+            const entries=[...this.selectedPresetsForDeletion].map(key=>JSON.parse(key));
+            if(!this.manager.deletePresets(entries)){alert(this.manager.lastError||'Could not delete selected presets.');return;}
 
             // Clear selection and refresh view
             this.selectedPresetsForDeletion.clear();
