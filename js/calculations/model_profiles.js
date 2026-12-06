@@ -6,14 +6,6 @@ export const CALCULATION_CONFIG_KEYS = Object.freeze({
     presets: "__resolutionMasterPresets"
 });
 
-export const SUPPORTED_CALCULATION_STRATEGIES = Object.freeze([
-    "closest_aspect",
-    "closest_preset",
-    "flux_like",
-    "pixel_range",
-    "wan_pixel_range"
-]);
-
 const closestAspectProfile = Object.freeze({
     strategy: "closest_aspect",
     infoMessage: "Calc Mode: Uses the closest preset aspect ratio while keeping the size close to your current resolution."
@@ -89,7 +81,7 @@ export const modelProfiles = Object.freeze({
     "Display Resolutions": closestAspectProfile
 });
 
-export function getModelProfile(category) {
+function getModelProfile(category) {
     return modelProfiles[category] || null;
 }
 

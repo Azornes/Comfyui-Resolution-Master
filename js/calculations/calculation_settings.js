@@ -1,8 +1,4 @@
 /**
- * calculation_settings.js - Centralized normalization for calculation and backend fallback settings.
- */
-
-/**
  * Normalizes backend fallback and calculation settings from node properties or overrides.
  *
  * @param {Object} props - Node properties (camelCase)

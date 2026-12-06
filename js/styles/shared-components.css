@@ -1,16 +1,3 @@
-/**
- * Shared Components
- * Shared styles using cascade and descendant selectors
- * Eliminates repetitions across component-specific CSS files
- * Note: Design tokens are defined in design-tokens.css
- */
-
-
-/* ========================================
-   DIALOG OVERLAYS
-   ======================================== */
-
-/* All dialog overlays share the same pattern */
 .resolution-master-preset-manager-overlay,
 .resolution-master-json-editor-overlay,
 .resolution-master-rename-dialog-overlay,
@@ -23,7 +10,6 @@
     z-index: var(--z-dropdown);
 }
 
-/* Specific overlay backgrounds */
 .resolution-master-preset-manager-overlay,
 .resolution-master-json-editor-overlay {
     background: var(--rm-overlay-dark-70);
@@ -37,11 +23,6 @@
     background: transparent;
 }
 
-/* ========================================
-   DIALOG CONTAINERS
-   ======================================== */
-
-/* Base dialog structure - applies to all dialogs */
 .resolution-master-preset-manager-dialog,
 .resolution-master-json-editor-dialog,
 .resolution-master-rename-dialog,
@@ -55,7 +36,6 @@
     font-family: inherit;
 }
 
-/* Centered dialogs */
 .resolution-master-preset-manager-dialog,
 .resolution-master-json-editor-dialog,
 .resolution-master-rename-dialog {
@@ -64,11 +44,6 @@
     transform: translate(-50%, -50%);
 }
 
-/* ========================================
-   DIALOG HEADERS
-   ======================================== */
-
-/* All dialog headers share the same layout */
 .resolution-master-preset-manager-header,
 .resolution-master-json-editor-header,
 .resolution-master-searchable-dropdown-title-container {
@@ -79,15 +54,10 @@
     justify-content: space-between;
 }
 
-/* Searchable dropdown has smaller padding */
 .resolution-master-searchable-dropdown-title-container {
     padding: var(--spacing-8) var(--spacing-12) var(--spacing-6) var(--spacing-12);
     border-bottom: 1px solid var(--rm-color-gray-800);
 }
-
-/* ========================================
-   DIALOG TITLES
-   ======================================== */
 
 .resolution-master-preset-manager-title,
 .resolution-master-json-editor-title {
@@ -110,11 +80,6 @@
     font-weight: bold;
 }
 
-/* ========================================
-   CLOSE BUTTONS
-   ======================================== */
-
-/* All close buttons share identical styles */
 .resolution-master-preset-manager-close-btn,
 .resolution-master-json-editor-close-btn,
 .resolution-master-searchable-dropdown-close-btn {
@@ -126,7 +91,6 @@
     transition: var(--transition-all);
 }
 
-/* Keyboard focus accessibility - visible focus indicator */
 .resolution-master-preset-manager-close-btn:focus-visible,
 .resolution-master-json-editor-close-btn:focus-visible,
 .resolution-master-searchable-dropdown-close-btn:focus-visible {
@@ -134,7 +98,6 @@
     outline-offset: 2px;
 }
 
-/* Large close buttons (dialogs) */
 .resolution-master-preset-manager-close-btn,
 .resolution-master-json-editor-close-btn {
     font-size: var(--font-4xl);
@@ -145,7 +108,6 @@
     border-radius: var(--radius-md);
 }
 
-/* Small close button (dropdown) */
 .resolution-master-searchable-dropdown-close-btn {
     font-size: var(--font-3xl);
     font-weight: bold;
@@ -156,7 +118,6 @@
     justify-content: center;
 }
 
-/* Close button hover states */
 .resolution-master-preset-manager-close-btn:hover,
 .resolution-master-json-editor-close-btn:hover {
     background: var(--rm-overlay-light-10);
@@ -167,11 +128,6 @@
     color: var(--rm-color-white);
 }
 
-/* ========================================
-   DIALOG FOOTERS
-   ======================================== */
-
-/* All dialog footers share the same layout */
 .resolution-master-preset-manager-footer,
 .resolution-master-json-editor-footer {
     padding: var(--spacing-16) var(--spacing-20);
@@ -181,11 +137,6 @@
     justify-content: space-between;
 }
 
-/* ========================================
-   BUTTONS - Base Styles
-   ======================================== */
-
-/* All footer buttons share base styles */
 .resolution-master-preset-manager-footer button,
 .resolution-master-json-editor-footer button,
 .resolution-master-rename-dialog-buttons button {
@@ -198,17 +149,11 @@
     transition: var(--transition-all);
 }
 
-/* Smaller buttons */
 .resolution-master-rename-dialog-buttons button {
     padding: var(--spacing-8) var(--spacing-16);
     font-size: var(--font-md);
 }
 
-/* ========================================
-   BUTTONS - Primary Variant
-   ======================================== */
-
-/* Primary buttons (Apply, Save, etc.) */
 .resolution-master-json-editor-apply-btn,
 .resolution-master-rename-dialog-apply-btn,
 .resolution-master-preset-ui-footer-btn-primary {
@@ -227,12 +172,6 @@
     cursor: not-allowed;
 }
 
-/* ========================================
-   BUTTONS - Secondary Variant
-   ======================================== */
-
-/* Secondary buttons (Cancel, Format, etc.) */
-.resolution-master-json-editor-format-btn,
 .resolution-master-json-editor-cancel-btn,
 .resolution-master-rename-dialog-cancel-btn,
 .resolution-master-preset-ui-footer-btn-secondary {
@@ -241,14 +180,12 @@
     color: var(--rm-color-gray-100);
 }
 
-.resolution-master-json-editor-format-btn:hover,
 .resolution-master-json-editor-cancel-btn:hover,
 .resolution-master-rename-dialog-cancel-btn:hover,
 .resolution-master-preset-ui-footer-btn-secondary:hover {
     background: var(--rm-overlay-light-15);
 }
 
-/* Specific secondary button variants */
 .resolution-master-rename-dialog-cancel-btn {
     border-color: var(--rm-color-gray-700);
     background: var(--rm-color-gray-800);
@@ -259,13 +196,6 @@
     background: var(--rm-color-gray-700);
 }
 
-/* ========================================
-   FORM ELEMENTS - Inputs
-   ======================================== */
-
-/* All text inputs share common styles */
-.resolution-master-preset-add-form-input,
-.resolution-master-preset-ui-form-input,
 .resolution-master-rename-dialog-input,
 .resolution-master-searchable-dropdown-search {
     padding: var(--spacing-8) var(--spacing-12);
@@ -276,25 +206,11 @@
     font-size: var(--font-base);
 }
 
-/* Keyboard focus accessibility for inputs */
-.resolution-master-preset-add-form-input:focus-visible,
-.resolution-master-preset-ui-form-input:focus-visible,
 .resolution-master-rename-dialog-input:focus-visible,
 .resolution-master-searchable-dropdown-search:focus-visible {
     outline: 2px solid var(--rm-color-primary);
     outline-offset: 1px;
     border-color: var(--rm-color-primary);
-}
-
-/* Specific input sizes */
-.resolution-master-preset-add-form-input {
-    padding: var(--spacing-6);
-}
-
-.resolution-master-preset-ui-form-input {
-    padding: var(--spacing-10) var(--spacing-12);
-    border-radius: var(--radius-lg);
-    font-size: var(--font-lg);
 }
 
 .resolution-master-rename-dialog-input {
@@ -308,33 +224,11 @@
     border-bottom: 1px solid var(--rm-color-gray-800);
 }
 
-/* Input focus states */
-.resolution-master-preset-ui-form-input:focus {
-    border-color: var(--rm-color-primary);
-}
-
-/* Input error state */
-.resolution-master-preset-add-form-input.error {
-    border-color: var(--rm-color-error-light);
-}
-
-/* ========================================
-   FORM ELEMENTS - Labels
-   ======================================== */
-
-/* All form labels share common styles */
-.resolution-master-preset-add-form-label,
-.resolution-master-preset-ui-form-label,
 .resolution-master-rename-dialog-label {
     color: var(--rm-color-gray-200);
     font-weight: bold;
 }
 
-.resolution-master-preset-add-form-label {
-    font-size: var(--font-sm);
-}
-
-.resolution-master-preset-ui-form-label,
 .resolution-master-preset-add-category-label {
     font-size: var(--font-base);
 }
@@ -345,29 +239,10 @@
     margin-bottom: var(--spacing-5);
 }
 
-/* ========================================
-   VALIDATION MESSAGES
-   ======================================== */
-
-/* All validation/error messages share common styles */
-.resolution-master-preset-add-form-error,
-.resolution-master-preset-add-validation,
 .resolution-master-rename-dialog-validation,
 .resolution-master-json-editor-validation {
     color: var(--rm-color-error-light);
     font-size: var(--font-sm);
-}
-
-.resolution-master-preset-add-form-error {
-    margin-top: var(--spacing-2);
-    min-height: 14px;
-}
-
-.resolution-master-preset-add-validation {
-    font-size: var(--font-md);
-    margin-top: var(--spacing-4);
-    margin-bottom: var(--spacing-8);
-    min-height: 14px;
 }
 
 .resolution-master-rename-dialog-validation {
@@ -383,16 +258,7 @@
     cursor: text;
 }
 
-/* Valid state for JSON editor */
-.resolution-master-json-editor-validation.valid {
-    color: var(--rm-color-success);
-}
 
-/* ========================================
-   ACTION BUTTONS
-   ======================================== */
-
-/* Small action buttons (edit, delete, etc.) */
 .resolution-master-preset-list-edit-category-btn,
 .resolution-master-preset-ui-action-btn {
     background: var(--rm-bg-primary-10);
@@ -411,7 +277,6 @@
     border-color: var(--rm-bg-primary-50);
 }
 
-/* More generic action button variant */
 .resolution-master-preset-ui-action-btn {
     background: var(--rm-overlay-light-10);
     border-color: var(--rm-color-gray-600);
@@ -442,13 +307,7 @@
     justify-content: center;
 }
 
-/* ========================================
-   CARD COMPONENTS
-   ======================================== */
-
-/* Preset cards and items */
-.resolution-master-preset-list-item,
-.resolution-master-preset-ui-card {
+.resolution-master-preset-list-item {
     background: var(--rm-overlay-light-05);
     border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-md);
@@ -457,13 +316,11 @@
     cursor: pointer;
 }
 
-.resolution-master-preset-list-item:hover,
-.resolution-master-preset-ui-card:hover {
+.resolution-master-preset-list-item:hover {
     background: var(--rm-overlay-light-08);
     border-color: var(--rm-color-gray-600);
 }
 
-/* Specific styling for preset list items */
 .resolution-master-preset-list-item {
     padding: var(--spacing-4) var(--spacing-8);
     margin-bottom: var(--spacing-2);
@@ -473,15 +330,6 @@
     cursor: move;
 }
 
-.resolution-master-preset-ui-card:hover {
-    background: var(--rm-overlay-light-10);
-}
-
-/* ========================================
-   INLINE RENAME INPUTS
-   ======================================== */
-
-/* Inline rename inputs share common styles */
 .resolution-master-rename-inline-category-input,
 .resolution-master-rename-inline-preset-input {
     background: var(--rm-color-gray-900);
@@ -491,7 +339,6 @@
     font-weight: bold;
 }
 
-/* Keyboard focus accessibility for inline inputs */
 .resolution-master-rename-inline-category-input:focus-visible,
 .resolution-master-rename-inline-preset-input:focus-visible {
     outline: 2px solid var(--rm-color-primary-light);

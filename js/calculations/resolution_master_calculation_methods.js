@@ -193,18 +193,6 @@ export const calculationMethods = {
         }
     },
 
-    async handleScale() {
-        return this.handleScaleMode('manual');
-    },
-
-    async handleResolutionScale() {
-        return this.handleScaleMode('resolution');
-    },
-
-    async handleMegapixelsScale() {
-        return this.handleScaleMode('megapixels');
-    },
-
     async handleAutoFit() {
         const props = this.node.properties;
         const category = props.selectedCategory;

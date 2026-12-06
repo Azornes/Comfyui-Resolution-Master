@@ -7,7 +7,7 @@ const customSourceDetectors = [
     localImageGalleryDetector
 ];
 
-export const sourceDetectors = [
+const sourceDetectors = [
     ...customSourceDetectors,
     genericPreviewDetector
 ];

@@ -1,4 +1,4 @@
-export const LIVE_PREVIEW_WIDGET_NAMES = new Set([
+const LIVE_PREVIEW_WIDGET_NAMES = new Set([
     "image",
     "upload",
     "file",

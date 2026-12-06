@@ -94,8 +94,8 @@ function attachWatcher(controller, sourceNode) {
     if (!controller.localImageGalleryChangeHandler) {
         controller.localImageGalleryChangeHandler = () => {
             globalThis.setTimeout?.(() => {
-                controller.markLivePreviewPending('local image gallery selection changed');
-                controller.scheduleAutoDetectCheck('local image gallery selection changed', 0);
+                controller.markLivePreviewPending();
+                controller.scheduleAutoDetectCheck(0);
             }, 0);
         };
     }
@@ -105,8 +105,6 @@ function attachWatcher(controller, sourceNode) {
 }
 
 export const localImageGalleryDetector = {
-    id: "localimagegallery",
-    isSourceNode: isLocalImageGallerySourceNode,
     getDimensions: getLocalImageGalleryDimensions,
     isIgnoredPreview,
     shouldSuppressBackendFallback,

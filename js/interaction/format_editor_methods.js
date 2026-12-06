@@ -78,9 +78,9 @@ export const formatEditorMethods = {
     beginFormatDrag(axis,x,y){
         if(!this.formatGeometry)return false;
         this.activeDrag="format";
-        const {frame,plot}=this.formatGeometry;
+        const {plot}=this.formatGeometry;
         const cx=plot.x+plot.w/2,cy=plot.y+plot.h/2;
-        this.formatDrag={axis,frame:{...frame},plot:{...plot},sizing:this.node.properties.formatSizing,state:this.getFormatState(),edge:this.node.properties.formatLongEdge||Math.max(this.getFormatState().width,this.getFormatState().height),x,y,side:axis==="x"?(x>=cx?1:-1):(y>=cy?1:-1),moved:false};
+        this.formatDrag={axis,plot:{...plot},sizing:this.node.properties.formatSizing,state:this.getFormatState(),edge:this.node.properties.formatLongEdge||Math.max(this.getFormatState().width,this.getFormatState().height),x,y,side:axis==="x"?(x>=cx?1:-1):(y>=cy?1:-1),moved:false};
         return true;
     },
     moveFormatDrag(x,y,snap=false){
@@ -89,7 +89,7 @@ export const formatEditorMethods = {
         const delta=drag.axis==="x"?x-drag.x:y-drag.y;
         if(!drag.moved&&Math.abs(delta)<2)return;
         drag.moved=true;
-        const {plot,frame,state,side}=drag;
+        const {plot,state,side}=drag;
         if(Math.abs(delta)<0.5){
             this.setDimensions(state.width,state.height,{formatIntent:{ratio:state.ratio,targetMP:state.targetMP,longEdge:drag.edge},exactIntent:drag.sizing!=="target"});
             return;

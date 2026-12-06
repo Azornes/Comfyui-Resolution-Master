@@ -64,7 +64,7 @@ test("applyPreset rejects a hidden preset referenced by stale UI state", async (
 });
 
 
-test("handleScale, handleResolutionScale, handleMegapixelsScale request backend and update rescale value", async () => {
+test("handleScaleMode requests backend for each active scaling mode and updates rescale value", async () => {
     const requests = [];
     let rescaleValueUpdated = 0;
     const context = {
@@ -74,7 +74,6 @@ test("handleScale, handleResolutionScale, handleMegapixelsScale request backend 
                 rescaleMode: "resolution"
             }
         },
-        handleScaleMode: calculationMethods.handleScaleMode,
         async requestBackendCalculation(action, payload) {
             requests.push({ action, payload });
             return { ok: true, width: 960, height: 540, rescale_factor: 1.5 };
@@ -88,9 +87,9 @@ test("handleScale, handleResolutionScale, handleMegapixelsScale request backend 
         }
     };
 
-    await calculationMethods.handleScale.call(context);
-    await calculationMethods.handleResolutionScale.call(context);
-    await calculationMethods.handleMegapixelsScale.call(context);
+    await calculationMethods.handleScaleMode.call(context, "manual");
+    await calculationMethods.handleScaleMode.call(context, "resolution");
+    await calculationMethods.handleScaleMode.call(context, "megapixels");
 
     assert.equal(requests.length, 3);
     assert.equal(requests[0].payload.rescale_mode, "manual");

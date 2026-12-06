@@ -24,18 +24,10 @@ class ResolutionMasterCanvas {
         this.node.configured = false;
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init
         this._pendingCanvasUpdate = false;
-        this._isApplyingAutoSize = false;
-        this.scrollOffset = 0;
-        this.dropdownOpen = null;
-        this.customValueDialogManager = new CustomValueDialogManager(this, app);
+        this.customValueDialogManager = new CustomValueDialogManager(this);
         this.searchableDropdown = new SearchableDropdown();
         this.customPresetsManager = new CustomPresetsManager(this);
         this.presetManagerDialog = new PresetManagerDialog(this.customPresetsManager);
-        this.tooltipElement = null;
-        this.tooltipTimer = null;
-        this.tooltipDelay = 500; 
-        this.showTooltip = false;
-        this.tooltipMousePos = null; 
         this.detectedDimensions = null;
         this.restoredAutoDetectDimensions = null;
         this.autoDetectWorkflowRestorePending = false;
@@ -43,7 +35,6 @@ class ResolutionMasterCanvas {
         this.autoDetectStartedAtMs = null;
         this.dimensionCheckInterval = null;
         this.autoDetectCheckTimeout = null;
-        this.lastAutoDetectCheckReason = null;
         this.watchedLivePreviewSourceNode = null;
         this.watchedLivePreviewElement = null;
         this.watchedLivePreviewWidgets = new Set();
@@ -52,8 +43,6 @@ class ResolutionMasterCanvas {
         this.lastLivePreviewSignature = null;
         this.lastLivePreviewChangeAtMs = null;
         this.awaitingLivePreviewUntilMs = null;
-        this.awaitingLivePreviewReason = null;
-        this.manuallySetByAutoFit = false;
         this.resolutions = [...RESOLUTION_OPTIONS];
 
         this.tooltips = tooltips;
@@ -71,7 +60,7 @@ class ResolutionMasterCanvas {
             log.error('Failed to load CSS:', error);
         });
         
-        // Mark initialization complete after a short delay to allow ComfyUI to finish setup
+        // Defer the initial redraw until the next animation frame so host setup can finish.
         requestAnimationFrame(() => {
             this._isInitializing = false;
             if (this._pendingCanvasUpdate) {

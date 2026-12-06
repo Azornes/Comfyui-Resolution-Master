@@ -1,6 +1,6 @@
 import { getModelInfoFeedback } from "../calculations/model_profiles.js";
 import { dimensionIntent } from "../canvas/format_model.js";
-import { findInputIndex, isInputConnected } from "./graph_inputs.js";
+import { isInputConnected } from "./graph_inputs.js";
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH } from "../drawing/reference_layout.js";
 import { installWorkspaceWidget } from "./workspace_widget.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
@@ -46,9 +46,6 @@ export const nodeLifecycleMethods = {
     },
     getWorkspaceSize() {
         return this._workspaceSize ?? this.node.size;
-    },
-    isVueNodesMode() {
-        return globalThis.LiteGraph?.vueNodesMode === true;
     },
     isCompactWorkspace() { return this.node.properties.section_extraControls_collapsed === true; },
     calculateNeededHeight(width = this.getWorkspaceSize()[0]) {
@@ -261,8 +258,8 @@ export const nodeLifecycleMethods = {
         chain(node,"onConnectionsChange",()=>{
             this.syncNativeWidgetVisibility();
             if(node.properties.autoDetect&&!this.hasLinkedParameter()) {
-                this.markLivePreviewPending?.("connection changed");
-                this.scheduleAutoDetectCheck?.("connection changed",0);
+                this.markLivePreviewPending?.();
+                this.scheduleAutoDetectCheck?.(0);
             }
             this.requestCanvasUpdate?.(true);
         });

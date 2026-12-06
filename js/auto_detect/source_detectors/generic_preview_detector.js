@@ -24,6 +24,5 @@ function getGenericPreviewDimensions(sourceNode, context = {}) {
 }
 
 export const genericPreviewDetector = {
-    id: "generic-preview",
     getDimensions: getGenericPreviewDimensions
 };

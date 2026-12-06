@@ -2,13 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-    SUPPORTED_CALCULATION_STRATEGIES,
     getModelInfoMessage,
     getModelInfoFeedback,
     getSerializableModelProfile,
     modelProfiles
 } from "../../js/calculations/model_profiles.js";
 import { presetCategories } from "../../js/presets/preset_categories.js";
+
+const SUPPORTED_CALCULATION_STRATEGIES = Object.freeze([
+    "closest_aspect",
+    "closest_preset",
+    "flux_like",
+    "pixel_range",
+    "wan_pixel_range"
+]);
 
 
 test("every built-in preset category has a complete calculation profile", () => {

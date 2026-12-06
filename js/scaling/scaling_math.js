@@ -48,8 +48,3 @@ export function calculateScaledDimensions(width, height, scale, preserveRatio, p
         height: ratioY * ratioScale
     };
 }
-
-export function formatClosestPResolution(width, height) {
-    const pValue = Math.sqrt(width * height * 9 / 16);
-    return `(${Math.round(pValue)}p)`;
-}

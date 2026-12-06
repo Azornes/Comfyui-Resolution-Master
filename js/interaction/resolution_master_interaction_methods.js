@@ -85,7 +85,6 @@ export const interactionMethods = {
         });
 
         const dialog = document.createElement('div');
-        this.helpDialog = dialog;
         dialog.addEventListener('mousedown', (e) => e.stopPropagation());
         dialog.style.cssText = `
             width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 40px);
@@ -142,7 +141,6 @@ export const interactionMethods = {
             this.helpDialogOverlay.parentNode.removeChild(this.helpDialogOverlay);
         }
         this.helpDialogOverlay = null;
-        this.helpDialog = null;
     },
 
     handleToggleClick(toggleName) {

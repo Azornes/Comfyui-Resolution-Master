@@ -1,4 +1,3 @@
-// dialog_helper.js - Shared utilities for creating modals and overlays in ResolutionMaster
 import { createModuleLogger } from "../log_system/log_funcs.js";
 
 const log = createModuleLogger('dialog_helper');
@@ -19,7 +18,6 @@ const log = createModuleLogger('dialog_helper');
 export function createModalWrapper({ className, overlayClassName, overlayStyle, dialogStyle, onClose, clickAwayToClose = true }) {
     log.debug(`Creating modal wrapper for ${className}`);
 
-    // Create overlay
     const overlay = document.createElement('div');
     if (overlayClassName) {
         overlay.className = overlayClassName;
@@ -28,7 +26,6 @@ export function createModalWrapper({ className, overlayClassName, overlayStyle, 
         overlay.style.cssText = overlayStyle;
     }
     
-    // Create dialog container
     const dialog = document.createElement('div');
     if (className) {
         dialog.className = className;

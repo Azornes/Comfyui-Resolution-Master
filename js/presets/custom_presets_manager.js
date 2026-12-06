@@ -1,4 +1,3 @@
-// custom_presets_manager.js - Manages custom user presets with persistence
 import { createModuleLogger } from "../log_system/log_funcs.js";
 
 const log = createModuleLogger('custom_presets_manager');
@@ -54,7 +53,7 @@ function normalizePresetData(data) {
  * @param {number} newIndex - Target index
  * @returns {Object|null} Reordered object or null if key not found
  */
-export function reorderObjectEntries(obj, key, newIndex) {
+function reorderObjectEntries(obj, key, newIndex) {
     if (!obj || typeof obj !== 'object') return null;
     const entries = Object.entries(obj);
     const currentIndex = entries.findIndex(([k]) => k === key);
@@ -73,7 +72,7 @@ export function reorderObjectEntries(obj, key, newIndex) {
  * @param {Function} [valueUpdater] - Optional transformer function receiving current value
  * @returns {Object|null} Updated object or null if oldKey not found
  */
-export function updateObjectKeyOrderPreserved(obj, oldKey, newKey, valueUpdater = (v) => v) {
+function updateObjectKeyOrderPreserved(obj, oldKey, newKey, valueUpdater = (v) => v) {
     if (!obj || typeof obj !== 'object') return null;
     const entries = Object.entries(obj);
     const index = entries.findIndex(([k]) => k === oldKey);
@@ -90,9 +89,6 @@ export class CustomPresetsManager {
         this.loadCustomPresets();
     }
     
-    /**
-     * Loads custom presets from node properties
-     */
     loadCustomPresets() {
         this.lastError = null;
         this.recoveryJSON = null;
@@ -153,13 +149,6 @@ export class CustomPresetsManager {
     }
 
     /**
-     * Saves custom presets to node properties
-     */
-    saveCustomPresets() {
-        return this.commit({customPresets:this.customPresets,hiddenBuiltInPresets:this.hiddenBuiltInPresets});
-    }
-    
-    /**
      * Gets all custom presets
      * @returns {Object} Custom presets object
      */
@@ -175,14 +164,11 @@ export class CustomPresetsManager {
      * @returns {Object} Merged presets with custom indicator and hidden flag
      */
     getMergedPresets(builtInPresets) {
-        // Start with deep copy of built-in presets
         const merged = {};
         
-        // First, copy all built-in presets (including hidden ones, but mark them)
         Object.entries(builtInPresets).forEach(([categoryName, presets]) => {
             merged[categoryName] = {};
             Object.entries(presets).forEach(([presetName, dimensions]) => {
-                // Mark as hidden if in hiddenBuiltInPresets list
                 const isHidden = this.isBuiltInPresetHidden(categoryName, presetName);
                 
                 merged[categoryName][presetName] = {
@@ -194,15 +180,12 @@ export class CustomPresetsManager {
             });
         });
         
-        // Then, add/override with custom presets
         Object.entries(this.customPresets).forEach(([categoryName, presets]) => {
             if (!merged[categoryName]) {
-                // New custom category
                 merged[categoryName] = {};
             }
             
             Object.entries(presets).forEach(([presetName, dimensions]) => {
-                // This will override built-in preset if it exists
                 merged[categoryName][presetName] = {
                     width: dimensions.width,
                     height: dimensions.height,
@@ -352,14 +335,6 @@ export class CustomPresetsManager {
     }
 
     /**
-     * Clears all custom presets
-     * @returns {boolean} Success status
-     */
-    clearAllPresets() {
-        return this.mutate(next=>{next.customPresets={};return true;});
-    }
-    
-    /**
      * Gets preset count statistics
      * @returns {Object} Statistics object
      */
@@ -459,14 +434,6 @@ export class CustomPresetsManager {
             if(targetIndex>=0)customPresets[targetCategory]=reorderObjectEntries(target,presetName,targetIndex);
             return true;
         });
-    }
-    
-    /**
-     * Gets all hidden built-in presets
-     * @returns {Object} Hidden built-in presets object
-     */
-    getHiddenBuiltInPresets() {
-        return this.hiddenBuiltInPresets;
     }
     
     /**

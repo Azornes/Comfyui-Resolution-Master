@@ -208,11 +208,14 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await control("menuBtn").click();
             await dropdown.getByText("Manage presets",{exact:true}).click();
             await capture(theme+"-preset-list",manager);
-            const fullPresets=await page.evaluate(id=>{
-                const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
-                const backup=p.manager.exportToJSON();p.manager.clearAllPresets();p.renderDialog();return backup;
-            },nodeId);
+            const fullPresets=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
             try {
+                await page.evaluate(id=>{
+                    const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+                    const entries=Object.entries(p.manager.getCustomPresets()).flatMap(([category,presets])=>Object.keys(presets).map(name=>[category,name]));
+                    if(!entries.length||!p.manager.deletePresets(entries))throw Error("Could not clear populated preset fixture: "+(p.manager.lastError||"no custom presets"));
+                    p.renderDialog();
+                },nodeId);
                 await manager.locator('[data-rm-glyph="empty"]').waitFor({state:"visible"});
                 await capture(theme+"-preset-list-empty",manager);
             }finally{

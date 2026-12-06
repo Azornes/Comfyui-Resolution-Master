@@ -1,4 +1,3 @@
-// json_editor_dialog.js - JSON editor using JSONEditor library
 
 import { glyphMarkup, setGlyphLabel } from '../../utils/semantic_glyphs.js';
 import { TooltipManager } from './tooltip_manager.js';
@@ -8,27 +7,19 @@ import { createModalWrapper } from "../../utils/dialog_helper.js";
 
 const log = createModuleLogger('json_editor_dialog');
 
-/**
- * JSON Editor Dialog with JSONEditor library
- */
 export class JSONEditorDialog {
     constructor(parentDialog) {
         this.parentDialog = parentDialog;
         this.editor = null;
     }
 
-    /**
-     * Shows JSON editor dialog for direct JSON editing
-     */
     async show() {
-        // Get current JSON
         const currentJSON = this.parentDialog.manager.exportToJSON();
         let stopEditorTooltips = () => {};
         log.debug('Opening JSON editor dialog', {
             jsonLength: currentJSON.length
         });
         
-        // Create overlay and dialog container via dialog_helper
         const wrapper = createModalWrapper({
             className: 'resolution-master-json-editor-dialog',
             overlayClassName: 'resolution-master-json-editor-overlay',
@@ -37,16 +28,13 @@ export class JSONEditorDialog {
         const overlay = wrapper.overlay;
         const dialog = wrapper.dialog;
         
-        // Create tooltip manager
         const tooltipManager = new TooltipManager({
             delay: 500,
             maxWidth: 300
         });
         
-        // Register tooltips
         tooltipManager.registerTooltips(presetManagerTooltips);
         
-        // Header
         const header = this.createHeader(() => {
             // Cleanup editor and tooltips before closing
             if (this.editor) {
@@ -59,15 +47,12 @@ export class JSONEditorDialog {
         });
         dialog.appendChild(header);
         
-        // Info message
         const infoDiv = this.createInfoMessage();
         dialog.appendChild(infoDiv);
         
-        // Content area with JSONEditor
         const content = document.createElement('div');
         content.className = 'resolution-master-json-editor-content';
         
-        // Load JSONEditor CSS dynamically
         if (!document.getElementById('jsoneditor-css-link')) {
             const jsoneditorCSS = document.createElement('link');
             jsoneditorCSS.id = 'jsoneditor-css-link';
@@ -85,7 +70,6 @@ export class JSONEditorDialog {
             document.head.appendChild(jsoneditorDarkTheme);
         }
         
-        // Load JSONEditor JS dynamically
         if (!window.JSONEditor) {
             try {
                 await this.loadJSONEditorScript();
@@ -95,19 +79,16 @@ export class JSONEditorDialog {
             }
         }
         
-        // Editor container
         const editorContainer = document.createElement('div');
         editorContainer.id = 'json-editor-container';
         editorContainer.className = 'resolution-master-json-editor-container';
         // Height and width are controlled by CSS flex properties
         
-        // Validation message
         const validationMsg = document.createElement('div');
         validationMsg.className = 'resolution-master-json-editor-validation';
         validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
         setGlyphLabel(validationMsg, "success", 'Valid JSON', {after:3});
         
-        // Initialize JSONEditor with full functionality
         const options = {
             mode: 'code',
             modalAnchor: dialog,
@@ -132,16 +113,13 @@ export class JSONEditorDialog {
         
         this.editor = new JSONEditor(editorContainer, options);
         
-        // Set the initial JSON content
         try {
             this.editor.set(JSON.parse(currentJSON));
         } catch (e) {
-            // If parsing fails, set as text
             log.warn('Stored preset JSON could not be parsed; opening as raw text', e);
             this.editor.setText(currentJSON);
         }
         
-        // Add drag-and-drop functionality for JSON files
         this.setupDragAndDrop(editorContainer, validationMsg);
         stopEditorTooltips = this.replaceNativeEditorTooltips(editorContainer, tooltipManager);
         
@@ -149,7 +127,6 @@ export class JSONEditorDialog {
         dialog.appendChild(content);
         dialog.appendChild(validationMsg);
         
-        // Footer with buttons
         const footer = this.createFooter(validationMsg, () => {
             // Cleanup editor and tooltips before closing
             if (this.editor) {
@@ -249,7 +226,6 @@ export class JSONEditorDialog {
      * @param {HTMLElement} validationMsg - Validation message element
      */
     setupDragAndDrop(container, validationMsg) {
-        // Prevent default drag behaviors
         ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
             container.addEventListener(eventName, (e) => {
                 e.preventDefault();
@@ -257,7 +233,6 @@ export class JSONEditorDialog {
             }, false);
         });
 
-        // Highlight drop zone when item is dragged over it
         ['dragenter', 'dragover'].forEach(eventName => {
             container.addEventListener(eventName, () => {
                 container.classList.add('drag-over');
@@ -270,7 +245,6 @@ export class JSONEditorDialog {
             }, false);
         });
 
-        // Handle dropped files
         container.addEventListener('drop', (e) => {
             const files = e.dataTransfer.files;
             
@@ -280,7 +254,6 @@ export class JSONEditorDialog {
 
             const file = files[0];
             
-            // Check if it's a JSON file
             if (!file.name.endsWith('.json')) {
                 log.warn('Rejected non-JSON file in JSON editor drop zone', {
                     fileName: file.name
@@ -290,7 +263,6 @@ export class JSONEditorDialog {
                 return;
             }
 
-            // Read the file
             const reader = new FileReader();
             
             reader.onload = (event) => {
@@ -298,7 +270,6 @@ export class JSONEditorDialog {
                     const jsonText = event.target.result;
                     const jsonObject = JSON.parse(jsonText);
                     
-                    // Update editor with the new JSON
                     this.editor.set(jsonObject);
                     
                     validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
@@ -393,11 +364,9 @@ export class JSONEditorDialog {
         const rightBtns = document.createElement('div');
         rightBtns.className = 'resolution-master-json-editor-footer-right';
         
-        // Cancel button
         const cancelBtn = this.createCancelButton(onClose);
         rightBtns.appendChild(cancelBtn);
         
-        // Apply button
         const applyBtn = this.createApplyButton(validationMsg, onClose);
         rightBtns.appendChild(applyBtn);
         
@@ -434,11 +403,9 @@ export class JSONEditorDialog {
         applyBtn.textContent = 'Apply Changes';
         applyBtn.addEventListener('click', () => {
             try {
-                // Get JSON from editor
                 const jsonObject = this.editor.get();
                 const jsonString = JSON.stringify(jsonObject, null, 2);
                 
-                // Import with replace mode
                 const manager=this.parentDialog.manager;
                 if(manager.needsRecovery&&!confirm('Replace the damaged preset document with these repaired contents?'))return;
                 const success = manager.importFromJSON(jsonString, false);
