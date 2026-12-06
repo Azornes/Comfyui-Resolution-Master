@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { assertOwnedRendering, exerciseRenderingGuard } from "./nmr-rendering-contract.mjs";
+import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
+import { mkdir } from "node:fs/promises";
 const browser=await chromium.launch({headless:true});
 try {
  const page=await browser.newPage({viewport:{width:1100,height:1200}});
@@ -136,5 +138,7 @@ try {
    }
  }
  await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"true");
+ await mkdir("browser-artifacts",{recursive:true});
+ await captureNmrGlyphs({page,surface:root,dir:"browser-artifacts",theme:"dark"});
  assert.deepEqual(errors,[]);console.log("DOM workspace regression passed");
 } finally{await browser.close();}

@@ -42,6 +42,12 @@ export async function captureNmrGlyphs({page,surface,dir,theme}){
         await cdp.send("DOM.enable");await cdp.send("CSS.enable");
         for(let start=0;start<GLYPH_ROLES.length;start+=13){
             const entries=GLYPH_ROLES.slice(start,start+13).flatMap(role=>sizes.map(size=>({role,size,html:glyphMarkup(role,{size})})));
+            // A same-font missing-codepoint reference is a conservative tofu
+            // check, not a universal proof of glyph coverage. Negative controls
+            // prove that visible-ink and color assertions are not vacuous.
+            entries.push(...sizes.map(size=>({role:"missing",size,html:'<span style="font-size:'+size+'px;line-height:1">\u{10ffff}</span>'})),
+                {role:"blank",size:16,html:'<span style="font-size:16px;visibility:hidden">A</span>'},
+                {role:"wrong-color",size:16,html:'<span style="font-size:16px;color:rgb(255,0,0)">A</span>'});
             await page.evaluate(({font,entries,fg,bg})=>{
                 const panel=document.createElement("section");panel.id="nmr-glyph-probe";
                 Object.assign(panel.style,{position:"fixed",top:"16px",left:"16px",zIndex:"2147483647",
@@ -65,10 +71,11 @@ export async function captureNmrGlyphs({page,surface,dir,theme}){
                 })};
             });
             const {root:documentNode}=await cdp.send("DOM.getDocument");
-            const {nodeIds}=await cdp.send("DOM.querySelectorAll",{nodeId:documentNode.nodeId,selector:"#nmr-glyph-probe [data-rm-glyph]"});
+            const {nodeIds}=await cdp.send("DOM.querySelectorAll",{nodeId:documentNode.nodeId,selector:"#nmr-glyph-probe [data-probe] > :first-child"});
             assert.equal(nodeIds.length,entries.length);
             for(let i=0;i<nodeIds.length;i++){
                 const row=bounds.slots[i],entry=entries[i];
+                if(!GLYPH_ROLES.includes(entry.role))continue;
                 assert.ok(Math.abs(row.glyphWidth-entry.size)<.1&&Math.abs(row.glyphHeight-entry.size)<.1,row.key+" slot dimensions");
                 if(row.tag==="span"){
                     row.fonts=(await cdp.send("CSS.getPlatformFontsForNode",{nodeId:nodeIds[i]})).fonts;
@@ -85,25 +92,34 @@ export async function captureNmrGlyphs({page,surface,dir,theme}){
                 const delta=fg.map((v,i)=>v-bg[i]),norm=delta.reduce((sum,v)=>sum+v*v,0);
                 const sx=c.width/bounds.width,sy=c.height/bounds.height;
                 return bounds.slots.map(slot=>{
-                    let ink=0,offColor=0,peak=0;
+                    let ink=0,offColor=0,peak=0,signature=2166136261;
                     for(let y=Math.ceil(slot.y*sy);y<Math.floor((slot.y+slot.h)*sy);y++){
                         for(let x=Math.ceil(slot.x*sx);x<Math.floor((slot.x+slot.w)*sx);x++){
                             const diff=[0,1,2].map(i=>data[4*(y*c.width+x)+i]-bg[i]);
-                            if(Math.max(...diff.map(Math.abs))<8)continue;
                             const alpha=diff.reduce((sum,v,i)=>sum+v*delta[i],0)/norm;
+                            signature=Math.imul(signature^(alpha>.18?1:0),16777619)>>>0;
+                            if(Math.max(...diff.map(Math.abs))<8)continue;
                             if(alpha>.05)ink++;
                             peak=Math.max(peak,alpha);
                             if(alpha<-.05||alpha>1.05||diff.some((v,i)=>Math.abs(v-alpha*delta[i])>14))offColor++;
                         }
                     }
-                    return {key:slot.key,ink,offColor,peak};
+                    return {key:slot.key,ink,offColor,peak,signature};
                 });
             },{png:png.toString("base64"),bounds,fg,bg});
+            assert.equal(samples.find(s=>s.key==="blank-16").ink,0,"blank control must be detected");
+            assert.ok(samples.find(s=>s.key==="wrong-color-16").offColor>0,"colored control must be detected");
             for(let i=0;i<samples.length;i++){
-                const sample=samples[i];
-                assert.ok(sample.ink>=3&&sample.peak>.45,sample.key+" blank/weak rendering: "+JSON.stringify(sample));
-                assert.equal(sample.offColor,0,sample.key+" non-monochrome pixel output");
-                measured.push({...bounds.slots[i],...sample});
+                const sample=samples[i],entry=entries[i],slot=bounds.slots[i];
+                if(GLYPH_ROLES.includes(entry.role)){
+                    assert.ok(sample.ink>=3&&sample.peak>.45,sample.key+" blank/weak rendering: "+JSON.stringify(sample));
+                    assert.equal(sample.offColor,0,sample.key+" non-monochrome pixel output");
+                    if(slot.tag==="span"){
+                        const missing=samples.find(s=>s.key==="missing-"+entry.size);
+                        if(missing.ink>0)assert.notEqual(sample.signature,missing.signature,sample.key+" matches missing-codepoint shape");
+                    }
+                }
+                measured.push({...slot,...sample,negativeControl:!GLYPH_ROLES.includes(entry.role)});
             }
             await panel.evaluate(el=>el.remove());
         }

@@ -290,7 +290,9 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             productionTree:execFileSync("git",["rev-parse","HEAD:js"],{encoding:"utf8"}).trim(),
             testCommit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,
             browser:browser.version(),url:page.url(),viewport:page.viewportSize(),
-            capturedAt:new Date().toISOString(),renderer,rows
+            capturedAt:new Date().toISOString(),renderer,
+            observedGlyphConsumers: Object.fromEntries([...new Set(rows.flatMap(r=>r.visuals.map(v=>v.role).filter(Boolean)))].sort().map(role=>[role,rows.filter(r=>r.visuals.some(v=>v.role===role)).map(r=>({capture:r.name,slots:[...new Set(r.visuals.filter(v=>v.role===role).map(v=>v.slotWidth))]}))])),
+            rows
         },null,2));
     }
 }
