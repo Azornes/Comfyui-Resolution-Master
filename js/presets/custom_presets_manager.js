@@ -167,14 +167,11 @@ export class CustomPresetsManager {
      * @returns {Object} Merged presets with custom indicator and hidden flag
      */
     getMergedPresets(builtInPresets) {
-        // Start with deep copy of built-in presets
         const merged = {};
         
-        // First, copy all built-in presets (including hidden ones, but mark them)
         Object.entries(builtInPresets).forEach(([categoryName, presets]) => {
             merged[categoryName] = {};
             Object.entries(presets).forEach(([presetName, dimensions]) => {
-                // Mark as hidden if in hiddenBuiltInPresets list
                 const isHidden = this.isBuiltInPresetHidden(categoryName, presetName);
                 
                 merged[categoryName][presetName] = {
@@ -186,15 +183,12 @@ export class CustomPresetsManager {
             });
         });
         
-        // Then, add/override with custom presets
         Object.entries(this.customPresets).forEach(([categoryName, presets]) => {
             if (!merged[categoryName]) {
-                // New custom category
                 merged[categoryName] = {};
             }
             
             Object.entries(presets).forEach(([presetName, dimensions]) => {
-                // This will override built-in preset if it exists
                 merged[categoryName][presetName] = {
                     width: dimensions.width,
                     height: dimensions.height,

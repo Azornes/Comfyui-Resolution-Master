@@ -11,7 +11,7 @@ export class TooltipManager {
         
         this.createTooltipElement();
         
-        // Keep stable callback identities for listener registration and removal.
+        // Stable callback identities prevent duplicate listeners when elements are reattached.
         this.handleMouseEnter = this.handleMouseEnter.bind(this);
         this.handleMouseLeave = this.handleMouseLeave.bind(this);
         this.handleMouseMove = this.handleMouseMove.bind(this);
@@ -71,7 +71,6 @@ export class TooltipManager {
     attach(element, tooltipText = null) {
         if (!element) return;
         
-        // Register tooltip text if provided
         if (tooltipText) {
             const elementId = element.id || element.className || element.dataset.tooltipId;
             if (elementId) {
@@ -88,35 +87,19 @@ export class TooltipManager {
     }
 
     /**
-     * Detaches tooltip handlers from an element
-     * @param {HTMLElement} element - Element to detach from
-     */
-    detach(element) {
-        if (!element) return;
-        
-        element.removeEventListener('mouseenter', this.handleMouseEnter);
-        element.removeEventListener('mouseleave', this.handleMouseLeave);
-        element.removeEventListener('mousemove', this.handleMouseMove);
-        element.removeEventListener('click', this.handleClick);
-    }
-
-    /**
      * Handles mouse enter event
      * @param {MouseEvent} e - Mouse event
      */
     handleMouseEnter(e) {
         const element = e.currentTarget;
         
-        // Get tooltip text
         const tooltipText = this.getTooltipText(element);
         if (!tooltipText) return;
         
-        // Clear any existing timer
         if (this.tooltipTimer) {
             clearTimeout(this.tooltipTimer);
         }
         
-        // Start new timer
         this.tooltipTimer = setTimeout(() => {
             this.showTooltip(tooltipText, e);
         }, this.tooltipDelay);
@@ -127,7 +110,6 @@ export class TooltipManager {
      * @param {MouseEvent} e - Mouse event
      */
     handleMouseLeave(e) {
-        // Clear timer
         if (this.tooltipTimer) {
             clearTimeout(this.tooltipTimer);
             this.tooltipTimer = null;
@@ -141,7 +123,6 @@ export class TooltipManager {
      * @param {MouseEvent} e - Mouse event
      */
     handleMouseMove(e) {
-        // Update tooltip position if visible
         if (this.tooltipElement.style.opacity === '1') {
             this.positionTooltip(e);
         }
@@ -152,7 +133,6 @@ export class TooltipManager {
      * @param {MouseEvent} e - Mouse event
      */
     handleClick(e) {
-        // Clear timer
         if (this.tooltipTimer) {
             clearTimeout(this.tooltipTimer);
             this.tooltipTimer = null;
@@ -167,12 +147,10 @@ export class TooltipManager {
      * @returns {string|null} Tooltip text
      */
     getTooltipText(element) {
-        // Try data attribute first
         if (element.dataset.tooltipText) {
             return element.dataset.tooltipText;
         }
         
-        // Try registered tooltips by ID
         if (element.id && this.tooltips[element.id]) {
             const tooltip = this.tooltips[element.id];
             // Check if it's a nested object (for action-specific tooltips)
@@ -182,7 +160,6 @@ export class TooltipManager {
             return tooltip;
         }
         
-        // Try registered tooltips by individual classes
         if (element.classList && element.classList.length > 0) {
             for (const cls of element.classList) {
                 if (this.tooltips[cls]) {
@@ -196,7 +173,6 @@ export class TooltipManager {
             }
         }
         
-        // Try data-tooltip-id attribute
         if (element.dataset.tooltipId && this.tooltips[element.dataset.tooltipId]) {
             const tooltip = this.tooltips[element.dataset.tooltipId];
             // Check if it's a nested object (for action-specific tooltips)
@@ -255,7 +231,6 @@ export class TooltipManager {
         const mouseX = e.clientX;
         const mouseY = e.clientY;
         
-        // Get tooltip dimensions
         const rect = tooltip.getBoundingClientRect();
         const tooltipWidth = rect.width;
         const tooltipHeight = rect.height;
@@ -273,7 +248,6 @@ export class TooltipManager {
             tooltipY = mouseY + 20;
         }
         
-        // Ensure tooltip stays within viewport
         tooltipX = Math.max(5, Math.min(tooltipX, window.innerWidth - tooltipWidth - 5));
         tooltipY = Math.max(5, Math.min(tooltipY, window.innerHeight - tooltipHeight - 5));
         

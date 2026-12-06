@@ -1,4 +1,3 @@
-// preset_list_renderer.js - Renders the preset list view
 
 import { glyphMarkup } from "../../utils/semantic_glyphs.js";
 import { DragDropHandler } from "./drag_drop_handler.js";
@@ -21,18 +20,15 @@ export class PresetListRenderer {
         const customPresets = this.parentDialog.manager.getCustomPresets();
         const stats = this.parentDialog.manager.getStatistics();
 
-        // Stats header
         const statsDiv = this.createStatsHeader(stats, container);
         container.appendChild(statsDiv);
 
-        // If no presets, show empty state
         if (stats.presets === 0) {
             const emptyState = this.createEmptyState();
             container.appendChild(emptyState);
             return;
         }
 
-        // List presets grouped by category
         Object.entries(customPresets).forEach(([category, presets], categoryIndex) => {
             const categorySection = this.createCategorySection(category, presets, categoryIndex, container);
             container.appendChild(categorySection);
@@ -59,7 +55,6 @@ export class PresetListRenderer {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
                 
-                // Find first category header and show indicator above it
                 const firstCategoryHeader = DragDropHandler.getFirstCategoryHeader(container);
                 DragDropHandler.setDropIndicatorTop(firstCategoryHeader);
             }
@@ -80,7 +75,6 @@ export class PresetListRenderer {
             const draggedCategory = this.parentDialog.draggedCategoryName;
             
             if (draggedCategory) {
-                // Move to top (index 0)
                 this.parentDialog.manager.reorderCategories(draggedCategory, 0);
                 this.parentDialog.renderDialog();
             }
@@ -118,11 +112,9 @@ export class PresetListRenderer {
         categorySection.dataset.categoryName = category;
         categorySection.dataset.categoryIndex = categoryIndex;
 
-        // Category header with edit button
         const categoryHeader = this.createCategoryHeader(category, presets, categoryIndex, container, categorySection);
         categorySection.appendChild(categoryHeader);
 
-        // Presets list
         Object.entries(presets).forEach(([name, dims], presetIndex) => {
             const presetItem = this.createPresetItem(category, name, dims, presetIndex);
             categorySection.appendChild(presetItem);
@@ -145,13 +137,11 @@ export class PresetListRenderer {
         categoryHeader.draggable = true;
         categoryHeader.className = 'resolution-master-preset-list-category-header';
         
-        // Drag & drop handlers for category reordering
         this.attachCategoryDragHandlers(categoryHeader, category, categoryIndex, container, categorySection);
         
         // Category title with custom icon (only for truly custom categories)
         const categoryTitle = this.createCategoryTitle(category, presets);
         
-        // Edit category button
         const editCategoryBtn = this.createEditCategoryButton(category);
         
         categoryHeader.appendChild(categoryTitle);
@@ -207,7 +197,6 @@ export class PresetListRenderer {
             DragDropHandler.clearDropIndicator(categoryHeader);
         });
         
-        // Category section drag handlers
         this.attachCategorySectionDragHandlers(categorySection, category, categoryIndex, container, categoryHeader);
     }
 
@@ -283,7 +272,6 @@ export class PresetListRenderer {
         const categoryTitle = document.createElement('div');
         categoryTitle.className = 'resolution-master-preset-list-category-title';
         
-        // Create clickable name element (like preset names)
         const nameElement = document.createElement('strong');
         nameElement.className = 'resolution-master-preset-list-category-name';
         nameElement.textContent = category;
@@ -297,12 +285,10 @@ export class PresetListRenderer {
         
         categoryTitle.appendChild(nameElement);
         
-        // Add preset count
         const countSpan = document.createElement('span');
         countSpan.textContent = ` (${Object.keys(presets).length})`;
         categoryTitle.appendChild(countSpan);
         
-        // Add custom icon if needed
         const builtInPresets = this.parentDialog.manager.rm.presetCategories;
         const isTrulyCustomCategory = !builtInPresets.hasOwnProperty(category);
         if (isTrulyCustomCategory) {
@@ -320,7 +306,6 @@ export class PresetListRenderer {
         editCategoryBtn.className = 'resolution-master-preset-list-edit-category-btn';
         editCategoryBtn.innerHTML = glyphMarkup("edit");
         editCategoryBtn.setAttribute("aria-label","Edit category");
-        // Tooltip handled by tooltip_manager
         
         editCategoryBtn.addEventListener('click', () => {
             this.parentDialog.currentView = 'add';
@@ -350,16 +335,12 @@ export class PresetListRenderer {
         item.dataset.presetIndex = presetIndex;
         item.dataset.category = category;
 
-        // Drag & drop handlers for MOVE mode
         this.attachPresetDragHandlers(item, category, name, presetIndex);
 
-        // Checkbox for bulk deletion
         const checkbox = this.createBulkDeleteCheckbox(category, name);
         
-        // Preset info
         const info = this.createPresetInfo(category, name, dims);
 
-        // Action buttons (includes clone handle, edit, and delete)
         const actions = this.createActionButtons(category, name, dims);
 
         item.appendChild(checkbox);
@@ -477,12 +458,10 @@ export class PresetListRenderer {
             e.stopPropagation();
         });
 
-        // Prevent click from bubbling
         cloneHandle.addEventListener('click', (e) => {
             e.stopPropagation();
         });
         
-        // Prevent double-click from bubbling
         cloneHandle.addEventListener('dblclick', (e) => {
             e.stopPropagation();
         });
@@ -532,7 +511,6 @@ export class PresetListRenderer {
         const nameElement = document.createElement('strong');
         nameElement.className = 'resolution-master-preset-list-name';
         nameElement.textContent = name;
-        // Tooltip handled by tooltip_manager
 
         nameElement.addEventListener('dblclick', (e) => {
             e.stopPropagation();
@@ -560,18 +538,15 @@ export class PresetListRenderer {
         const actions = document.createElement('div');
         actions.className = 'resolution-master-preset-list-actions';
 
-        // Clone handle (first button)
         const cloneHandle = this.createCloneHandle(category, name);
         actions.appendChild(cloneHandle);
 
-        // Edit button
         const editBtn = PresetUIComponents.createActionButton("edit", 'Edit', () => {
             this.parentDialog.editPreset(category, name, dims);
         });
         editBtn.classList.add('resolution-master-preset-list-edit-btn');
         actions.appendChild(editBtn);
 
-        // Delete button
         const deleteBtn = PresetUIComponents.createActionButton("delete", 'Delete', () => {
             this.parentDialog.deletePreset(category, name);
         });

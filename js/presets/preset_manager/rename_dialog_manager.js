@@ -1,5 +1,4 @@
 import { isPresetKey } from "../custom_presets_manager.js";
-// rename_dialog_manager.js - Rename dialogs for categories and presets
 
 import { createModalWrapper } from "../../utils/dialog_helper.js";
 
@@ -16,7 +15,6 @@ export class RenameDialogManager {
      * @param {string} currentCategoryName - Current category name
      */
     showRenameCategoryDialog(currentCategoryName) {
-        // Create overlay and dialog container via dialog_helper
         const wrapper = createModalWrapper({
             className: 'resolution-master-rename-dialog',
             overlayClassName: 'resolution-master-rename-dialog-overlay'
@@ -24,7 +22,6 @@ export class RenameDialogManager {
         const overlay = wrapper.overlay;
         const dialog = wrapper.dialog;
         
-        // Create dialog content
         dialog.innerHTML = `
             <div class="resolution-master-rename-dialog-title">Rename Category</div>
             <div class="resolution-master-rename-dialog-input-group">
@@ -38,7 +35,6 @@ export class RenameDialogManager {
             </div>
         `;
         
-        // Get elements
         const label = dialog.querySelector('#renameCategoryLabel');
         const input = dialog.querySelector('#renameCategoryInput');
         label.textContent = `Current: ${currentCategoryName}`;
@@ -47,13 +43,11 @@ export class RenameDialogManager {
         const cancelBtn = dialog.querySelector('#renameCancelBtn');
         const applyBtn = dialog.querySelector('#renameApplyBtn');
         
-        // Focus and select input
         setTimeout(() => { 
             input.focus(); 
             input.select(); 
         }, 50);
         
-        // Real-time validation
         const validateInput = () => {
             const newName = input.value.trim();
             
@@ -73,7 +67,6 @@ export class RenameDialogManager {
                 return false;
             }
             
-            // Check if category already exists
             const customPresets = this.parentDialog.manager.getCustomPresets();
             if (customPresets[newName]) {
                 validationMsg.textContent = `Category "${newName}" already exists`;
@@ -90,27 +83,22 @@ export class RenameDialogManager {
             return true;
         };
         
-        // Apply rename function
         const applyRename = () => {
             if (!validateInput()) return;
             
             const trimmedNewName = input.value.trim();
             
-            // Try to rename
             const success = this.parentDialog.manager.renameCategory(currentCategoryName, trimmedNewName);
             
             if (success) {
-                // Success - update selected category and refresh dialog
                 this.parentDialog.selectedCategory = trimmedNewName;
                 wrapper.close();
                 this.parentDialog.renderDialog();
             } else {
-                // Failed - show error in validation message
                 validationMsg.textContent = this.parentDialog.manager.lastError || 'Failed to rename category.';
             }
         };
         
-        // Event listeners
         input.addEventListener('input', validateInput);
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && validateInput()) {
@@ -126,7 +114,6 @@ export class RenameDialogManager {
         
         applyBtn.addEventListener('click', applyRename);
         
-        // Initial validation
         validateInput();
     }
 
@@ -219,7 +206,6 @@ export class RenameDialogManager {
                     finalNewName = `${newName} (${counter})`;
                 }
 
-                // Try to rename with the final unique name
                 const success = this.parentDialog.manager.renameCategory(categoryNameOnly, finalNewName);
                 if (!success) {
                     alert(`Cannot rename category to "${finalNewName}".\n\nOld name: "${categoryNameOnly}"\nCheck browser console for details.`);
@@ -239,7 +225,6 @@ export class RenameDialogManager {
         const newTitle = document.createElement('div');
         newTitle.className = 'resolution-master-rename-category-title';
         newTitle.textContent = text;
-        // Tooltip handled by tooltip_manager
         newTitle.addEventListener('dblclick', () => {
             this.startRenamingCategory(newTitle, categoryName);
         });
@@ -262,7 +247,6 @@ export class RenameDialogManager {
             onRestore: () => this.recreatePresetNameElement(originalText, category, presetName, dims),
             onSave: (newName) => {
                 if(!isPresetKey(newName)){alert('Choose a non-empty, non-reserved name.');return false;}
-                // Check if new name already exists in category
                 const customPresets = this.parentDialog.manager.getCustomPresets();
                 const categoryPresets = customPresets[category] || {};
                 if (Object.keys(categoryPresets).includes(newName)) {
@@ -271,7 +255,6 @@ export class RenameDialogManager {
                     return false;
                 }
 
-                // Try to rename using updatePreset
                 const success = this.parentDialog.manager.updatePreset(category, presetName, newName, dims.width, dims.height);
                 if (!success) {
                     // Failed - show error and keep editing
@@ -294,7 +277,6 @@ export class RenameDialogManager {
         const newNameElement = document.createElement('strong');
         newNameElement.className = 'resolution-master-rename-preset-name';
         newNameElement.textContent = text;
-        // Tooltip handled by tooltip_manager
         newNameElement.addEventListener('dblclick', (e) => {
             e.stopPropagation();
             this.startRenamingPreset(newNameElement, category, presetName, dims);

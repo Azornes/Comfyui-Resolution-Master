@@ -1,12 +1,4 @@
 import { isPresetKey, parsePresetDimension } from "../custom_presets_manager.js";
-/**
- * preset_manager_dialog.js
- * Main dialog coordinator for managing custom presets
- */
-
-// Load CSS styles
-import "../../styles/stylesheet_loader.js";
-
 import { createModuleLogger } from "../../log_system/log_funcs.js";
 import { SearchableDropdown } from "../../components/searchable_dropdown.js";
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
@@ -27,16 +19,13 @@ export class PresetManagerDialog {
         this.manager = customPresetsManager;
         this.currentView = 'list'; // 'list' or 'add'
         
-        // Dialog state
         this.isActive = false;
         this.container = null;
         this.overlay = null;
         
-        // Bulk deletion
         this.selectedPresetsForDeletion = new Set();
         this.lastClickedPresetKey = null;
         
-        // Add/Edit view state
         this.selectedCategory = null;
         this.editingPresetName = null;
         this.editingPresetData = null;
@@ -45,23 +34,19 @@ export class PresetManagerDialog {
         this.presetPreviewResizeHandler = null;
         this.horizontalScrollState = { indicator: null }; // Persistent state for horizontal scroll indicator
         
-        // searchable_dropdown instance
         this.searchableDropdown = new SearchableDropdown();
         
         
-        // Initialize helper modules
         this.renameDialogManager = new RenameDialogManager(this);
         this.jsonEditor = new JSONEditorDialog(this);
         this.listRenderer = new PresetListRenderer(this);
         this.addViewRenderer = new PresetAddViewRenderer(this);
         
-        // Initialize tooltip manager
         this.tooltipManager = new TooltipManager({
             delay: 500,
             maxWidth: 300
         });
         
-        // Register tooltips for common elements
         this.registerTooltips();
     }
 
@@ -69,7 +54,6 @@ export class PresetManagerDialog {
      * Registers all tooltips for the dialog
      */
     registerTooltips() {
-        // Use tooltips from resolution_master_tooltips.js
         this.tooltipManager.registerTooltips(presetManagerTooltips);
     }
 
@@ -77,7 +61,6 @@ export class PresetManagerDialog {
      * Attaches tooltips to rendered elements
      */
     attachTooltips() {
-        // List of selectors for elements that should have tooltips
         const selectors = [
             '.resolution-master-preset-manager-footer button[id]',
             '.resolution-master-preset-list-edit-btn',
@@ -96,7 +79,6 @@ export class PresetManagerDialog {
             '.resolution-master-preset-list-clone-handle'
         ];
         
-        // Attach tooltips to all matching elements
         selectors.forEach(selector => {
             const elements = this.container.querySelectorAll(selector);
             elements.forEach(el => this.tooltipManager.attach(el));
@@ -116,7 +98,6 @@ export class PresetManagerDialog {
         this.selectedPresetsForDeletion.clear(); // Clear selection when opening dialog
         this.lastClickedPresetKey = null; // Reset last clicked for shift-click
 
-        // Create overlay and container via dialog_helper
         const wrapper = createModalWrapper({
             className: 'resolution-master-preset-manager-dialog',
             overlayClassName: 'resolution-master-preset-manager-overlay',
@@ -148,7 +129,6 @@ export class PresetManagerDialog {
         this.horizontalScrollState.indicator = null;
         this.container.innerHTML = '';
 
-        // Header
         const header = document.createElement('div');
         header.className = 'resolution-master-preset-manager-header';
 
@@ -166,7 +146,6 @@ export class PresetManagerDialog {
         header.appendChild(closeBtn);
         this.container.appendChild(header);
 
-        // Content area
         const content = document.createElement('div');
         content.className = 'resolution-master-preset-manager-content';
 
@@ -184,10 +163,8 @@ export class PresetManagerDialog {
 
         this.container.appendChild(content);
 
-        // Footer with action buttons
         this.renderFooter();
         
-        // Attach tooltips to rendered elements
         this.attachTooltips();
     }
 
@@ -198,7 +175,6 @@ export class PresetManagerDialog {
         const footer = document.createElement('div');
         footer.className = 'resolution-master-preset-manager-footer';
 
-        // Left side buttons
         const leftButtons = document.createElement('div');
         leftButtons.className = 'resolution-master-preset-manager-footer-left';
 
@@ -222,7 +198,6 @@ export class PresetManagerDialog {
             setGlyphLabel(deleteSelectedBtn,"delete",btnText,{after:4});
             deleteSelectedBtn.id = 'delete-selected-btn';
             
-            // Apply danger styling when items are selected
             if (selectedCount > 0) {
                 deleteSelectedBtn.style.background = 'var(--destructive, var(--error-text, #f55))';
                 deleteSelectedBtn.style.color = 'var(--foreground, var(--input-text, #ddd))';
@@ -234,7 +209,6 @@ export class PresetManagerDialog {
                 deleteSelectedBtn.style.cursor = 'not-allowed';
             }
             
-            // Add hover effects for danger state
             deleteSelectedBtn.addEventListener('mouseenter', () => {
                 if (selectedCount > 0) {
                     deleteSelectedBtn.style.background = 'var(--destructive, var(--error-text, #f55))';
@@ -271,7 +245,6 @@ export class PresetManagerDialog {
             leftButtons.appendChild(editJsonBtn);
         } else if (this.currentView === 'add') {
             const backBtn = PresetUIComponents.createFooterButton('← Back to List', 'secondary', () => {
-                // Close searchable_dropdown if it's open
                 if (this.searchableDropdown) {
                     this.searchableDropdown.hide();
                 }
@@ -294,7 +267,6 @@ export class PresetManagerDialog {
      * Edits an existing preset
      */
     editPreset(category, name, dims) {
-        // Use new editing system
         this.selectedCategory = category;
         this.editingPresetName = name;
         this.editingPresetData = {
@@ -380,7 +352,6 @@ export class PresetManagerDialog {
         const builtInPresets = this.manager.rm.presetCategories; // Access built-in presets
         const mergedPresets = this.manager.getMergedPresets(builtInPresets);
         
-        // Create category objects with isCustom flag
         const categoryObjects = Object.keys(mergedPresets).map(categoryName => {
             // A category is truly custom if it does NOT exist in built-in categories
             const isTrulyCustom = !builtInPresets.hasOwnProperty(categoryName);
@@ -402,14 +373,13 @@ export class PresetManagerDialog {
                 this.selectedCategory = selectedCategory;
                 this.editingPresetName = null; // Reset editing mode when category changes
                 this.editingPresetData = null; // Reset editing data
-                // Re-render the add view to show quick add form and preview
                 this.renderDialog();
             }
         });
     }
 
     /**
-     * Updates the preset preview for the selected category (using aspect_ratio_selector style columns)
+     * Updates the preset preview for the selected category
      * Shows ALL presets (built-in + custom) for the selected category
      */
     updatePresetPreview() {
@@ -420,10 +390,8 @@ export class PresetManagerDialog {
         // Save scroll positions before clearing DOM
         const scrollPositions = new Map();
         
-        // Save main grid horizontal scroll
         const gridScrollLeft = presetsGrid.scrollLeft;
         
-        // Save each column's vertical scroll position
         const existingColumns = presetsGrid.querySelectorAll('.resolution-master-aspect-ratio-column');
         existingColumns.forEach(column => {
             const ratioText = column.querySelector('.resolution-master-aspect-ratio-column-title')?.textContent;
@@ -435,7 +403,6 @@ export class PresetManagerDialog {
 
         presetsGrid.innerHTML = '';
         
-        // Change to flex layout for columns (matching aspect_ratio_selector structure)
         presetsGrid.style.cssText = `
             display: flex;
             gap: 4px;
@@ -469,10 +436,8 @@ export class PresetManagerDialog {
             return;
         }
 
-        // Group presets by aspect ratio
         const groupedPresets = AspectRatioUtils.groupPresetsByAspectRatio(categoryPresets);
 
-        // Add custom scrollbar styling for better visibility (matching aspect_ratio_selector)
         if (!document.getElementById('presets-grid-scrollbar-style')) {
             const style = document.createElement('style');
             style.id = 'presets-grid-scrollbar-style';
@@ -497,7 +462,6 @@ export class PresetManagerDialog {
             document.head.appendChild(style);
         }
 
-        // Create a column for each aspect ratio
         const columns = [];
         for (const [ratio, presetList] of Object.entries(groupedPresets)) {
             const column = this.addViewRenderer.createRatioColumn(ratio, presetList);
@@ -505,7 +469,6 @@ export class PresetManagerDialog {
             columns.push(column);
         }
 
-        // Remove previous resize handler if it exists
         if (this.presetPreviewResizeHandler) {
             window.removeEventListener('resize', this.presetPreviewResizeHandler);
             this.presetPreviewResizeHandler = null;
@@ -515,10 +478,8 @@ export class PresetManagerDialog {
         requestAnimationFrame(() => {
             if (this.presetsGrid !== presetsGrid || !this.container?.contains(presetsGrid)) return;
             // Restore scroll positions after DOM is recreated
-            // Restore horizontal scroll of main grid
             presetsGrid.scrollLeft = gridScrollLeft;
             
-            // Restore vertical scroll of each column
             columns.forEach(column => {
                 const ratioText = column.querySelector('.resolution-master-aspect-ratio-column-title')?.textContent;
                 const ratioList = column.querySelector('.resolution-master-aspect-ratio-column-list');
@@ -527,7 +488,6 @@ export class PresetManagerDialog {
                 }
             });
             
-            // Update column scroll indicators
             AspectRatioUtils.updateColumnScrollIndicators(columns);
             
             // Add horizontal scroll indicator using persistent state
@@ -538,7 +498,6 @@ export class PresetManagerDialog {
             );
             updateHorizontalScrollIndicator();
 
-            // Add resize listener to update indicators dynamically (matching aspect_ratio_selector)
             this.presetPreviewResizeHandler = () => {
                 AspectRatioUtils.updateColumnScrollIndicators(columns);
                 updateHorizontalScrollIndicator();
@@ -551,7 +510,6 @@ export class PresetManagerDialog {
      * Cancels the current edit operation
      */
     cancelEdit() {
-        // Clear editing mode
         this.editingPresetName = null;
         this.editingPresetData = null;
 
@@ -578,7 +536,6 @@ export class PresetManagerDialog {
         const width = parsePresetDimension(widthInput.value);
         const height = parsePresetDimension(heightInput.value);
 
-        // Validation
         if (!isPresetKey(name)) {
             validationMsg.textContent = 'Choose a non-empty, non-reserved preset name';
             nameInput.focus();
@@ -614,7 +571,6 @@ export class PresetManagerDialog {
             
             log.debug(`Updated preset: ${this.selectedCategory}/${this.editingPresetName} -> ${name} (${width}×${height})`);
         } else {
-            // Add new preset
             if (!this.manager.addPreset(this.selectedCategory, name, width, height)) {
                 validationMsg.textContent = this.manager.lastError || 'Could not add preset.';
                 return;
@@ -622,11 +578,9 @@ export class PresetManagerDialog {
             log.debug(`Added preset: ${this.selectedCategory}/${name} (${width}×${height})`);
         }
 
-        // Clear editing mode
         this.editingPresetName = null;
         this.editingPresetData = null;
 
-        // Clear form
         nameInput.value = '';
         widthInput.value = '';
         heightInput.value = '';
@@ -640,10 +594,8 @@ export class PresetManagerDialog {
      * Handles shift-click range selection of checkboxes
      */
     handleShiftClickSelection(currentKey, checked) {
-        // Get all checkboxes in DOM order
         const allCheckboxes = Array.from(this.container?.querySelectorAll('input[type="checkbox"][data-preset-key]') ?? []);
         
-        // Find indices
         const lastIndex = allCheckboxes.findIndex(cb => cb.dataset.presetKey === this.lastClickedPresetKey);
         const currentIndex = allCheckboxes.findIndex(cb => cb.dataset.presetKey === currentKey);
         
@@ -658,7 +610,6 @@ export class PresetManagerDialog {
             return;
         }
         
-        // Select/deselect range
         const start = Math.min(lastIndex, currentIndex);
         const end = Math.max(lastIndex, currentIndex);
         
@@ -703,35 +654,12 @@ export class PresetManagerDialog {
         if (selectedCount === 0) return;
 
         if (confirm(`Delete ${selectedCount} selected preset(s)?`)) {
-            // Delete all selected presets
             const entries=[...this.selectedPresetsForDeletion].map(key=>JSON.parse(key));
             if(!this.manager.deletePresets(entries)){alert(this.manager.lastError||'Could not delete selected presets.');return;}
 
-            // Clear selection and refresh view
             this.selectedPresetsForDeletion.clear();
             this.renderDialog();
         }
-    }
-
-    /**
-     * Shows a dialog to rename the category (delegated to rename_dialog_manager)
-     */
-    showRenameCategoryDialog(currentCategoryName) {
-        this.renameDialogManager.showRenameCategoryDialog(currentCategoryName);
-    }
-
-    /**
-     * Starts renaming a category (delegated to rename_dialog_manager)
-     */
-    startRenamingCategory(titleElement, categoryName) {
-        this.renameDialogManager.startRenamingCategory(titleElement, categoryName);
-    }
-
-    /**
-     * Starts renaming a preset (delegated to rename_dialog_manager)
-     */
-    startRenamingPreset(nameElement, category, presetName, dims) {
-        this.renameDialogManager.startRenamingPreset(nameElement, category, presetName, dims);
     }
 
     /**
@@ -747,13 +675,11 @@ export class PresetManagerDialog {
     hide() {
         this.listRenderer.resetPresetDrag();
         this.draggedCategoryName = null;
-        // Remove resize event listener if it exists
         if (this.presetPreviewResizeHandler) {
             window.removeEventListener('resize', this.presetPreviewResizeHandler);
             this.presetPreviewResizeHandler = null;
         }
 
-        // Clean up horizontal scroll indicator
         if (this.horizontalScrollState && this.horizontalScrollState.indicator) {
             if (this.horizontalScrollState.indicator.parentNode) {
                 this.horizontalScrollState.indicator.parentNode.removeChild(this.horizontalScrollState.indicator);
@@ -761,12 +687,10 @@ export class PresetManagerDialog {
             this.horizontalScrollState.indicator = null;
         }
 
-        // Close searchable_dropdown if it's open
         if (this.searchableDropdown) {
             this.searchableDropdown.hide();
         }
         
-        // Clean up tooltips
         if (this.tooltipManager) {
             this.tooltipManager.destroy();
             // Recreate for next use
