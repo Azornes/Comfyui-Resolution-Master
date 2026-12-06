@@ -12,6 +12,8 @@ class FakeRoutes:
 
     def post(self, path):
         def register(handler):
+            if path in self.post_handlers:
+                raise AssertionError(f"Duplicate route: {path}")
             self.post_handlers[path] = handler
             return handler
 
@@ -75,20 +77,15 @@ class CalculationRouteTests(unittest.TestCase):
     def setUp(self):
         self.routes = FakeRoutes()
         prompt_server = SimpleNamespace(instance=SimpleNamespace(routes=self.routes))
-        self.prompt_server_patch = patch.object(calculation_api, "PromptServer", prompt_server)
-        self.web_patch = patch.object(calculation_api, "web", FakeWeb)
-        self.prompt_server_patch.start()
-        self.web_patch.start()
-        calculation_api._routes_registered = False
+        self.enterContext(patch.object(calculation_api, "PromptServer", prompt_server))
+        self.enterContext(patch.object(calculation_api, "web", FakeWeb))
+        self.enterContext(patch.object(calculation_api, "_routes_registered", False))
         calculation_api.register_calculation_routes()
         self.handler = self.routes.post_handlers["/resolutionmaster/calculate"]
 
-    def tearDown(self):
-        calculation_api._routes_registered = False
-        self.web_patch.stop()
-        self.prompt_server_patch.stop()
-
     def test_route_calculates_a_normalized_request(self):
+        calculation_api.register_calculation_routes()
+        self.assertIs(self.routes.post_handlers["/resolutionmaster/calculate"], self.handler)
         response = asyncio.run(
             self.handler(
                 FakeRequest(

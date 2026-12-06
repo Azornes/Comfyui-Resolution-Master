@@ -1,21 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-// Mock minimal DOM environment
-globalThis.window = {
-    innerHeight: 800,
-    innerWidth: 600,
-    pageYOffset: 0
-};
+globalThis.window = { innerHeight: 800, innerWidth: 600, pageYOffset: 0 };
 
 class MockElement {
-    constructor(tagName) {
-        this.tagName = tagName;
+    constructor() {
         this.style = {};
         this.children = [];
         this.listeners = {};
         this.parentNode = null;
         this.value = "";
+        this.classList = new Set();
+        this.classList.remove = name => this.classList.delete(name);
     }
     appendChild(child) {
         this.children.push(child);
@@ -23,105 +19,232 @@ class MockElement {
         return child;
     }
     removeChild(child) {
-        const idx = this.children.indexOf(child);
-        if (idx !== -1) {
-            this.children.splice(idx, 1);
-            child.parentNode = null;
-        }
-        return child;
+        const index = this.children.indexOf(child);
+        if (index < 0) throw Error("Child not attached");
+        this.children.splice(index, 1);
+        child.parentNode = null;
     }
     addEventListener(name, handler) {
-        this.listeners[name] = this.listeners[name] || [];
-        this.listeners[name].push(handler);
+        (this.listeners[name] ??= []).push(handler);
     }
-    removeEventListener(name, handler) {
-        const list = this.listeners[name];
-        if (list) {
-            const idx = list.indexOf(handler);
-            if (idx !== -1) list.splice(idx, 1);
+    dispatch(name, fields = {}) {
+        for (const handler of this.listeners[name] ?? []) {
+            handler({ stopPropagation() {}, preventDefault() {}, ...fields });
         }
     }
-    getBoundingClientRect() {
-        return {
-            top: 100,
-            left: 50,
-            width: 250,
-            height: 350
-        };
+    set innerHTML(value) {
+        for (const child of this.children) child.parentNode = null;
+        this.children = [];
+        this.markup = value;
     }
-    focus() {}
-    select() {}
-    querySelector(selector) {
-        return new MockElement('div');
+    get innerHTML() {
+        return this.markup ?? (this.textContent ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     }
     querySelectorAll(selector) {
-        return [];
+        return this.children.filter(child => "." + child.className === selector);
     }
-    click() {
-        const handlers = this.listeners['click'] || [];
-        const event = { stopPropagation: () => {} };
-        for (const h of handlers) h(event);
+    getBoundingClientRect() {
+        return { top: 100, height: this.className === "resolution-master-searchable-dropdown-items" ? 300 : 400 };
     }
-    mousedown() {
-        const handlers = this.listeners['mousedown'] || [];
-        const event = { stopPropagation: () => {} };
-        for (const h of handlers) h(event);
-    }
+    focus() { this.focused = true; this.focusCalls = (this.focusCalls ?? 0) + 1; }
+    scrollIntoView() {}
 }
 
 globalThis.document = {
-    createElement(tagName) {
-        return new MockElement(tagName);
-    },
-    head: new MockElement('head'),
-    body: new MockElement('body')
+    createElement: () => new MockElement(),
+    body: new MockElement()
 };
 
-test("SearchableDropdown toggleExpand and applyExpandedState updates maxHeight", async () => {
-    const { SearchableDropdown } = await import("../../js/components/searchable_dropdown.js");
+const { SearchableDropdown } = await import("../../js/components/searchable_dropdown.js");
+
+function createDropdown(t) {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const dropdown = new SearchableDropdown();
-    const mockItems = ["Item A", "Item B", "Item C"];
-    
-    dropdown.show(mockItems, {
-        event: { clientX: 100, clientY: 200 }
+    t.after(() => dropdown.hide());
+    return dropdown;
+}
+
+function openDropdown(t, items, options = {}) {
+    const dropdown = createDropdown(t);
+    dropdown.show(items, options);
+    t.mock.timers.tick(50);
+    assert.equal(dropdown.searchInput.focused, true);
+    return dropdown;
+}
+
+test("visible expand button changes height, labels and persisted preference callback", t => {
+    const expandedChanges = [];
+    const items = Array.from({ length: 12 }, (_, i) => "Item " + i);
+    const dropdown = openDropdown(t, items, {
+        event: { clientX: 100, clientY: 200 },
+        onExpandedChange: value => expandedChanges.push(value)
     });
-    
+    assert.equal(dropdown.expandButton.style.display, "block");
     assert.equal(dropdown.isExpanded, false);
-    
-    // Trigger expand
-    dropdown.toggleExpand();
+    dropdown.expandButton.dispatch("click");
     assert.equal(dropdown.isExpanded, true);
-    
-    // Check that expanded height styles are applied
-    assert.ok(dropdown.itemsContainer.style.maxHeight);
-    assert.ok(dropdown.container.style.maxHeight);
+    assert.equal(dropdown.itemsContainer.style.maxHeight, "336px");
+    assert.equal(dropdown.container.style.maxHeight, "436px");
     assert.equal(dropdown.expandButton.textContent, "Show Less");
-    
-    // Toggle collapse
-    dropdown.toggleExpand();
+    dropdown.expandButton.dispatch("click");
     assert.equal(dropdown.isExpanded, false);
     assert.equal(dropdown.itemsContainer.style.maxHeight, `${dropdown.DEFAULT_MAX_HEIGHT}px`);
     assert.equal(dropdown.container.style.maxHeight, "400px");
     assert.equal(dropdown.expandButton.textContent, "Show All");
-    
-    // Wait for the setTimeout focus to fire before hiding
-    await new Promise(resolve => setTimeout(resolve, 100));
-    
-    dropdown.hide();
+    assert.deepEqual(expandedChanges, [true, false]);
 });
 
-test("SearchableDropdown mousedown on overlay hides dropdown", async () => {
-    const { SearchableDropdown } = await import("../../js/components/searchable_dropdown.js");
-    const dropdown = new SearchableDropdown();
-    dropdown.show(["Item 1", "Item 2"], {});
-
+test("overlay closes dropdown and removes both attached elements", t => {
+    const dropdown = openDropdown(t, ["Item 1", "Item 2"]);
     assert.equal(dropdown.isActive, true);
-    assert.ok(dropdown.overlay);
-
-    await new Promise(resolve => setTimeout(resolve, 60));
-
-    dropdown.overlay.mousedown();
+    assert.equal(dropdown.expandButton.style.display, "none");
+    const { overlay, container } = dropdown;
+    assert.deepEqual(document.body.children, [overlay, container]);
+    overlay.dispatch("mousedown");
     assert.equal(dropdown.isActive, false);
     assert.equal(dropdown.container, null);
     assert.equal(dropdown.overlay, null);
+    assert.equal(container.parentNode, null);
+    assert.equal(overlay.parentNode, null);
+    assert.deepEqual(document.body.children, []);
+});
+
+test("search and keyboard selection reject unmatched input and commit the selected item", t => {
+    const selections = [];
+    const dropdown = openDropdown(t, ["Alpha", "Beta", "Betamax"], {
+        callback: value => selections.push(value)
+    });
+    const input = dropdown.searchInput;
+    input.value = "missing";
+    input.dispatch("input");
+    input.dispatch("keydown", { key: "Enter" });
+    assert.deepEqual(selections, []);
+    assert.equal(dropdown.isActive, true);
+    input.value = "beta";
+    input.dispatch("input");
+    assert.equal(dropdown.countIndicator.textContent, "2 of 3 items");
+    const items = dropdown.itemsContainer.children;
+    assert.equal(items.length, 2);
+    assert.match(items[0].innerHTML, /Beta<\/span>/);
+    assert.match(items[1].innerHTML, /Beta<\/span>max/);
+    input.dispatch("keydown", { key: "ArrowDown" });
+    input.dispatch("keydown", { key: "ArrowDown" });
+    assert.equal(items[0].classList.has("selected"), false);
+    assert.equal(items[1].classList.has("selected"), true);
+    input.dispatch("keydown", { key: "Enter" });
+    assert.deepEqual(selections, ["Betamax"]);
+    assert.equal(dropdown.isActive, false);
+    assert.deepEqual(document.body.children, []);
+});
+
+function assertClosed(dropdown) {
+    assert.equal(dropdown.isActive, false);
+    for (const key of ["modalWrapper", "overlay", "container", "searchInput",
+        "itemsContainer", "expandButton", "countIndicator", "focusTimer", "expandTimer",
+        "callback", "onExpandedChange"]) {
+        assert.equal(dropdown[key], null, key + " must be released");
+    }
+    assert.equal(dropdown.isExpanded, false);
+}
+
+test("early close cancels focus and initial expansion for every close path", t => {
+    const dropdown = createDropdown(t);
+    const items = Array.from({ length: 12 }, (_, i) => "Item " + i);
+    for (const close of [
+        d => d.overlay.dispatch("mousedown"),
+        d => d.searchInput.dispatch("keydown", { key: "Escape" }),
+        d => d.hide(),
+        d => d.container.children[0].children[1].dispatch("click")
+    ]) {
+        dropdown.show(items, { title: "Choose", initialExpanded: true,
+            onExpandedChange: () => assert.fail("Closing must not persist a preference change") });
+        const { searchInput, expandButton, container } = dropdown;
+        assert.notEqual(dropdown.expandTimer, null);
+        assert.notEqual(dropdown.focusTimer, null);
+        close(dropdown);
+        dropdown.hide();
+        t.mock.timers.tick(100);
+        assertClosed(dropdown);
+        assert.equal(searchInput.focusCalls, undefined);
+        assert.equal(expandButton.textContent, "Show All");
+        assert.equal(container.parentNode, null);
+        assert.deepEqual(document.body.children, []);
+    }
+});
+
+test("reopening cancels the previous session without focusing or expanding the new one early", t => {
+    const dropdown = createDropdown(t);
+    const items = Array.from({ length: 12 }, (_, i) => "Item " + i);
+    dropdown.show(items, { initialExpanded: true });
+    const oldInput = dropdown.searchInput, oldButton = dropdown.expandButton;
+    // Replace before the old zero-delay expansion can run.
+    dropdown.show(items);
+    t.mock.timers.tick(20);
+    const middleInput = dropdown.searchInput;
+    dropdown.show(items, { initialExpanded: true });
+    const currentInput = dropdown.searchInput;
+    t.mock.timers.tick(0);
+    assert.equal(oldButton.textContent, "Show All");
+    assert.equal(dropdown.expandButton.textContent, "Show Less");
+    assert.equal(dropdown.itemsContainer.style.maxHeight, "336px");
+    t.mock.timers.tick(30);
+    assert.equal(currentInput.focusCalls, undefined, "old 50ms deadline must not focus the new input");
+    t.mock.timers.tick(19);
+    assert.equal(currentInput.focusCalls, undefined);
+    t.mock.timers.tick(1);
+    assert.equal(currentInput.focusCalls, 1);
+    assert.equal(oldInput.focusCalls, undefined);
+    assert.equal(middleInput.focusCalls, undefined);
+    assert.equal(dropdown.expandTimer, null);
+    assert.equal(dropdown.focusTimer, null);
+    dropdown.hide();
+    assertClosed(dropdown);
+    assert.deepEqual(document.body.children, []);
+});
+
+test("normal initial expansion and focus retain their timing and do not persist a preference change", t => {
+    const dropdown = createDropdown(t);
+    const changes = [];
+    dropdown.show(Array.from({ length: 12 }, (_, i) => "Item " + i),
+        { initialExpanded: true, onExpandedChange: value => changes.push(value) });
+    assert.equal(dropdown.expandButton.textContent, "Show All");
+    t.mock.timers.tick(0);
+    assert.equal(dropdown.expandButton.textContent, "Show Less");
+    assert.equal(dropdown.container.style.maxHeight, "436px");
+    assert.equal(dropdown.expandTimer, null);
+    t.mock.timers.tick(49);
+    assert.equal(dropdown.searchInput.focusCalls, undefined);
+    t.mock.timers.tick(1);
+    assert.equal(dropdown.searchInput.focusCalls, 1);
+    assert.equal(dropdown.focusTimer, null);
+    assert.deepEqual(changes, []);
+    dropdown.hide();
+    dropdown.show(["only"], { initialExpanded: true });
+    assert.equal(dropdown.isExpanded, false);
+    assert.equal(dropdown.expandButton.style.display, "none");
+    assert.equal(dropdown.expandTimer, null);
+    t.mock.timers.tick(50);
+    assert.equal(dropdown.searchInput.focusCalls, 1);
+});
+
+test("closing one dropdown does not cancel the pending work of another instance", t => {
+    const first = createDropdown(t);
+    const second = new SearchableDropdown();
+    t.after(() => second.hide());
+    const items = Array.from({ length: 12 }, (_, i) => "Item " + i);
+    first.show(items, { initialExpanded: true });
+    second.show(items, { initialExpanded: true });
+    const firstInput = first.searchInput, firstButton = first.expandButton;
+    first.hide();
+    t.mock.timers.tick(50);
+    assertClosed(first);
+    assert.equal(firstInput.focusCalls, undefined);
+    assert.equal(firstButton.textContent, "Show All");
+    assert.equal(second.isActive, true);
+    assert.equal(second.searchInput.focusCalls, 1);
+    assert.equal(second.expandButton.textContent, "Show Less");
+    assert.deepEqual(document.body.children, [second.overlay, second.container]);
+    second.hide();
+    assertClosed(second);
+    assert.deepEqual(document.body.children, []);
 });

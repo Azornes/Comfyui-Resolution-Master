@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-mock.module("../../js/utils/dialog_helper.js", {
-    namedExports: {
-        createModalWrapper: () => ({ overlay: {}, dialog: {}, close: () => {} })
-    }
-});
-
 const { RenameDialogManager } = await import("../../js/presets/preset_manager/rename_dialog_manager.js");
 
 function createMockElement(tag, text = "") {
@@ -17,9 +11,6 @@ function createMockElement(tag, text = "") {
         value: text,
         className: "",
         type: "text",
-        parentNode: {
-            replaceChild: mock.fn()
-        },
         focus: mock.fn(),
         select: mock.fn(),
         replaceWith: mock.fn((newElement) => {
@@ -37,15 +28,20 @@ function createMockElement(tag, text = "") {
     return element;
 }
 
-function setupTestEnvironment() {
-    globalThis.document = {
-        createElement: (tag) => createMockElement(tag)
-    };
+function setupTestEnvironment(t) {
+    const oldDocument = globalThis.document, oldAlert = globalThis.alert;
+    globalThis.document = { createElement: tag => createMockElement(tag) };
     globalThis.alert = mock.fn();
+    t.after(() => {
+        if (oldDocument === undefined) delete globalThis.document;
+        else globalThis.document = oldDocument;
+        if (oldAlert === undefined) delete globalThis.alert;
+        else globalThis.alert = oldAlert;
+    });
 }
 
-test("startRenamingCategory renames category and triggers dialog render on Enter", () => {
-    setupTestEnvironment();
+test("startRenamingCategory renames category and triggers dialog render on Enter", t => {
+    setupTestEnvironment(t);
     const renamed = [];
     const renders = [];
     const parentDialog = {
@@ -68,13 +64,14 @@ test("startRenamingCategory renames category and triggers dialog render on Enter
 
     input.value = "NewCategory";
     input.dispatchEvent("keydown", { key: "Enter" });
+    input.dispatchEvent("blur");
 
     assert.deepEqual(renamed, [{ oldName: "OldCategory", newName: "NewCategory" }]);
     assert.deepEqual(renders, ["render"]);
 });
 
-test("startRenamingCategory restores element on Escape without renaming", () => {
-    setupTestEnvironment();
+test("startRenamingCategory restores element on Escape without renaming", t => {
+    setupTestEnvironment(t);
     const renamed = [];
     const parentDialog = {
         manager: {
@@ -97,10 +94,11 @@ test("startRenamingCategory restores element on Escape without renaming", () => 
     assert.equal(renamed.length, 0);
     assert.ok(input.replacedWith);
     assert.equal(input.replacedWith.textContent, "MyCategory");
+    assert.equal(parentDialog.renderDialog.mock.callCount(), 0);
 });
 
-test("startRenamingPreset renames preset and triggers dialog render on Enter", () => {
-    setupTestEnvironment();
+test("startRenamingPreset renames preset and triggers dialog render on Enter", t => {
+    setupTestEnvironment(t);
     const updated = [];
     const renders = [];
     const parentDialog = {
@@ -123,6 +121,7 @@ test("startRenamingPreset renames preset and triggers dialog render on Enter", (
 
     input.value = "NewPreset";
     input.dispatchEvent("keydown", { key: "Enter" });
+    input.dispatchEvent("blur");
 
     assert.deepEqual(updated, [{
         category: "Portraits",
@@ -134,8 +133,8 @@ test("startRenamingPreset renames preset and triggers dialog render on Enter", (
     assert.deepEqual(renders, ["render"]);
 });
 
-test("startRenamingPreset restores element on Escape without updating", () => {
-    setupTestEnvironment();
+test("startRenamingPreset restores element on Escape without updating", t => {
+    setupTestEnvironment(t);
     const updated = [];
     const parentDialog = {
         manager: {
@@ -158,4 +157,41 @@ test("startRenamingPreset restores element on Escape without updating", () => {
     assert.equal(updated.length, 0);
     assert.ok(input.replacedWith);
     assert.equal(input.replacedWith.textContent, "MyPreset");
+    assert.equal(parentDialog.renderDialog.mock.callCount(), 0);
+});
+
+test("inline preset rename rejects duplicate and reserved names, then retries a failed write", t => {
+    setupTestEnvironment(t);
+    const writes = [];
+    const parent = {
+        manager: {
+            getCustomPresets: () => ({ Portraits: { Existing: {} } }),
+            updatePreset(category, oldName, newName, width, height) {
+                writes.push([category, oldName, newName, width, height]);
+                return writes.length === 2;
+            }
+        },
+        renderDialog: mock.fn()
+    };
+    const element = createMockElement("strong", "Original");
+    new RenameDialogManager(parent).startRenamingPreset(element, "Portraits", "Original", { width: 512, height: 768 });
+    const input = element.replacedWith;
+    for (const name of ["Existing", "__proto__"]) {
+        input.value = name;
+        input.dispatchEvent("keydown", { key: "Enter" });
+    }
+    assert.deepEqual(writes, []);
+    assert.equal(globalThis.alert.mock.callCount(), 2);
+    input.value = "Renamed";
+    input.dispatchEvent("keydown", { key: "Enter" });
+    assert.equal(parent.renderDialog.mock.callCount(), 0);
+    assert.equal(input.replacedWith, undefined);
+    assert.equal(globalThis.alert.mock.callCount(), 3);
+    input.dispatchEvent("keydown", { key: "Enter" });
+    input.dispatchEvent("blur");
+    assert.deepEqual(writes, [
+        ["Portraits", "Original", "Renamed", 512, 768],
+        ["Portraits", "Original", "Renamed", 512, 768]
+    ]);
+    assert.equal(parent.renderDialog.mock.callCount(), 1);
 });

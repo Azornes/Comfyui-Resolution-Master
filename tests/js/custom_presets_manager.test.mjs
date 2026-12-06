@@ -34,9 +34,13 @@ test("legacy workflow preset JSON is loaded and migrated on save", () => {
 
 test("export and replace-import preserve custom and hidden presets", () => {
     const first = createManager().manager;
-    first.addPreset("Custom", "Wide", 1280, 720);
-    first.toggleBuiltInPresetVisibility("Standard", "1:1 Square");
+    assert.equal(first.addPreset("Custom", "Wide", 1280, 720), true);
+    assert.equal(first.toggleBuiltInPresetVisibility("Standard", "1:1 Square"), true);
     const exported = first.exportToJSON();
+    assert.deepEqual(JSON.parse(exported), {
+        customPresets: { Custom: { Wide: { width: 1280, height: 720 } } },
+        hiddenBuiltInPresets: { Standard: ["1:1 Square"] }
+    });
 
     const secondState = createManager();
     assert.equal(secondState.manager.importFromJSON(exported, false), true);
@@ -47,6 +51,10 @@ test("export and replace-import preserve custom and hidden presets", () => {
         JSON.parse(secondState.rm.node.properties.customPresetsJSON),
         JSON.parse(exported)
     );
+    assert.equal(secondState.manager.addPreset("Custom", "Second", 640, 480), true);
+    assert.equal(first.exportToJSON(), exported);
+    assert.equal(first.presetExists("Custom", "Second"), false);
+    assert.equal(createManager(secondState.rm.node.properties.customPresetsJSON).manager.presetExists("Custom", "Second"), true);
 });
 
 

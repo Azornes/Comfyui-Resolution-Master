@@ -6,7 +6,9 @@ import { mkdir } from "node:fs/promises";
 const browser=await chromium.launch({headless:true});
 try {
  const page=await browser.newPage({viewport:{width:1100,height:1200}});
- const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const errors=[];
+ const captureError=e=>errors.push(e.message);
+ page.on("pageerror",captureError);
  await page.route("**/scripts/app.js",r=>r.fulfill({contentType:"text/javascript",body:"export const app = {};"}));
  await page.goto("http://127.0.0.1:8765/tests/browser/workspace.html");
  await page.evaluate(async()=>{
@@ -152,7 +154,17 @@ try {
  const grayscale=await chromium.launch({headless:true,args:["--disable-lcd-text"]});
  try {
    const gp=await grayscale.newPage({viewport:{width:1100,height:1200}});
+   gp.on("pageerror",captureError);
    await gp.goto("http://127.0.0.1:8765/tests/browser/workspace.html");
+   // Exercise the real pageerror event and the same assertion used at exit.
+   // Consume only the intentionally generated control; any other error remains.
+   const marker="RCR-M04 grayscale pageerror control";
+   const expected=gp.waitForEvent("pageerror",{predicate:e=>e.message===marker,timeout:5000});
+   await gp.evaluate(message=>{setTimeout(()=>{throw Error(message);},0);},marker);
+   await expected;
+   assert.ok(errors.includes(marker),"grayscale error must reach the shared collector");
+   assert.throws(()=>assert.deepEqual(errors,[]),/RCR-M04 grayscale pageerror control/);
+   errors.splice(errors.indexOf(marker),1);
    const surface=gp.locator("#host");
    await surface.evaluate((el,font)=>el.style.setProperty("--rm-font",font),font);
    await mkdir("browser-artifacts/grayscale",{recursive:true});

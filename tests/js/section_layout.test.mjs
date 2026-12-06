@@ -95,10 +95,25 @@ test("compact status preserves full warnings and automation separately",async()=
     assert.match(f.details,/Incompatible target/);assert.match(f.details,/No image input/);
 });
 test("model info menu expands hidden content without changing base resolution",()=>{
-    const p={selectedCategory:"Standard",mode:"Manual",showCalcInfo:false,section_extraControls_collapsed:true};
+    const p={selectedCategory:"Standard",mode:"Manual",showCalcInfo:false,section_extraControls_collapsed:true,valueX:1024,valueY:768};
     const c=Object.assign({},interactionMethods,{node:{properties:p},isCompactWorkspace:()=>p.section_extraControls_collapsed,withWorkspaceChange:fn=>fn(),setFocusMode(value){p.section_extraControls_collapsed=value;},resizeWorkspace(){},requestCanvasUpdate(){}});
     c.handleToggleClick("calcInfoToggle");assert.equal(p.showCalcInfo,true);assert.equal(p.section_extraControls_collapsed,false);
     c.handleToggleClick("calcInfoToggle");assert.equal(p.showCalcInfo,false);
+    assert.deepEqual([p.valueX,p.valueY],[1024,768]);
 });
 
-test("tab changes cancel active gesture without changing dimensions",()=>{const c=Object.assign({},interactionMethods,{workspaceSurface:{cancelGesture(){c.cancelled=true;}},requestCanvasUpdate(){c.redraws=(c.redraws||0)+1;}});c.selectWorkspaceTab("resolution");assert.equal(c.redraws,undefined);c.selectWorkspaceTab("scaling");assert.equal(c.activeFormatTab,"scaling");assert.equal(c.cancelled,true);assert.equal(c.redraws,1);});
+test("tab changes cancel active gesture without changing dimensions",()=>{
+    const p={valueX:1024,valueY:768};
+    const c=Object.assign({},interactionMethods,{
+        node:{properties:p},widthWidget:{value:1024},heightWidget:{value:768},
+        workspaceSurface:{cancelGesture(){c.cancelled=true;}},
+        requestCanvasUpdate(){c.redraws=(c.redraws||0)+1;}
+    });
+    c.selectWorkspaceTab("resolution");
+    assert.equal(c.redraws,undefined);
+    c.selectWorkspaceTab("scaling");
+    assert.equal(c.activeFormatTab,"scaling");
+    assert.equal(c.cancelled,true);
+    assert.equal(c.redraws,1);
+    assert.deepEqual([p.valueX,p.valueY,c.widthWidget.value,c.heightWidget.value],[1024,768,1024,768]);
+});

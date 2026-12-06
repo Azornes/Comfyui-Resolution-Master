@@ -150,3 +150,21 @@ test("native parameter fallback preserves the persisted compact preference",()=>
     calls.length=0;c.app.canvas.graph={};c.withWorkspaceChange(()=>calls.push("change"));
     assert.deepEqual(calls,["graph-before","change","graph-after"]);
  });
+
+test("ZImageTurbo calculation info describes active preset matching", () => {
+    const context = {
+        node: { properties: { selectedCategory: "ZImageTurbo" } }
+    };
+
+    assert.deepEqual(
+        nodeLifecycleMethods.getCalcInfo.call(context),
+        {role:"tip",message:"ZImageTurbo Mode: Uses the closest active preset size while preserving orientation. Built-in presets use official resolutions."}
+    );
+});
+
+test("unavailable custom profile returns a semantic warning, not rendering markup",()=>{
+    const context={node:{properties:{selectedCategory:"Unlisted custom profile"}}};
+    assert.deepEqual(nodeLifecycleMethods.getCalcInfo.call(context),{
+        role:"warning",message:"Calc Mode: Custom calculation not available for this category."
+    });
+});
