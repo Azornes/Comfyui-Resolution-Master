@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { captureNmrBaseline } from "./nmr-baseline.mjs";
 
 const browser=await chromium.launch({headless:true});
 await mkdir("host-artifacts",{recursive:true});
@@ -253,6 +254,7 @@ try {
             await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100)+".png"});
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
+        await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
     }
     // Real workflow serialization/configuration, including independent format intent.
