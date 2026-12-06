@@ -17,7 +17,9 @@ export class SearchableDropdown {
         this.selectedIndex = -1;
         this.callback = null;
         this.isExpanded = false;
-        
+        this.expandTimer = null;
+        this.focusTimer = null;
+
         this.ITEM_HEIGHT = 28; // Height per item in pixels (padding + line-height)
         this.DEFAULT_MAX_HEIGHT = 300; // Default max-height of itemsContainer
         this.EXPANDED_BOTTOM_MARGIN = 0; // Bottom margin when expanded
@@ -125,16 +127,19 @@ export class SearchableDropdown {
         this.renderItems();
         
         if (this.isExpanded) {
-            // Use setTimeout to ensure DOM is ready
-            setTimeout(() => {
-                // Check if expand button is visible (only expand if needed)
-                if (this.expandButton && this.expandButton.style.display !== 'none') {
+            // Deferred layout belongs to this open session.
+            this.expandTimer = setTimeout(() => {
+                this.expandTimer = null;
+                if (this.expandButton.style.display !== 'none') {
                     this.applyExpandedState();
                 }
             }, 0);
         }
 
-        setTimeout(() => this.searchInput.focus(), 50);
+        this.focusTimer = setTimeout(() => {
+            this.focusTimer = null;
+            this.searchInput.focus();
+        }, 50);
     }
 
     renderItems() {
@@ -413,6 +418,12 @@ export class SearchableDropdown {
     }
 
     hide() {
+        // Cancel both actions before removing DOM or notifying the wrapper.
+        clearTimeout(this.expandTimer);
+        clearTimeout(this.focusTimer);
+        this.expandTimer = null;
+        this.focusTimer = null;
+        this.isActive = false;
         if (this.modalWrapper) {
             const wrapper = this.modalWrapper;
             this.modalWrapper = null;
@@ -431,11 +442,15 @@ export class SearchableDropdown {
         this.modalWrapper = null;
         this.searchInput = null;
         this.itemsContainer = null;
-        this.isActive = false;
+        this.expandButton = null;
+        this.countIndicator = null;
         this.items = [];
         this.filteredItems = [];
         this.selectedIndex = -1;
         this.callback = null;
+        this.onExpandedChange = null;
+        this.allowCustomValues = false;
+        this.isExpanded = false;
     }
 
     /**

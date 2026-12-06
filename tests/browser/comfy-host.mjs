@@ -7,6 +7,20 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
+// ComfyUI serves the symlinked extension under this path in the pinned host.
+function isOwnedPageError(error){
+    return /\/extensions\/ResolutionMaster\//.test(error.stack??"") ||
+        /resolution_master|reference_workspace|reference_accessibility|workspace_widget|Resolution Master/i.test(error.message);
+}
+
+// A generic TypeError from an owned module must fail even without its name in
+// the message. An unrelated host frame is not extension evidence.
+const genericMessage="Cannot read properties of null (reading 'focus')";
+assert.equal(isOwnedPageError({message:genericMessage,stack:genericMessage+"\n    at http://127.0.0.1:8188/extensions/ResolutionMaster/js/components/searchable_dropdown.js:137:43"}),true);
+assert.equal(isOwnedPageError({message:genericMessage,stack:genericMessage+"\n    at http://127.0.0.1:8188/assets/index.js:12:34"}),false);
+assert.equal(isOwnedPageError({message:"Resolution Master: example failure"}),true);
+assert.equal(isOwnedPageError({message:genericMessage,stack:"at http://127.0.0.1:8188/extensions/ResolutionMaster-other/foo.js:1:1"}),false);
+
 const browser=await chromium.launch({headless:true});
 await mkdir("host-artifacts",{recursive:true});
 try {
@@ -14,7 +28,7 @@ try {
     assert.ok([1,2].includes(dpr));
     const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr});
     const errors=[];
-    page.on("pageerror",error=>errors.push(error.message));
+    page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
     assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);
@@ -661,6 +675,9 @@ try {
         window.app.graph.remove(n);
     },nodeId);
     await surface.waitFor({state:"hidden",timeout:30000});
-    assert.deepEqual(errors.filter(x=>/resolution_master|reference_workspace|reference_accessibility|workspace_widget|Resolution Master/i.test(x)),[]);
+    const ownedErrors=errors.filter(isOwnedPageError);
+    const otherErrors=errors.filter(error=>!isOwnedPageError(error));
+    if(otherErrors.length)console.warn("Unattributed/non-extension host page errors:",JSON.stringify(otherErrors,null,2));
+    assert.deepEqual(ownedErrors,[],"Resolution Master must not cause uncaught page errors");
     console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
 } finally {await browser.close();}
