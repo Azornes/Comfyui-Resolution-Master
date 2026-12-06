@@ -91,11 +91,6 @@ def load_calculation_config(presets_json):
         return {}, {}
 
 
-def load_presets(presets_json):
-    presets, _profile = load_calculation_config(presets_json)
-    return presets
-
-
 def choose_best_scaling_option(current_pixels, option1, option2):
     option1_pixels = option1["width"] * option1["height"]
     option2_pixels = option2["width"] * option2["height"]
@@ -289,7 +284,7 @@ def apply_custom_calculation(width, height, category, presets, profile=None):
     return strategy(width, height, presets, options)
 
 
-def calculate_auto_fit(width, height, category, smart_fit, presets, preserve_scaling_ratio=False):
+def calculate_auto_fit(width, height, smart_fit, presets, preserve_scaling_ratio=False):
     closest = find_closest_preset(width, height, presets)
     if not closest:
         return {"width": width, "height": height, "selected_preset": None}
@@ -414,7 +409,7 @@ def calculate_target_resolution_from_scale(width, height, scale_value):
 def _step_auto_fit(width, height, category, smart_fit, presets, preserve_scaling_ratio):
     if not category:
         return width, height, None
-    fitted = calculate_auto_fit(width, height, category, smart_fit, presets, preserve_scaling_ratio)
+    fitted = calculate_auto_fit(width, height, smart_fit, presets, preserve_scaling_ratio)
     return fitted["width"], fitted["height"], fitted.get("selected_preset")
 
 
