@@ -129,3 +129,16 @@ test("AspectRatioUtils.createDefaultPresetItem safely renders preset name as tex
     assert.match(nameDiv.children[0].innerHTML,/data-rm-glyph="custom"/);
     assert.equal(nameDiv.children[0].className, "resolution-master-aspect-ratio-preset-custom-icon");
 });
+
+
+test("native silhouette has a fixed decorative slot and no invalid geometry", async () => {
+    const { AspectRatioUtils } = await import("../../js/presets/aspect_ratio_utils.js");
+    const slot = AspectRatioUtils.createAspectRatioSilhouette(16, 9);
+    assert.equal(slot.tagName, "span");
+    assert.equal(slot.getAttribute("aria-hidden"), "true");
+    assert.equal(slot.children.length, 1);
+    assert.equal(slot.children[0].tagName, "span");
+    assert.equal(slot.children[0].style.width, "16px");
+    assert.equal(slot.children[0].style.height, "9px");
+    assert.equal(AspectRatioUtils.createAspectRatioSilhouette(0, 9).children.length, 0);
+});

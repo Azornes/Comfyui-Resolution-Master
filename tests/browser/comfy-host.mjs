@@ -238,10 +238,22 @@ try {
         assert.ok(["true","false"].includes(initialPressed));
         await lock.focus();await lock.press("Space");
         const changed=initialPressed==="true"?"false":"true";
+        // The controller changes synchronously, but workspace rendering is scheduled.
+        // Verify both the actual model and its eventual DOM representation.
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().locked,nodeId),changed==="true","Space must toggle the real MP lock");
+        await page.waitForFunction(({id,pressed})=>{
+            const button=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="megapixelLockBtn"]');
+            return button?.getAttribute("aria-pressed")===pressed && !!button.querySelector('[data-rm-glyph="'+(pressed==="true"?"lock":"unlock")+'"]');
+        },{id:nodeId,pressed:changed});
         assert.equal(await lock.getAttribute("aria-pressed"),changed);
         assert.equal(await lock.locator('[data-rm-glyph="'+(changed==="true"?"lock":"unlock")+'"]').count(),1);
         assert.ok(await lockElement.evaluate(el=>el.isConnected&&el===el.ownerDocument.activeElement));
         await lock.press("Enter");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().locked,nodeId),initialPressed==="true","Enter must restore the real MP lock");
+        await page.waitForFunction(({id,pressed})=>{
+            const button=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="megapixelLockBtn"]');
+            return button?.getAttribute("aria-pressed")===pressed && !!button.querySelector('[data-rm-glyph="'+(pressed==="true"?"lock":"unlock")+'"]');
+        },{id:nodeId,pressed:initialPressed});
         assert.equal(await lock.getAttribute("aria-pressed"),initialPressed);
         assert.equal(await lock.locator('[data-rm-glyph="'+(initialPressed==="true"?"lock":"unlock")+'"]').count(),1);
         assert.ok(await lockElement.evaluate(el=>el.isConnected&&el===el.ownerDocument.activeElement));

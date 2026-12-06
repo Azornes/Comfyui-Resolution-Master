@@ -29,6 +29,25 @@
     margin-bottom: var(--spacing-2);
 }
 
+.resolution-master-ratio-silhouette {
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+}
+
+.resolution-master-ratio-silhouette-shape {
+    display: block;
+    flex: none;
+    /* Outline is centered on the nominal rectangle, like the former SVG stroke.
+       It does not impose a border-box minimum on very narrow silhouettes. */
+    outline: 1.5px solid currentColor;
+    outline-offset: -0.75px;
+    opacity: 0.9;
+}
+
 .resolution-master-aspect-ratio-column-title {
     color: var(--rm-color-primary);
     font-size: var(--font-base);
