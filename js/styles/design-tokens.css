@@ -1,8 +1,3 @@
-/**
- * Design Tokens
- * Central definitions for the entire project
- */
-
 .resolution-master-container,
 [class*="resolution-master-"]{
     /* Host semantic tokens; legacy aliases only for older frontends.
@@ -12,14 +7,12 @@
     --rm-color-success: var(--success, var(--input-text, #ddd));
     --rm-color-error: var(--destructive, var(--error-text, #f55));
     --rm-color-error-light: var(--rm-color-error);
-    --rm-color-error-lighter: var(--rm-color-error);
     --rm-color-warning: var(--warning, var(--input-text, #ddd));
     --rm-color-white: var(--foreground, var(--fg-color, #ddd));
     --rm-color-black: var(--background, var(--bg-color, #222));
     --rm-color-gray-100: var(--rm-color-white);
     --rm-color-gray-200: var(--input-text, var(--rm-color-white));
     --rm-color-gray-300: var(--muted-foreground, var(--descrip-text, #999));
-    --rm-color-gray-400: var(--node-widget-disabled, var(--rm-color-gray-300));
     --rm-color-gray-500: var(--rm-color-gray-300);
     --rm-color-gray-600: var(--border, var(--border-color, #666));
     --rm-color-gray-700: var(--rm-color-gray-600);
@@ -41,13 +34,9 @@
     --rm-bg-primary-30: color-mix(in srgb, var(--rm-color-primary) 30%, transparent);
     --rm-bg-primary-40: color-mix(in srgb, var(--rm-color-primary) 40%, transparent);
     --rm-bg-primary-50: color-mix(in srgb, var(--rm-color-primary) 50%, transparent);
-    --rm-bg-success-10: color-mix(in srgb, var(--rm-color-success) 10%, transparent);
-    --rm-bg-success-50: color-mix(in srgb, var(--rm-color-success) 50%, transparent);
 
-    /* ===== LINE HEIGHTS ===== */
     --line-height-tight: 1.3;
     
-    /* ===== COMMON WIDTHS ===== */
     --width-dropdown-min: 250px;
     --width-dropdown-max: 400px;
     --width-input-inline-sm: 120px;
@@ -55,13 +44,11 @@
     --width-dialog-sm: 320px;
     --width-dialog-md: 800px;
     
-    /* ===== Z-INDEX SCALE ===== */
     --z-dropdown: 9998;
     --z-dialog: 9999;
     --z-rename-dialog: 10000;
     --z-json-editor: 10001;
     
-    /* ===== SPACING ===== */
     --spacing-1: 1px;
     --spacing-2: 2px;
     --spacing-3: 3px;
@@ -76,13 +63,11 @@
     --spacing-24: 24px;
     --spacing-32: 32px;
     
-    /* ===== BORDER RADIUS ===== */
     --radius-sm: 2px;
     --radius-md: var(--node-widget-radius, 4px);
     --radius-lg: var(--node-widget-radius, 6px);
     --radius-2xl: 12px;
     
-    /* ===== FONT SIZES ===== */
     --font-xs: 10px;
     --font-sm: 11px;
     --font-md: 12px;
@@ -93,17 +78,14 @@
     --font-3xl: 20px;
     --font-4xl: 24px;
     
-    /* ===== TRANSITIONS ===== */
     --transition-fast: 0.1s;
     --transition-normal: 0.2s;
     --transition-all: all 0.2s;
     --transition-bg: background 0.2s;
     --transition-opacity: opacity 0.2s;
     
-    /* ===== SHADOWS ===== */
     --shadow-lg: 0 8px 32px var(--shadow-color, rgba(0, 0, 0, 0.5));
     
-    /* ===== DRAG & DROP ===== */
     --drag-color-reorder: var(--rm-color-primary);
     --drag-color-move: var(--rm-color-warning);
     --drag-color-error: var(--rm-color-error);

@@ -1,11 +1,3 @@
-/**
- * JSON Editor Dialog Styles
- * JSON editor with syntax highlighting and Undo/Redo
- * Note: Design tokens are defined in design-tokens.css
- * Shared styles (overlay, dialog, header, title, close button, footer, buttons, validation) are in shared-components.css
- */
-
-/* Dialog Container - Component-specific sizing */
 .resolution-master-json-editor-dialog {
     inset: 0;
     width: 100vw;
@@ -20,12 +12,10 @@
     z-index: var(--z-json-editor);
 }
 
-/* Overlay - Component-specific z-index */
 .resolution-master-json-editor-overlay {
     z-index: var(--z-rename-dialog);
 }
 
-/* Info Message */
 .resolution-master-json-editor-info {
     background: var(--rm-bg-primary-10);
     border-bottom: 1px solid var(--rm-bg-primary-30);
@@ -83,7 +73,6 @@
     line-height: 1.5;
 }
 
-/* Content Area */
 .resolution-master-json-editor-content {
     flex: 1;
     min-height: 0;
@@ -93,7 +82,6 @@
     flex-direction: column;
 }
 
-/* Editor Container */
 .resolution-master-json-editor-container {
     flex: 1;
     min-height: 0;
@@ -109,7 +97,6 @@
     border-color: var(--rm-color-primary);
 }
 
-/* Drag and Drop States */
 .resolution-master-json-editor-container.drag-over {
     border-color: var(--rm-color-primary);
     border-width: 2px;
@@ -141,7 +128,6 @@
     padding: var(--spacing-5) var(--spacing-20);
 }
 
-/* Validation States - border colors for container */
 .resolution-master-json-editor-container.valid {
     color: var(--rm-color-success);
     border-color: var(--rm-color-success);
@@ -151,7 +137,6 @@
     border-color: var(--rm-color-error-light);
 }
 
-/* Footer Sections */
 .resolution-master-json-editor-footer-right {
     display: flex;
     gap: var(--spacing-12);
