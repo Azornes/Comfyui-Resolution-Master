@@ -1,6 +1,7 @@
+import { getModelInfoMessage } from "../calculations/model_profiles.js";
 import { dimensionIntent } from "../canvas/format_model.js";
 import { findInputIndex, isInputConnected } from "./graph_inputs.js";
-import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH, referenceMinimumHeight } from "../drawing/reference_layout.js";
+import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH } from "../drawing/reference_layout.js";
 import { installWorkspaceWidget } from "./workspace_widget.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
@@ -49,14 +50,15 @@ export const nodeLifecycleMethods = {
     isVueNodesMode() {
         return globalThis.LiteGraph?.vueNodesMode === true;
     },
-    getManualContentStartY() { return 2; },
     isCompactWorkspace() { return this.node.properties.section_extraControls_collapsed === true; },
     calculateNeededHeight(width = this.getWorkspaceSize()[0]) {
         const p=this.node.properties;
         if (p.mode === "Manual Sliders") return 145;
-        if (this.isCompactWorkspace()) return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY(),true));
-        const info=p.showCalcInfo&&p.selectedCategory ? this.measureCalcInfoMessage(null,width).boxHeight+8 : 0;
-        return Math.ceil(referenceMinimumHeight(width,this.getManualContentStartY())+info);
+        // Initial host estimate only; the DOM widget measures its intrinsic content.
+        return this.isCompactWorkspace()?474:734;
+    },
+    getCalcInfoMessage() {
+        return getModelInfoMessage(this.node.properties.selectedCategory,{width:this.widthWidget?.value,height:this.heightWidget?.value}) || "⚠️ Calc Mode: Custom calculation not available for this category.";
     },
     bindBackendWidgets() {
         const widget = name => this.node.widgets?.find(w=>w.name===name);
@@ -103,7 +105,7 @@ export const nodeLifecycleMethods = {
         // A linked schema parameter is resolved by the backend, not by this
         // preview. Fall back to native schema widgets rather than showing or
         // editing values that might not match the execution graph.
-        const linked=this.hasLinkedParameter();
+        const linked=this.hasLinkedParameter()||this.workspaceSurface.available===false;
         const custom=this.workspaceSurface.widget;
         const changed=Boolean(custom.hidden)!==linked;
         if (changed) custom.hidden=linked;
@@ -186,12 +188,10 @@ export const nodeLifecycleMethods = {
     },
     refreshWorkspaceView({restoreExpanded=false}={}) {
         this.workspaceSurface?.cancelGesture?.();
-        this.activeDrag=false;this.formatDrag=null;this.hoverElement=null;
+        this.activeDrag=false;this.formatDrag=null;
         this.closeWorkspaceStatus?.();
         this.searchableDropdown?.hide?.();
         this.customValueDialogManager?.closeCustomInputDialog?.();
-        for(const key of Object.keys(this.controls??{}))if(key!=="compactToggleBtn")delete this.controls[key];
-        this.sliderKnobAreas={};
         this.resizeWorkspace(true,restoreExpanded);
     },
     setFocusMode(compact,{record=true}={}) {

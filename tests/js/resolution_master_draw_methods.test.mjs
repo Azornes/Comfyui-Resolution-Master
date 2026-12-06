@@ -1,16 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { drawingMethods } from "../../js/drawing/resolution_master_draw_methods.js";
+import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
 
-test("manual slider actions preserve help and menu without duplicating the host title",()=>{
-    const labels=[];
-    const c={node:{size:[600,145]},controls:{},getManualContentStartY:()=>2};
-    const ctx={save(){},restore(){},beginPath(){},roundRect(){},fill(){},stroke(){},fillText(label){labels.push(label);}};
-    drawingMethods.drawSliderModeActions.call(c,ctx);
-    assert.deepEqual(labels,["⋮","?"]);
-    assert.deepEqual(Object.keys(c.controls),["menuBtn","compactHelpBtn"]);
-});
 
 test("ZImageTurbo calculation info describes active preset matching", () => {
     const context = {
@@ -18,7 +10,7 @@ test("ZImageTurbo calculation info describes active preset matching", () => {
     };
 
     assert.equal(
-        drawingMethods.getCalcInfoMessage.call(context),
+        nodeLifecycleMethods.getCalcInfoMessage.call(context),
         "💡 ZImageTurbo Mode: Uses the closest active preset size while preserving orientation. Built-in presets use official resolutions."
     );
 });

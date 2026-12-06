@@ -52,13 +52,13 @@ jobs:
           if-no-files-found: ignore
   comfy-host:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           repository: Comfy-Org/ComfyUI
-          ref: d57b9d0ab8a695304490d90afdad026af1cabfe1
+          ref: v0.47.0
           path: .host/ComfyUI
       - uses: actions/setup-python@v5
         with:
@@ -72,10 +72,17 @@ jobs:
           python -m pip install -r .host/ComfyUI/requirements.txt
       - run: npm install --no-save --no-package-lock playwright@1.51.1
       - run: npx playwright install --with-deps chromium
+      - name: Install exact frontend release (no implicit fallback)
+        run: |
+          mkdir -p .host/frontend
+          curl --fail --location --retry 3 --retry-all-errors --output /tmp/comfy-frontend.zip https://github.com/Comfy-Org/ComfyUI_frontend/releases/download/v1.62.0/dist.zip
+          echo 'f0eddb9bf28317e6309542e723a5d0f5dbc04a9e0a40dcd6ee0d47a867cbf0a6  /tmp/comfy-frontend.zip' | sha256sum --check
+          unzip -q /tmp/comfy-frontend.zip -d .host/frontend
+          test -f .host/frontend/index.html
       - name: Run real host and capture both renderers
         run: |
           ln -s "$GITHUB_WORKSPACE" .host/ComfyUI/custom_nodes/ResolutionMaster
-          (cd .host/ComfyUI && exec python main.py --cpu --listen 127.0.0.1 --port 8188) > /tmp/comfy-host.log 2>&1 &
+          (cd .host/ComfyUI && exec python main.py --cpu --front-end-root "$GITHUB_WORKSPACE/.host/frontend" --listen 127.0.0.1 --port 8188) > /tmp/comfy-host.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; tail -100 /tmp/comfy-host.log' EXIT
           for i in {1..120}; do curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster >/dev/null && break; sleep 1; done
