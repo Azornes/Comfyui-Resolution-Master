@@ -1,6 +1,7 @@
 # NMR — Native Monochrome Rendering
-Status: PLANNED — implementation and acceptance not yet performed.
-Scope: open draft PR #6, branch `refactor/native-dom-workspace`.
+Status: NMR-M01 IN_PROGRESS — no milestone accepted.
+Scope: new branch `refactor/native-monochrome-rendering`, based on merged PR #6 / main `1be06306bb58f550d2f066187f2a408b9836ad09`.
+Execution and evidence: [NMR evidence log](native-monochrome-rendering-evidence.md). The historical source audit below remains a reference, not current acceptance evidence.
 Audited source baseline: `02f96ae9e02c4933ee614919297873d1b0cc1fbb` (2026-12-06).
 Parent contract: [Native DOM workspace migration](native-dom-workspace.md), design-reference.md and existing PR behavior. This plan tightens the parent plan's static SVG exception; it does not waive its gates.
 

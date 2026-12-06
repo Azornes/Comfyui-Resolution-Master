@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { captureNmrBaseline } from "./nmr-baseline.mjs";
+import { writeNmrInventory } from "./nmr-glyph-probe.mjs";
 
 const browser=await chromium.launch({headless:true});
 await mkdir("host-artifacts",{recursive:true});
+await writeNmrInventory();
 try {
     const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:1});
     const errors=[];
@@ -253,6 +256,7 @@ try {
             await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100)+".png"});
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
+        await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
     }
     // Real workflow serialization/configuration, including independent format intent.
@@ -304,6 +308,7 @@ try {
         return second.id;
     },nodeId);
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.hasLinkedParameter()&&c.workspaceSurface.widget.hidden;},secondId);
+    await page.screenshot({path:"host-artifacts/nmr-linked-native-fallback.png",animations:"disabled"});
     await page.evaluate(id=>{const n=window.app.graph.getNodeById(id);n.disconnectInput(n.inputs.findIndex(s=>s.name==="width"));},secondId);
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.isCompactWorkspace()&&!c.workspaceSurface.widget.hidden;},secondId);
     assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.isCompactWorkspace(),nodeId),false);
