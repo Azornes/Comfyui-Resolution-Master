@@ -335,14 +335,6 @@ export class CustomPresetsManager {
     }
 
     /**
-     * Clears all custom presets
-     * @returns {boolean} Success status
-     */
-    clearAllPresets() {
-        return this.mutate(next=>{next.customPresets={};return true;});
-    }
-    
-    /**
      * Gets preset count statistics
      * @returns {Object} Statistics object
      */

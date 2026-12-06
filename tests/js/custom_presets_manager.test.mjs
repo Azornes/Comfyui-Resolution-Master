@@ -270,7 +270,7 @@ test("damaged legacy and wrapped documents remain exportable and read-only until
         assert.equal(manager.exportToJSON(),raw);
         assert.equal(manager.updatePreset("Safe","Good","Good",640,480),false);
         assert.equal(manager.addPreset("Safe","New",512,512),false);
-        assert.equal(manager.clearAllPresets(),false);
+        assert.equal(manager.deletePresets([["Safe","Good"]]),false);
         assert.equal(manager.importFromJSON('{"Safe":{"New":{"width":512,"height":512}}}',true),false);
         assert.equal(manager.importFromJSON('{}broken',false),false);
         assert.equal(rm.node.properties.customPresetsJSON,raw);
@@ -296,7 +296,6 @@ test("failed persistence leaves live data, selection, and persisted JSON unchang
         ()=>manager.reorderPresets("Safe","Second",0),
         ()=>manager.movePreset("Safe","Original","New"),
         ()=>manager.duplicatePreset("Safe","Original","Safe","Copy",{},0),
-        ()=>manager.clearAllPresets(),
         ()=>manager.importFromJSON("{}",false),
         ()=>manager.toggleBuiltInPresetVisibility("Standard","Square")
     ];
@@ -323,4 +322,19 @@ test("clone insertion and bulk deletion commit as a single transaction",()=>{
     assert.equal(rm.node.properties.customPresetsJSON,before);
     assert.equal(manager.deletePresets([["Safe","A"],["Safe","B"]]),true);
     assert.deepEqual(Object.keys(manager.getCustomPresets().Safe),["Copy"]);
+});
+
+test("bulk deletion of all custom presets preserves hidden built-ins and can be restored",()=>{
+    const {rm,manager}=createManager();
+    assert.equal(manager.addPreset("Safe","A",640,480),true);
+    assert.equal(manager.addPreset("Other","B",800,600),true);
+    assert.equal(manager.toggleBuiltInPresetVisibility("Standard","Square"),true);
+    const backup=manager.exportToJSON();
+    assert.equal(manager.deletePresets([["Safe","A"],["Other","B"]]),true);
+    assert.deepEqual(manager.getCustomPresets(),{});
+    assert.deepEqual(JSON.parse(rm.node.properties.customPresetsJSON),{customPresets:{},hiddenBuiltInPresets:{Standard:["Square"]}});
+    assert.equal(createManager(rm.node.properties.customPresetsJSON).manager.isBuiltInPresetHidden("Standard","Square"),true);
+    assert.equal(manager.importFromJSON(backup,false),true);
+    assert.equal(manager.exportToJSON(),backup);
+    assert.deepEqual(JSON.parse(rm.node.properties.customPresetsJSON),JSON.parse(backup));
 });

@@ -4,7 +4,8 @@ import { createModuleLogger } from "../log_system/log_funcs.js";
 const log = createModuleLogger('stylesheet_loader');
 let stylesLoaded = false;
 
-function loadAllStyles() {
+// Load on node creation to avoid interfering with unrelated host UI.
+export function loadStylesWhenNeeded() {
     try {
         if (stylesLoaded) {
             log.debug('CSS files already loaded, skipping');
@@ -38,10 +39,3 @@ function loadAllStyles() {
     }
 }
 
-/**
- * Call this function when the ResolutionMaster node is actually created/used
- * to load styles only when needed, preventing global UI interference
- */
-export function loadStylesWhenNeeded() {
-    loadAllStyles();
-}
