@@ -21,7 +21,6 @@ export function loadAllStyles() {
             './styles/searchable-dropdown.css',
             './styles/rename-dialog.css',
             './styles/json-editor-dialog.css',
-            './styles/preset-manager-components.css',
             './styles/preset-list-view.css',
             './styles/preset-editor-view.css',
             './styles/preset-drag-drop.css'

@@ -7,7 +7,7 @@ const log = createModuleLogger('error_handler');
 /**
  * Application error types
  */
-export const ErrorTypes = {
+const ErrorTypes = {
     VALIDATION: 'VALIDATION_ERROR',
     NETWORK: 'NETWORK_ERROR',
     FILE_IO: 'FILE_IO_ERROR',
@@ -20,7 +20,7 @@ export const ErrorTypes = {
 /**
  * Application error class with additional information
  */
-export class AppError extends Error {
+class AppError extends Error {
     constructor(message, type = ErrorTypes.SYSTEM, details = null, originalError = null) {
         super(message);
         this.name = 'AppError';
@@ -36,12 +36,7 @@ export class AppError extends Error {
 /**
  * Error handler with automatic logging and categorization
  */
-export class ErrorHandler {
-    constructor() {
-        this.errorCounts = new Map();
-        this.errorHistory = [];
-        this.maxHistorySize = 100;
-    }
+class ErrorHandler {
     /**
      * Handles an error with automatic logging
      * @param {Error | AppError | string} error - Error to handle
@@ -52,8 +47,6 @@ export class ErrorHandler {
     handle(error, context = 'Unknown', additionalInfo = {}) {
         const normalizedError = this.normalizeError(error, context, additionalInfo);
         this.logError(normalizedError, context);
-        this.recordError(normalizedError);
-        this.incrementErrorCount(normalizedError.type);
         return normalizedError;
     }
     /**
@@ -134,67 +127,6 @@ export class ErrorHandler {
                 log.error(logMessage, logDetails);
         }
     }
-    /**
-     * Records an error in history
-     * @param {AppError} error - Error to record
-     */
-    recordError(error) {
-        this.errorHistory.push({
-            timestamp: error.timestamp,
-            type: error.type,
-            message: error.message,
-            context: error.details?.context
-        });
-        if (this.errorHistory.length > this.maxHistorySize) {
-            this.errorHistory.shift();
-        }
-    }
-    /**
-     * Increments the error count for the given type
-     * @param {ErrorType} errorType - Error type
-     */
-    incrementErrorCount(errorType) {
-        const current = this.errorCounts.get(errorType) || 0;
-        this.errorCounts.set(errorType, current + 1);
-    }
-    /**
-     * Returns error statistics
-     * @returns {ErrorStats} Error statistics
-     */
-    getErrorStats() {
-        const errorCountsObj = {};
-        for (const [key, value] of this.errorCounts.entries()) {
-            errorCountsObj[key] = value;
-        }
-        return {
-            totalErrors: this.errorHistory.length,
-            errorCounts: errorCountsObj,
-            recentErrors: this.errorHistory.slice(-10),
-            errorsByType: this.groupErrorsByType()
-        };
-    }
-    /**
-     * Groups errors by type
-     * @returns {{ [key: string]: ErrorHistoryEntry[] }} Errors grouped by type
-     */
-    groupErrorsByType() {
-        const grouped = {};
-        this.errorHistory.forEach((error) => {
-            if (!grouped[error.type]) {
-                grouped[error.type] = [];
-            }
-            grouped[error.type].push(error);
-        });
-        return grouped;
-    }
-    /**
-     * Clears the error history
-     */
-    clearHistory() {
-        this.errorHistory = [];
-        this.errorCounts.clear();
-        log.info('Error history cleared');
-    }
 }
 const errorHandler = new ErrorHandler();
 /**
@@ -226,5 +158,3 @@ export function withErrorHandling(fn, context) {
 export function createValidationError(message, details = {}) {
     return new AppError(message, ErrorTypes.VALIDATION, details);
 }
-export { errorHandler };
-export default errorHandler;
