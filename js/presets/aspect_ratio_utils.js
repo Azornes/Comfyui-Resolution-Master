@@ -1,3 +1,4 @@
+import { glyphMarkup } from "../utils/semantic_glyphs.js";
 // aspect_ratio_utils.js - Shared utilities for aspect ratio calculations and rendering
 import { gcd } from "../canvas/aspect_ratio_math.js";
 
@@ -175,7 +176,7 @@ export class AspectRatioUtils {
      * @returns {HTMLElement} Preset item element
      */
     static createDefaultPresetItem(preset, options = {}) {
-        const { selectedPreset, customPresetIcon, onPresetClick } = options;
+        const { selectedPreset, onPresetClick } = options;
         const isSelected = selectedPreset === preset.name;
         
         const presetItem = document.createElement('div');
@@ -188,11 +189,11 @@ export class AspectRatioUtils {
         const nameDiv = document.createElement('div');
         nameDiv.className = 'resolution-master-aspect-ratio-preset-item-name';
         nameDiv.textContent = preset.name;
-        if (preset.isCustom && customPresetIcon) {
-            const iconImg = document.createElement('img');
-            iconImg.src = customPresetIcon.src;
-            iconImg.className = 'resolution-master-aspect-ratio-preset-custom-icon';
-            nameDiv.appendChild(iconImg);
+        if (preset.isCustom) {
+            const marker = document.createElement('span');
+            marker.className = 'resolution-master-aspect-ratio-preset-custom-icon';
+            marker.innerHTML = glyphMarkup("custom",{size:12});
+            nameDiv.appendChild(marker);
         }
         
         // Dimensions below name

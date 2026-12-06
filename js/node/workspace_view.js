@@ -1,3 +1,4 @@
+import { glyphMarkup, setGlyph } from "../utils/semantic_glyphs.js";
 import { FORMAT_GROUPS, TABS, parseRatio, ratioLabel, formatFrame, ratioFromGesture, alignmentFor, mpPosition } from "../canvas/format_model.js";
 import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/reference_controls.js";
 import { referenceStatus, workspaceFeedback } from "../drawing/reference_status.js";
@@ -6,19 +7,7 @@ import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
 import { latentLabel } from "../drawing/reference_layout.js";
 
 let nextId=0;
-const icons={
-    width:"M4 5H20V19H4Z M1 12H23 M1 12L4 9 M1 12L4 15 M23 12L20 9 M23 12L20 15",
-    height:"M12 2V22 M12 2L8 6 M12 2L16 6 M12 22L8 18 M12 22L16 18",
-    ratio:"M3 9V4H9 M15 4H21V9 M21 15V20H15 M9 20H3V15",
-    size:"M3 4H21V20H3Z M3 16L9 10L14 15L17 12L21 16",
-    output:"M14 3H21V10 M21 3L13 11 M10 21H3V14 M3 21L11 13",
-    batch:"M12 3L22 8L12 13L2 8Z M2 12L12 17L22 12 M2 16L12 21L22 16",
-    lock:"M7 10V7A5 5 0 0 1 17 7V10 M5 10H19V22H5Z M12 14V18",
-    unlock:"M7 10V7A5 5 0 0 1 17 7 M5 10H19V22H5Z M12 14V18",
-    swap:"M3 8H21L17 4 M21 16H3L7 20",
-    bolt:"M14 2L4 14H11L10 22L20 10H13Z"
-};
-const icon=name=>'<svg class="rm-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="'+icons[name]+'"/></svg>';
+const icon=name=>glyphMarkup(name,{size:15,workspace:true});
 const btn=(key,text="",extra="")=>'<button type="button" data-control="'+key+'" '+extra+'>'+text+'</button>';
 const checkbox=(key,label)=>'<label class="rm-check"><input type="checkbox" data-control="'+key+'"><span>'+label+'</span></label>';
 const radio=(key,label,id)=>'<label class="rm-check"><input type="radio" name="'+id+'-scale" data-control="'+key+'"><span>'+label+'</span></label>';
@@ -188,7 +177,7 @@ export function createWorkspaceView(controller,root){
         for(const key of ["liveHeaderBtn","detectedInfo"]){set(key,detection);control(key).disabled=!status.available;}
         set("headerLatValueArea",latentLabel(controller.latentTypeWidget?.value));
         set("widthValueArea",width);set("heightValueArea",height);set("ratio",ratioLabel(state.ratio));set("size",state.actualMP.toFixed(2)+" MP");set("output",Number(p.rescaleValue||0).toFixed(2)+"×");set("batchSizeValueArea",controller.batchSizeWidget?.value??p.batch_size??1);
-        control("megapixelLockBtn").querySelector("path").setAttribute("d",icons[state.locked?"lock":"unlock"]);
+        setGlyph(control("megapixelLockBtn"),state.locked?"lock":"unlock",{size:15,workspace:true});
         control("megapixelLockBtn").title=state.locked?"Locked: format changes keep target megapixels":"Unlocked: format changes keep the long edge";
         set("orientation",state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square");
         set("frameRatio",ratioLabel(state.ratio));

@@ -1,4 +1,4 @@
-import { getIconHtml } from "../../utils/icon_utils.js";
+import { glyphMarkup } from "../../utils/semantic_glyphs.js";
 // preset_ui_components.js - UI component creation helpers for preset_manager_dialog
 
 /**
@@ -62,22 +62,17 @@ export class PresetUIComponents {
 
     /**
      * Creates an action button for preset items
-     * @param {string} icon - Icon (text or HTML)
+     * @param {string} role - Semantic glyph role
      * @param {string} tooltip - Tooltip text
      * @param {Function} onClick - Click handler
      * @returns {HTMLElement} The button element
      */
-    static createActionButton(icon, tooltip, onClick) {
+    static createActionButton(role, tooltip, onClick) {
         const btn = document.createElement('button');
         btn.className = 'resolution-master-preset-ui-action-btn';
         
-        // Support both text icons and HTML (for SVG icons)
-        if (icon.includes('data-rm-icon')) {
-            btn.innerHTML = icon;
-        } else {
-            btn.textContent = icon;
-        }
-        // Tooltip handled by tooltip_manager (tooltip parameter kept for compatibility)
+        btn.innerHTML = glyphMarkup(role);
+        btn.setAttribute("aria-label",tooltip);
 
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -89,7 +84,7 @@ export class PresetUIComponents {
 
     /**
      * Creates a footer button
-     * @param {string} text - Button text (can include HTML for icons)
+     * @param {string} text - Button text
      * @param {string} style - Button style ('primary' or 'secondary')
      * @param {Function} onClick - Click handler
      * @returns {HTMLElement} The button element
@@ -98,61 +93,11 @@ export class PresetUIComponents {
         const btn = document.createElement('button');
         btn.className = `resolution-master-preset-ui-footer-btn resolution-master-preset-ui-footer-btn-${style}`;
         
-        // Support both text and HTML (for SVG icons)
-        if (text.includes('data-rm-icon')) {
-            btn.innerHTML = text;
-        } else {
-            btn.textContent = text;
-        }
+        btn.textContent = text;
 
         btn.addEventListener('click', onClick);
 
         return btn;
     }
 
-    /**
-     * Creates a preset card for the preview
-     * @param {string} name - Preset name
-     * @param {Object} dims - Dimensions {width, height}
-     * @param {Object} deleteIcon - Delete icon object
-     * @param {Function} onDelete - Delete callback
-     * @returns {HTMLElement} The card element
-     */
-    static createPresetCard(name, dims, deleteIcon, onDelete) {
-        const card = document.createElement('div');
-        card.className = 'resolution-master-preset-ui-card';
-
-        // Preset name
-        const nameDiv = document.createElement('div');
-        nameDiv.className = 'resolution-master-preset-ui-card-name';
-        nameDiv.textContent = name;
-        // Tooltip handled by tooltip_manager
-
-        // Dimensions
-        const dimsDiv = document.createElement('div');
-        dimsDiv.className = 'resolution-master-preset-ui-card-dims';
-        dimsDiv.textContent = `${dims.width}×${dims.height}`;
-
-        // Delete button
-        const deleteBtn = document.createElement('button');
-        deleteBtn.className = 'resolution-master-preset-ui-card-delete-btn';
-        // Tooltip handled by tooltip_manager
-        
-        if (deleteIcon) {
-            deleteBtn.innerHTML = getIconHtml(deleteIcon,"",14);
-        } else {
-            deleteBtn.textContent = '🗑️';
-        }
-
-        deleteBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            onDelete();
-        });
-
-        card.appendChild(nameDiv);
-        card.appendChild(dimsDiv);
-        card.appendChild(deleteBtn);
-
-        return card;
-    }
 }

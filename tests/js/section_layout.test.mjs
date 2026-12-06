@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { mock,test } from "node:test";
+import { test } from "node:test";
 import { latentLabel } from "../../js/drawing/reference_layout.js";
 import { workspaceStatus,isManualControlDisabled } from "../../js/drawing/section_layout.js";
-mock.module("../../js/utils/icon_utils.js",{namedExports:{inlineSvgIcons:{}}});
 const {interactionMethods}=await import("../../js/interaction/resolution_master_interaction_methods.js");
 const {nodeLifecycleMethods}=await import("../../js/node/resolution_master_node_lifecycle.js");
 

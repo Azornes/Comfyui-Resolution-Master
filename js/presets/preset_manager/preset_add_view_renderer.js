@@ -1,7 +1,7 @@
 // preset_add_view_renderer.js - Renders the add/edit preset view
 
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
-import { getIconHtml, applyIconMask } from "../../utils/icon_utils.js";
+import { glyphMarkup } from "../../utils/semantic_glyphs.js";
 import { aspectRatioString } from "../../canvas/aspect_ratio_math.js";
 
 /**
@@ -105,7 +105,7 @@ export class PresetAddViewRenderer {
     createRenameCategoryButton() {
         const renameCategoryBtn = document.createElement('button');
         renameCategoryBtn.className = 'resolution-master-preset-add-rename-category-btn';
-        renameCategoryBtn.innerHTML = getIconHtml(this.parentDialog.editIcon, '✏️');
+        renameCategoryBtn.innerHTML = glyphMarkup("edit");
         // Tooltip handled by tooltip_manager
 
         renameCategoryBtn.addEventListener('click', () => {
@@ -641,11 +641,11 @@ export class PresetAddViewRenderer {
         const nameDiv = document.createElement('div');
         nameDiv.className = 'resolution-master-aspect-ratio-preset-item-name';
         nameDiv.textContent = preset.name;
-        if (preset.isCustom && this.parentDialog.customPresetIcon) {
-            const iconImg = document.createElement('span');
-            applyIconMask(iconImg,this.parentDialog.customPresetIcon);
-            iconImg.className = 'resolution-master-aspect-ratio-preset-custom-icon';
-            nameDiv.appendChild(iconImg);
+        if (preset.isCustom) {
+            const marker = document.createElement('span');
+            marker.className = 'resolution-master-aspect-ratio-preset-custom-icon';
+            marker.innerHTML = glyphMarkup("custom",{size:12});
+            nameDiv.appendChild(marker);
         }
         
         // Dimensions below name
@@ -697,11 +697,7 @@ export class PresetAddViewRenderer {
         deleteBtn.className = 'resolution-master-aspect-ratio-preset-action-btn delete';
         // Tooltip handled by tooltip_manager
         
-        if (this.parentDialog.deleteIcon) {
-            deleteBtn.innerHTML = getIconHtml(this.parentDialog.deleteIcon,"",14);
-        } else {
-            deleteBtn.textContent = '🗑️';
-        }
+        deleteBtn.innerHTML = glyphMarkup("delete");
 
         deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -725,11 +721,7 @@ export class PresetAddViewRenderer {
         toggleBtn.className = 'resolution-master-aspect-ratio-preset-action-btn' + (isHidden ? ' unhide' : ' hide');
         // Tooltip handled by tooltip_manager
         
-        if (this.parentDialog.deleteIcon) {
-            toggleBtn.innerHTML = getIconHtml(this.parentDialog.deleteIcon,"",14);
-        } else {
-            toggleBtn.textContent = '🗑️';
-        }
+        toggleBtn.innerHTML = glyphMarkup("delete");
 
         toggleBtn.addEventListener('click', (e) => {
             e.stopPropagation();

@@ -23,7 +23,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         await settle();
         const bounds=await locator.boundingBox();
         assert.ok(bounds?.width>0&&bounds?.height>0,"NMR reference surface must be rendered: "+name);
-        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-icon],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
+        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
             const style=getComputedStyle(el),b=el.getBoundingClientRect();
             return {tag:el.localName,control:el.dataset.control||null,text:el.textContent,
                 label:el.getAttribute("aria-label"),title:el.getAttribute("title"),

@@ -1,7 +1,7 @@
 // preset_list_renderer.js - Renders the preset list view
 
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
-import { getIconHtml } from "../../utils/icon_utils.js";
+import { glyphMarkup } from "../../utils/semantic_glyphs.js";
 import { DragDropHandler } from "./drag_drop_handler.js";
 import { PresetUIComponents } from "./preset_ui_components.js";
 
@@ -306,12 +306,7 @@ export class PresetListRenderer {
         const builtInPresets = this.parentDialog.manager.rm.presetCategories;
         const isTrulyCustomCategory = !builtInPresets.hasOwnProperty(category);
         if (isTrulyCustomCategory) {
-            const customIcon = getIconHtml(this.parentDialog.customPresetIcon, '', 14, 'margin-left: 6px; vertical-align: middle;');
-            if (customIcon) {
-                const iconSpan = document.createElement('span');
-                iconSpan.innerHTML = customIcon;
-                categoryTitle.appendChild(iconSpan);
-            }
+            categoryTitle.insertAdjacentHTML("beforeend",glyphMarkup("custom",{before:6}));
         }
         
         return categoryTitle;
@@ -323,7 +318,7 @@ export class PresetListRenderer {
     createEditCategoryButton(category) {
         const editCategoryBtn = document.createElement('button');
         editCategoryBtn.className = 'resolution-master-preset-list-edit-category-btn';
-        editCategoryBtn.innerHTML = getIconHtml(this.parentDialog.editIcon, '✏️');
+        editCategoryBtn.innerHTML = glyphMarkup("edit");
         // Tooltip handled by tooltip_manager
         
         editCategoryBtn.addEventListener('click', () => {
@@ -507,7 +502,7 @@ export class PresetListRenderer {
         const cloneHandle = document.createElement('div');
         cloneHandle.className = 'resolution-master-preset-list-clone-handle';
         cloneHandle.draggable = true;
-        cloneHandle.innerHTML = getIconHtml(this.parentDialog.dragAndDuplicateIcon, '⊕', 16);
+        cloneHandle.innerHTML = glyphMarkup("duplicate",{size:16});
         
         // Prevent the clone handle from being selected as text
         cloneHandle.style.userSelect = 'none';
@@ -613,12 +608,7 @@ export class PresetListRenderer {
 
         nameContainer.appendChild(nameElement);
 
-        const customIcon = getIconHtml(this.parentDialog.customPresetIcon, '', 14, 'margin-left: 6px; vertical-align: middle;');
-        if (customIcon) {
-            const iconSpan = document.createElement('span');
-            iconSpan.innerHTML = customIcon;
-            nameContainer.appendChild(iconSpan);
-        }
+        nameContainer.insertAdjacentHTML("beforeend",glyphMarkup("custom",{before:6}));
 
         const dimsSpan = document.createElement('span');
         dimsSpan.className = 'resolution-master-preset-list-dims';
@@ -642,16 +632,14 @@ export class PresetListRenderer {
         actions.appendChild(cloneHandle);
 
         // Edit button
-        const editIconHtml = getIconHtml(this.parentDialog.editIcon, '✏️');
-        const editBtn = PresetUIComponents.createActionButton(editIconHtml, 'Edit', () => {
+        const editBtn = PresetUIComponents.createActionButton("edit", 'Edit', () => {
             this.parentDialog.editPreset(category, name, dims);
         });
         editBtn.classList.add('resolution-master-preset-list-edit-btn');
         actions.appendChild(editBtn);
 
         // Delete button
-        const deleteIcon = getIconHtml(this.parentDialog.deleteIcon, '🗑️');
-        const deleteBtn = PresetUIComponents.createActionButton(deleteIcon, 'Delete', () => {
+        const deleteBtn = PresetUIComponents.createActionButton("delete", 'Delete', () => {
             this.parentDialog.deletePreset(category, name);
         });
         deleteBtn.classList.add('resolution-master-preset-list-delete-btn');
