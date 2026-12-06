@@ -631,7 +631,7 @@ You can either apply this tweak manually or report it to the mixlab authors so i
 
 ## 📜 License
 
-This project is licensed under the MIT License. Feel free to use, modify, and distribute.
+The first-party project is licensed under the [MIT License](LICENSE). The bundled [JSONEditor 10.4.2](https://github.com/josdejong/jsoneditor/tree/c7b52f59e5c1d710e6f36c6af48cfd4ad2e62507) by Jos de Jong is distributed under Apache-2.0; see its [LICENSE](js/lib/JSONEditor-LICENSE.txt) and [NOTICE](js/lib/JSONEditor-NOTICE.txt).
 
 ---
 
