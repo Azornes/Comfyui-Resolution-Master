@@ -1,11 +1,3 @@
-/**
- * Preset List View Styles
- * Renders the preset list view with categories and presets
- * Note: Design tokens are defined in design-tokens.css
- * Shared styles (edit category button, preset items, cards) are in shared-components.css
- */
-
-/* Stats Header */
 .resolution-master-preset-list-stats {
     background: var(--rm-bg-primary-10);
     border: 1px solid var(--rm-bg-primary-30);
@@ -16,7 +8,6 @@
     font-size: var(--font-base);
 }
 
-/* Empty State */
 .resolution-master-preset-list-empty {
     text-align: center;
     padding: 40px var(--spacing-20);
@@ -37,12 +28,10 @@
     font-size: var(--font-base);
 }
 
-/* Category Section */
 .resolution-master-preset-list-category-section {
     padding-bottom: var(--spacing-24);
 }
 
-/* Category Header */
 .resolution-master-preset-list-category-header {
     display: flex;
     align-items: center;
@@ -58,7 +47,6 @@
     opacity: 0.5;
 }
 
-/* Category Title */
 .resolution-master-preset-list-category-title {
     display: flex;
     align-items: center;
@@ -70,12 +58,10 @@
     flex: 1;
 }
 
-/* Preset Item - Dragging State */
 .resolution-master-preset-list-item.dragging {
     opacity: 0.5;
 }
 
-/* Bulk Delete Checkbox */
 .resolution-master-preset-list-checkbox {
     width: var(--spacing-16);
     height: var(--spacing-16);
@@ -83,13 +69,11 @@
     margin-right: var(--spacing-8);
 }
 
-/* Keyboard focus accessibility for checkbox */
 .resolution-master-preset-list-checkbox:focus-visible {
     outline: 2px solid var(--rm-color-primary);
     outline-offset: 2px;
 }
 
-/* Preset Info */
 .resolution-master-preset-list-info {
     flex: 1;
     display: flex;
@@ -112,7 +96,6 @@
     font-size: var(--font-md);
 }
 
-/* Clone Handle */
 .resolution-master-preset-list-clone-handle {
     display: flex;
     align-items: center;
@@ -142,13 +125,11 @@
     transform: scale(0.95);
 }
 
-/* Action Buttons */
 .resolution-master-preset-list-actions {
     display: flex;
     gap: var(--spacing-3);
 }
 
-/* Keyboard focus accessibility for action buttons */
 .resolution-master-preset-list-actions button:focus-visible {
     outline: 2px solid var(--rm-color-primary);
     outline-offset: 2px;

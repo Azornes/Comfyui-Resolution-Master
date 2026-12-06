@@ -1,10 +1,5 @@
-// aspect_ratio_utils.js - Shared utilities for aspect ratio calculations and rendering
 import { gcd } from "../canvas/aspect_ratio_math.js";
 
-/**
- * Utility class for aspect ratio calculations and icon generation
- * Used by aspect_ratio_selector and preset_manager_dialog
- */
 export class AspectRatioUtils {
     /**
      * Calculate aspect ratio from width and height
@@ -160,7 +155,6 @@ export class AspectRatioUtils {
             const needsIndicator = scrollWrapper.scrollWidth > scrollWrapper.clientWidth;
             
             if (needsIndicator && !state.indicator) {
-                // Create and add indicator
                 state.indicator = document.createElement('div');
                 state.indicator.className = 'resolution-master-aspect-ratio-horizontal-scroll-indicator';
                 state.indicator.textContent = '→ Scroll right for more';
@@ -173,7 +167,6 @@ export class AspectRatioUtils {
                 
                 container.appendChild(state.indicator);
             } else if (!needsIndicator && state.indicator) {
-                // Remove indicator (with safety check to prevent errors)
                 if (state.indicator.parentNode === container) {
                     container.removeChild(state.indicator);
                 }

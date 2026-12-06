@@ -1,11 +1,3 @@
-/**
- * Preset Manager Dialog Styles
- * Main dialog for managing custom presets
- * Note: Design tokens are defined in design-tokens.css
- * Shared styles (overlay, dialog, header, title, close button, footer) are in shared-components.css
- */
-
-/* Main Container - Component-specific sizing */
 .resolution-master-preset-manager-dialog {
     width: var(--width-dialog-md);
     max-width: 95vw;
@@ -14,7 +6,6 @@
     flex-direction: column;
 }
 
-/* Responsive: adjust for smaller screens */
 @media (max-width: 768px) {
     .resolution-master-preset-manager-dialog {
         width: 95vw;
@@ -29,14 +20,12 @@
     }
 }
 
-/* Content Area */
 .resolution-master-preset-manager-content {
     flex: 1;
     overflow-y: auto;
     padding: var(--spacing-20);
 }
 
-/* Footer Left Section */
 .resolution-master-preset-manager-footer-left {
     display: flex;
     gap: var(--spacing-12);

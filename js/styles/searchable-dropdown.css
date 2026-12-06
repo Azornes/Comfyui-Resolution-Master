@@ -1,11 +1,3 @@
-/**
- * Searchable Dropdown Styles
- * A searchable dropdown component for better UX with large lists
- * Note: Design tokens are defined in design-tokens.css
- * Shared styles (overlay, container, title, close button, search input) are in shared-components.css
- */
-
-/* Main Container - Component-specific sizing */
 .resolution-master-searchable-dropdown {
     min-width: var(--width-dropdown-min);
     max-width: var(--width-dropdown-max);
@@ -14,7 +6,6 @@
     flex-direction: column;
 }
 
-/* Responsive: full width on small screens */
 @media (max-width: 480px) {
     .resolution-master-searchable-dropdown {
         min-width: 200px;
@@ -22,14 +13,12 @@
     }
 }
 
-/* Items Container */
 .resolution-master-searchable-dropdown-items {
     overflow-y: auto;
     max-height: 300px;
     padding: var(--spacing-5) 0;
 }
 
-/* Dropdown Item */
 .resolution-master-searchable-dropdown-item {
     padding: var(--spacing-5) var(--spacing-12);
     cursor: pointer;
@@ -46,7 +35,6 @@
     color: var(--rm-color-white);
 }
 
-/* Keyboard focus accessibility */
 .resolution-master-searchable-dropdown-item:focus-visible {
     outline: 2px solid var(--rm-color-primary);
     outline-offset: -2px;
@@ -54,7 +42,6 @@
     color: var(--rm-color-white);
 }
 
-/* Search Highlight */
 .resolution-master-searchable-dropdown-highlight {
     background: var(--rm-color-primary);
     color: var(--rm-color-black);
@@ -63,7 +50,6 @@
     border-radius: var(--radius-sm);
 }
 
-/* No Results */
 .resolution-master-searchable-dropdown-no-results {
     padding: var(--spacing-20) 15px;
     color: var(--rm-color-gray-500);
@@ -78,7 +64,6 @@
     margin-top: var(--spacing-8);
 }
 
-/* Use Custom Value Button */
 .resolution-master-searchable-dropdown-use-custom-btn {
     margin-top: var(--spacing-12);
     padding: var(--spacing-6) var(--spacing-16);
@@ -92,7 +77,6 @@
     transition: var(--transition-all);
 }
 
-/* Keyboard focus accessibility */
 .resolution-master-searchable-dropdown-use-custom-btn:focus-visible {
     outline: 2px solid var(--rm-color-primary-light);
     outline-offset: 2px;
@@ -109,7 +93,6 @@
     transform: translateY(1px);
 }
 
-/* Expand Button */
 .resolution-master-searchable-dropdown-expand-btn {
     padding: var(--spacing-4) var(--spacing-12);
     border: none;
@@ -125,13 +108,11 @@
     background: var(--rm-color-gray-800);
 }
 
-/* Keyboard focus accessibility */
 .resolution-master-searchable-dropdown-expand-btn:focus-visible {
     outline: 2px solid var(--rm-color-primary);
     outline-offset: -2px;
 }
 
-/* Count Indicator */
 .resolution-master-searchable-dropdown-count {
     padding: var(--spacing-6) var(--spacing-12);
     border-top: 1px solid var(--rm-color-gray-800);
