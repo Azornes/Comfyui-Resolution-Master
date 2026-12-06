@@ -151,7 +151,7 @@ For new image generation:
 
 ## 🎮 Understanding the Controls
 
-The format-first workspace separates the requested aspect ratio, base pixel budget and downstream scaling factor. The graphite/lavender style and native ComfyUI ports remain. The three tabs share one stable content area; the aspect editor and footer are always visible. See [format-first design contract](docs/format-first-goal.md).
+The format-first workspace separates the requested aspect ratio, base pixel budget and downstream scaling factor. The workspace follows the native ComfyUI theme and retains the native ports. The three tabs share one stable content area; the aspect editor and footer are always visible.
 
 ### Compact workspace
 
