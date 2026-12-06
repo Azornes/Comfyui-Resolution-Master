@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M04 next, subject to verified predecessor integration and owner authorization.
+Status: ACTIVE — RCR-M04 IN_PROGRESS.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Next step: after verified integration of [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18), authorize RCR-M04. Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, and PR #18 for backend, cross-runtime and test evidence.
+Current step: implement RCR-M04 on the verified integration of [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18). Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, and PR #18 for backend, cross-runtime and test evidence.
 
 ## RCR-G01 — Goal
 
@@ -62,7 +62,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 ## Phase A — Cleanup
 
-### RCR-M04 — Test and fixture cleanup (PLANNED; next)
+### RCR-M04 — Test and fixture cleanup (IN_PROGRESS)
 
 IST: Node tests, pytest, standalone browser and real-host tests, including active rendering diagnostics; different levels intentionally overlap.
 DANN: tests and fixtures are necessary, discoverable, meaningful, bounded and connected to active production contracts.
