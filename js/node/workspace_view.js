@@ -24,8 +24,15 @@ const checkbox=(key,label)=>'<label class="rm-check"><input type="checkbox" data
 const radio=(key,label,id)=>'<label class="rm-check"><input type="radio" name="'+id+'-scale" data-control="'+key+'"><span>'+label+'</span></label>';
 const range=key=>'<input type="range" data-control="'+key+'">';
 const field=(key,label)=>'<label class="rm-field"><span>'+label+'</span>'+btn(key,"",'class="rm-select"')+'</label>';
-const metricAction=(key,glyph)=>btn(key,icon(glyph),'class="rm-metric-action"');
-const metric=(name,label,key,action="")=>'<div class="rm-metric">'+icon(name)+'<span>'+label+'</span>'+(key?btn(key,"",'class="rm-value"'):'<strong data-value="'+name+'"></strong>')+action+'</div>';
+// One trailing value group for every metric. Actions follow their values in normal flow.
+const metric=(name,label,{edit,action,glyph}={})=>{
+    const value=edit?btn(edit,"",'class="rm-value"'):'<strong data-value="'+name+'"></strong>';
+    return '<div class="rm-metric">'+icon(name)
+        +'<span class="rm-metric-label" title="'+label+'">'+label+'</span>'
+        +'<div class="rm-metric-end">'+value
+        +(action?btn(action,icon(glyph),'class="rm-metric-action"'):'')
+        +'</div></div>';
+};
 const quick=[.1,1,2,4,8,16,20,30];
 const handles=[["formatHandleX","x","right"],["formatHandleLeft","x","left"],["formatHandleY","y","top"],["formatHandleBottom","y","bottom"]];
 const scaling=[["upscaleRadio","Multiplier","scaleSlider","scaleValueArea","scaleBtn","manual"],["resolutionRadio","Target resolution (16:9 equivalent)","resolutionDropdown","resolutionValueArea","resolutionBtn","resolution"],["megapixelsRadio","Target megapixels","megapixelsSlider","megapixelsValueArea","megapixelsBtn","megapixels"]];
@@ -37,7 +44,7 @@ const tpl=id=>[
     '<div class="rm-plot" title="Drag handles; hold Shift to snap to a preset. Arrow keys also adjust a focused handle."><div class="rm-frame" role="group" aria-label="Aspect ratio editor"><div data-frame aria-hidden="true"></div>',
     ...handles.map(([key,axis,side])=>'<div data-handle="'+key+'" tabindex="0" role="slider" aria-label="Adjust aspect ratio, '+side+' handle" aria-valuemin="0.03125" aria-valuemax="32"></div>'),
     '<span class="rm-ratio-label" data-value="frameRatio"></span></div></div></div>',
-    '<div class="rm-metrics">',metric("width","Width","widthValueArea"),metric("height","Height","heightValueArea"),metric("ratio","Target ratio",null,metricAction("swapBtn","swap")),metric("size","Size",null,metricAction("megapixelLockBtn","unlock")),metric("output","Output"),metric("batch","Batch","batchSizeValueArea"),'</div></div>',
+    '<div class="rm-metrics">',metric("width","Width",{edit:"widthValueArea"}),metric("height","Height",{edit:"heightValueArea"}),metric("ratio","Target ratio",{action:"swapBtn",glyph:"swap"}),metric("size","Size",{action:"megapixelLockBtn",glyph:"unlock"}),metric("output","Output"),metric("batch","Batch",{edit:"batchSizeValueArea"}),'</div></div>',
     '<section class="rm-formats"><div class="rm-format-heading"><strong>Aspect ratio</strong>',btn("format_1:1","1:1"),btn("formatCustomBtn","Custom"),'<span data-value="orientation"></span></div>',
     ...FORMAT_GROUPS.map(group=>'<div class="rm-format-row" aria-label="'+group.label+'"><span class="rm-orientation '+group.label.toLowerCase()+'" title="'+group.label+'"></span>'+group.ratios.map(r=>btn("format_"+r,r)).join("")+'</div>'),'</section>',
     '<div class="rm-tabs" role="tablist" aria-label="Workspace sections">',...TABS.map(tab=>btn("tab_"+tab,tab[0].toUpperCase()+tab.slice(1),'role="tab" id="'+id+'-'+tab+'" aria-controls="'+id+'-panel-'+tab+'"')),'</div>',

@@ -88,14 +88,39 @@
 [data-resolution-master-workspace] [data-handle="formatHandleLeft"] {color:var(--rm-text);cursor:ew-resize;}
 [data-resolution-master-workspace] .rm-ratio-label {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:1.65em;font-weight:600;}
 [data-resolution-master-workspace] .rm-metrics {display:grid;grid-template-rows:repeat(6,1fr);background:var(--rm-field);border-radius:var(--rm-radius);padding:0 8px;min-width:0;}
-[data-resolution-master-workspace] .rm-metric {display:grid;grid-template-columns:16px minmax(0,1fr) auto var(--rm-control-height);align-items:center;gap:4px;min-height:30px;}
+[data-resolution-master-workspace] .rm-metric {
+    display:grid;
+    grid-template-columns:16px minmax(0,1fr) max-content;
+    align-items:center;
+    gap:var(--rm-small-gap);
+    min-height:30px;
+}
 [data-resolution-master-workspace] .rm-metric+.rm-metric {border-top:1px solid color-mix(in srgb,var(--rm-border) 55%,transparent);}
-[data-resolution-master-workspace] .rm-metric>span {color:var(--rm-muted);}
-[data-resolution-master-workspace] .rm-metric>strong,
-[data-resolution-master-workspace] .rm-metric>.rm-value {grid-column:3/5;justify-self:end;font-weight:600;font-size:1.08em;font-variant-numeric:tabular-nums;}
-[data-resolution-master-workspace] .rm-metric:has(.rm-metric-action)>strong {grid-column:3/4;}
-[data-resolution-master-workspace] .rm-metric>.rm-value {background:transparent;border-color:transparent;text-align:right;padding:0 2px;}
-[data-resolution-master-workspace] .rm-metric-action {grid-column:4;display:grid;place-items:center;padding:0;width:var(--rm-control-height);height:var(--rm-control-height);}
+[data-resolution-master-workspace] .rm-metric-label {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--rm-muted);}
+[data-resolution-master-workspace] .rm-metric-end {
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:var(--rm-small-gap);
+    white-space:nowrap;
+    min-width:max-content;
+}
+[data-resolution-master-workspace] .rm-metric-end>strong,
+[data-resolution-master-workspace] .rm-metric-end>.rm-value {
+    flex:none;
+    font-weight:600;
+    font-size:1.08em;
+    font-variant-numeric:tabular-nums;
+}
+[data-resolution-master-workspace] .rm-metric-end>.rm-value {background:transparent;border-color:transparent;text-align:right;padding:0 2px;}
+[data-resolution-master-workspace] .rm-metric-action {
+    flex:none;
+    display:grid;
+    place-items:center;
+    padding:0;
+    width:var(--rm-control-height);
+    height:var(--rm-control-height);
+}
 [data-resolution-master-workspace] .rm-formats,
 [data-resolution-master-workspace] .rm-panel,
 [data-resolution-master-workspace] .rm-mp,

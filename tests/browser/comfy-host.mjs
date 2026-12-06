@@ -65,12 +65,25 @@ try {
         const lock=surface.getByRole("button",{name:"Lock megapixels",exact:true});
         assert.equal(await swap.count(),1);
         assert.equal(await swap.textContent(),"");
-        assert.equal(await surface.locator(".rm-metric:has([data-value=ratio]) [data-control=swapBtn]").count(),1);
         assert.equal(await surface.locator(".rm-format-heading [data-control=swapBtn]").count(),0);
-        const a=await swap.boundingBox(),b=await lock.boundingBox(),ratio=await surface.locator("[data-value=ratio]").boundingBox();
-        assert.ok(a&&b&&ratio);
-        assert.ok(Math.abs(a.x-b.x)<.5&&Math.abs(a.width-b.width)<.5&&Math.abs(a.height-b.height)<.5,"Metric action buttons must align");
-        assert.ok(a.y<b.y&&ratio.x+ratio.width<=a.x+.5,"Swap must sit next to Target ratio, above MP lock");
+        const metrics=await surface.evaluate(root=>["ratio","size"].map((name,i)=>{
+            const value=root.querySelector('[data-value="'+name+'"]');
+            const button=root.querySelector('[data-control="'+(i?"megapixelLockBtn":"swapBtn")+'"]');
+            const group=value.parentElement,row=group.parentElement;
+            const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right};};
+            return {value:rect(value),button:rect(button),row:rect(row),label:rect(row.querySelector(".rm-metric-label")),
+                adjacent:value.nextElementSibling===button&&group.matches(".rm-metric-end"),
+                gap:parseFloat(getComputedStyle(group).columnGap)*group.getBoundingClientRect().width/group.offsetWidth,
+                unclipped:value.scrollWidth<=value.clientWidth+1};
+        }));
+        const [a,b]=metrics;
+        for(const m of metrics){
+            assert.ok(m.adjacent&&m.unclipped);
+            assert.ok(m.button.x-m.value.right>0&&Math.abs(m.button.x-m.value.right-m.gap)<.5,"Value and action must have a real layout gap");
+            assert.ok(m.label.right<=m.value.x+.5&&Math.abs(m.button.right-m.row.right)<.5);
+            assert.ok(Math.abs(m.button.y+m.button.h/2-m.value.y-m.value.h/2)<.5);
+        }
+        assert.ok(Math.abs(a.button.x-b.button.x)<.5&&Math.abs(a.button.w-b.button.w)<.5&&Math.abs(a.button.h-b.button.h)<.5&&a.button.y<b.button.y,"Metric actions must share the same alignment and dimensions");
     };
     for(const mode of [false,true]){
         await page.evaluate(async enabled=>{
@@ -178,6 +191,7 @@ try {
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const beforeCapture=await captureState();
         await page.screenshot({path:prefix+"-expand.png",animations:"disabled"});
+        await checkMetricActions();
         await surface.screenshot({path:prefix+"-expand-workspace.png",animations:"disabled"});
         const full=await inspect();
         const clickControl=async key=>surface.locator('[data-control="'+key+'"]').click();
@@ -197,6 +211,7 @@ try {
         const afterCapture=await captureState();
         assert.deepEqual(afterCapture,beforeCapture,"Screenshot pair must preserve identical settings and graph position");
         await page.screenshot({path:prefix+"-compact.png",animations:"disabled"});
+        await checkMetricActions();
         await surface.screenshot({path:prefix+"-compact-workspace.png",animations:"disabled"});
         await writeFile(prefix+"-evidence.json",JSON.stringify({
             capturedAt:new Date().toISOString(),url:page.url(),browser:browser.version(),
