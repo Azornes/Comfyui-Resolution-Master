@@ -1,11 +1,5 @@
-/**
- * error_handler - Centralized error handling
- */
 import { createModuleLogger } from "../log_system/log_funcs.js";
 const log = createModuleLogger('error_handler');
-/**
- * Application error types
- */
 const ErrorTypes = {
     VALIDATION: 'VALIDATION_ERROR',
     NETWORK: 'NETWORK_ERROR',
@@ -15,9 +9,6 @@ const ErrorTypes = {
     STATE_MANAGEMENT: 'STATE_MANAGEMENT_ERROR',
     SYSTEM: 'SYSTEM_ERROR'
 };
-/**
- * Application error class with additional information
- */
 class AppError extends Error {
     constructor(message, type = ErrorTypes.SYSTEM, details = null, originalError = null) {
         super(message);
@@ -31,9 +22,6 @@ class AppError extends Error {
         }
     }
 }
-/**
- * Error handler with automatic logging and categorization
- */
 class ErrorHandler {
     /**
      * Handles an error with automatic logging

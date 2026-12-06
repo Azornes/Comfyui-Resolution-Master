@@ -12,7 +12,6 @@ export class AspectRatioUtils {
         const w = width / divisor;
         const h = height / divisor;
         
-        // Round to common aspect ratios
         const ratio = w / h;
         const commonRatios = {
             '21:9': 21/9,
@@ -28,7 +27,7 @@ export class AspectRatioUtils {
             '9:21': 9/21
         };
         
-        // Find closest common ratio (within 2% tolerance)
+        // Match common ratios within an absolute ratio difference of 0.02.
         let closestRatio = `${w}:${h}`;
         let minDiff = Infinity;
         
@@ -95,7 +94,6 @@ export class AspectRatioUtils {
             });
         }
         
-        // Sort presets within each group by pixel count (descending)
         for (const ratio in grouped) {
             grouped[ratio].sort((a, b) => b.pixels - a.pixels);
         }
@@ -159,7 +157,6 @@ export class AspectRatioUtils {
                 state.indicator.className = 'resolution-master-aspect-ratio-horizontal-scroll-indicator';
                 state.indicator.textContent = '→ Scroll right for more';
                 
-                // Enable horizontal scrolling with mouse wheel over the indicator
                 state.indicator.addEventListener('wheel', (e) => {
                     e.preventDefault();
                     scrollWrapper.scrollLeft += e.deltaY;
