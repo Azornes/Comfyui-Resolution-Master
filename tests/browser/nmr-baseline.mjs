@@ -21,12 +21,23 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
     const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const capture=async (name,locator=surface)=>{
         await locator.waitFor({state:"visible",timeout:10000});
-        await settle();
-        const bounds=await locator.boundingBox();
+        // Wait for host measurement/reflow, not just two paint frames. A
+        // previous Classic Light capture had stale bounds despite matching node size.
+        let bounds=null,stable=0;
+        for(let i=0;i<30&&stable<3;i++){
+            await settle();
+            const next=await locator.boundingBox();
+            stable=next&&bounds&&Object.keys(next).every(k=>Math.abs(next[k]-bounds[k])<.1)?stable+1:0;
+            bounds=next;
+            if(stable<3)await page.waitForTimeout(80);
+        }
+        assert.equal(stable,3,"NMR reference geometry must settle: "+name);
         assert.ok(bounds?.width>0&&bounds?.height>0,"NMR reference surface must be rendered: "+name);
         const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
             const style=getComputedStyle(el),b=el.getBoundingClientRect();
+            const origin=root.getBoundingClientRect();
             return {tag:el.localName,role:el.dataset.rmGlyph||null,control:el.dataset.control||null,text:el.textContent,
+                x:b.x-origin.x,y:b.y-origin.y,pressed:el.getAttribute("aria-pressed"),disabled:el.disabled??null,
                 label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
                 width:b.width,height:b.height,color:style.color,font:style.fontFamily,
                 fontSize:style.fontSize,mask:style.maskImage};
@@ -107,7 +118,17 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
                 c.node.properties.showCalcInfo=true;c.node.properties.selectedCategory="Standard";c.requestCanvasUpdate(true);
             },nodeId);
+            const info=surface.locator("[data-value=modelInfo]");
+            await info.locator('[data-rm-glyph="tip"]').waitFor({state:"visible"});
+            assert.match(await info.textContent(),/Uses the closest preset aspect ratio/);
             await capture(theme+"-model-info",surface);
+            await page.evaluate(id=>{
+                const c=window.app.graph.getNodeById(id).resolutionMaster;
+                c.node.properties.selectedCategory="NMR baseline fixture";c.requestCanvasUpdate(true);
+            },nodeId);
+            await info.locator('[data-rm-glyph="warning"]').waitFor({state:"visible"});
+            assert.match(await info.textContent(),/Custom calculation not available/);
+            await capture(theme+"-model-info-unavailable",surface);
             await page.evaluate(id=>{
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
                 c.selectFormatRatio(0);c.node.properties.selectedCategory="";c.selectWorkspaceTab("automation");c.requestCanvasUpdate(true);

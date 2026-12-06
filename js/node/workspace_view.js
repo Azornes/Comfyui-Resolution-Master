@@ -44,7 +44,7 @@ const tpl=id=>[
     '<div class="rm-scale-settings">',checkbox("preserveScalingRatioCheckbox","Prioritize ratio"),checkbox("preserveScalingSnapCheckbox","Prioritize alignment"),btn("snapStepDropdown","",'class="rm-select"'),'</div></section>',
     '<section class="rm-panel" data-panel="automation" role="tabpanel" id="'+id+'-panel-automation" aria-labelledby="'+id+'-automation"><div class="rm-auto-heading">',checkbox("autoDetectToggle","Detect connected image"),btn("detectedInfo"),'</div><div class="rm-auto-heading"><span>Run now</span><span>Automatic</span></div>',
     ...rules.map(([run,check,label])=>'<div class="rm-rule">'+btn(run,label)+checkbox(check,"")+'</div>'),'<span>Automation replaces base dimensions and resets the MP budget.</span></section>',
-    '<div class="rm-model-info" data-value="modelInfo" role="status" hidden></div>',
+    '<div class="rm-model-info" data-value="modelInfo" role="status" hidden><span class="rm-model-info-glyph" aria-hidden="true"></span><span class="rm-model-info-message"></span></div>',
     '<footer class="rm-footer"><span class="rm-auto-summary">'+icon("bolt")+checkbox("compactAutoToggle","Auto")+'<span data-value="auto"></span></span>',btn("workspaceStatusBtn","","aria-live=\"polite\""),'</footer>',
     '<section class="rm-manual" hidden><div class="rm-toolbar">',btn("manualMenu","⋮"),btn("manualHelp","?"),'</div><label>Width <strong data-value="manualWidth"></strong>',range("widthSlider"),'</label><label>Height <strong data-value="manualHeight"></strong>',range("heightSlider"),'</label></section>'
 ].join("");
@@ -178,7 +178,9 @@ export function createWorkspaceView(controller,root){
         set("headerLatValueArea",latentLabel(controller.latentTypeWidget?.value));
         set("widthValueArea",width);set("heightValueArea",height);set("ratio",ratioLabel(state.ratio));set("size",state.actualMP.toFixed(2)+" MP");set("output",Number(p.rescaleValue||0).toFixed(2)+"×");set("batchSizeValueArea",controller.batchSizeWidget?.value??p.batch_size??1);
         setGlyph(control("megapixelLockBtn"),state.locked?"lock":"unlock",{size:15,workspace:true});
-        control("megapixelLockBtn").title=state.locked?"Locked: format changes keep target megapixels":"Unlocked: format changes keep the long edge";
+        const lock=control("megapixelLockBtn");
+        lock.title=state.locked?"Locked: format changes keep target megapixels":"Unlocked: format changes keep the long edge";
+        lock.setAttribute("aria-description",lock.title);
         set("orientation",state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square");
         set("frameRatio",ratioLabel(state.ratio));
         const plot=plotSize(),padding=19*Math.min(plot.w/defaultPlot.w,plot.h/defaultPlot.h);
@@ -205,7 +207,14 @@ export function createWorkspaceView(controller,root){
         set("manualWidth",width);set("manualHeight",height);
         const feedback=workspaceFeedback(controller,width,height,state);controller.workspaceFeedback=feedback;
         show(control("compactAutoToggle").parentElement,compact);control("compactAutoToggle").checked=Boolean(p.autoDetect);set("auto",compact?feedback.auto.split(" · ").slice(1).join(" · "):feedback.auto);set("workspaceStatusBtn",feedback.short);control("workspaceStatusBtn").title=feedback.details;control("workspaceStatusBtn").setAttribute("aria-label","Workspace status details: "+feedback.short);control("workspaceStatusBtn").dataset.warning=String(feedback.warning);
-        const info=values.get("modelInfo");show(info,!manual&&!compact&&p.showCalcInfo&&p.selectedCategory);if(!info.hidden)set("modelInfo",controller.getCalcInfoMessage());
+        const info=values.get("modelInfo");
+        show(info,!manual&&!compact&&p.showCalcInfo&&p.selectedCategory);
+        if(!info.hidden){
+            const {role,message}=controller.getCalcInfo();
+            setGlyph(info.firstElementChild,role,{size:14,after:3});
+            const text=info.lastElementChild;
+            if(text.textContent!==message)text.textContent=message;
+        }
     }
     return {render,cancelGesture:()=>finish(null)};
 }

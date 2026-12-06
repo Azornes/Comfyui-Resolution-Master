@@ -1,4 +1,4 @@
-import { getModelInfoMessage } from "../calculations/model_profiles.js";
+import { getModelInfoFeedback } from "../calculations/model_profiles.js";
 import { dimensionIntent } from "../canvas/format_model.js";
 import { findInputIndex, isInputConnected } from "./graph_inputs.js";
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH } from "../drawing/reference_layout.js";
@@ -57,8 +57,8 @@ export const nodeLifecycleMethods = {
         // Initial host estimate only; the DOM widget measures its intrinsic content.
         return this.isCompactWorkspace()?474:734;
     },
-    getCalcInfoMessage() {
-        return getModelInfoMessage(this.node.properties.selectedCategory,{width:this.widthWidget?.value,height:this.heightWidget?.value}) || "⚠️ Calc Mode: Custom calculation not available for this category.";
+    getCalcInfo() {
+        return getModelInfoFeedback(this.node.properties.selectedCategory,{width:this.widthWidget?.value,height:this.heightWidget?.value});
     },
     bindBackendWidgets() {
         const widget = name => this.node.widgets?.find(w=>w.name===name);

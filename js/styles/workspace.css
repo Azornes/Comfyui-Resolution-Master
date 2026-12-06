@@ -160,5 +160,6 @@
 [data-resolution-master-workspace] .rm-footer button {border-color:var(--rm-success);}
 [data-resolution-master-workspace] .rm-footer button[data-warning="true"] {border-color:var(--rm-warning);}
 [data-resolution-master-workspace] .rm-model-info {white-space:pre-wrap;overflow-wrap:anywhere;border-left:2px solid var(--rm-warning);padding-left:var(--rm-gap);}
+[data-resolution-master-workspace] .rm-model-info-glyph {color:var(--rm-warning);}
 [data-resolution-master-workspace] .rm-manual label>strong {float:right;}
 [data-resolution-master-workspace] .rm-manual .rm-toolbar {display:flex;justify-content:flex-end;}

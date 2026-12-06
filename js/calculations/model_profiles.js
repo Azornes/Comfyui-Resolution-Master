@@ -16,19 +16,19 @@ export const SUPPORTED_CALCULATION_STRATEGIES = Object.freeze([
 
 const closestAspectProfile = Object.freeze({
     strategy: "closest_aspect",
-    infoMessage: "💡 Calc Mode: Uses the closest preset aspect ratio while keeping the size close to your current resolution."
+    infoMessage: "Calc Mode: Uses the closest preset aspect ratio while keeping the size close to your current resolution."
 });
 
 const kreaProfile = Object.freeze({
     strategy: "closest_preset",
-    infoMessage: "💡 Krea 2 Mode: Uses the closest Krea 2 preset size (multiples of 16)."
+    infoMessage: "Krea 2 Mode: Uses the closest Krea 2 preset size (multiples of 16)."
 });
 
 export const modelProfiles = Object.freeze({
     "Standard": closestAspectProfile,
     "SDXL": Object.freeze({
         strategy: "closest_preset",
-        infoMessage: "💡 SDXL Mode: Uses the closest SDXL preset size."
+        infoMessage: "SDXL Mode: Uses the closest SDXL preset size."
     }),
     "Flux": Object.freeze({
         strategy: "flux_like",
@@ -38,7 +38,7 @@ export const modelProfiles = Object.freeze({
             min_dimension: 320,
             multiple: 32
         }),
-        infoMessage: "💡 FLUX Mode: Round to: 32px | Edge range: 320-2560px | Max resolution: 4.0 MP"
+        infoMessage: "FLUX Mode: Round to: 32px | Edge range: 320-2560px | Max resolution: 4.0 MP"
     }),
     "Flux.2": Object.freeze({
         strategy: "flux_like",
@@ -48,7 +48,7 @@ export const modelProfiles = Object.freeze({
             min_dimension: 320,
             multiple: 16
         }),
-        infoMessage: "💡 FLUX.2 Mode: Round to: 16px | Edge range: 320-3840px | Max resolution: 6.0 MP"
+        infoMessage: "FLUX.2 Mode: Round to: 16px | Edge range: 320-3840px | Max resolution: 6.0 MP"
     }),
     "WAN": Object.freeze({
         strategy: "wan_pixel_range",
@@ -62,12 +62,12 @@ export const modelProfiles = Object.freeze({
             const numericHeight = Number(height);
             if (!Number.isFinite(numericWidth) || !Number.isFinite(numericHeight)) return null;
             const model = numericWidth * numericHeight < 600000 ? "480p" : "720p";
-            return `💡 WAN Mode: Suggesting ${model} model | Round to: 16px | Resolution range: 320p-820p`;
+            return `WAN Mode: Suggesting ${model} model | Round to: 16px | Resolution range: 320p-820p`;
         }
     }),
     "HiDream Dev": Object.freeze({
         strategy: "closest_preset",
-        infoMessage: "💡 HiDream Dev: Uses the closest HiDream Dev preset size."
+        infoMessage: "HiDream Dev: Uses the closest HiDream Dev preset size."
     }),
     "Qwen-Image": Object.freeze({
         strategy: "pixel_range",
@@ -75,11 +75,11 @@ export const modelProfiles = Object.freeze({
             min_pixels: 589824,
             max_pixels: 4194304
         }),
-        infoMessage: "💡 Qwen-Image: Resolution range: ~0.6MP-4.2MP. If input is already in this range, it remains unchanged."
+        infoMessage: "Qwen-Image: Resolution range: ~0.6MP-4.2MP. If input is already in this range, it remains unchanged."
     }),
     "ZImageTurbo": Object.freeze({
         strategy: "closest_preset",
-        infoMessage: "💡 ZImageTurbo Mode: Uses the closest active preset size while preserving orientation. Built-in presets use official resolutions."
+        infoMessage: "ZImageTurbo Mode: Uses the closest active preset size while preserving orientation. Built-in presets use official resolutions."
     }),
     "Krea 2 Turbo": kreaProfile,
     "Krea 2 RAW": kreaProfile,
@@ -113,4 +113,12 @@ export function createCalculationConfig(category, presets) {
 export function getModelInfoMessage(category, dimensions = {}) {
     const message = getModelProfile(category)?.infoMessage;
     return typeof message === "function" ? message(dimensions) : (message || null);
+}
+
+/** Presentation meaning stays separate from the profile's plain text and backend options. */
+export function getModelInfoFeedback(category, dimensions = {}) {
+    const message = getModelInfoMessage(category, dimensions);
+    return message ? {role:"tip",message} : {
+        role:"warning",message:"Calc Mode: Custom calculation not available for this category."
+    };
 }

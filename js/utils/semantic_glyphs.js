@@ -6,7 +6,8 @@ const TEXT = Object.freeze({
     "add": "+",
     "import": "↓",
     "export": "↑",
-    "star": "★"
+    "star": "★",
+    "warning": "⚠︎"
 });
 const VECTOR = Object.freeze({
     "width": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 5H20V19H4Z M1 12H23 M1 12L4 9 M1 12L4 15 M23 12L20 9 M23 12L20 15\"/></svg>",
