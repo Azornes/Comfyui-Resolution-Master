@@ -26,11 +26,11 @@
 /* Specific overlay backgrounds */
 .resolution-master-preset-manager-overlay,
 .resolution-master-json-editor-overlay {
-    background: var(--overlay-dark-70);
+    background: var(--rm-overlay-dark-70);
 }
 
 .resolution-master-rename-dialog-overlay {
-    background: var(--overlay-dark-50);
+    background: var(--rm-overlay-dark-50);
 }
 
 .resolution-master-searchable-dropdown-overlay {
@@ -47,12 +47,12 @@
 .resolution-master-rename-dialog,
 .resolution-master-searchable-dropdown {
     position: fixed;
-    background: var(--gradient-dark);
-    border: 2px solid var(--color-gray-700);
+    background: var(--rm-color-bg-dark-1);
+    border: 2px solid var(--rm-color-gray-700);
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-lg);
     z-index: var(--z-dialog);
-    font-family: Arial, sans-serif;
+    font-family: inherit;
 }
 
 /* Centered dialogs */
@@ -73,7 +73,7 @@
 .resolution-master-json-editor-header,
 .resolution-master-searchable-dropdown-title-container {
     padding: var(--spacing-16) var(--spacing-20);
-    border-bottom: 2px solid var(--color-gray-800);
+    border-bottom: 2px solid var(--rm-color-gray-800);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -82,7 +82,7 @@
 /* Searchable dropdown has smaller padding */
 .resolution-master-searchable-dropdown-title-container {
     padding: var(--spacing-8) var(--spacing-12) var(--spacing-6) var(--spacing-12);
-    border-bottom: 1px solid var(--color-gray-800);
+    border-bottom: 1px solid var(--rm-color-gray-800);
 }
 
 /* ========================================
@@ -91,13 +91,13 @@
 
 .resolution-master-preset-manager-title,
 .resolution-master-json-editor-title {
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-2xl);
     font-weight: bold;
 }
 
 .resolution-master-rename-dialog-title {
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-xl);
     font-weight: bold;
     margin-bottom: 15px;
@@ -105,7 +105,7 @@
 }
 
 .resolution-master-searchable-dropdown-title {
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-base);
     font-weight: bold;
 }
@@ -120,7 +120,7 @@
 .resolution-master-searchable-dropdown-close-btn {
     background: transparent;
     border: none;
-    color: var(--color-gray-300);
+    color: var(--rm-color-gray-300);
     cursor: pointer;
     padding: 0;
     transition: var(--transition-all);
@@ -130,7 +130,7 @@
 .resolution-master-preset-manager-close-btn:focus-visible,
 .resolution-master-json-editor-close-btn:focus-visible,
 .resolution-master-searchable-dropdown-close-btn:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--rm-color-primary);
     outline-offset: 2px;
 }
 
@@ -159,12 +159,12 @@
 /* Close button hover states */
 .resolution-master-preset-manager-close-btn:hover,
 .resolution-master-json-editor-close-btn:hover {
-    background: var(--overlay-light-10);
-    color: var(--color-white);
+    background: var(--rm-overlay-light-10);
+    color: var(--rm-color-white);
 }
 
 .resolution-master-searchable-dropdown-close-btn:hover {
-    color: var(--color-white);
+    color: var(--rm-color-white);
 }
 
 /* ========================================
@@ -175,7 +175,7 @@
 .resolution-master-preset-manager-footer,
 .resolution-master-json-editor-footer {
     padding: var(--spacing-16) var(--spacing-20);
-    border-top: 2px solid var(--color-gray-800);
+    border-top: 2px solid var(--rm-color-gray-800);
     display: flex;
     gap: var(--spacing-12);
     justify-content: space-between;
@@ -212,14 +212,14 @@
 .resolution-master-json-editor-apply-btn,
 .resolution-master-rename-dialog-apply-btn,
 .resolution-master-preset-ui-footer-btn-primary {
-    background: var(--color-primary);
-    color: var(--color-black);
+    background: var(--rm-color-primary);
+    color: var(--rm-color-black);
 }
 
 .resolution-master-json-editor-apply-btn:hover:not(:disabled),
 .resolution-master-rename-dialog-apply-btn:hover:not(:disabled),
 .resolution-master-preset-ui-footer-btn-primary:hover {
-    background: var(--color-primary-light);
+    background: var(--rm-color-primary-light);
 }
 
 .resolution-master-rename-dialog-apply-btn:disabled {
@@ -236,27 +236,27 @@
 .resolution-master-json-editor-cancel-btn,
 .resolution-master-rename-dialog-cancel-btn,
 .resolution-master-preset-ui-footer-btn-secondary {
-    background: var(--overlay-light-10);
-    border: 1px solid var(--color-gray-600);
-    color: var(--color-gray-100);
+    background: var(--rm-overlay-light-10);
+    border: 1px solid var(--rm-color-gray-600);
+    color: var(--rm-color-gray-100);
 }
 
 .resolution-master-json-editor-format-btn:hover,
 .resolution-master-json-editor-cancel-btn:hover,
 .resolution-master-rename-dialog-cancel-btn:hover,
 .resolution-master-preset-ui-footer-btn-secondary:hover {
-    background: var(--overlay-light-15);
+    background: var(--rm-overlay-light-15);
 }
 
 /* Specific secondary button variants */
 .resolution-master-rename-dialog-cancel-btn {
-    border-color: var(--color-gray-700);
-    background: var(--color-gray-800);
-    color: var(--color-gray-200);
+    border-color: var(--rm-color-gray-700);
+    background: var(--rm-color-gray-800);
+    color: var(--rm-color-gray-200);
 }
 
 .resolution-master-rename-dialog-cancel-btn:hover {
-    background: var(--color-gray-700);
+    background: var(--rm-color-gray-700);
 }
 
 /* ========================================
@@ -269,10 +269,10 @@
 .resolution-master-rename-dialog-input,
 .resolution-master-searchable-dropdown-search {
     padding: var(--spacing-8) var(--spacing-12);
-    border: 1px solid var(--color-gray-700);
+    border: 1px solid var(--rm-color-gray-700);
     border-radius: var(--radius-md);
-    background: var(--color-gray-900);
-    color: var(--color-white);
+    background: var(--rm-color-gray-900);
+    color: var(--rm-color-white);
     font-size: var(--font-base);
 }
 
@@ -281,9 +281,9 @@
 .resolution-master-preset-ui-form-input:focus-visible,
 .resolution-master-rename-dialog-input:focus-visible,
 .resolution-master-searchable-dropdown-search:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--rm-color-primary);
     outline-offset: 1px;
-    border-color: var(--color-primary);
+    border-color: var(--rm-color-primary);
 }
 
 /* Specific input sizes */
@@ -305,17 +305,17 @@
 .resolution-master-searchable-dropdown-search {
     width: 100%;
     border: none;
-    border-bottom: 1px solid var(--color-gray-800);
+    border-bottom: 1px solid var(--rm-color-gray-800);
 }
 
 /* Input focus states */
 .resolution-master-preset-ui-form-input:focus {
-    border-color: var(--color-primary);
+    border-color: var(--rm-color-primary);
 }
 
 /* Input error state */
 .resolution-master-preset-add-form-input.error {
-    border-color: var(--color-error-light);
+    border-color: var(--rm-color-error-light);
 }
 
 /* ========================================
@@ -326,7 +326,7 @@
 .resolution-master-preset-add-form-label,
 .resolution-master-preset-ui-form-label,
 .resolution-master-rename-dialog-label {
-    color: var(--color-gray-200);
+    color: var(--rm-color-gray-200);
     font-weight: bold;
 }
 
@@ -354,7 +354,7 @@
 .resolution-master-preset-add-validation,
 .resolution-master-rename-dialog-validation,
 .resolution-master-json-editor-validation {
-    color: var(--color-error-light);
+    color: var(--rm-color-error-light);
     font-size: var(--font-sm);
 }
 
@@ -385,7 +385,7 @@
 
 /* Valid state for JSON editor */
 .resolution-master-json-editor-validation.valid {
-    color: var(--color-success);
+    color: var(--rm-color-success);
 }
 
 /* ========================================
@@ -395,10 +395,10 @@
 /* Small action buttons (edit, delete, etc.) */
 .resolution-master-preset-list-edit-category-btn,
 .resolution-master-preset-ui-action-btn {
-    background: var(--bg-primary-10);
-    border: 1px solid var(--bg-primary-30);
+    background: var(--rm-bg-primary-10);
+    border: 1px solid var(--rm-bg-primary-30);
     border-radius: var(--radius-md);
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
     cursor: pointer;
     padding: var(--spacing-4) var(--spacing-8);
     font-size: var(--font-lg);
@@ -407,24 +407,24 @@
 
 .resolution-master-preset-list-edit-category-btn:hover,
 .resolution-master-preset-ui-action-btn:hover {
-    background: var(--bg-primary-20);
-    border-color: var(--bg-primary-50);
+    background: var(--rm-bg-primary-20);
+    border-color: var(--rm-bg-primary-50);
 }
 
 /* More generic action button variant */
 .resolution-master-preset-ui-action-btn {
-    background: var(--overlay-light-10);
-    border-color: var(--color-gray-600);
+    background: var(--rm-overlay-light-10);
+    border-color: var(--rm-color-gray-600);
     border-radius: var(--radius-sm);
-    color: var(--color-gray-100);
+    color: var(--rm-color-gray-100);
     padding: var(--spacing-3) var(--spacing-6);
     font-size: var(--font-base);
     transition: all 0.2s ease;
 }
 
 .resolution-master-preset-ui-action-btn:hover {
-    background: var(--overlay-light-20);
-    border-color: var(--color-gray-500);
+    background: var(--rm-overlay-light-20);
+    border-color: var(--rm-color-gray-500);
     transform: scale(1.1);
 }
 
@@ -449,8 +449,8 @@
 /* Preset cards and items */
 .resolution-master-preset-list-item,
 .resolution-master-preset-ui-card {
-    background: var(--overlay-light-05);
-    border: 1px solid var(--color-gray-800);
+    background: var(--rm-overlay-light-05);
+    border: 1px solid var(--rm-color-gray-800);
     border-radius: var(--radius-md);
     padding: var(--spacing-8);
     transition: var(--transition-all);
@@ -459,8 +459,8 @@
 
 .resolution-master-preset-list-item:hover,
 .resolution-master-preset-ui-card:hover {
-    background: var(--overlay-light-08);
-    border-color: var(--color-gray-600);
+    background: var(--rm-overlay-light-08);
+    border-color: var(--rm-color-gray-600);
 }
 
 /* Specific styling for preset list items */
@@ -474,7 +474,7 @@
 }
 
 .resolution-master-preset-ui-card:hover {
-    background: var(--overlay-light-10);
+    background: var(--rm-overlay-light-10);
 }
 
 /* ========================================
@@ -484,8 +484,8 @@
 /* Inline rename inputs share common styles */
 .resolution-master-rename-inline-category-input,
 .resolution-master-rename-inline-preset-input {
-    background: var(--color-gray-900);
-    border: 2px solid var(--color-primary);
+    background: var(--rm-color-gray-900);
+    border: 2px solid var(--rm-color-primary);
     border-radius: var(--radius-md);
     padding: var(--spacing-2) var(--spacing-6);
     font-weight: bold;
@@ -494,18 +494,18 @@
 /* Keyboard focus accessibility for inline inputs */
 .resolution-master-rename-inline-category-input:focus-visible,
 .resolution-master-rename-inline-preset-input:focus-visible {
-    outline: 2px solid var(--color-primary-light);
+    outline: 2px solid var(--rm-color-primary-light);
     outline-offset: 2px;
 }
 
 .resolution-master-rename-inline-category-input {
-    color: var(--color-primary);
+    color: var(--rm-color-primary);
     font-size: var(--font-lg);
     width: var(--width-input-inline-md);
 }
 
 .resolution-master-rename-inline-preset-input {
-    color: var(--color-white);
+    color: var(--rm-color-white);
     font-size: var(--font-base);
     width: var(--width-input-inline-sm);
 }

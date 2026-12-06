@@ -1,12 +1,3 @@
-import { mock } from "node:test";
-
-// Mock the icon_utils.js module to prevent it from importing scripts/app.js
-mock.module("../../js/utils/icon_utils.js", {
-    namedExports: {
-        loadIcons: () => {}
-    }
-});
-
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -117,34 +108,6 @@ test("SearchableDropdown toggleExpand and applyExpandedState updates maxHeight",
     await new Promise(resolve => setTimeout(resolve, 100));
     
     dropdown.hide();
-});
-
-test("SearchableDropdown mode toggle switches mode and hides dropdown", async () => {
-    const { SearchableDropdown } = await import("../../js/components/searchable_dropdown.js");
-    const dropdown = new SearchableDropdown();
-    const mockItems = ["Item A", "Item B"];
-    let switchedMode = null;
-    let switchedItems = null;
-
-    dropdown.show(mockItems, {
-        currentMode: 'list',
-        onModeChange: (newMode, items) => {
-            switchedMode = newMode;
-            switchedItems = items;
-        }
-    });
-
-    assert.equal(dropdown.isActive, true);
-    const modeToggleContainer = dropdown.container.children[0];
-    const modeToggleButton = modeToggleContainer.children[1];
-    assert.ok(modeToggleButton.textContent.includes("List"));
-
-    await new Promise(resolve => setTimeout(resolve, 60));
-
-    modeToggleButton.click();
-    assert.equal(switchedMode, "visual");
-    assert.deepEqual(switchedItems, mockItems);
-    assert.equal(dropdown.isActive, false);
 });
 
 test("SearchableDropdown mousedown on overlay hides dropdown", async () => {

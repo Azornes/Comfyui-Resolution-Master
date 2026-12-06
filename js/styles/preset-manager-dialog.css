@@ -55,25 +55,25 @@
 
 /* Keyboard focus accessibility */
 .resolution-master-preset-manager-delete-selected-btn:focus-visible {
-    outline: 2px solid var(--color-error-lighter);
+    outline: 2px solid var(--rm-color-error-lighter);
     outline-offset: 2px;
 }
 
 .resolution-master-preset-manager-delete-selected-btn:disabled {
-    background: var(--color-gray-600);
-    color: var(--color-gray-400);
+    background: var(--rm-color-gray-600);
+    color: var(--rm-color-gray-400);
     opacity: 0.5;
     cursor: not-allowed;
 }
 
 .resolution-master-preset-manager-delete-selected-btn:not(:disabled) {
-    background: var(--color-error-light);
-    color: var(--color-white);
+    background: var(--rm-color-error-light);
+    color: var(--rm-color-white);
     opacity: 1;
 }
 
 .resolution-master-preset-manager-delete-selected-btn:not(:disabled):hover {
-    background: #f77;
+    background: var(--rm-color-error);
 }
 
 .resolution-master-preset-manager-delete-icon {
@@ -102,6 +102,6 @@
     grid-column: 1 / -1;
     text-align: center;
     padding: var(--spacing-20);
-    color: var(--color-gray-500);
+    color: var(--rm-color-gray-500);
     font-size: var(--font-base);
 }

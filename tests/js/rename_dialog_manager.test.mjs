@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-mock.module("../../js/utils/icon_utils.js", {
-    namedExports: {
-        getIconHtml: () => "",
-        inlineSvgIcons: {}
-    }
-});
 mock.module("../../js/utils/dialog_helper.js", {
     namedExports: {
         createModalWrapper: () => ({ overlay: {}, dialog: {}, close: () => {} })

@@ -1,3 +1,4 @@
+import { isPresetKey, parsePresetDimension } from "../custom_presets_manager.js";
 /**
  * preset_manager_dialog.js
  * Main dialog coordinator for managing custom presets
@@ -9,10 +10,9 @@ import "../../styles/stylesheet_loader.js";
 import { createModuleLogger } from "../../log_system/log_funcs.js";
 import { SearchableDropdown } from "../../components/searchable_dropdown.js";
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
-import { loadIcons, getIconHtml } from "../../utils/icon_utils.js";
+import { setGlyphLabel } from "../../utils/semantic_glyphs.js";
 import { presetManagerTooltips } from "../../config/resolution_master_tooltips.js";
 import { PresetUIComponents } from './preset_ui_components.js';
-import { DragDropHandler } from './drag_drop_handler.js';
 import { RenameDialogManager } from './rename_dialog_manager.js';
 import { JSONEditorDialog } from './json_editor_dialog.js';
 import { PresetListRenderer } from './preset_list_renderer.js';
@@ -25,16 +25,7 @@ const log = createModuleLogger('preset_manager_dialog');
 export class PresetManagerDialog {
     constructor(customPresetsManager) {
         this.manager = customPresetsManager;
-        this.dialog = null;
         this.currentView = 'list'; // 'list' or 'add'
-        this.editingPresetId = null;
-        this.editingCategoryId = null;
-        this.quickAddShape = 'landscape';
-        this.quickAddCategory = null;
-        this.columnMode = 'aspect_ratio'; // or 'simple'
-        this.selectedPresets = new Set(); // For multi-selection with Shift
-        this.lastSelectedIndex = -1; // For Shift-click range selection
-        this.selectedBulkCategory = null;
         
         // Dialog state
         this.isActive = false;
@@ -57,31 +48,8 @@ export class PresetManagerDialog {
         // searchable_dropdown instance
         this.searchableDropdown = new SearchableDropdown();
         
-        // Icons container
-        const iconContainer = {};
-        
-        // Icons whose colors we want to override
-        const iconColors = {
-            add_plus: "#000000" // Black color for the 'add_plus' icon
-        };
-
-        // Load icons with the overridden color for add_plus
-        loadIcons(iconContainer, "#ffffffff", iconColors);
-
-        
-        // Assign icons to properties with correct names
-        this.deleteIcon = iconContainer.delete;
-        this.importIcon = iconContainer.import;
-        this.exportIcon = iconContainer.export;
-        this.editIcon = iconContainer.edit;
-        this.customPresetIcon = iconContainer.customPreset;
-        this.dragAndDuplicateIcon = iconContainer.dragAndDuplicate;
-        this.addPlusIcon = iconContainer.add_plus;
-        this.settingsIcon = iconContainer.settings;
         
         // Initialize helper modules
-        this.uiComponents = new PresetUIComponents(this);
-        this.dragDropHandler = new DragDropHandler(this);
         this.renameDialogManager = new RenameDialogManager(this);
         this.jsonEditor = new JSONEditorDialog(this);
         this.listRenderer = new PresetListRenderer(this);
@@ -143,7 +111,8 @@ export class PresetManagerDialog {
 
         this.isActive = true;
         this.currentView = 'list';
-        this.editingPreset = null;
+        this.editingPresetName = null;
+        this.editingPresetData = null;
         this.selectedPresetsForDeletion.clear(); // Clear selection when opening dialog
         this.lastClickedPresetKey = null; // Reset last clicked for shift-click
 
@@ -168,6 +137,15 @@ export class PresetManagerDialog {
      * Renders the dialog content based on current view
      */
     renderDialog() {
+        this.listRenderer.resetPresetDrag();
+        this.draggedCategoryName = null;
+        if (this.presetPreviewResizeHandler) {
+            window.removeEventListener('resize', this.presetPreviewResizeHandler);
+            this.presetPreviewResizeHandler = null;
+        }
+        this.presetsGrid = null;
+        this.presetPreviewContainer = null;
+        this.horizontalScrollState.indicator = null;
         this.container.innerHTML = '';
 
         // Header
@@ -176,12 +154,12 @@ export class PresetManagerDialog {
 
         const title = document.createElement('div');
         title.className = 'resolution-master-preset-manager-title';
-        const settingsIconHtml = getIconHtml(this.settingsIcon, '⚙', 24, 'vertical-align: middle; margin-right: 6px;');
-        title.innerHTML = settingsIconHtml + ' Custom Presets Manager';
+        setGlyphLabel(title,"settings"," Custom Presets Manager",{size:24,after:6});
 
         const closeBtn = document.createElement('button');
         closeBtn.className = 'resolution-master-preset-manager-close-btn';
         closeBtn.textContent = '✕';
+        closeBtn.setAttribute('aria-label', 'Close preset manager');
         closeBtn.addEventListener('click', () => this.hide());
 
         header.appendChild(title);
@@ -192,7 +170,13 @@ export class PresetManagerDialog {
         const content = document.createElement('div');
         content.className = 'resolution-master-preset-manager-content';
 
-        if (this.currentView === 'list') {
+        if (this.manager.needsRecovery) {
+            this.currentView = 'list';
+            const notice=document.createElement('p');
+            notice.setAttribute('role','alert');
+            setGlyphLabel(notice,"warning","Saved presets could not be loaded. The original data is preserved. Export it before repairing it with Edit JSON or explicitly replacing it with a valid file.",{after:4});
+            content.appendChild(notice);
+        } else if (this.currentView === 'list') {
             this.listRenderer.render(content);
         } else if (this.currentView === 'add') {
             this.addViewRenderer.render(content);
@@ -219,30 +203,31 @@ export class PresetManagerDialog {
         leftButtons.className = 'resolution-master-preset-manager-footer-left';
 
         if (this.currentView === 'list') {
-            const addPlusIconHtml = getIconHtml(this.addPlusIcon, '➕', 18, 'vertical-align: middle; margin-right: 4px;');
-            const addBtn = PresetUIComponents.createFooterButton(addPlusIconHtml + ' Add Preset', 'primary', () => {
+            const addBtn = PresetUIComponents.createFooterButton("Add Preset", 'primary', () => {
                 this.currentView = 'add';
-                this.editingPreset = null;
+                this.editingPresetName = null;
+                this.editingPresetData = null;
                 this.renderDialog();
             });
+            setGlyphLabel(addBtn,"add"," Add Preset",{size:18,after:4});
             addBtn.id = 'add-preset-btn';
-            leftButtons.appendChild(addBtn);
+            if(!this.manager.needsRecovery)leftButtons.appendChild(addBtn);
 
             // Delete selected button (only shown when there are selected items)
             const selectedCount = this.selectedPresetsForDeletion.size;
-            const deleteIconHtml = this.deleteIcon ? `<img src="${this.deleteIcon.src}" style="width: 14px; height: 14px; vertical-align: middle; margin-right: 4px;">` : '🗑️ ';
             const btnText = selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Delete Selected';
-            const deleteSelectedBtn = PresetUIComponents.createFooterButton(deleteIconHtml + btnText, 'secondary', () => {
+            const deleteSelectedBtn = PresetUIComponents.createFooterButton(btnText, 'secondary', () => {
                 this.deleteSelectedPresets();
             });
+            setGlyphLabel(deleteSelectedBtn,"delete",btnText,{after:4});
             deleteSelectedBtn.id = 'delete-selected-btn';
             
             // Apply danger styling when items are selected
             if (selectedCount > 0) {
-                deleteSelectedBtn.style.background = '#f55';
-                deleteSelectedBtn.style.color = '#fff';
+                deleteSelectedBtn.style.background = 'var(--destructive, var(--error-text, #f55))';
+                deleteSelectedBtn.style.color = 'var(--foreground, var(--input-text, #ddd))';
                 deleteSelectedBtn.style.opacity = '1';
-                deleteSelectedBtn.style.borderColor = '#f55';
+                deleteSelectedBtn.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
             } else {
                 deleteSelectedBtn.disabled = true;
                 deleteSelectedBtn.style.opacity = '0.5';
@@ -252,30 +237,30 @@ export class PresetManagerDialog {
             // Add hover effects for danger state
             deleteSelectedBtn.addEventListener('mouseenter', () => {
                 if (selectedCount > 0) {
-                    deleteSelectedBtn.style.background = '#f77';
-                    deleteSelectedBtn.style.borderColor = '#f77';
+                    deleteSelectedBtn.style.background = 'var(--destructive, var(--error-text, #f55))';
+                    deleteSelectedBtn.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
                 }
             });
             deleteSelectedBtn.addEventListener('mouseleave', () => {
                 if (selectedCount > 0) {
-                    deleteSelectedBtn.style.background = '#f55';
-                    deleteSelectedBtn.style.borderColor = '#f55';
+                    deleteSelectedBtn.style.background = 'var(--destructive, var(--error-text, #f55))';
+                    deleteSelectedBtn.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
                 }
             });
             
-            leftButtons.appendChild(deleteSelectedBtn);
+            if(!this.manager.needsRecovery)leftButtons.appendChild(deleteSelectedBtn);
 
-            const importIconHtml = getIconHtml(this.importIcon, '📥', 18, 'vertical-align: middle; margin-right: 4px;');
-            const importBtn = PresetUIComponents.createFooterButton(importIconHtml + ' Import', 'secondary', () => {
+            const importBtn = PresetUIComponents.createFooterButton("Import", 'secondary', () => {
                 this.importPresets();
             });
+            setGlyphLabel(importBtn,"import"," Import",{size:18,after:4});
             importBtn.id = 'import-btn';
             leftButtons.appendChild(importBtn);
 
-            const exportIconHtml = getIconHtml(this.exportIcon, '📤', 18, 'vertical-align: middle; margin-right: 4px;');
-            const exportBtn = PresetUIComponents.createFooterButton(exportIconHtml + ' Export', 'secondary', () => {
+            const exportBtn = PresetUIComponents.createFooterButton("Export", 'secondary', () => {
                 this.exportPresets();
             });
+            setGlyphLabel(exportBtn,"export"," Export",{size:18,after:4});
             exportBtn.id = 'export-btn';
             leftButtons.appendChild(exportBtn);
 
@@ -292,7 +277,8 @@ export class PresetManagerDialog {
                 }
                 
                 this.currentView = 'list';
-                this.editingPreset = null;
+                this.editingPresetName = null;
+                this.editingPresetData = null;
                 this.selectedCategory = null; // Reset selected category
                 this.renderDialog();
             });
@@ -325,66 +311,10 @@ export class PresetManagerDialog {
      */
     deletePreset(category, name) {
         if (confirm(`Delete preset "${name}" from category "${category}"?`)) {
-            this.manager.deletePreset(category, name);
+            if(!this.manager.deletePreset(category,name)){alert(this.manager.lastError||'Could not delete preset.');return;}
             this.renderDialog(); // Refresh view
             log.debug(`Deleted preset: ${category}/${name}`);
         }
-    }
-
-    /**
-     * Saves the preset (add or edit)
-     */
-    savePreset() {
-        const categoryInput = document.getElementById('category-input');
-        const nameInput = document.getElementById('name-input');
-        const widthInput = document.getElementById('width-input');
-        const heightInput = document.getElementById('height-input');
-        const validationMsg = document.getElementById('validation-msg');
-
-        const category = categoryInput.value.trim();
-        const name = nameInput.value.trim();
-        const width = parseInt(widthInput.value);
-        const height = parseInt(heightInput.value);
-
-        // Validation
-        if (!category) {
-            validationMsg.textContent = 'Category is required';
-            categoryInput.focus();
-            return;
-        }
-
-        if (!name) {
-            validationMsg.textContent = 'Preset name is required';
-            nameInput.focus();
-            return;
-        }
-
-        if (!width || width < 64) {
-            validationMsg.textContent = 'Width must be at least 64px';
-            widthInput.focus();
-            return;
-        }
-
-        if (!height || height < 64) {
-            validationMsg.textContent = 'Height must be at least 64px';
-            heightInput.focus();
-            return;
-        }
-
-        // If editing, delete the old preset first (in case category or name changed)
-        if (this.editingPreset) {
-            this.manager.deletePreset(this.editingPreset.category, this.editingPreset.name);
-        }
-
-        // Add/update preset
-        this.manager.addPreset(category, name, width, height);
-
-        log.debug(`Saved preset: ${category}/${name} (${width}×${height})`);
-
-        // Return to list view
-        this.currentView = 'list';
-        this.editingPreset = null;
-        this.renderDialog();
     }
 
     /**
@@ -403,13 +333,15 @@ export class PresetManagerDialog {
             reader.onload = (event) => {
                 try {
                     // Use importFromJSON which expects a JSON string and merge=true
-                    const success = this.manager.importFromJSON(event.target.result, true);
+                    const recovering=this.manager.needsRecovery;
+                    if(recovering&&!confirm('Replace the damaged preset document with this file? Export the original first if needed.'))return;
+                    const success = this.manager.importFromJSON(event.target.result, !recovering);
                     if (success) {
                         this.renderDialog(); // Refresh view
                         log.debug('Presets imported successfully');
                         alert('Presets imported successfully!');
                     } else {
-                        throw new Error('Import failed');
+                        throw new Error(this.manager.lastError || 'Import failed');
                     }
                 } catch (error) {
                     alert('Error importing presets: ' + error.message);
@@ -463,15 +395,13 @@ export class PresetManagerDialog {
             title: 'Select or Create Category',
             allowCustomValues: true,
             callback: (selectedCategory) => {
+                if (!isPresetKey(selectedCategory)) {
+                    alert('This category name is reserved. Please choose another name.');
+                    return;
+                }
                 this.selectedCategory = selectedCategory;
                 this.editingPresetName = null; // Reset editing mode when category changes
                 this.editingPresetData = null; // Reset editing data
-                // Update button text and re-render to show quick add form and preview
-                const categoryBtn = document.getElementById('category-select-btn');
-                if (categoryBtn) {
-                    categoryBtn.textContent = selectedCategory;
-                    categoryBtn.style.color = '#fff';
-                }
                 // Re-render the add view to show quick add form and preview
                 this.renderDialog();
             }
@@ -532,7 +462,7 @@ export class PresetManagerDialog {
                 grid-column: 1 / -1;
                 text-align: center;
                 padding: 20px;
-                color: #888;
+                color: var(--muted-foreground, var(--descrip-text, #999));
                 font-size: 13px;
             `;
             presetsGrid.appendChild(emptyMsg);
@@ -556,12 +486,12 @@ export class PresetManagerDialog {
                     border-radius: 4px;
                 }
                 #presets-grid::-webkit-scrollbar-thumb {
-                    background: #666;
+                    background: var(--border, var(--border-color, #666));
                     border-radius: 6px;
                     border: 2px solid rgba(0, 0, 0, 0.3);
                 }
                 #presets-grid::-webkit-scrollbar-thumb:hover {
-                    background: #888;
+                    background: var(--muted-foreground, var(--descrip-text, #999));
                 }
             `;
             document.head.appendChild(style);
@@ -583,6 +513,7 @@ export class PresetManagerDialog {
 
         // Update scroll indicators after DOM renders (using requestAnimationFrame to ensure layout is complete)
         requestAnimationFrame(() => {
+            if (this.presetsGrid !== presetsGrid || !this.container?.contains(presetsGrid)) return;
             // Restore scroll positions after DOM is recreated
             // Restore horizontal scroll of main grid
             presetsGrid.scrollLeft = gridScrollLeft;
@@ -632,36 +563,36 @@ export class PresetManagerDialog {
      * Quickly adds a preset from the inline form
      */
     quickAddPreset() {
-        const nameInput = document.getElementById('quick-name-input');
-        const widthInput = document.getElementById('quick-width-input');
-        const heightInput = document.getElementById('quick-height-input');
-        const validationMsg = document.getElementById('validation-msg');
-        const quickAddTitle = document.getElementById('quick-add-title');
+        const nameInput = this.container?.querySelector('#quick-name-input');
+        const widthInput = this.container?.querySelector('#quick-width-input');
+        const heightInput = this.container?.querySelector('#quick-height-input');
+        const validationMsg = this.container?.querySelector('#validation-msg');
 
+        if (!nameInput || !widthInput || !heightInput || !validationMsg) return;
         if (!this.selectedCategory) {
             validationMsg.textContent = 'Please select a category first';
             return;
         }
 
         const name = nameInput.value.trim();
-        const width = parseInt(widthInput.value);
-        const height = parseInt(heightInput.value);
+        const width = parsePresetDimension(widthInput.value);
+        const height = parsePresetDimension(heightInput.value);
 
         // Validation
-        if (!name) {
-            validationMsg.textContent = 'Preset name is required';
+        if (!isPresetKey(name)) {
+            validationMsg.textContent = 'Choose a non-empty, non-reserved preset name';
             nameInput.focus();
             return;
         }
 
         if (!width || width < 64) {
-            validationMsg.textContent = 'Width must be at least 64px';
+            validationMsg.textContent = 'Width must be a whole number of at least 64px';
             widthInput.focus();
             return;
         }
 
         if (!height || height < 64) {
-            validationMsg.textContent = 'Height must be at least 64px';
+            validationMsg.textContent = 'Height must be a whole number of at least 64px';
             heightInput.focus();
             return;
         }
@@ -677,14 +608,17 @@ export class PresetManagerDialog {
             );
             
             if (!success) {
-                validationMsg.textContent = 'Failed to update preset. It may already exist.';
+                validationMsg.textContent = this.manager.lastError || 'Failed to update preset.';
                 return;
             }
             
             log.debug(`Updated preset: ${this.selectedCategory}/${this.editingPresetName} -> ${name} (${width}×${height})`);
         } else {
             // Add new preset
-            this.manager.addPreset(this.selectedCategory, name, width, height);
+            if (!this.manager.addPreset(this.selectedCategory, name, width, height)) {
+                validationMsg.textContent = this.manager.lastError || 'Could not add preset.';
+                return;
+            }
             log.debug(`Added preset: ${this.selectedCategory}/${name} (${width}×${height})`);
         }
 
@@ -698,10 +632,7 @@ export class PresetManagerDialog {
         heightInput.value = '';
         validationMsg.textContent = '';
 
-        // Update preview and re-render to hide cancel button
-        this.updatePresetPreview();
-        
-        // Re-render to hide cancel button
+        // Rendering creates the new preview once.
         this.renderDialog();
     }
 
@@ -710,7 +641,7 @@ export class PresetManagerDialog {
      */
     handleShiftClickSelection(currentKey, checked) {
         // Get all checkboxes in DOM order
-        const allCheckboxes = Array.from(document.querySelectorAll('input[type="checkbox"][data-preset-key]'));
+        const allCheckboxes = Array.from(this.container?.querySelectorAll('input[type="checkbox"][data-preset-key]') ?? []);
         
         // Find indices
         const lastIndex = allCheckboxes.findIndex(cb => cb.dataset.presetKey === this.lastClickedPresetKey);
@@ -751,16 +682,15 @@ export class PresetManagerDialog {
      * Updates the delete selected button state
      */
     updateDeleteSelectedButton() {
-        const deleteBtn = document.getElementById('delete-selected-btn');
+        const deleteBtn = this.container?.querySelector('#delete-selected-btn');
         if (!deleteBtn) return;
 
         const selectedCount = this.selectedPresetsForDeletion.size;
-        const deleteIconHtml = this.deleteIcon ? `<img src="${this.deleteIcon.src}" style="width: 14px; height: 14px; vertical-align: middle; margin-right: 4px;">` : '🗑️ ';
         const btnText = selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Delete Selected';
-        deleteBtn.innerHTML = deleteIconHtml + btnText;
+        setGlyphLabel(deleteBtn,"delete",btnText,{after:4});
         deleteBtn.disabled = selectedCount === 0;
-        deleteBtn.style.background = selectedCount > 0 ? '#f55' : '#666';
-        deleteBtn.style.color = selectedCount > 0 ? '#fff' : '#999';
+        deleteBtn.style.background = selectedCount > 0 ? 'var(--destructive, var(--error-text, #f55))' : 'var(--border, var(--border-color, #666))';
+        deleteBtn.style.color = selectedCount > 0 ? 'var(--foreground, var(--input-text, #ddd))' : 'var(--muted-foreground, var(--descrip-text, #999))';
         deleteBtn.style.opacity = selectedCount > 0 ? '1' : '0.5';
         deleteBtn.style.cursor = selectedCount > 0 ? 'pointer' : 'not-allowed';
     }
@@ -774,11 +704,8 @@ export class PresetManagerDialog {
 
         if (confirm(`Delete ${selectedCount} selected preset(s)?`)) {
             // Delete all selected presets
-            this.selectedPresetsForDeletion.forEach(presetKey => {
-                const [category, name] = presetKey.split('|');
-                this.manager.deletePreset(category, name);
-                log.debug(`Deleted preset: ${category}/${name}`);
-            });
+            const entries=[...this.selectedPresetsForDeletion].map(key=>JSON.parse(key));
+            if(!this.manager.deletePresets(entries)){alert(this.manager.lastError||'Could not delete selected presets.');return;}
 
             // Clear selection and refresh view
             this.selectedPresetsForDeletion.clear();
@@ -818,6 +745,8 @@ export class PresetManagerDialog {
      * Hides and cleans up the dialog
      */
     hide() {
+        this.listRenderer.resetPresetDrag();
+        this.draggedCategoryName = null;
         // Remove resize event listener if it exists
         if (this.presetPreviewResizeHandler) {
             window.removeEventListener('resize', this.presetPreviewResizeHandler);
@@ -864,7 +793,8 @@ export class PresetManagerDialog {
         this.overlay = null;
         this.isActive = false;
         this.currentView = 'list';
-        this.editingPreset = null;
+        this.editingPresetName = null;
+        this.editingPresetData = null;
         this.selectedPresetsForDeletion.clear();
         this.lastClickedPresetKey = null; // Reset last clicked for shift-click
     }

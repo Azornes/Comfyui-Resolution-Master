@@ -1,0 +1,667 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { chromium } from "playwright";
+import { captureNmrBaseline } from "./nmr-baseline.mjs";
+import { captureTextProbe, isolateHostCompositing } from "./nmr-text-probe.mjs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+const browser=await chromium.launch({headless:true});
+await mkdir("host-artifacts",{recursive:true});
+try {
+    const dpr=Number(process.env.NMR_DPR||1);
+    assert.ok([1,2].includes(dpr));
+    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr});
+    const errors=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
+    assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);
+    const backendCommit=execFileSync("git",["-C",".host/ComfyUI","rev-parse","HEAD"],{encoding:"utf8"}).trim();
+    assert.equal(backendCommit,"4ff9e8438fef74e5953a852e9ce22b738f0c837a","backend checkout must match pinned v0.47.0 commit");
+    const frontendDigest=createHash("sha256").update(await readFile("/tmp/comfy-frontend.zip")).digest("hex");
+    assert.equal(frontendDigest,"f0eddb9bf28317e6309542e723a5d0f5dbc04a9e0a40dcd6ee0d47a867cbf0a6");
+    const index=await page.request.get("http://127.0.0.1:8188/");
+    assert.ok(index.ok());
+    assert.equal(createHash("sha256").update(await index.body()).digest("hex"),
+        createHash("sha256").update(await readFile(".host/frontend/index.html")).digest("hex"),"served frontend must be pinned artifact");
+    const system=await page.request.get("http://127.0.0.1:8188/system_stats");
+    assert.ok(system.ok());
+    const observed=await system.json();
+    assert.equal(observed.system.comfyui_version,"0.47.0");
+    await writeFile("host-artifacts/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,
+        frontendRelease:"1.62.0",frontendDigest,browser:browser.version(),dpr,platform:process.platform,
+        checkout:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),prHead:process.env.NMR_PR_HEAD||null,runId:process.env.GITHUB_RUN_ID},null,2));
+    const dismissTemplates=async()=>{
+        await page.keyboard.press("Escape");
+        const close=page.getByRole("button",{name:/^close$/i});
+        if(await close.count()===1&&await close.isVisible())await close.click();
+        await page.waitForTimeout(500);
+        if(await page.getByText("All Templates",{exact:true}).isVisible().catch(()=>false)) {
+            const closeButton=page.locator('button[aria-label*="Close"],button[title*="Close"]').filter({visible:true}).last();
+            if(await closeButton.count())await closeButton.click();
+        }
+        assert.equal(await page.getByText("All Templates",{exact:true}).isVisible().catch(()=>false),false,"Template modal still obscures graph");
+    };
+    await page.waitForTimeout(1800);
+    await dismissTemplates();
+    let nodeId=await page.evaluate(()=>{
+        const app=window.app,lg=window.LiteGraph;
+        app.graph.clear();
+        const node=lg.createNode("ResolutionMaster");
+        if(!node?.resolutionMaster?.workspaceSurface)throw new Error("Native workspace not registered");
+        node.pos=[400,100];app.graph.add(node);
+        const c=node.resolutionMaster;
+        if(!c.isCompactWorkspace())throw new Error("New nodes must start in Compact mode");
+        c.setDimensions(1024,768);
+        node.properties.selectedCategory="Standard";
+        node.properties.aspectLock=true;
+        node.properties.rescaleMode="resolution";
+        c.updateRescaleValue();c.syncBackendFallbackWidgets();
+        const source=lg.createNode("LoadImage");
+        const sink=lg.createNode("EmptyLatentImage");
+        const model=lg.createNode("CheckpointLoaderSimple");
+        if(!source||!sink||!model)throw new Error("Missing built-in graph fixtures");
+        source.pos=[50,150];model.pos=[50,500];sink.pos=[1100,100];
+        for(const n of [source,model,sink])app.graph.add(n);
+        source.connect(source.outputs.findIndex(x=>x.type==="IMAGE"),node,node.inputs.findIndex(x=>x.name==="input_image"));
+        model.connect(model.outputs.findIndex(x=>x.type==="MODEL"),node,node.inputs.findIndex(x=>x.name==="model"));
+        node.connect(0,sink,sink.inputs.findIndex(x=>x.name==="width"));
+        app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];
+        c.requestCanvasUpdate(true);app.graph.setDirtyCanvas(true,true);
+        return node.id;
+    });
+    const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
+    const inspect=()=>page.evaluate(id=>{
+        const node=window.app.graph.getNodeById(id),c=node.resolutionMaster;
+        const root=c.workspaceSurface.root,box=root.getBoundingClientRect();const controls=Object.fromEntries([...root.querySelectorAll('[data-control],[data-handle]')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>{const b=e.getBoundingClientRect();return [e.dataset.control||e.dataset.handle,[b.x-box.x,b.y-box.y,b.width,b.height].map(v=>Math.round(v*10)/10)];}));
+        return {size:[...node.size],bounds:typeof node.getBounding==="function"?Array.from(node.getBounding()):null,workspace:c.getWorkspaceSize(),outputs:node.outputs.map(s=>s.name),
+            image:node.isInputConnected(node.inputs.findIndex(s=>s.name==="input_image")),
+            model:node.isInputConnected(node.inputs.findIndex(s=>s.name==="model")),
+            downstream:node.isOutputConnected(0),
+            controlKeys:Object.keys(controls),stableControls:Object.fromEntries(Object.entries(controls).filter(([key])=>key.startsWith("format_")||key.startsWith("formatHandle")||["formatCustomBtn","swapBtn","megapixelLockBtn","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea"].includes(key))),dims:[c.widthWidget.value,c.heightWidget.value],
+            nativeTitle:node.title,customCount:node.widgets.filter(w=>w.name==="resolution_master_ui").length};
+    },nodeId);
+    const checkMetricActions=async()=>{
+        const swap=surface.getByRole("button",{name:"Swap dimensions",exact:true});
+        const lock=surface.getByRole("button",{name:"Lock megapixels",exact:true});
+        assert.equal(await swap.count(),1);
+        assert.equal(await swap.textContent(),"⇄");
+        assert.equal(await swap.locator('[data-rm-glyph="swap"]').getAttribute("aria-hidden"),"true");
+        assert.equal(await surface.locator(".rm-format-heading [data-control=swapBtn]").count(),0);
+        const metrics=await surface.evaluate(root=>["ratio","size"].map((name,i)=>{
+            const value=root.querySelector('[data-value="'+name+'"]');
+            const button=root.querySelector('[data-control="'+(i?"megapixelLockBtn":"swapBtn")+'"]');
+            const group=value.parentElement,row=group.parentElement;
+            const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right};};
+            return {value:rect(value),button:rect(button),row:rect(row),label:rect(row.querySelector(".rm-metric-label")),
+                adjacent:value.nextElementSibling===button&&group.matches(".rm-metric-end"),
+                gap:parseFloat(getComputedStyle(group).columnGap)*group.getBoundingClientRect().width/group.offsetWidth,
+                unclipped:value.scrollWidth<=value.clientWidth+1};
+        }));
+        const [a,b]=metrics;
+        for(const m of metrics){
+            assert.ok(m.adjacent&&m.unclipped);
+            assert.ok(m.button.x-m.value.right>0&&Math.abs(m.button.x-m.value.right-m.gap)<.5,"Value and action must have a real layout gap");
+            assert.ok(m.label.right<=m.value.x+.5&&Math.abs(m.button.right-m.row.right)<.5);
+            assert.ok(Math.abs(m.button.y+m.button.h/2-m.value.y-m.value.h/2)<.5);
+        }
+        assert.ok(Math.abs(a.button.x-b.button.x)<.5&&Math.abs(a.button.w-b.button.w)<.5&&Math.abs(a.button.h-b.button.h)<.5&&a.button.y<b.button.y,"Metric actions must share the same alignment and dimensions");
+    };
+    for(const mode of [false,true]){
+        await page.evaluate(async enabled=>{
+            const app=window.app;
+            if(app.extensionManager?.setting?.set)await app.extensionManager.setting.set("Comfy.VueNodes.Enabled",enabled);
+            else await app.ui.settings.setSettingValue("Comfy.VueNodes.Enabled",enabled);
+        },mode);
+        await page.waitForFunction(enabled=>Boolean(window.LiteGraph.vueNodesMode)===enabled,mode,{timeout:30000});
+        await surface.waitFor({state:"visible",timeout:30000});
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="menuBtn"]')?.getClientRects().length,nodeId,{timeout:30000});
+        await dismissTemplates();
+        // Use the real host palette setting, not injected extension colors.
+        // Sample an empty part of the metric widget; compare with host's actual
+        // CSS/LiteGraph widget fill, and require repaint after each switch.
+        const paletteSample=()=>page.evaluate(id=>{
+            const root=window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root;
+            const field=root.querySelector(".rm-plot"),style=getComputedStyle(root),lg=window.LiteGraph;
+            const css=(...names)=>names.map(n=>style.getPropertyValue(n).trim()).find(Boolean);
+            const expected=lg.vueNodesMode?(css("--input","--component-node-widget-background","--comfy-input-bg")||lg.WIDGET_BGCOLOR):lg.WIDGET_BGCOLOR;
+            const sample=document.createElement("span");sample.style.backgroundColor=expected;root.append(sample);
+            const wanted=getComputedStyle(sample).backgroundColor;sample.remove();
+            const actual=getComputedStyle(field).backgroundColor;
+            return {actual:[actual],wanted:[wanted],match:actual===wanted};
+        },nodeId);
+        const setPalette=async palette=>{
+            await page.evaluate(async value=>{
+                const app=window.app;
+                if(app.extensionManager?.setting?.set)await app.extensionManager.setting.set("Comfy.ColorPalette",value);
+                else await app.ui.settings.setSettingValue("Comfy.ColorPalette",value);
+            },palette);
+        };
+        // Poll the sampled paint, not a fixed wait, because host theme application is asynchronous.
+        const waitPaint=async previous=>{
+            for(let attempt=0;attempt<80;attempt++){
+                const sample=await paletteSample();
+                if(sample.match&&(!previous||sample.wanted.some((v,i)=>v!==previous[i])))return sample;
+                await page.waitForTimeout(100);
+            }
+            throw Error("Native palette did not repaint the workspace: "+JSON.stringify(await paletteSample()));
+        };
+        await setPalette("dark");
+        const dark=await waitPaint();
+        await setPalette("light");
+        const light=await waitPaint(dark.wanted);
+        assert.notDeepEqual(light.actual,dark.actual);
+        await checkMetricActions();
+        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light.png"});
+        await surface.locator('[data-control="compactToggleBtn"]').click();
+        await page.waitForTimeout(300);
+        await checkMetricActions();
+        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light-other-mode.png"});
+        await surface.locator('[data-control="compactToggleBtn"]').click();
+        await page.waitForTimeout(300);
+        await setPalette("dark");
+        await waitPaint(light.wanted);
+        // Individually colored node backgrounds are still owned by the host;
+        // the extension must never paint its former outer shell over them.
+        const transparent=await surface.evaluate(root=>getComputedStyle(root).backgroundColor);
+        assert.equal(transparent,"rgba(0, 0, 0, 0)","host node background must remain visible");
+        assert.equal(await surface.locator("canvas").count(),0);
+        assert.equal(await surface.locator("div.rm-frame").count(),1);
+         assert.equal(await surface.locator(".rm-plot svg").count(),0);
+        const s=await inspect();
+        assert.deepEqual(s.outputs,["width","height","rescale_factor","batch_size","latent"]);
+        assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
+        assert.deepEqual(s.dims,[1024,768]);
+        assert.equal(s.customCount,1);
+        if(!mode){
+            assert.ok(s.controlKeys.includes("baseMPSlider")&&!s.controlKeys.includes("tab_resolution"),"New node must render Compact controls");
+            await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+            await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
+        }
+        await surface.getByRole("tab",{name:"Resolution",exact:true}).focus();
+        await surface.getByRole("tab",{name:"Resolution",exact:true}).press("Enter");
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
+        const visible=await inspect();
+        assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
+        const activate=async name=>{const button=surface.getByRole(["Resolution","Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await button.focus();await button.press("Enter");};
+        await activate("Lock megapixels");
+        await activate("Set base target 20 megapixels");
+        await activate("Aspect ratio 9:16");
+        const portrait=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+        assert.equal(portrait.targetMP,20);assert.equal(portrait.ratio,9/16);
+        await activate("Swap dimensions");
+        const landscape=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+        assert.equal(landscape.ratio,16/9);assert.equal(landscape.targetMP,20);
+        for(const tab of ["Resolution","Scaling","Automation"]){
+            await activate(tab);
+            const marker={Resolution:"baseMPSlider",Scaling:"scaleSlider",Automation:"autoDetectToggle"}[tab];
+            await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="'+key+'"]')?.getClientRects().length,{id:nodeId,key:marker});
+            await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-"+tab.toLowerCase()+".png"});
+        }
+        // Fresh, matched screenshots from the actual ComfyUI page, not the
+        // standalone renderer fixture. Both views use identical node state.
+        await activate("Resolution");
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
+        const captureState=()=>page.evaluate(id=>{
+            const n=window.app.graph.getNodeById(id),c=n.resolutionMaster;
+            return {format:c.getFormatState(),latent:c.latentTypeWidget.value,batch:c.batchSizeWidget.value,
+                scale:n.properties.rescaleValue,scaleMode:n.properties.rescaleMode,auto:n.properties.autoDetect,
+                zoom:window.app.canvas.ds.scale,position:[...n.pos],id:n.id,outputs:n.outputs.map(o=>o.name)};
+        },nodeId);
+        const prefix="host-artifacts/fresh-"+(mode?"vue":"classic");
+        await page.mouse.move(1500,1250);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const beforeCapture=await captureState();
+        await page.screenshot({path:prefix+"-expand.png",animations:"disabled"});
+        await checkMetricActions();
+        await surface.screenshot({path:prefix+"-expand-workspace.png",animations:"disabled"});
+        const full=await inspect();
+        const clickControl=async key=>surface.locator('[data-control="'+key+'"]').click();
+        await clickControl("compactToggleBtn");
+        await page.waitForFunction(({id,height})=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.getWorkspaceSize()[1]<height;},{id:nodeId,height:full.workspace[1]});
+        await page.waitForFunction(({id,height})=>{const n=window.app.graph.getNodeById(id);return n.getBounding()[3]<height;},{id:nodeId,height:full.bounds[3]});
+        const compact=await inspect();
+        assert.ok(compact.bounds[3]<full.bounds[3],"rendered bounds must shrink");
+        assert.ok(compact.workspace[1]<full.workspace[1]);
+        assert.ok(compact.size[1]<full.size[1],"native node height must shrink");
+        assert.ok(compact.image&&compact.model&&compact.downstream);
+        assert.deepEqual(compact.dims,full.dims);
+        assert.deepEqual(compact.stableControls,full.stableControls,"Upper workspace controls must not move across views");
+        assert.ok(!full.controlKeys.includes("latValueArea")&&!compact.controlKeys.includes("latValueArea")&&!compact.controlKeys.includes("baseMP_20"));
+        await page.mouse.move(1500,1250);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const afterCapture=await captureState();
+        assert.deepEqual(afterCapture,beforeCapture,"Screenshot pair must preserve identical settings and graph position");
+        await page.screenshot({path:prefix+"-compact.png",animations:"disabled"});
+        await checkMetricActions();
+        await surface.screenshot({path:prefix+"-compact-workspace.png",animations:"disabled"});
+        await writeFile(prefix+"-evidence.json",JSON.stringify({
+            capturedAt:new Date().toISOString(),url:page.url(),browser:browser.version(),
+            commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,renderer:mode?"Vue":"Classic",
+            viewport:page.viewportSize(),devicePixelRatio:dpr,before:beforeCapture,after:afterCapture,
+            expandedGeometry:full,compactGeometry:compact
+        },null,2));
+        console.log("Matched real Playwright screenshots",prefix,JSON.stringify(beforeCapture));
+        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact.png"});
+        await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact-graph.png"});
+        await clickControl("format_4:3");
+        const pointerRatio=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio,nodeId);
+        assert.equal(pointerRatio,4/3);
+        await clickControl("swapBtn");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio,nodeId),3/4);
+        // A stateful decorative glyph must never replace its owning button.
+        const lock=surface.getByRole("button",{name:"Lock megapixels",exact:true});
+        const lockElement=await lock.elementHandle();
+        const initialPressed=await lock.getAttribute("aria-pressed");
+        assert.ok(["true","false"].includes(initialPressed));
+        await lock.focus();await lock.press("Space");
+        const changed=initialPressed==="true"?"false":"true";
+        // The controller changes synchronously, but workspace rendering is scheduled.
+        // Verify both the actual model and its eventual DOM representation.
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().locked,nodeId),changed==="true","Space must toggle the real MP lock");
+        await page.waitForFunction(({id,pressed})=>{
+            const button=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="megapixelLockBtn"]');
+            return button?.getAttribute("aria-pressed")===pressed && !!button.querySelector('[data-rm-glyph="'+(pressed==="true"?"lock":"unlock")+'"]');
+        },{id:nodeId,pressed:changed});
+        assert.equal(await lock.getAttribute("aria-pressed"),changed);
+        assert.equal(await lock.locator('[data-rm-glyph="'+(changed==="true"?"lock":"unlock")+'"]').count(),1);
+        assert.ok(await lockElement.evaluate(el=>el.isConnected&&el===el.ownerDocument.activeElement));
+        await lock.press("Enter");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().locked,nodeId),initialPressed==="true","Enter must restore the real MP lock");
+        await page.waitForFunction(({id,pressed})=>{
+            const button=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="megapixelLockBtn"]');
+            return button?.getAttribute("aria-pressed")===pressed && !!button.querySelector('[data-rm-glyph="'+(pressed==="true"?"lock":"unlock")+'"]');
+        },{id:nodeId,pressed:initialPressed});
+        assert.equal(await lock.getAttribute("aria-pressed"),initialPressed);
+        assert.equal(await lock.locator('[data-rm-glyph="'+(initialPressed==="true"?"lock":"unlock")+'"]').count(),1);
+        assert.ok(await lockElement.evaluate(el=>el.isConnected&&el===el.ownerDocument.activeElement));
+        await lockElement.dispose();
+        await clickControl("megapixelLockBtn");
+        await clickControl("megapixelLockBtn");
+        await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
+        const min=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+        assert.equal(min.targetMP,.1);
+        await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("End");
+        await activate("Expand workspace");
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_automation"]')?.getClientRects().length,nodeId);
+        const expanded=await inspect();
+        assert.ok(expanded.workspace[1]>compact.workspace[1]);
+        assert.ok(expanded.image&&expanded.model&&expanded.downstream);
+        assert.equal(await surface.getByRole("tab",{name:"Resolution",exact:true}).getAttribute("aria-selected"),"true");
+        await page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            c.node.properties.megapixelLock=false;c.setDimensions(1024,768);c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
+        },nodeId);
+        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-workspace.png"});
+        await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-graph.png"});
+        for(const zoom of [.5,1,2,4]){
+            await page.evaluate(({id,zoom})=>{const app=window.app,n=app.graph.getNodeById(id);app.canvas.ds.scale=zoom;app.canvas.ds.offset=[-n.pos[0]+50/zoom,-n.pos[1]+80/zoom];app.graph.setDirtyCanvas(true,true);},{id:nodeId,zoom});
+            await page.waitForTimeout(400);
+            const actual=await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth);
+            assert.ok(Math.abs(actual-zoom)<.06,"Graph zoom must actually transform the DOM: "+actual+" vs "+zoom);
+            const glyphs=await surface.evaluate(root=>[...root.querySelectorAll(".rm-icon[data-rm-glyph]")].filter(el=>el.getClientRects().length).map(el=>{
+                const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
+                return {role:el.dataset.rmGlyph,w:rect.width,h:rect.height,color:style.color,parentColor:getComputedStyle(el.parentElement).color,mask:style.maskImage};
+            }));
+            assert.ok(glyphs.length>=8,"Visible workspace glyphs must be measured");
+            for(const glyph of glyphs){
+                assert.ok(Math.abs(glyph.w-15*actual)<1&&Math.abs(glyph.h-15*actual)<1,"Glyph slot must scale with the real host: "+JSON.stringify(glyph));
+                assert.equal(glyph.mask,"none");
+                assert.equal(glyph.color,glyph.parentColor,"Glyph must inherit its owning foreground");
+            }
+            const prefix="host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100);
+            await page.screenshot({path:prefix+".png"});
+            // Actual host reference under the same graph zoom, not a synthetic
+            // render or a pixel-equality assertion across different font sizes.
+            const label=surface.locator(".rm-metric-label").first();
+            const labelBounds=()=>label.evaluate(el=>{
+                const range=document.createRange();range.selectNodeContents(el);
+                const r=range.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};
+            });
+            const originalLabel=await labelBounds();
+            // Pan instead of clipping the actual text at 400% graph zoom.
+            await page.evaluate(({x,y,zoom})=>{
+                const app=window.app,offset=app.canvas.ds.offset;
+                app.canvas.ds.offset=[offset[0]+(200-x)/zoom,offset[1]+(250-y)/zoom];
+                app.graph.setDirtyCanvas(true,true);
+            },{x:originalLabel.x,y:originalLabel.y,zoom});
+            await page.waitForFunction(id=>{
+                const root=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root;
+                const el=root?.querySelector(".rm-metric-label");if(!el)return false;
+                const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();
+                return Math.abs(b.x-200)<3&&Math.abs(b.y-250)<3;
+            },nodeId);
+            const viewport=page.viewportSize(),b=await labelBounds();
+            const clipped={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
+            assert.ok(clipped.x>=0&&clipped.y>=0&&clipped.x+clipped.width<=viewport.width&&clipped.y+clipped.height<=viewport.height,"full label must be visible at zoom "+zoom);
+            assert.ok(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth)-zoom)<.06);
+            const textProbe=await captureTextProbe({page,label,clip:clipped,zoom,prefix,dpr,includeScaled:mode&&zoom===4});
+            let ownedHeightProbe=null;
+            const cropText=async loc=>{
+                const b=await loc.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
+                const crop={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
+                assert.ok(crop.x>=0&&crop.y>=0&&crop.x+crop.width<=viewport.width&&crop.y+crop.height<=viewport.height,"full reference label crop must fit viewport");
+                return crop;
+            };
+            if(mode&&zoom===4){
+                await isolateHostCompositing({page,label,clip:clipped,zoom,prefix,dpr,baseline:textProbe});
+                const heightLabel=surface.locator(".rm-metric-label").filter({hasText:/^Height$/}).first();
+                ownedHeightProbe=await captureTextProbe({page,label:heightLabel,clip:await cropText(heightLabel),zoom,prefix:prefix+"-owned-height",dpr,includeScaled:true});
+            }
+            const reference=await page.evaluate(zoom=>{
+                const app=window.app,n=app.graph.nodes.find(n=>n.type==="EmptyLatentImage");
+                if(!n)throw Error("Missing built-in reference node");
+                app.canvas.ds.offset=[-n.pos[0]+150/zoom,-n.pos[1]+220/zoom];
+                app.graph.setDirtyCanvas(true,true);
+                return {id:n.id,type:n.type,zoom:app.canvas.ds.scale,position:[...n.pos],size:[...n.size]};
+            },zoom);
+            await page.waitForTimeout(400);
+            assert.equal(reference.zoom,zoom);
+            await page.screenshot({path:prefix+"-native-reference.png",clip:{x:140,y:Math.max(0,220-35*zoom),width:Math.min(1200,Math.ceil(reference.size[0]*zoom)+20),height:Math.min(1000,Math.ceil(reference.size[1]*zoom)+35*zoom)}});
+            let nativeTextProbe=null;
+            if(mode&&zoom===4){
+                // Pinned upstream WidgetLayoutFieldLabel.vue provides this
+                // semantic part. Compare its actual text to its own matched
+                // direct reference rather than assuming equal font contrast.
+                // Width is linked in this graph, so its label is a port, not
+                // a native numeric widget. Height remains an actual widget.
+                const nativeLabel=page.locator('[data-node-id="'+reference.id+'"] [data-part="widget-label"]').filter({hasText:/^\s*height\s*$/i}).first();
+                await nativeLabel.waitFor({state:"visible"});
+                nativeTextProbe=await captureTextProbe({page,label:nativeLabel,clip:await cropText(nativeLabel),zoom,prefix:prefix+"-native-height",dpr,includeScaled:true});
+            }
+            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe,ownedHeightProbe,nativeTextProbe},null,2));
+        }
+        await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
+        await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
+        console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
+    }
+    // Real workflow serialization/configuration, including independent format intent.
+    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.properties.megapixelLock=true;c.setBaseTargetMP(2);c.selectFormatRatio(13/19);c.setFocusMode(true);},nodeId);
+    const saved=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+    nodeId=await page.evaluate(id=>{
+        const app=window.app;
+        const json=JSON.parse(JSON.stringify(app.graph.serialize()));
+        app.graph.configure(json);
+        const node=app.graph.getNodeById(id);
+        if(!node?.resolutionMaster?.workspaceSurface)throw new Error("Workspace lost after workflow reload");
+        return node.id;
+    },nodeId);
+    await surface.waitFor({state:"visible",timeout:30000});
+    const restored=await inspect();
+    assert.ok(restored.image&&restored.model&&restored.downstream);
+    assert.deepEqual(restored.dims,[saved.width,saved.height]);
+    const intent=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+    assert.deepEqual(intent,saved);
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
+    await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
+    assert.equal(restored.customCount,1);
+    // Real user history commands. Establish a normal expanded state, toggle
+    // using the public action, then use ComfyUI's own keyboard commands.
+    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.withWorkspaceChange(()=>{c.node.title="Resolution Master — history baseline";});},nodeId);
+    await surface.getByRole("button",{name:"Compact workspace",exact:true}).press("Enter");
+    await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.isCompactWorkspace(),nodeId);
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c&&!c.isCompactWorkspace();},nodeId,{timeout:15000});
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Control+y");
+    await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.isCompactWorkspace(),nodeId,{timeout:15000});
+    await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
+    assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).title,nodeId),"Resolution Master — history baseline");
+    console.log("Compact regression: native undo/redo passed.");
+    // Two independent native nodes; a linked widget parameter must expose
+    // the native controls without losing the compact preference.
+    const secondId=await page.evaluate(id=>{
+        const app=window.app,source=app.graph.getNodeById(id),second=window.LiteGraph.createNode("ResolutionMaster");
+        second.pos=[1050,550];app.graph.add(second);
+        second.resolutionMaster.setFocusMode(true);
+        if(second.inputs.findIndex(s=>s.name==="width")<0)second.addInput("width","INT",{widget:{name:"width"}});
+        const slot=second.inputs.findIndex(s=>s.name==="width");
+        source.connect(0,second,slot);
+        return second.id;
+    },nodeId);
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.hasLinkedParameter()&&c.workspaceSurface.widget.hidden;},secondId);
+    await page.screenshot({path:"host-artifacts/nmr-linked-native-fallback.png",animations:"disabled"});
+    await page.evaluate(id=>{const n=window.app.graph.getNodeById(id);n.disconnectInput(n.inputs.findIndex(s=>s.name==="width"));},secondId);
+    await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.isCompactWorkspace()&&!c.workspaceSurface.widget.hidden;},secondId);
+    assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.isCompactWorkspace(),nodeId),false);
+    // Actual host: two node-owned preset dialogs must not share form or selection state.
+    const isolation=await page.evaluate(({id,secondId})=>{
+        const a=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+        const b=window.app.graph.getNodeById(secondId).resolutionMaster.presetManagerDialog;
+        const category="NMR | isolated",name='<img src=x onerror=alert(1)> | portrait';
+        const beforeA=a.manager.exportToJSON(),beforeB=b.manager.exportToJSON();
+        try {
+            a.manager.addPreset(category,name,768,1024);b.manager.addPreset(category,name,768,1024);
+            for(const p of [a,b]){p.show();p.currentView="add";p.selectedCategory=category;p.renderDialog();}
+            const fields=(p,key)=>p.container.querySelector("#"+key);
+            const fill=(p,key,value)=>{const el=fields(p,key);el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));};
+            fill(b,"quick-name-input","Second only");fill(b,"quick-width-input","640");fill(b,"quick-height-input","896");
+            const states=[fields(a,"quick-add-button").disabled,fields(b,"quick-add-button").disabled];
+            const warnings=[a.container.querySelectorAll('[data-rm-glyph="warning"]').length,b.container.querySelectorAll('[data-rm-glyph="warning"]').length];
+            const literal=[a,b].every(p=>[...p.container.querySelectorAll(".resolution-master-aspect-ratio-preset-item-name")].some(el=>el.textContent===name&&!el.querySelector("img")));
+            fields(b,"quick-add-button").click();
+            const independent=!a.manager.presetExists(category,"Second only")&&b.manager.presetExists(category,"Second only");
+            for(const p of [a,b]){p.currentView="list";p.renderDialog();}
+            const key=JSON.stringify([category,name]);
+            const checkbox=[...b.container.querySelectorAll("[data-preset-key]")].find(el=>el.dataset.presetKey===key);
+            checkbox.click();
+            const selection=b.selectedPresetsForDeletion.has(key)&&a.selectedPresetsForDeletion.size===0&&
+                fields(a,"delete-selected-btn").disabled&&!fields(b,"delete-selected-btn").disabled;
+            return {states,warnings,literal,independent,selection};
+        } finally {
+            a.hide();b.hide();a.manager.importFromJSON(beforeA,false);b.manager.importFromJSON(beforeB,false);
+        }
+    },{id:nodeId,secondId});
+    assert.deepEqual(isolation.states,[true,false]);
+    assert.deepEqual(isolation.warnings,[3,0]);
+    assert.ok(isolation.literal&&isolation.independent&&isolation.selection,JSON.stringify(isolation));
+    // Real dialog, actual DOM event handlers and model assertions. Synthetic
+    // DragEvents give deterministic placement; do not describe as OS pointer drag.
+    const presetInteractions=await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog,m=p.manager;
+        const backup=m.exportToJSON(),selected={category:c.node.properties.selectedCategory,preset:c.node.properties.selectedPreset};
+        const A="NMR drag A",B="NMR drag B";
+        const row=(category,name)=>[...p.container.querySelectorAll("[data-preset-name]")].find(el=>el.dataset.category===category&&el.dataset.presetName===name);
+        const drag=(source,target,after=false)=>{
+            if(!source||!target)throw Error("missing preset drag target");
+            const dataTransfer=new DataTransfer();
+            const rect=target.getBoundingClientRect(),clientY=after?rect.bottom-1:rect.top+1;
+            source.dispatchEvent(new DragEvent("dragstart",{bubbles:true,cancelable:true,dataTransfer}));
+            const over=new DragEvent("dragover",{bubbles:true,cancelable:true,dataTransfer,clientY});
+            target.dispatchEvent(over);
+            if(!over.defaultPrevented)throw Error("target did not accept drag");
+            const indicator=[...target.classList].some(x=>x.startsWith("resolution-master-drag-drop-indicator"));
+            target.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer,clientY}));
+            source.dispatchEvent(new DragEvent("dragend",{bubbles:true,cancelable:true,dataTransfer}));
+            return indicator;
+        };
+        const clone=(category,name)=>row(category,name).querySelector(".resolution-master-preset-list-clone-handle");
+        try{
+            if(m.categoryExists(A)||m.categoryExists(B))throw Error("fixture categories exist");
+            m.addPreset(A,"First",768,1024);m.addPreset(A,"Second",1024,768);m.addPreset(A,"Third",896,896);
+            m.addPreset(B,"First",512,512);
+            p.show();
+            const reorderIndicator=drag(row(A,"First"),row(A,"Second"),true);
+            const reorder=Object.keys(m.getCustomPresets()[A]).join(",")==="Second,First,Third";
+            const cloneIndicator=drag(clone(A,"First"),row(A,"First"),true);
+            const selfClone=Object.keys(m.getCustomPresets()[A]).join(",")==="Second,First,First (1),Third";
+            const crossIndicator=drag(clone(A,"First"),row(B,"First"),false);
+            const crossClone=m.presetExists(B,"First (1)")&&m.getCustomPresets()[B]["First (1)"].width===768;
+            const collisionBefore=m.exportToJSON();
+            const collisionIndicator=drag(row(A,"First"),row(B,"First"),false);
+            const collision=m.exportToJSON()===collisionBefore;
+            const moveIndicator=drag(row(A,"Third"),row(B,"First"),true);
+            const move=!m.presetExists(A,"Third")&&m.presetExists(B,"Third");
+            const cat=p.container.querySelector('[data-category-name="'+B+'"] .resolution-master-preset-list-category-header');
+            drag(cat,p.container.querySelector(".resolution-master-preset-list-stats"));
+            const categoryOrder=Object.keys(m.getCustomPresets())[0]===B;
+            // Hide/unhide a real built-in via its existing action, without changing fixture data.
+            const builtIn=Object.keys(m.rm.presetCategories)[0];
+            p.currentView="add";p.selectedCategory=builtIn;p.renderDialog();
+            const toggle=p.container.querySelector(".resolution-master-aspect-ratio-preset-action-btn.hide");
+            if(!toggle)throw Error("missing built-in hide action");
+            const name=toggle.parentElement.querySelector(".resolution-master-aspect-ratio-preset-item-name").textContent;
+            toggle.click();
+            const hidden=m.isBuiltInPresetHidden(builtIn,name);
+            const unhide=[...p.container.querySelectorAll(".resolution-master-aspect-ratio-preset-action-btn.unhide")].find(el=>el.parentElement.querySelector(".resolution-master-aspect-ratio-preset-item-name").textContent===name);
+            if(!unhide)throw Error("missing unhide action");
+            unhide.click();
+            const visible=!m.isBuiltInPresetHidden(builtIn,name);
+            p.hide();p.show();
+            const reopen=!p.listRenderer.presetDrag&&p.selectedPresetsForDeletion.size===0&&!!row(B,"Third");
+            return {reorderIndicator,reorder,cloneIndicator,selfClone,crossIndicator,crossClone,collisionIndicator,collision,moveIndicator,move,categoryOrder,hidden,visible,reopen};
+        } finally{
+            p.hide();m.importFromJSON(backup,false);
+            c.node.properties.selectedCategory=selected.category;c.node.properties.selectedPreset=selected.preset;c.requestCanvasUpdate(true);
+        }
+    },nodeId);
+    assert.ok(Object.values(presetInteractions).every(Boolean),JSON.stringify(presetInteractions));
+    await writeFile("host-artifacts/preset-interactions.json",JSON.stringify({dpr,method:"real host DOM synthetic DragEvents",results:presetInteractions},null,2));
+    // Browser-driven native HTML drag gesture, not dispatchEvent. Use a
+    // separate disposable fixture and retain the prior collision tests.
+    const pointerBackup=await page.evaluate(id=>{
+        const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+        const backup=p.manager.exportToJSON();
+        if(p.manager.categoryExists("NMR pointer"))throw Error("pointer fixture already exists");
+        p.manager.addPreset("NMR pointer","First",640,480);
+        p.manager.addPreset("NMR pointer","Second",800,600);
+        p.show();return backup;
+    },nodeId);
+    const pointerManager=page.locator(".resolution-master-preset-manager-dialog");
+    const pointerRow=name=>pointerManager.locator('[data-category="NMR pointer"][data-preset-name="'+name+'"]');
+    const pointerOrder=()=>page.evaluate(id=>Object.keys(window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.getCustomPresets()["NMR pointer"]),nodeId);
+    try{
+        const target=pointerRow("Second");
+        const box=await target.boundingBox();
+        await pointerRow("First").dragTo(target,{targetPosition:{x:Math.floor(box.width/2),y:Math.floor(box.height-3)}});
+        assert.deepEqual(await pointerOrder(),["Second","First"]);
+        const source=pointerRow("First"),clone=source.locator(".resolution-master-preset-list-clone-handle");
+        const firstBox=await source.boundingBox();
+        await clone.dragTo(source,{targetPosition:{x:Math.floor(firstBox.width/2),y:Math.floor(firstBox.height-3)}});
+        assert.deepEqual(await pointerOrder(),["Second","First","First (1)"]);
+        // Cancel an active drag and reopen; no stale record or selection.
+        const first=await pointerRow("First").boundingBox();
+        await page.mouse.move(first.x+first.width/2,first.y+first.height/2);
+        await page.mouse.down();
+        await page.mouse.move(first.x+first.width/2+12,first.y+first.height/2,{steps:4});
+        await page.keyboard.press("Escape");await page.mouse.up();
+        assert.deepEqual(await pointerOrder(),["Second","First","First (1)"]);
+        await page.evaluate(id=>{
+            const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+            p.hide();p.show();if(p.listRenderer.presetDrag||p.selectedPresetsForDeletion.size)throw Error("stale reopened drag state");
+        },nodeId);
+        assert.deepEqual(await pointerOrder(),["Second","First","First (1)"]);
+        await writeFile("host-artifacts/preset-pointer-interactions.json",JSON.stringify({dpr,method:"Playwright dragTo and mouse/keyboard cancellation",reorder:true,clone:true,cancel:true,reopen:true},null,2));
+    }finally{
+        await page.evaluate(({id,backup})=>{
+            const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+            p.hide();if(!p.manager.importFromJSON(backup,false))throw Error("pointer fixture restore failed");
+        },{id:nodeId,backup:pointerBackup});
+    }
+    // Real recovery route, including export of the exact damaged bytes and
+    // user-confirmed repair. A failed load is not an empty writable document.
+    const damaged='{"Legacy":{"Good":{"width":640,"height":480},"Bad":{"width":0,"height":480}}}';
+    const recoveryBackup=await page.evaluate(({id,damaged})=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog;
+        const backup=c.node.properties.customPresetsJSON;
+        c.node.properties.customPresetsJSON=damaged;p.manager.loadCustomPresets();p.show();
+        return backup;
+    },{id:nodeId,damaged});
+    const recoveryDialog=page.locator(".resolution-master-preset-manager-dialog");
+    const repairEditor=page.locator(".resolution-master-json-editor-dialog");
+    const recoveryState=()=>page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,m=c.presetManagerDialog.manager;
+        return {raw:c.node.properties.customPresetsJSON,exported:m.exportToJSON(),recovery:m.needsRecovery};
+    },nodeId);
+    try{
+        await recoveryDialog.getByRole("alert").waitFor({state:"visible"});
+        assert.equal(await recoveryDialog.locator("#add-preset-btn").count(),0);
+        assert.equal(await recoveryDialog.locator("#delete-selected-btn").count(),0);
+        assert.deepEqual(await recoveryState(),{raw:damaged,exported:damaged,recovery:true});
+        await page.screenshot({path:"host-artifacts/preset-recovery.png"});
+        const downloadPromise=page.waitForEvent("download");
+        await recoveryDialog.locator("#export-btn").click();
+        const download=await downloadPromise;
+        assert.equal(await readFile(await download.path(),"utf8"),damaged);
+        await recoveryDialog.locator("#edit-json-btn").click();
+        await repairEditor.waitFor({state:"visible"});
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
+        const repaired={Legacy:{Good:{width:640,height:480}}};
+        await page.evaluate(({id,repaired})=>{
+            const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
+            if(e.get().Legacy.Good.width!==640||e.get().Legacy.Bad.width!==0)throw Error("original data missing from recovery editor");
+            e.setMode("tree");e.set(repaired);
+        },{id:nodeId,repaired});
+        const answer=async accept=>{
+            const confirmation=page.waitForEvent("dialog").then(async dialog=>{
+                assert.match(dialog.message(),/Replace the damaged preset document/);
+                if(accept)await dialog.accept();else await dialog.dismiss();
+            });
+            await repairEditor.locator("#json-editor-apply-btn").click();await confirmation;
+        };
+        await answer(false);
+        assert.deepEqual(await recoveryState(),{raw:damaged,exported:damaged,recovery:true});
+        await answer(true);
+        await repairEditor.waitFor({state:"hidden"});
+        const state=await recoveryState();
+        assert.equal(state.recovery,false);
+        assert.deepEqual(JSON.parse(state.raw),{customPresets:repaired,hiddenBuiltInPresets:{}});
+        assert.deepEqual(JSON.parse(state.exported),JSON.parse(state.raw));
+        await recoveryDialog.locator("#add-preset-btn").waitFor({state:"visible"});
+        await writeFile("host-artifacts/preset-recovery.json",JSON.stringify({dpr,rawExport:true,readOnly:true,declinedRepairPreserved:true,explicitRepair:true},null,2));
+    }finally{
+        await page.evaluate(({id,backup})=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog;
+            document.querySelector(".resolution-master-json-editor-close-btn")?.click();
+            p.hide();c.node.properties.customPresetsJSON=backup;p.manager.loadCustomPresets();c.requestCanvasUpdate(true);
+        },{id:nodeId,backup:recoveryBackup});
+    }
+        await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
+    // Toggle while detection is enabled, without restarting it as a side effect.
+    await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        c.handleToggleClick("autoDetectToggle");const timer=c.dimensionCheckInterval;
+        if(!timer)throw Error("auto detection did not start");
+        c.setFocusMode(true);if(c.dimensionCheckInterval!==timer)throw Error("compact restarted detection");
+        c.setFocusMode(false);if(c.dimensionCheckInterval!==timer)throw Error("expand restarted detection");
+        c.handleToggleClick("autoDetectToggle");
+    },nodeId);
+    console.log("Compact regression: native rendered bounds, pointer actions, independent nodes, linked widget fallback and active auto detection passed.");
+    // Real subgraph conversion uses the host's own public graph/canvas API.
+    // Use a separate unconnected node so the primary regression graph stays intact.
+    const nested=await page.evaluate(()=>{
+        const app=window.app,graph=app.graph;
+        const n=window.LiteGraph.createNode("ResolutionMaster");n.pos=[300,100];graph.add(n);
+        n.resolutionMaster.setBaseTargetMP(2);
+        n.resolutionMaster.setFocusMode(true);
+        const result=graph.convertToSubgraph(new Set([n]));
+        const inner=result.subgraph.nodes.find(x=>x.type==="ResolutionMaster");
+        if(!inner)throw Error("Resolution Master missing inside subgraph");
+        app.canvas.openSubgraph(result.subgraph,result.node);
+        return {id:inner.id,hostId:result.node.id};
+    });
+    await page.waitForFunction(id=>{
+        const c=window.app.canvas.graph?.getNodeById(id)?.resolutionMaster;
+        return c?.isCompactWorkspace()&&c.isCompactWorkspace();
+    },nested.id);
+    assert.equal(await page.evaluate(id=>window.app.canvas.graph.getNodeById(id).resolutionMaster.getFormatState().targetMP,nested.id),2);
+    const nestedSurface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
+    await nestedSurface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
+    await page.waitForFunction(id=>!!window.app.canvas.graph?.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nested.id);
+    console.log("Compact regression: native subgraph conversion, persistence and expansion passed.");
+    await page.evaluate(()=>window.app.canvas.graph.remove(window.app.canvas.graph.nodes.find(x=>x.type==="ResolutionMaster")));
+    await nestedSurface.waitFor({state:"hidden",timeout:30000});
+    await page.evaluate(id=>{
+        const n=window.app.graph.getNodeById(id);
+        window.app.graph.remove(n);
+    },nodeId);
+    await surface.waitFor({state:"hidden",timeout:30000});
+    assert.deepEqual(errors.filter(x=>/resolution_master|reference_workspace|reference_accessibility|workspace_widget|Resolution Master/i.test(x)),[]);
+    console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
+} finally {await browser.close();}

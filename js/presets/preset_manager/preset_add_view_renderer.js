@@ -1,7 +1,8 @@
+import { isPresetKey, parsePresetDimension } from "../custom_presets_manager.js";
 // preset_add_view_renderer.js - Renders the add/edit preset view
 
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
-import { getIconHtml } from "../../utils/icon_utils.js";
+import { glyphMarkup, setGlyphLabel } from "../../utils/semantic_glyphs.js";
 import { aspectRatioString } from "../../canvas/aspect_ratio_math.js";
 
 /**
@@ -35,7 +36,7 @@ export class PresetAddViewRenderer {
             const validationMsg = document.createElement('div');
             validationMsg.id = 'validation-msg';
             validationMsg.style.cssText = `
-                color: #f55;
+                color: var(--destructive, var(--error-text, #f55));
                 font-size: 12px;
                 margin-top: 4px;
                 margin-bottom: 8px;
@@ -105,7 +106,8 @@ export class PresetAddViewRenderer {
     createRenameCategoryButton() {
         const renameCategoryBtn = document.createElement('button');
         renameCategoryBtn.className = 'resolution-master-preset-add-rename-category-btn';
-        renameCategoryBtn.innerHTML = getIconHtml(this.parentDialog.editIcon, '✏️');
+        renameCategoryBtn.innerHTML = glyphMarkup("edit");
+        renameCategoryBtn.setAttribute("aria-label","Rename category");
         // Tooltip handled by tooltip_manager
 
         renameCategoryBtn.addEventListener('click', () => {
@@ -121,9 +123,9 @@ export class PresetAddViewRenderer {
      */
     renderQuickAddForm(container) {
         const isEditMode = this.parentDialog.editingPresetData !== null;
-        const sectionBorderColor = isEditMode ? 'rgba(80, 255, 80, 0.5)' : 'rgba(90, 170, 255, 0.3)';
-        const sectionBgColor = isEditMode ? 'rgba(80, 255, 80, 0.1)' : 'rgba(90, 170, 255, 0.1)';
-        const titleColor = isEditMode ? '#5f5' : '#5af';
+        const sectionBorderColor = isEditMode ? 'color-mix(in srgb, var(--success, var(--input-text, #ddd)) 50%, transparent)' : 'color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 30%, transparent)';
+        const sectionBgColor = isEditMode ? 'color-mix(in srgb, var(--success, var(--input-text, #ddd)) 10%, transparent)' : 'color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 10%, transparent)';
+        const titleColor = isEditMode ? 'var(--success, var(--input-text, #ddd))' : 'var(--foreground, var(--input-text, #ddd))';
         
         const quickAddSection = document.createElement('div');
         quickAddSection.style.cssText = `
@@ -169,6 +171,7 @@ export class PresetAddViewRenderer {
         // Button container for + and X buttons
         const buttonContainer = this.createButtonContainer();
         quickAddForm.appendChild(buttonContainer);
+        this.setupFormValidation(quickAddForm);
 
         return quickAddForm;
     }
@@ -183,7 +186,7 @@ export class PresetAddViewRenderer {
         
         const nameLabel = document.createElement('label');
         nameLabel.textContent = 'Name';
-        nameLabel.style.cssText = 'color: #ccc; font-size: 11px; font-weight: bold;';
+        nameLabel.style.cssText = 'color: var(--foreground, var(--input-text, #ddd)); font-size: 11px; font-weight: bold;';
         
         const nameInput = document.createElement('input');
         nameInput.id = 'quick-name-input';
@@ -192,10 +195,10 @@ export class PresetAddViewRenderer {
         nameInput.value = this.parentDialog.editingPresetData ? this.parentDialog.editingPresetData.name : '';
         nameInput.style.cssText = `
             padding: 6px;
-            border: 1px solid #555;
+            border: 1px solid var(--border, var(--border-color, #666));
             border-radius: 4px;
-            background: #333;
-            color: #fff;
+            background: var(--input, var(--comfy-input-bg, #222));
+            color: var(--foreground, var(--input-text, #ddd));
             font-size: 13px;
             outline: none;
         `;
@@ -203,7 +206,7 @@ export class PresetAddViewRenderer {
         const nameErrorMsg = document.createElement('div');
         nameErrorMsg.id = 'name-error-msg';
         nameErrorMsg.style.cssText = `
-            color: #f55;
+            color: var(--destructive, var(--error-text, #f55));
             font-size: 11px;
             margin-top: 2px;
             min-height: 14px;
@@ -246,7 +249,7 @@ export class PresetAddViewRenderer {
         
         const labelEl = document.createElement('label');
         labelEl.textContent = label;
-        labelEl.style.cssText = 'color: #ccc; font-size: 11px; font-weight: bold;';
+        labelEl.style.cssText = 'color: var(--foreground, var(--input-text, #ddd)); font-size: 11px; font-weight: bold;';
         
         const input = document.createElement('input');
         input.id = inputId;
@@ -257,10 +260,10 @@ export class PresetAddViewRenderer {
         input.value = value;
         input.style.cssText = `
             padding: 6px;
-            border: 1px solid #555;
+            border: 1px solid var(--border, var(--border-color, #666));
             border-radius: 4px;
-            background: #333;
-            color: #fff;
+            background: var(--input, var(--comfy-input-bg, #222));
+            color: var(--foreground, var(--input-text, #ddd));
             font-size: 13px;
             outline: none;
         `;
@@ -268,7 +271,7 @@ export class PresetAddViewRenderer {
         const errorMsg = document.createElement('div');
         errorMsg.id = errorId;
         errorMsg.style.cssText = `
-            color: #f55;
+            color: var(--destructive, var(--error-text, #f55));
             font-size: 11px;
             margin-top: 2px;
             min-height: 14px;
@@ -291,7 +294,7 @@ export class PresetAddViewRenderer {
             margin-top: 6px;
             padding: 8px;
             background: rgba(0, 0, 0, 0.2);
-            border: 1px solid #444;
+            border: 1px solid var(--border, var(--border-color, #666));
             border-radius: 4px;
             display: flex;
             flex-direction: column;
@@ -301,7 +304,7 @@ export class PresetAddViewRenderer {
 
         const previewLabel = document.createElement('div');
         previewLabel.textContent = 'Preview:';
-        const labelColor = this.parentDialog.editingPresetData ? '#5f5' : '#5af';
+        const labelColor = this.parentDialog.editingPresetData ? 'var(--success, var(--input-text, #ddd))' : 'var(--foreground, var(--input-text, #ddd))';
         previewLabel.style.cssText = `color: ${labelColor}; font-size: 11px; font-weight: bold;`;
 
         const previewCanvas = document.createElement('div');
@@ -318,8 +321,8 @@ export class PresetAddViewRenderer {
         const previewShape = document.createElement('div');
         previewShape.id = 'preview-shape';
         previewShape.style.cssText = `
-            border: 2px solid #5af;
-            background: rgba(90, 170, 255, 0.1);
+            border: 2px solid var(--foreground, var(--input-text, #ddd));
+            background: color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 10%, transparent);
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -330,7 +333,7 @@ export class PresetAddViewRenderer {
         const previewText = document.createElement('div');
         previewText.id = 'preview-text';
         previewText.style.cssText = `
-            color: #5af;
+            color: var(--foreground, var(--input-text, #ddd));
             font-size: 11px;
             font-weight: bold;
             text-align: center;
@@ -342,29 +345,26 @@ export class PresetAddViewRenderer {
         previewContainer.appendChild(previewLabel);
         previewContainer.appendChild(previewCanvas);
 
-        // Set up event listeners after adding to DOM
-        setTimeout(() => this.setupFormValidation(), 0);
-
         return previewContainer;
     }
 
     /**
      * Sets up form validation and preview updates
      */
-    setupFormValidation() {
-        const nameInput = document.getElementById('quick-name-input');
-        const widthInput = document.getElementById('quick-width-input');
-        const heightInput = document.getElementById('quick-height-input');
+    setupFormValidation(form) {
+        const nameInput = form.querySelector('#quick-name-input');
+        const widthInput = form.querySelector('#quick-width-input');
+        const heightInput = form.querySelector('#quick-height-input');
         
         if (!nameInput || !widthInput || !heightInput) return;
 
         // Function to update preview shape
         const updatePreviewShape = () => {
-            const width = parseInt(widthInput.value) || 0;
-            const height = parseInt(heightInput.value) || 0;
-            const previewShape = document.getElementById('preview-shape');
-            const previewText = document.getElementById('preview-text');
-            const previewCanvas = document.getElementById('preview-canvas');
+            const width = parsePresetDimension(widthInput.value) || 0;
+            const height = parsePresetDimension(heightInput.value) || 0;
+            const previewShape = form.querySelector('#preview-shape');
+            const previewText = form.querySelector('#preview-text');
+            const previewCanvas = form.querySelector('#preview-canvas');
             
             if (!previewShape || !previewText) return;
             
@@ -380,9 +380,9 @@ export class PresetAddViewRenderer {
                 previewShape.style.height = `${scaledHeight}px`;
                 
                 const isEditMode = this.parentDialog.editingPresetData !== null;
-                const borderColor = isEditMode ? '#5f5' : '#5af';
-                const bgColor = isEditMode ? 'rgba(80, 255, 80, 0.1)' : 'rgba(90, 170, 255, 0.1)';
-                const textColor = isEditMode ? '#5f5' : '#5af';
+                const borderColor = isEditMode ? 'var(--success, var(--input-text, #ddd))' : 'var(--foreground, var(--input-text, #ddd))';
+                const bgColor = isEditMode ? 'color-mix(in srgb, var(--success, var(--input-text, #ddd)) 10%, transparent)' : 'color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 10%, transparent)';
+                const textColor = isEditMode ? 'var(--success, var(--input-text, #ddd))' : 'var(--foreground, var(--input-text, #ddd))';
                 
                 previewShape.style.border = `2px solid ${borderColor}`;
                 previewShape.style.background = bgColor;
@@ -391,7 +391,7 @@ export class PresetAddViewRenderer {
                 
                 previewText.innerHTML = `
                     <div style="color: ${textColor};">${width}×${height}</div>
-                    <div style="font-size: 10px; color: #888;">${ratioStr}</div>
+                    <div style="font-size: 10px; color: var(--muted-foreground, var(--descrip-text, #999));">${ratioStr}</div>
                 `;
                 
                 if (previewCanvas.parentElement) {
@@ -406,31 +406,31 @@ export class PresetAddViewRenderer {
 
         // Validation function
         const validateForm = () => {
-            const nameErrorMsg = document.getElementById('name-error-msg');
-            const widthErrorMsg = document.getElementById('width-error-msg');
-            const heightErrorMsg = document.getElementById('height-error-msg');
-            const addButton = document.getElementById('quick-add-button');
+            const nameErrorMsg = form.querySelector('#name-error-msg');
+            const widthErrorMsg = form.querySelector('#width-error-msg');
+            const heightErrorMsg = form.querySelector('#height-error-msg');
+            const addButton = form.querySelector('#quick-add-button');
             
             if (!nameErrorMsg || !widthErrorMsg || !heightErrorMsg || !addButton) return;
             
             const enteredName = nameInput.value.trim();
-            const width = parseInt(widthInput.value);
-            const height = parseInt(heightInput.value);
+            const width = parsePresetDimension(widthInput.value);
+            const height = parsePresetDimension(heightInput.value);
             
             let isValid = true;
             
             // Reset all borders and error messages
-            nameInput.style.borderColor = '#555';
-            widthInput.style.borderColor = '#555';
-            heightInput.style.borderColor = '#555';
+            nameInput.style.borderColor = 'var(--border, var(--border-color, #666))';
+            widthInput.style.borderColor = 'var(--border, var(--border-color, #666))';
+            heightInput.style.borderColor = 'var(--border, var(--border-color, #666))';
             nameErrorMsg.textContent = '';
             widthErrorMsg.textContent = '';
             heightErrorMsg.textContent = '';
             
             // Check if name is empty
-            if (!enteredName) {
-                nameInput.style.borderColor = '#f55';
-                nameErrorMsg.textContent = '⚠️ Name is required';
+            if (!isPresetKey(enteredName) || !isPresetKey(this.parentDialog.selectedCategory)) {
+                nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
+                setGlyphLabel(nameErrorMsg, "warning", !enteredName ? 'Name is required' : 'Choose a valid, non-reserved category and preset name', {size:12,after:3});
                 isValid = false;
             } else {
                 const customPresets = this.parentDialog.manager.getCustomPresets();
@@ -439,14 +439,14 @@ export class PresetAddViewRenderer {
                 
                 if (this.parentDialog.editingPresetName) {
                     if (enteredName !== this.parentDialog.editingPresetName && nameExists) {
-                        nameInput.style.borderColor = '#f55';
-                        nameErrorMsg.textContent = `⚠️ Preset "${enteredName}" already exists`;
+                        nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
+                        setGlyphLabel(nameErrorMsg, "warning", `Preset "${enteredName}" already exists`, {size:12,after:3});
                         isValid = false;
                     }
                 } else {
                     if (nameExists) {
-                        nameInput.style.borderColor = '#f55';
-                        nameErrorMsg.textContent = `⚠️ Preset "${enteredName}" already exists`;
+                        nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
+                        setGlyphLabel(nameErrorMsg, "warning", `Preset "${enteredName}" already exists`, {size:12,after:3});
                         isValid = false;
                     }
                 }
@@ -454,29 +454,29 @@ export class PresetAddViewRenderer {
             
             // Check width
             if (!width || width < 64) {
-                widthInput.style.borderColor = '#f55';
-                widthErrorMsg.textContent = '⚠️ Width must be at least 64px';
+                widthInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
+                setGlyphLabel(widthErrorMsg, "warning", 'Width must be a whole number of at least 64px', {size:12,after:3});
                 isValid = false;
             }
             
             // Check height
             if (!height || height < 64) {
-                heightInput.style.borderColor = '#f55';
-                heightErrorMsg.textContent = '⚠️ Height must be at least 64px';
+                heightInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
+                setGlyphLabel(heightErrorMsg, "warning", 'Height must be a whole number of at least 64px', {size:12,after:3});
                 isValid = false;
             }
             
             // Update button state
             if (isValid) {
                 addButton.disabled = false;
-                addButton.style.background = '#5af';
-                addButton.style.color = '#000';
+                addButton.style.background = 'var(--foreground, var(--input-text, #ddd))';
+                addButton.style.color = 'var(--background, var(--bg-color, #222))';
                 addButton.style.cursor = 'pointer';
                 addButton.style.opacity = '1';
             } else {
                 addButton.disabled = true;
-                addButton.style.background = '#666';
-                addButton.style.color = '#999';
+                addButton.style.background = 'var(--border, var(--border-color, #666))';
+                addButton.style.color = 'var(--muted-foreground, var(--descrip-text, #999))';
                 addButton.style.cursor = 'not-allowed';
                 addButton.style.opacity = '0.5';
             }
@@ -512,6 +512,7 @@ export class PresetAddViewRenderer {
         const addButton = document.createElement('button');
         addButton.id = 'quick-add-button';
         addButton.textContent = isEditMode ? 'OK' : '+';
+        addButton.setAttribute('aria-label', isEditMode ? 'Save preset' : 'Add preset');
         // Tooltip handled by tooltip_manager
         const buttonFontSize = isEditMode ? '14px' : '20px';
         
@@ -519,8 +520,8 @@ export class PresetAddViewRenderer {
             padding: 6px 12px;
             border: none;
             border-radius: 4px;
-            background: #5af;
-            color: #000;
+            background: var(--foreground, var(--input-text, #ddd));
+            color: var(--background, var(--bg-color, #222));
             font-size: ${buttonFontSize};
             font-weight: bold;
             cursor: pointer;
@@ -529,12 +530,12 @@ export class PresetAddViewRenderer {
         addButton.addEventListener('click', () => this.parentDialog.quickAddPreset());
         addButton.addEventListener('mouseenter', () => {
             if (!addButton.disabled) {
-                addButton.style.background = '#7cf';
+                addButton.style.background = 'var(--foreground, var(--input-text, #ddd))';
             }
         });
         addButton.addEventListener('mouseleave', () => {
             if (!addButton.disabled) {
-                addButton.style.background = '#5af';
+                addButton.style.background = 'var(--foreground, var(--input-text, #ddd))';
             }
         });
         buttonContainer.appendChild(addButton);
@@ -543,13 +544,14 @@ export class PresetAddViewRenderer {
         if (this.parentDialog.editingPresetName) {
             const cancelButton = document.createElement('button');
             cancelButton.textContent = '✕';
+            cancelButton.setAttribute('aria-label', 'Cancel preset edit');
             // Tooltip handled by tooltip_manager
             cancelButton.style.cssText = `
                 padding: 4px 12px;
-                border: 1px solid #666;
+                border: 1px solid var(--border, var(--border-color, #666));
                 border-radius: 4px;
-                background: rgba(255,255,255,0.1);
-                color: #ddd;
+                background: color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 10%, transparent);
+                color: var(--foreground, var(--input-text, #ddd));
                 font-size: 14px;
                 font-weight: bold;
                 cursor: pointer;
@@ -557,12 +559,12 @@ export class PresetAddViewRenderer {
             `;
             cancelButton.addEventListener('click', () => this.parentDialog.cancelEdit());
             cancelButton.addEventListener('mouseenter', () => {
-                cancelButton.style.background = 'rgba(255,255,255,0.2)';
-                cancelButton.style.borderColor = '#888';
+                cancelButton.style.background = 'color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 20%, transparent)';
+                cancelButton.style.borderColor = 'var(--muted-foreground, var(--descrip-text, #999))';
             });
             cancelButton.addEventListener('mouseleave', () => {
-                cancelButton.style.background = 'rgba(255,255,255,0.1)';
-                cancelButton.style.borderColor = '#666';
+                cancelButton.style.background = 'color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 10%, transparent)';
+                cancelButton.style.borderColor = 'var(--border, var(--border-color, #666))';
             });
             buttonContainer.appendChild(cancelButton);
         }
@@ -581,7 +583,7 @@ export class PresetAddViewRenderer {
             margin-top: 12px;
             padding: 10px;
             background: rgba(0, 0, 0, 0.2);
-            border: 1px solid #444;
+            border: 1px solid var(--border, var(--border-color, #666));
             border-radius: 6px;
             max-height: 550px;
             display: flex;
@@ -591,12 +593,12 @@ export class PresetAddViewRenderer {
         const previewTitle = document.createElement('div');
         previewTitle.textContent = `Presets in "${this.parentDialog.selectedCategory}"`;
         previewTitle.style.cssText = `
-            color: #5af;
+            color: var(--foreground, var(--input-text, #ddd));
             font-size: 13px;
             font-weight: bold;
             margin-bottom: 8px;
             padding-bottom: 6px;
-            border-bottom: 1px solid #444;
+            border-bottom: 1px solid var(--border, var(--border-color, #666));
         `;
         this.parentDialog.presetPreviewContainer.appendChild(previewTitle);
 
@@ -619,16 +621,27 @@ export class PresetAddViewRenderer {
     }
 
     /**
-     * Creates a column for one aspect ratio (using unified aspect_ratio_utils method)
-     * @param {string} ratio - Aspect ratio string
-     * @param {Array} presetList - List of presets for this ratio
-     * @returns {HTMLElement} Column element
+     * Build the live preset column, using the shared ratio geometry.
      */
     createRatioColumn(ratio, presetList) {
-        // Use unified method from aspect_ratio_utils with custom preset item renderer
-        return AspectRatioUtils.createPresetColumn(ratio, presetList, {
-            renderPresetItem: (preset) => this.createPresetItemForColumn(preset)
-        });
+        const column = document.createElement('div');
+        column.className = 'resolution-master-aspect-ratio-column';
+        const firstPreset = presetList[0];
+        const icon = document.createElement('div');
+        icon.className = 'resolution-master-aspect-ratio-column-icon';
+        icon.appendChild(AspectRatioUtils.createAspectRatioSilhouette(firstPreset?.width, firstPreset?.height));
+        column.appendChild(icon);
+
+        const title = document.createElement('div');
+        title.className = 'resolution-master-aspect-ratio-column-title';
+        title.textContent = ratio;
+        column.appendChild(title);
+
+        const list = document.createElement('div');
+        list.className = 'resolution-master-aspect-ratio-column-list';
+        for (const preset of presetList) list.appendChild(this.createPresetItemForColumn(preset));
+        column.appendChild(list);
+        return column;
     }
 
     /**
@@ -641,11 +654,11 @@ export class PresetAddViewRenderer {
         const nameDiv = document.createElement('div');
         nameDiv.className = 'resolution-master-aspect-ratio-preset-item-name';
         nameDiv.textContent = preset.name;
-        if (preset.isCustom && this.parentDialog.customPresetIcon) {
-            const iconImg = document.createElement('img');
-            iconImg.src = this.parentDialog.customPresetIcon.src;
-            iconImg.className = 'resolution-master-aspect-ratio-preset-custom-icon';
-            nameDiv.appendChild(iconImg);
+        if (preset.isCustom) {
+            const marker = document.createElement('span');
+            marker.className = 'resolution-master-aspect-ratio-preset-custom-icon';
+            marker.innerHTML = glyphMarkup("custom",{size:12});
+            nameDiv.appendChild(marker);
         }
         
         // Dimensions below name
@@ -697,16 +710,14 @@ export class PresetAddViewRenderer {
         deleteBtn.className = 'resolution-master-aspect-ratio-preset-action-btn delete';
         // Tooltip handled by tooltip_manager
         
-        if (this.parentDialog.deleteIcon) {
-            deleteBtn.innerHTML = `<img src="${this.parentDialog.deleteIcon.src}" class="resolution-master-aspect-ratio-preset-action-icon">`;
-        } else {
-            deleteBtn.textContent = '🗑️';
-        }
+        deleteBtn.innerHTML = glyphMarkup("delete");
+        deleteBtn.setAttribute("aria-label","Delete custom preset");
 
         deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (confirm(`Delete custom preset "${preset.name}"?`)) {
-                this.parentDialog.manager.deletePreset(this.parentDialog.selectedCategory, preset.name);
+                const m=this.parentDialog.manager;
+                if(!m.deletePreset(this.parentDialog.selectedCategory,preset.name)){alert(m.lastError||'Could not delete preset.');return;}
                 this.parentDialog.updatePresetPreview();
                 this.parentDialog.attachTooltips(); // Re-attach tooltips to new DOM elements
             }
@@ -725,15 +736,14 @@ export class PresetAddViewRenderer {
         toggleBtn.className = 'resolution-master-aspect-ratio-preset-action-btn' + (isHidden ? ' unhide' : ' hide');
         // Tooltip handled by tooltip_manager
         
-        if (this.parentDialog.deleteIcon) {
-            toggleBtn.innerHTML = `<img src="${this.parentDialog.deleteIcon.src}" class="resolution-master-aspect-ratio-preset-action-icon">`;
-        } else {
-            toggleBtn.textContent = '🗑️';
-        }
+        toggleBtn.innerHTML = glyphMarkup("delete");
+        toggleBtn.setAttribute("aria-label",isHidden ? "Unhide built-in preset" : "Hide built-in preset");
 
         toggleBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            this.parentDialog.manager.toggleBuiltInPresetVisibility(this.parentDialog.selectedCategory, preset.name);
+            const m=this.parentDialog.manager;
+            m.toggleBuiltInPresetVisibility(this.parentDialog.selectedCategory,preset.name);
+            if(m.lastError){alert(m.lastError);return;}
             this.parentDialog.updatePresetPreview();
             this.parentDialog.attachTooltips(); // Re-attach tooltips to new DOM elements
         });

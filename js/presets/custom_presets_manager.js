@@ -3,6 +3,49 @@ import { createModuleLogger } from "../log_system/log_funcs.js";
 
 const log = createModuleLogger('custom_presets_manager');
 
+// Keep the existing plain-object JSON/API contract. Reject keys that could
+// traverse or shadow object prototypes at every storage ingress.
+export function isPresetKey(value) {
+    return typeof value === "string" && value.trim().length > 0 &&
+        value !== "prototype" && !Object.hasOwn(Object.prototype, value);
+}
+const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const own = (record, key) => isRecord(record) && Object.hasOwn(record, key);
+const dimension = value => Number.isSafeInteger(value) && value > 0;
+// UI accepts decimal integer text, never truncates or coerces booleans/arrays.
+export function parsePresetDimension(value) {
+    if (typeof value === "string" && /^\d+$/.test(value.trim())) value = Number(value.trim());
+    return dimension(value) ? value : null;
+}
+
+function normalizePresetData(data) {
+    if (!isRecord(data)) throw new Error("Invalid preset document");
+    // Preserve legacy direct-category JSON and the existing wrapped format.
+    const wrapped = own(data, "customPresets");
+    const presets = wrapped ? data.customPresets : data;
+    const hidden = wrapped && own(data, "hiddenBuiltInPresets") ? data.hiddenBuiltInPresets : {};
+    if (!isRecord(presets) || !isRecord(hidden)) throw new Error("Invalid preset collections");
+    const customPresets = {}, hiddenBuiltInPresets = {};
+    for (const [category, entries] of Object.entries(presets)) {
+        if (!isPresetKey(category) || !isRecord(entries)) throw new Error("Invalid category");
+        const normalized = {};
+        for (const [name, dims] of Object.entries(entries)) {
+            if (!isPresetKey(name) || !isRecord(dims) || !own(dims,"width") || !own(dims,"height") ||
+                !dimension(dims.width) || !dimension(dims.height)) throw new Error("Invalid preset");
+            normalized[name] = {width:dims.width,height:dims.height};
+        }
+        if (Object.keys(normalized).length) customPresets[category] = normalized;
+    }
+    for (const [category, names] of Object.entries(hidden)) {
+        if (!isPresetKey(category) || !Array.isArray(names) || !names.every(isPresetKey)) {
+            throw new Error("Invalid hidden preset collection");
+        }
+        if (names.length) hiddenBuiltInPresets[category] = [...new Set(names)];
+    }
+    return {customPresets,hiddenBuiltInPresets};
+}
+
+
 /**
  * Reorders keys in an object by moving one entry to a new index.
  *
@@ -51,70 +94,69 @@ export class CustomPresetsManager {
      * Loads custom presets from node properties
      */
     loadCustomPresets() {
+        this.lastError = null;
+        this.recoveryJSON = null;
+        const raw = this.rm.node.properties.customPresetsJSON;
         try {
-            const props = this.rm.node.properties;
-            if (props.customPresetsJSON && typeof props.customPresetsJSON === 'string') {
-                const data = JSON.parse(props.customPresetsJSON);
-                
-                // Support both old and new format
-                if (data.customPresets) {
-                    // New format with hiddenBuiltInPresets
-                    this.customPresets = data.customPresets || {};
-                    this.hiddenBuiltInPresets = data.hiddenBuiltInPresets || {};
-                } else {
-                    // Old format - just custom presets
-                    this.customPresets = data;
-                    this.hiddenBuiltInPresets = {};
-                }
-                
-                // Clean up empty categories
-                this.cleanEmptyCategories();
-                
-                log.debug('Loaded custom presets:', this.customPresets);
-                log.debug('Loaded hidden built-in presets:', this.hiddenBuiltInPresets);
-            } else {
-                this.customPresets = {};
-                this.hiddenBuiltInPresets = {};
-                log.debug('No custom presets found, initialized empty');
-            }
+            const state = normalizePresetData(raw ? JSON.parse(raw) : {});
+            this.customPresets = state.customPresets;
+            this.hiddenBuiltInPresets = state.hiddenBuiltInPresets;
         } catch (error) {
-            log.error('Error loading custom presets:', error);
+            // Fail closed. Keep the original bytes available for export/repair.
+            // No regular mutation or merge may replace a damaged document.
+            this.recoveryJSON = typeof raw === "string" ? raw : JSON.stringify(raw);
             this.customPresets = {};
             this.hiddenBuiltInPresets = {};
+            this.fail("Saved preset data is invalid. Export the original or repair it using Edit JSON.",error);
         }
     }
-    
+
+    get needsRecovery() { return this.recoveryJSON !== null; }
+
+    fail(message,error) {
+        this.lastError = message;
+        log.warn(message,error);
+        return false;
+    }
+
+    snapshot() {
+        return normalizePresetData({
+            customPresets:this.customPresets,hiddenBuiltInPresets:this.hiddenBuiltInPresets
+        });
+    }
+
+    commit(next,{replace=false,afterCommit}={}) {
+        if(this.needsRecovery && !replace) return this.fail("Repair or explicitly replace the saved preset data first.");
+        try {
+            const state=normalizePresetData(next);
+            // Validate and persist detached data before updating the live model.
+            this.rm.node.properties.customPresetsJSON=JSON.stringify(state);
+            this.customPresets=state.customPresets;
+            this.hiddenBuiltInPresets=state.hiddenBuiltInPresets;
+            this.recoveryJSON=null;
+            this.lastError=null;
+        }catch(error){return this.fail("Could not save preset data.",error);}
+        // Notifications cannot turn an already committed write into a failure.
+        try { afterCommit?.(); this.rm.reconcileExactPreset?.(); }
+        catch(error){log.error("Preset notification failed after commit:",error);}
+        return true;
+    }
+
+    mutate(edit,afterCommit) {
+        if(this.needsRecovery)return this.fail("Repair or explicitly replace the saved preset data first.");
+        this.lastError=null;
+        try {
+            const next=this.snapshot();
+            if(!edit(next))return this.fail("Preset change is invalid or conflicts with an existing entry.");
+            return this.commit(next,{afterCommit});
+        }catch(error){return this.fail("Could not change preset data.",error);}
+    }
+
     /**
      * Saves custom presets to node properties
      */
     saveCustomPresets() {
-        try {
-            // Clean up empty categories before saving
-            this.cleanEmptyCategories();
-            
-            const data = {
-                customPresets: this.customPresets,
-                hiddenBuiltInPresets: this.hiddenBuiltInPresets
-            };
-            this.rm.node.properties.customPresetsJSON = JSON.stringify(data);
-            log.debug('Saved custom presets and hidden built-in presets to node properties');
-        } catch (error) {
-            log.error('Error saving custom presets:', error);
-        }
-    }
-    
-    /**
-     * Removes empty categories from customPresets
-     */
-    cleanEmptyCategories() {
-        Object.keys(this.customPresets).forEach(category => {
-            if (!this.customPresets[category] || 
-                typeof this.customPresets[category] !== 'object' ||
-                Object.keys(this.customPresets[category]).length === 0) {
-                delete this.customPresets[category];
-                log.debug(`Removed empty category: ${category}`);
-            }
-        });
+        return this.commit({customPresets:this.customPresets,hiddenBuiltInPresets:this.hiddenBuiltInPresets});
     }
     
     /**
@@ -182,24 +224,14 @@ export class CustomPresetsManager {
      * @param {number} height - Height value
      * @returns {boolean} Success status
      */
-    addPreset(category, name, width, height) {
-        try {
-            if (!this.customPresets[category]) {
-                this.customPresets[category] = {};
-            }
-            
-            this.customPresets[category][name] = {
-                width: parseInt(width),
-                height: parseInt(height)
-            };
-            
-            this.saveCustomPresets();
-            log.debug(`Added/Updated preset: ${category}/${name} (${width}x${height})`);
+    addPreset(category,name,width,height) {
+        width=parsePresetDimension(width);height=parsePresetDimension(height);
+        if(!isPresetKey(category)||!isPresetKey(name)||width===null||height===null)
+            return this.fail("Choose a valid preset name and positive whole-number dimensions.");
+        return this.mutate(({customPresets})=>{
+            (customPresets[category]??={})[name]={width,height};
             return true;
-        } catch (error) {
-            log.error('Error adding preset:', error);
-            return false;
-        }
+        });
     }
     
     /**
@@ -208,25 +240,18 @@ export class CustomPresetsManager {
      * @param {string} name - Preset name
      * @returns {boolean} Success status
      */
-    deletePreset(category, name) {
-        try {
-            if (this.customPresets[category] && this.customPresets[category][name]) {
-                delete this.customPresets[category][name];
-                
-                // Remove category if empty
-                if (Object.keys(this.customPresets[category]).length === 0) {
-                    delete this.customPresets[category];
-                }
-                
-                this.saveCustomPresets();
-                log.debug(`Deleted preset: ${category}/${name}`);
-                return true;
+    deletePreset(category,name) {
+        return this.deletePresets([[category,name]]);
+    }
+
+    deletePresets(entries) {
+        return this.mutate(({customPresets})=>{
+            for(const [category,name] of entries){
+                if(!isPresetKey(category)||!isPresetKey(name)||!own(customPresets,category)||!own(customPresets[category],name))return false;
+                delete customPresets[category][name];
             }
-            return false;
-        } catch (error) {
-            log.error('Error deleting preset:', error);
-            return false;
-        }
+            return true;
+        });
     }
     
     /**
@@ -238,50 +263,16 @@ export class CustomPresetsManager {
      * @param {number} height - New height value
      * @returns {boolean} Success status
      */
-    updatePreset(category, oldName, newName, width, height) {
-        try {
-            if (!this.customPresets[category] || !this.customPresets[category][oldName]) {
-                log.warn(`Preset ${category}/${oldName} does not exist`);
-                return false;
-            }
-            
-            // If both name and dimensions are the same, no update needed
-            const oldPreset = this.customPresets[category][oldName];
-            if (oldName === newName && 
-                oldPreset.width === parseInt(width) && 
-                oldPreset.height === parseInt(height)) {
-                return true;
-            }
-            
-            // Check if new name already exists (and it's not the same preset)
-            if (oldName !== newName && this.customPresets[category][newName]) {
-                log.warn(`Preset ${category}/${newName} already exists`);
-                return false;
-            }
-
-            const updatedCategory = updateObjectKeyOrderPreserved(
-                this.customPresets[category],
-                oldName,
-                newName,
-                () => ({
-                    width: parseInt(width),
-                    height: parseInt(height)
-                })
-            );
-
-            if (!updatedCategory) {
-                log.warn(`Preset ${category}/${oldName} not found in entries`);
-                return false;
-            }
-
-            this.customPresets[category] = updatedCategory;
-            this.saveCustomPresets();
-            log.debug(`Updated preset: ${category}/${oldName} -> ${newName} (${width}x${height})`);
+    updatePreset(category,oldName,newName,width,height) {
+        width=parsePresetDimension(width);height=parsePresetDimension(height);
+        if(![category,oldName,newName].every(isPresetKey)||width===null||height===null)
+            return this.fail("Choose a valid preset name and positive whole-number dimensions.");
+        return this.mutate(({customPresets})=>{
+            const entries=customPresets[category];
+            if(!own(entries,oldName)||(oldName!==newName&&own(entries,newName)))return false;
+            customPresets[category]=updateObjectKeyOrderPreserved(entries,oldName,newName,()=>({width,height}));
             return true;
-        } catch (error) {
-            log.error('Error updating preset:', error);
-            return false;
-        }
+        });
     }
     
     /**
@@ -290,46 +281,16 @@ export class CustomPresetsManager {
      * @param {string} newName - New category name
      * @returns {boolean} Success status
      */
-    renameCategory(oldName, newName) {
-        // Validate input
-        const trimmedNewName = newName.trim();
-        if (!trimmedNewName) {
-            log.warn('New category name cannot be empty');
-            return false;
-        }
-
-        // Check if old category exists
-        if (!this.customPresets[oldName]) {
-            log.warn(`Category ${oldName} does not exist`);
-            return false;
-        }
-
-        // Check if new name already exists (and it's not the same category)
-        if (oldName !== trimmedNewName && this.customPresets[trimmedNewName]) {
-            log.warn(`Category ${trimmedNewName} already exists`);
-            return false;
-        }
-
-        // If names are the same (after trim), no change needed
-        if (oldName === trimmedNewName) {
+    renameCategory(oldName,newName) {
+        if(typeof newName!=="string")return this.fail("Choose a valid category name.");
+        newName=newName.trim();
+        if(![oldName,newName].every(isPresetKey))return this.fail("Choose a valid, non-reserved category name.");
+        return this.mutate(next=>{
+            const entries=next.customPresets;
+            if(!own(entries,oldName)||(oldName!==newName&&own(entries,newName)))return false;
+            next.customPresets=updateObjectKeyOrderPreserved(entries,oldName,newName);
             return true;
-        }
-
-        const updated = updateObjectKeyOrderPreserved(
-            this.customPresets,
-            oldName,
-            trimmedNewName
-        );
-
-        if (!updated) {
-            log.warn(`Category ${oldName} not found in entries`);
-            return false;
-        }
-
-        this.customPresets = updated;
-        this.saveCustomPresets();
-        log.debug(`Renamed category: ${oldName} -> ${trimmedNewName}`);
-        return true;
+        });
     }
     
     /**
@@ -341,28 +302,19 @@ export class CustomPresetsManager {
      * @param {Object} builtInPresets - Built-in presets to check
      * @returns {boolean} Success status
      */
-    duplicatePreset(sourceCategory, sourceName, targetCategory, targetName, builtInPresets) {
-        try {
-            let sourcePreset = null;
-            
-            // Check custom presets first
-            if (this.customPresets[sourceCategory] && this.customPresets[sourceCategory][sourceName]) {
-                sourcePreset = this.customPresets[sourceCategory][sourceName];
-            }
-            // Check built-in presets
-            else if (builtInPresets[sourceCategory] && builtInPresets[sourceCategory][sourceName]) {
-                sourcePreset = builtInPresets[sourceCategory][sourceName];
-            }
-            
-            if (sourcePreset) {
-                return this.addPreset(targetCategory, targetName, sourcePreset.width, sourcePreset.height);
-            }
-            
-            return false;
-        } catch (error) {
-            log.error('Error duplicating preset:', error);
-            return false;
-        }
+    duplicatePreset(sourceCategory,sourceName,targetCategory,targetName,builtInPresets,targetIndex=-1) {
+        if(![sourceCategory,sourceName,targetCategory,targetName].every(isPresetKey)||!Number.isInteger(targetIndex))
+            return this.fail("Invalid preset clone.");
+        const source=this.presetExists(sourceCategory,sourceName)?this.customPresets[sourceCategory][sourceName]:
+            own(builtInPresets,sourceCategory)&&own(builtInPresets[sourceCategory],sourceName)?builtInPresets[sourceCategory][sourceName]:null;
+        if(!source)return this.fail("Source preset does not exist.");
+        return this.mutate(({customPresets})=>{
+            const target=customPresets[targetCategory]??={};
+            if(own(target,targetName))return false;
+            target[targetName]={width:source.width,height:source.height};
+            if(targetIndex>=0)customPresets[targetCategory]=reorderObjectEntries(target,targetName,targetIndex);
+            return true;
+        });
     }
     
     /**
@@ -370,16 +322,9 @@ export class CustomPresetsManager {
      * @returns {string} JSON string of custom presets and hidden built-in presets
      */
     exportToJSON() {
-        try {
-            const data = {
-                customPresets: this.customPresets,
-                hiddenBuiltInPresets: this.hiddenBuiltInPresets
-            };
-            return JSON.stringify(data, null, 2);
-        } catch (error) {
-            log.error('Error exporting presets:', error);
-            return null;
-        }
+        return this.needsRecovery ? this.recoveryJSON : JSON.stringify({
+            customPresets:this.customPresets,hiddenBuiltInPresets:this.hiddenBuiltInPresets
+        },null,2);
     }
     
     /**
@@ -389,95 +334,29 @@ export class CustomPresetsManager {
      * @param {boolean} merge - If true, merge with existing. If false, replace.
      * @returns {boolean} Success status
      */
-    importFromJSON(jsonString, merge = true) {
+    importFromJSON(jsonString,merge=true) {
+        if(this.needsRecovery&&merge)return this.fail("Repair or explicitly replace the saved preset data first.");
         try {
-            const imported = JSON.parse(jsonString);
-            
-            // Validate structure
-            if (typeof imported !== 'object' || imported === null) {
-                throw new Error('Invalid preset format');
-            }
-            
-            // Detect format: new format has 'customPresets' field, old format doesn't
-            let presetsToImport;
-            let hiddenToImport = {};
-            
-            if (imported.customPresets) {
-                // New format with customPresets and hiddenBuiltInPresets
-                presetsToImport = imported.customPresets;
-                hiddenToImport = imported.hiddenBuiltInPresets || {};
-                log.debug('Importing new format (with hiddenBuiltInPresets)');
-            } else {
-                // Old format - direct presets object
-                presetsToImport = imported;
-                log.debug('Importing old format (without hiddenBuiltInPresets)');
-            }
-            
-            // Validate each preset
-            for (const [category, presets] of Object.entries(presetsToImport)) {
-                if (typeof presets !== 'object') {
-                    throw new Error(`Invalid category format: ${category}`);
+            const incoming=normalizePresetData(JSON.parse(jsonString));
+            if(!merge)return this.commit(incoming,{replace:true});
+            return this.mutate(next=>{
+                for(const [category,entries] of Object.entries(incoming.customPresets)){
+                    next.customPresets[category]={...(next.customPresets[category]||{}),...entries};
                 }
-                
-                for (const [name, dimensions] of Object.entries(presets)) {
-                    if (!dimensions.width || !dimensions.height || 
-                        typeof dimensions.width !== 'number' || 
-                        typeof dimensions.height !== 'number') {
-                        throw new Error(`Invalid preset dimensions: ${category}/${name}`);
-                    }
+                for(const [category,names] of Object.entries(incoming.hiddenBuiltInPresets)){
+                    next.hiddenBuiltInPresets[category]=[...new Set([...(next.hiddenBuiltInPresets[category]||[]),...names])];
                 }
-            }
-            
-            if (merge) {
-                // Merge with existing presets
-                Object.entries(presetsToImport).forEach(([category, presets]) => {
-                    if (!this.customPresets[category]) {
-                        this.customPresets[category] = {};
-                    }
-                    Object.assign(this.customPresets[category], presets);
-                });
-                
-                // Merge hidden built-in presets
-                Object.entries(hiddenToImport).forEach(([category, hiddenPresets]) => {
-                    if (!this.hiddenBuiltInPresets[category]) {
-                        this.hiddenBuiltInPresets[category] = [];
-                    }
-                    // Merge arrays, avoiding duplicates
-                    hiddenPresets.forEach(presetName => {
-                        if (!this.hiddenBuiltInPresets[category].includes(presetName)) {
-                            this.hiddenBuiltInPresets[category].push(presetName);
-                        }
-                    });
-                });
-            } else {
-                // Replace all presets
-                this.customPresets = presetsToImport;
-                this.hiddenBuiltInPresets = hiddenToImport;
-            }
-            
-            this.saveCustomPresets();
-            log.debug('Imported presets successfully', merge ? '(merged)' : '(replaced)');
-            return true;
-        } catch (error) {
-            log.error('Error importing presets:', error);
-            return false;
-        }
+                return true;
+            });
+        }catch(error){return this.fail("Invalid preset document.",error);}
     }
-    
+
     /**
      * Clears all custom presets
      * @returns {boolean} Success status
      */
     clearAllPresets() {
-        try {
-            this.customPresets = {};
-            this.saveCustomPresets();
-            log.debug('Cleared all custom presets');
-            return true;
-        } catch (error) {
-            log.error('Error clearing presets:', error);
-            return false;
-        }
+        return this.mutate(next=>{next.customPresets={};return true;});
     }
     
     /**
@@ -506,7 +385,7 @@ export class CustomPresetsManager {
      * @returns {boolean} True if exists
      */
     presetExists(category, name) {
-        return !!(this.customPresets[category] && this.customPresets[category][name]);
+        return isPresetKey(category) && isPresetKey(name) && own(this.customPresets,category) && own(this.customPresets[category],name);
     }
     
     /**
@@ -515,7 +394,7 @@ export class CustomPresetsManager {
      * @returns {boolean} True if exists
      */
     categoryExists(category) {
-        return !!this.customPresets[category];
+        return isPresetKey(category) && own(this.customPresets,category);
     }
     
     /**
@@ -534,22 +413,14 @@ export class CustomPresetsManager {
      * @param {number} newIndex - New position index
      * @returns {boolean} Success status
      */
-    reorderCategories(categoryName, newIndex) {
-        try {
-            const reordered = reorderObjectEntries(this.customPresets, categoryName, newIndex);
-            if (!reordered) {
-                log.warn(`Category ${categoryName} not found`);
-                return false;
-            }
-
-            this.customPresets = reordered;
-            this.saveCustomPresets();
-            log.debug(`Reordered category ${categoryName} to index ${newIndex}`);
+    reorderCategories(categoryName,newIndex) {
+        if(!isPresetKey(categoryName)||!Number.isInteger(newIndex))return this.fail("Invalid category order.");
+        return this.mutate(next=>{
+            const reordered=reorderObjectEntries(next.customPresets,categoryName,newIndex);
+            if(!reordered)return false;
+            next.customPresets=reordered;
             return true;
-        } catch (error) {
-            log.error('Error reordering categories:', error);
-            return false;
-        }
+        });
     }
     
     /**
@@ -559,27 +430,14 @@ export class CustomPresetsManager {
      * @param {number} newIndex - New position index
      * @returns {boolean} Success status
      */
-    reorderPresets(category, presetName, newIndex) {
-        try {
-            if (!this.customPresets[category]) {
-                log.warn(`Category ${category} not found`);
-                return false;
-            }
-
-            const reordered = reorderObjectEntries(this.customPresets[category], presetName, newIndex);
-            if (!reordered) {
-                log.warn(`Preset ${presetName} not found in category ${category}`);
-                return false;
-            }
-
-            this.customPresets[category] = reordered;
-            this.saveCustomPresets();
-            log.debug(`Reordered preset ${category}/${presetName} to index ${newIndex}`);
+    reorderPresets(category,presetName,newIndex) {
+        if(![category,presetName].every(isPresetKey)||!Number.isInteger(newIndex))return this.fail("Invalid preset order.");
+        return this.mutate(({customPresets})=>{
+            const reordered=reorderObjectEntries(customPresets[category],presetName,newIndex);
+            if(!reordered)return false;
+            customPresets[category]=reordered;
             return true;
-        } catch (error) {
-            log.error('Error reordering presets:', error);
-            return false;
-        }
+        });
     }
     
     /**
@@ -590,56 +448,17 @@ export class CustomPresetsManager {
      * @param {number} targetIndex - Index in target category (optional, defaults to end)
      * @returns {boolean} Success status
      */
-    movePreset(sourceCategory, presetName, targetCategory, targetIndex = -1) {
-        try {
-            // Check if source preset exists
-            if (!this.customPresets[sourceCategory] || !this.customPresets[sourceCategory][presetName]) {
-                log.warn(`Source preset ${sourceCategory}/${presetName} not found`);
-                return false;
-            }
-            
-            // Get the preset data
-            const presetData = this.customPresets[sourceCategory][presetName];
-            
-            // Create target category if it doesn't exist
-            if (!this.customPresets[targetCategory]) {
-                this.customPresets[targetCategory] = {};
-            }
-            
-            // Check if preset with same name already exists in target
-            if (this.customPresets[targetCategory][presetName]) {
-                log.warn(`Preset ${presetName} already exists in category ${targetCategory}`);
-                return false;
-            }
-            
-            // Convert target category to array for insertion at specific index
-            const targetEntries = Object.entries(this.customPresets[targetCategory]);
-            
-            // Insert at specified index (or end if -1)
-            if (targetIndex === -1 || targetIndex >= targetEntries.length) {
-                targetEntries.push([presetName, presetData]);
-            } else {
-                targetEntries.splice(targetIndex, 0, [presetName, presetData]);
-            }
-            
-            // Rebuild target category
-            this.customPresets[targetCategory] = Object.fromEntries(targetEntries);
-            
-            // Remove from source category
-            delete this.customPresets[sourceCategory][presetName];
-            
-            // Remove source category if empty
-            if (Object.keys(this.customPresets[sourceCategory]).length === 0) {
-                delete this.customPresets[sourceCategory];
-            }
-            
-            this.saveCustomPresets();
-            log.debug(`Moved preset ${presetName} from ${sourceCategory} to ${targetCategory} at index ${targetIndex}`);
+    movePreset(sourceCategory,presetName,targetCategory,targetIndex=-1) {
+        if(![sourceCategory,presetName,targetCategory].every(isPresetKey)||!Number.isInteger(targetIndex)||sourceCategory===targetCategory)
+            return this.fail("Invalid preset move.");
+        return this.mutate(({customPresets})=>{
+            const source=customPresets[sourceCategory],target=customPresets[targetCategory]??={};
+            if(!own(source,presetName)||own(target,presetName))return false;
+            target[presetName]=source[presetName];
+            delete source[presetName];
+            if(targetIndex>=0)customPresets[targetCategory]=reorderObjectEntries(target,presetName,targetIndex);
             return true;
-        } catch (error) {
-            log.error('Error moving preset:', error);
-            return false;
-        }
+        });
     }
     
     /**
@@ -657,8 +476,7 @@ export class CustomPresetsManager {
      * @returns {boolean} True if hidden
      */
     isBuiltInPresetHidden(category, name) {
-        return !!(this.hiddenBuiltInPresets[category] && 
-                  this.hiddenBuiltInPresets[category].includes(name));
+        return isPresetKey(category) && isPresetKey(name) && own(this.hiddenBuiltInPresets,category) && this.hiddenBuiltInPresets[category].includes(name);
     }
     
     /**
@@ -667,50 +485,23 @@ export class CustomPresetsManager {
      * @param {string} name - Preset name
      * @returns {boolean} New visibility state (true = now hidden, false = now visible)
      */
-    toggleBuiltInPresetVisibility(category, name) {
-        try {
-            if (!this.hiddenBuiltInPresets[category]) {
-                this.hiddenBuiltInPresets[category] = [];
+    toggleBuiltInPresetVisibility(category,name) {
+        const previous=this.isBuiltInPresetHidden(category,name);
+        if(![category,name].every(isPresetKey)){this.fail("Invalid built-in preset.");return previous;}
+        const success=this.mutate(({hiddenBuiltInPresets})=>{
+            const names=hiddenBuiltInPresets[category]??=[];
+            if(previous)names.splice(names.indexOf(name),1);
+            else names.push(name);
+            return true;
+        },()=>{
+            const props=this.rm.node.properties;
+            if(!previous&&!this.presetExists(category,name)&&props.selectedCategory===category&&props.selectedPreset===name){
+                props.selectedPreset=null;
             }
-            
-            const index = this.hiddenBuiltInPresets[category].indexOf(name);
-            
-            if (index === -1) {
-                // Not hidden yet - hide it
-                this.hiddenBuiltInPresets[category].push(name);
-                log.debug(`Hidden built-in preset: ${category}/${name}`);
-
-                const props = this.rm.node.properties;
-                const hasActiveCustomOverride = !!this.customPresets[category]?.[name];
-                if (!hasActiveCustomOverride &&
-                    props.selectedCategory === category &&
-                    props.selectedPreset === name) {
-                    props.selectedPreset = null;
-                }
-                
-                this.saveCustomPresets();
-                this.rm.syncBackendFallbackWidgets?.();
-                this.rm.requestCanvasUpdate?.(true);
-                return true; // Now hidden
-            } else {
-                // Already hidden - unhide it
-                this.hiddenBuiltInPresets[category].splice(index, 1);
-                
-                // Remove category if empty
-                if (this.hiddenBuiltInPresets[category].length === 0) {
-                    delete this.hiddenBuiltInPresets[category];
-                }
-                
-                log.debug(`Unhidden built-in preset: ${category}/${name}`);
-                
-                this.saveCustomPresets();
-                this.rm.syncBackendFallbackWidgets?.();
-                this.rm.requestCanvasUpdate?.(true);
-                return false; // Now visible
-            }
-        } catch (error) {
-            log.error('Error toggling built-in preset visibility:', error);
-            return this.isBuiltInPresetHidden(category, name);
-        }
+        });
+        if(!success)return previous;
+        this.rm.syncBackendFallbackWidgets?.();
+        this.rm.requestCanvasUpdate?.(true);
+        return !previous;
     }
 }

@@ -1,7 +1,7 @@
 // searchable_dropdown.js - A searchable dropdown component for better UX with large lists
 import { createModuleLogger } from "../log_system/log_funcs.js";
-import { loadIcons } from "../utils/icon_utils.js";
-import { createModalWrapper, createViewModeToggleBar } from "../utils/dialog_helper.js";
+import { glyphMarkup } from "../utils/semantic_glyphs.js";
+import { createModalWrapper } from "../utils/dialog_helper.js";
 
 const log = createModuleLogger('searchable_dropdown');
 
@@ -24,11 +24,6 @@ export class SearchableDropdown {
         this.DEFAULT_MAX_HEIGHT = 300; // Default max-height of itemsContainer
         this.EXPANDED_BOTTOM_MARGIN = 0; // Bottom margin when expanded
         
-        // Load custom preset icon
-        this.customPresetIcon = null;
-        const icons = {};
-        loadIcons(icons, "#ffffffff"); // Gold color for custom preset icon
-        this.customPresetIcon = icons.customPreset;
     }
 
     /**
@@ -85,23 +80,6 @@ export class SearchableDropdown {
         this.container.style.top = `${initialTop}px`;
         this.originalTop = initialTop; // Store original position for later restoration
 
-        // Create mode toggle (at the very top) if onModeChange is provided
-        if (options.onModeChange) {
-            const modeToggleContainer = createViewModeToggleBar({
-                currentMode: options.currentMode || 'list',
-                onToggle: (newMode) => {
-                    const callback = this.callback;
-                    const items = this.items;
-                    this.hide();
-                    
-                    if (options.onModeChange) {
-                        options.onModeChange(newMode, items, { callback, event: options.event });
-                    }
-                }
-            });
-            this.container.appendChild(modeToggleContainer);
-        }
-        
         // Create title if provided
         if (options.title) {
             const titleContainer = document.createElement('div');
@@ -223,9 +201,7 @@ export class SearchableDropdown {
             const itemElement = document.createElement('div');
             itemElement.className = 'resolution-master-searchable-dropdown-item';
 
-            // Add custom preset indicator (SVG icon) if this is a custom preset - on the RIGHT side
-            const customIndicator = isCustom && this.customPresetIcon ? 
-                `<img src="${this.customPresetIcon.src}" style="width: 14px; height: 14px; margin-left: 6px; vertical-align: middle;">` : '';
+            const customIndicator = isCustom ? glyphMarkup("custom",{before:6}) : '';
 
             // Highlight matching text
             if (searchTerm) {

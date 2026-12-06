@@ -1,4 +1,5 @@
 // custom_value_dialog_manager.js - Manages custom value input dialogs for ResolutionMaster
+import { STALE_CALCULATION } from "../calculations/calculation_request.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { createModalWrapper } from "../utils/dialog_helper.js";
 
@@ -27,7 +28,12 @@ export class CustomValueDialogManager {
         // Determine the type and current value based on the control key
         let valueType, currentValue, propertyName, minValue = 0.01, integerOnly = false;
         
-        if (valueAreaKey === 'scaleValueArea') {
+        if(valueAreaKey==="baseMPValueArea"){
+            valueType="Base Megapixels";
+            currentValue=this.rm.getFormatState().targetMP;
+            propertyName="baseTargetMegapixels";
+            minValue=0.1;
+        } else if (valueAreaKey === 'scaleValueArea') {
             valueType = 'Scale Factor';
             currentValue = this.rm.node.properties.upscaleValue;
             propertyName = 'upscaleValue';
@@ -94,10 +100,10 @@ export class CustomValueDialogManager {
             `,
             dialogStyle: `
                 position: fixed;
-                background: linear-gradient(135deg, #2a2a2a 0%, #1e1e1e 100%);
-                border: 2px solid #555; border-radius: 8px; padding: 20px;
+                background: var(--popover, var(--comfy-menu-bg, #222)); color: var(--foreground, var(--fg-color, #ddd));
+                border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-radius, 8px); padding: 20px;
                 box-shadow: 0 8px 32px rgba(0,0,0,0.8); z-index: 10000;
-                font-family: Arial, sans-serif; min-width: 280px;
+                font-family: inherit; min-width: 280px;
             `,
             onClose: () => {
                 this.customInputDialog = null;
@@ -121,17 +127,17 @@ export class CustomValueDialogManager {
         // Create dialog content
         const inputStep = integerOnly ? '1' : '0.01';
         dialog.innerHTML = `
-            <div style="color: #fff; font-size: 16px; font-weight: bold; margin-bottom: 15px; text-align: center;">Set Custom ${valueType}</div>
+            <div style="color: var(--foreground, var(--input-text, #ddd)); font-size: 16px; font-weight: bold; margin-bottom: 15px; text-align: center;">Set Custom ${valueType}</div>
             <div style="margin-bottom: 10px;">
-                <label style="color: #ccc; font-size: 12px; display: block; margin-bottom: 5px;">Current: ${this.formatValueForDisplay(currentValue, valueType)}</label>
+                <label style="color: var(--muted-foreground, var(--descrip-text, #999)); font-size: 12px; display: block; margin-bottom: 5px;">Current: ${this.formatValueForDisplay(currentValue, valueType)}</label>
             <input type="${valueType === 'Scale Factor' ? 'text' : 'number'}" id="customValueInput" value="${currentValue}" step="${inputStep}" min="${minValue}"
-                       style="width: 100%; padding: 8px; border: 1px solid #555; border-radius: 4px; background: #333; color: #fff; font-size: 14px; box-sizing: border-box;">
+                       style="width: 100%; padding: 8px; border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--input, var(--comfy-input-bg, #222)); color: var(--foreground, var(--input-text, #ddd)); font-size: 14px; box-sizing: border-box;">
             </div>
-            <div id="validationMessage" style="color: #f55; font-size: 11px; margin-bottom: 5px; min-height: 15px;"></div>
-            <div id="infoMessage" style="color: #999; font-size: 11px; margin-bottom: 10px; min-height: 15px; text-align: center;"></div>
+            <div id="validationMessage" style="color: var(--destructive, var(--error-text, #f55)); font-size: 11px; margin-bottom: 5px; min-height: 15px;"></div>
+            <div id="infoMessage" style="color: var(--muted-foreground, var(--descrip-text, #999)); font-size: 11px; margin-bottom: 10px; min-height: 15px; text-align: center;"></div>
             <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                <button id="cancelBtn" style="padding: 8px 16px; border: 1px solid #555; border-radius: 4px; background: #444; color: #ccc; cursor: pointer; font-size: 12px;">Cancel</button>
-                <button id="applyBtn" style="padding: 8px 16px; border: 1px solid #5af; border-radius: 4px; background: #5af; color: #fff; cursor: pointer; font-size: 12px;">Apply</button>
+                <button id="cancelBtn" style="padding: 8px 16px; border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--secondary, var(--comfy-menu-secondary-bg, #333)); color: var(--muted-foreground, var(--descrip-text, #999)); cursor: pointer; font-size: 12px;">Cancel</button>
+                <button id="applyBtn" style="padding: 8px 16px; border: 1px solid var(--primary, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--input, var(--comfy-input-bg, #222)); color: var(--foreground, var(--input-text, #ddd)); cursor: pointer; font-size: 12px;">Apply</button>
             </div>
         `;
         
@@ -142,6 +148,7 @@ export class CustomValueDialogManager {
         const cancelBtn = dialog.querySelector('#cancelBtn');
         const applyBtn = dialog.querySelector('#applyBtn');
         
+        if(valueType==="Base Megapixels")infoMsg.textContent="Supported target: 0.1–30 MP (0.1 MP steps).";
         if (valueType === 'Scale Factor') {
             infoMsg.textContent = 'Tip: Use /2 for 0.5x, /4 for 0.25x, etc.';
         }
@@ -192,6 +199,9 @@ export class CustomValueDialogManager {
                 validationMsg.textContent = errorMsg;
                 applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
                 return false;
+            } else if (!Number.isFinite(value)||(valueType==="Base Megapixels"&&value>30)) {
+                validationMsg.textContent=valueType==="Base Megapixels"?"Value must be ≤ 30 MP":"Enter a finite value";
+                applyBtn.disabled=true;applyBtn.style.opacity="0.5";return false;
             } else if (integerOnly && !Number.isInteger(value)) {
                 validationMsg.textContent = 'Value must be a whole number';
                 applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
@@ -267,7 +277,9 @@ export class CustomValueDialogManager {
     async applyCustomValue(propertyName, value, valueType) {
         const props = this.rm.node.properties;
         
-        if (propertyName === 'upscaleValue') {
+        if(propertyName==="baseTargetMegapixels"){
+            this.rm.setBaseTargetMP(value);
+        } else if (propertyName === 'upscaleValue') {
             props.upscaleValue = value;
             if (props.rescaleMode === 'manual') {
                 this.rm.updateRescaleValue();
@@ -277,6 +289,10 @@ export class CustomValueDialogManager {
                 const result = await this.rm.requestBackendCalculation('target_resolution_from_scale', {
                     scale_value: value
                 });
+                if (result === STALE_CALCULATION) {
+                    this.closeCustomInputDialog();
+                    return;
+                }
                 if (result?.target_resolution) {
                     props.targetResolution = Math.round(Number(result.target_resolution));
                     if (props.rescaleMode === 'resolution') {
@@ -294,11 +310,13 @@ export class CustomValueDialogManager {
         } else if (propertyName === 'width') {
             const newWidth = Math.round(value);
             const currentHeight = this.rm.heightWidget ? this.rm.heightWidget.value : props.valueY;
-            this.rm.setDimensions(newWidth, currentHeight);
+            if(this.rm.setReferenceDimension) this.rm.setReferenceDimension("width",newWidth);
+            else this.rm.setDimensions(newWidth,currentHeight);
         } else if (propertyName === 'height') {
             const newHeight = Math.round(value);
             const currentWidth = this.rm.widthWidget ? this.rm.widthWidget.value : props.valueX;
-            this.rm.setDimensions(currentWidth, newHeight);
+            if(this.rm.setReferenceDimension) this.rm.setReferenceDimension("height",newHeight);
+            else this.rm.setDimensions(currentWidth,newHeight);
         } else if (propertyName === 'batch_size') {
             const newBatchSize = Math.max(1, Math.min(4096, Math.round(value)));
             props.batch_size = newBatchSize;
@@ -308,6 +326,8 @@ export class CustomValueDialogManager {
         }
         
         this.closeCustomInputDialog();
+        this.rm.syncBackendFallbackWidgets?.();
+        this.rm.updateRescaleValue?.();
         this.rm.requestCanvasUpdate(true);
         
         log.debug(`Applied custom ${valueType}: ${value}`);
@@ -324,7 +344,7 @@ export class CustomValueDialogManager {
             return value.toFixed(1) + 'x';
         } else if (valueType === 'Resolution Scale') {
             return '×' + value.toFixed(2);
-        } else if (valueType === 'Megapixels') {
+        } else if (valueType === 'Megapixels' || valueType==='Base Megapixels') {
             return value.toFixed(1) + 'MP';
         } else if (valueType === 'Width' || valueType === 'Height') {
             return value.toString() + 'px';

@@ -2,6 +2,7 @@
 // Contains tooltip text for ResolutionMaster and the preset manager
 
 export const tooltips = {
+    compactToggleBtn: "Switch between compact and expanded workspace without changing settings.",
     // Primary controls (excluding sliders and 2D canvas)
     swapBtn: "Swap width and height.",
     snapBtn: "Round the current size to the selected snap step.",
@@ -11,10 +12,9 @@ export const tooltips = {
     widthValueArea: "Click to enter width manually.",
     heightValueArea: "Click to enter height manually.",
     batchSizeValueArea: "Click to set how many images to create in one batch.",
-    latValueArea: "Choose the latent type. Use 4x8 for most models, or 128x16 for Flux.2.",
     
     // Scaling controls (buttons and dropdowns only)
-    scaleBtn: "Scale the current size by the selected multiplier.",
+    scaleBtn: "Apply the multiplier to current dimensions. The radio selects only the output factor.",
     upscaleRadio: "Use this multiplier for the Rescale Factor output.",
     scaleValueArea: "Click to enter a scale multiplier, for example 2 or /2.",
     
@@ -48,15 +48,24 @@ export const tooltips = {
     customCalcCheckbox: "When a new image is detected, apply the selected model or category size rules automatically.",
     autoCalcBtn: "Apply the selected model or category size rules now.",
     calcInfoToggle: "Show or hide information about the selected Calc rules.",
-    compactToggleBtn: "Show or hide the extra sections below the 2D canvas.",
     compactHelpBtn: "Open shortcuts and the project link.",
     
-    // Section headers
-    extraControlsHeader: "Show or hide the extra sections.",
-    actionsHeader: "Show or hide the Actions section.",
-    scalingHeader: "Show or hide the Scaling section.",
-    autoDetectHeader: "Show or hide the Auto-Detect section.",
-    presetsHeader: "Show or hide the Presets section."
+    // Reference workspace
+    aspectLockBtn: "Keep the aspect ratio during numeric width/height edits only.",
+    megapixelLockBtn: "Keep the requested pixel budget when changing the aspect ratio. Unlocked keeps the requested long edge. Exact size edits and automation reset the budget.",
+    baseAlignmentDropdown: "Base dimensions use the latent divisor by default. Choose a stricter alignment if needed; incompatible targets are rejected without changing dimensions.",
+    baseMPValueArea: "Enter the base resolution target (0.1–30 MP). This does not change the scaling target.",
+    baseMPSlider: "Adjust the base pixel count independently of aspect ratio.",
+    formatCustomBtn: "Enter a custom aspect ratio, for example 5:4.",
+    formatHandleX: "Drag horizontally to change aspect ratio.",
+    formatHandleLeft: "Drag horizontally to change aspect ratio.",
+    formatHandleY: "Drag vertically to change aspect ratio.",
+    formatHandleBottom: "Drag vertically to change aspect ratio.",
+    snapStepDropdown: "Choose the snap step or apply snapping now.",
+    menuBtn: "Open preset management, model rules, focus mode and help.",
+    headerLatValueArea: "Choose latent type: 4x8 or Flux.2 128x16. Like native ComfyUI nodes, the tensor floors non-divisible dimensions; Width and Height outputs keep the requested size.",
+    liveHeaderBtn: "Apply detected dimensions.",
+    extraControlsHeader: "Switch between workspace and canvas-only focus view."
 };
 
 // Tooltips for Preset Manager Dialog

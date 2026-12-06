@@ -4,6 +4,7 @@ import test from "node:test";
 import {
     SUPPORTED_CALCULATION_STRATEGIES,
     getModelInfoMessage,
+    getModelInfoFeedback,
     getSerializableModelProfile,
     modelProfiles
 } from "../../js/calculations/model_profiles.js";
@@ -39,4 +40,17 @@ test("serializable profiles contain only backend calculation data", () => {
     assert.deepEqual(roundTripped, profile);
     assert.deepEqual(Object.keys(profile).sort(), ["options", "strategy"]);
     assert.equal(profile.options.multiple, 16);
+});
+
+test("model information is plain text, with semantic warning for unavailable profiles",()=>{
+    for(const category of Object.keys(modelProfiles)){
+        const result=getModelInfoFeedback(category,{width:1024,height:1024});
+        assert.equal(result.role,"tip");
+        assert.doesNotMatch(result.message,/\p{Extended_Pictographic}/u);
+        assert.equal(result.message,getModelInfoMessage(category,{width:1024,height:1024}));
+    }
+    assert.equal(getModelInfoFeedback("WAN",{width:512,height:512}).message.includes("480p"),true);
+    assert.equal(getModelInfoFeedback("WAN",{width:1024,height:1024}).message.includes("720p"),true);
+    assert.deepEqual(getModelInfoFeedback("unknown"),{role:"warning",message:"Calc Mode: Custom calculation not available for this category."});
+    assert.equal(getModelInfoFeedback("WAN").role,"warning");
 });
