@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 # Require merge-gate on main with up-to-date branches and no bypass.
-# Draft events consume no runners; ready events classify the entire merge
-# candidate. Job-level skips keep the required check valid for docs-only PRs.
+# Draft events skip all regression runners; the required gate fails closed.
+# Ready events classify the exact merge candidate. Unrelated PR edits do not
+# trigger or cancel tests; retarget in draft, then request Ready again.
 jobs:
   scope:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -31,6 +32,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           javascript=false
@@ -39,12 +41,14 @@ jobs:
           host=false
           all_suites() { javascript=true; python=true; browser=true; host=true; }
 
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$EVENT" == workflow_dispatch ]]; then
             all_suites
           else
             # The first parent is the exact base of the tested merge commit.
             # A stale/missing base must fail, not silently classify no changes.
             test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+            test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
             git diff --name-only --no-renames -z "$BASE_SHA" HEAD -- > "$RUNNER_TEMP/changed-paths"
             while IFS= read -r -d '' path; do
               printf 'Changed: %q\n' "$path"
@@ -195,13 +199,15 @@ jobs:
           if-no-files-found: ignore
 
   merge-gate:
-    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    name: ${{ github.event_name == 'pull_request' && 'merge-gate' || 'manual-regression-result' }}
+    if: ${{ always() }}
     needs: [scope, javascript, python, browser, comfy-host]
     runs-on: ubuntu-latest
     steps:
-      - name: Require every selected suite to pass
+      - name: Require a ready revision and every selected suite to pass
         shell: bash
         env:
+          IS_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           JS_EXPECTED: ${{ needs.scope.outputs.javascript }}
           JS_RESULT: ${{ needs.javascript.result }}
@@ -213,6 +219,10 @@ jobs:
           HOST_RESULT: ${{ needs.comfy-host.result }}
         run: |
           set -euo pipefail
+          if [[ "$IS_DRAFT" != false ]]; then
+            echo 'Merge blocked: this revision is not ready for review.' >&2
+            exit 1
+          fi
           test "$SCOPE_RESULT" = success
           check() {
             local name="$1" expected="$2" result="$3"
