@@ -1,3 +1,4 @@
+import { isPresetKey } from "../custom_presets_manager.js";
 /**
  * preset_manager_dialog.js
  * Main dialog coordinator for managing custom presets
@@ -395,6 +396,10 @@ export class PresetManagerDialog {
             title: 'Select or Create Category',
             allowCustomValues: true,
             callback: (selectedCategory) => {
+                if (!isPresetKey(selectedCategory)) {
+                    alert('This category name is reserved. Please choose another name.');
+                    return;
+                }
                 this.selectedCategory = selectedCategory;
                 this.editingPresetName = null; // Reset editing mode when category changes
                 this.editingPresetData = null; // Reset editing data
@@ -611,7 +616,10 @@ export class PresetManagerDialog {
             log.debug(`Updated preset: ${this.selectedCategory}/${this.editingPresetName} -> ${name} (${width}×${height})`);
         } else {
             // Add new preset
-            this.manager.addPreset(this.selectedCategory, name, width, height);
+            if (!this.manager.addPreset(this.selectedCategory, name, width, height)) {
+                validationMsg.textContent = 'Invalid preset name or dimensions.';
+                return;
+            }
             log.debug(`Added preset: ${this.selectedCategory}/${name} (${width}×${height})`);
         }
 

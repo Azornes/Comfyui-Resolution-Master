@@ -139,6 +139,11 @@ try {
  }
  await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"true");
  await mkdir("browser-artifacts",{recursive:true});
- await captureNmrGlyphs({page,surface:root,dir:"browser-artifacts",theme:"dark"});
+ // The real Linux host artifacts report Inter, sans-serif; exercise its
+ // representative Windows fallback rather than the default serif fixture.
+ await root.evaluate(el=>el.style.setProperty("--rm-font",'Inter, "Segoe UI", Arial, sans-serif'));
+ for(const theme of ["dark","light","custom"]){
+   await captureNmrGlyphs({page,surface:root,dir:"browser-artifacts",theme});
+ }
  assert.deepEqual(errors,[]);console.log("DOM workspace regression passed");
 } finally{await browser.close();}

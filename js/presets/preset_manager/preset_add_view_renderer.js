@@ -1,3 +1,4 @@
+import { isPresetKey } from "../custom_presets_manager.js";
 // preset_add_view_renderer.js - Renders the add/edit preset view
 
 import { AspectRatioUtils } from "../aspect_ratio_utils.js";
@@ -427,9 +428,9 @@ export class PresetAddViewRenderer {
             heightErrorMsg.textContent = '';
             
             // Check if name is empty
-            if (!enteredName) {
+            if (!isPresetKey(enteredName) || !isPresetKey(this.parentDialog.selectedCategory)) {
                 nameInput.style.borderColor = 'var(--destructive, var(--error-text, #f55))';
-                setGlyphLabel(nameErrorMsg, "warning", 'Name is required', {size:12,after:3});
+                setGlyphLabel(nameErrorMsg, "warning", !enteredName ? 'Name is required' : 'Choose a valid, non-reserved category and preset name', {size:12,after:3});
                 isValid = false;
             } else {
                 const customPresets = this.parentDialog.manager.getCustomPresets();

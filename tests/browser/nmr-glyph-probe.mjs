@@ -38,6 +38,9 @@ export async function captureNmrGlyphs({page,surface,dir,theme}){
     const cdp=await page.context().newCDPSession(page);
     const fg=theme==="light"?[25,25,25]:theme==="custom"?[150,220,180]:[230,230,230];
     const bg=theme==="light"?[240,240,240]:[24,24,24];
+    const luminance=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+    const contrast=(Math.max(luminance(fg),luminance(bg))+.05)/(Math.min(luminance(fg),luminance(bg))+.05);
+    assert.ok(contrast>=4.5,"probe foreground must be legible");
     try{
         await cdp.send("DOM.enable");await cdp.send("CSS.enable");
         for(let start=0;start<GLYPH_ROLES.length;start+=13){
@@ -140,7 +143,7 @@ export async function captureNmrGlyphs({page,surface,dir,theme}){
             }
             await panel.evaluate(el=>el.remove());
         }
-        await writeFile(dir+"/"+theme+"-production-glyphs.json",JSON.stringify({theme,font,fg,bg,dpr:await page.evaluate(()=>devicePixelRatio),measured},null,2));
+        await writeFile(dir+"/"+theme+"-production-glyphs.json",JSON.stringify({theme,font,fg,bg,contrast,dpr:await page.evaluate(()=>devicePixelRatio),measured},null,2));
     }finally{
         await cdp.detach();if(await panel.count())await panel.evaluate(el=>el.remove());
     }
