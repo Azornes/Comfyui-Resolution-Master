@@ -106,6 +106,7 @@ export class PresetAddViewRenderer {
         const renameCategoryBtn = document.createElement('button');
         renameCategoryBtn.className = 'resolution-master-preset-add-rename-category-btn';
         renameCategoryBtn.innerHTML = glyphMarkup("edit");
+        renameCategoryBtn.setAttribute("aria-label","Rename category");
         // Tooltip handled by tooltip_manager
 
         renameCategoryBtn.addEventListener('click', () => {
@@ -698,6 +699,7 @@ export class PresetAddViewRenderer {
         // Tooltip handled by tooltip_manager
         
         deleteBtn.innerHTML = glyphMarkup("delete");
+        deleteBtn.setAttribute("aria-label","Delete custom preset");
 
         deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -722,6 +724,7 @@ export class PresetAddViewRenderer {
         // Tooltip handled by tooltip_manager
         
         toggleBtn.innerHTML = glyphMarkup("delete");
+        toggleBtn.setAttribute("aria-label",isHidden ? "Unhide built-in preset" : "Hide built-in preset");
 
         toggleBtn.addEventListener('click', (e) => {
             e.stopPropagation();

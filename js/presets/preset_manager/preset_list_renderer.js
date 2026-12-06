@@ -319,6 +319,7 @@ export class PresetListRenderer {
         const editCategoryBtn = document.createElement('button');
         editCategoryBtn.className = 'resolution-master-preset-list-edit-category-btn';
         editCategoryBtn.innerHTML = glyphMarkup("edit");
+        editCategoryBtn.setAttribute("aria-label","Edit category");
         // Tooltip handled by tooltip_manager
         
         editCategoryBtn.addEventListener('click', () => {

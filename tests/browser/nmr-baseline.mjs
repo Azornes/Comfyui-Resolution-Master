@@ -1,6 +1,7 @@
-// NMR-M01-T02: capture the unmodified production renderer in the real host.
+// NMR visual evidence: capture the checked-out production renderer in the real host.
 // This is reference evidence, not visual acceptance or a synthetic fixture.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
 
@@ -25,11 +26,12 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         assert.ok(bounds?.width>0&&bounds?.height>0,"NMR reference surface must be rendered: "+name);
         const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
             const style=getComputedStyle(el),b=el.getBoundingClientRect();
-            return {tag:el.localName,control:el.dataset.control||null,text:el.textContent,
+            return {tag:el.localName,role:el.dataset.rmGlyph||null,control:el.dataset.control||null,text:el.textContent,
                 label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
                 width:b.width,height:b.height,color:style.color,font:style.fontFamily,
                 fontSize:style.fontSize,mask:style.maskImage};
         }));
+        for(const glyph of visuals.filter(v=>v.role))assert.equal(glyph.mask,"none","Semantic glyph must not use a mask: "+glyph.role);
         await page.screenshot({path:dir+"/"+name+".png",animations:"disabled"});
         rows.push({name,bounds,state:await state(),visuals});
     };
@@ -202,7 +204,9 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         },{id:nodeId,category:fixtureCategory,name:fixtureName,original,fixtureCreated});
         await setPalette("dark");await waitPaint();
         await writeFile(dir+"/evidence.json",JSON.stringify({
-            baselineProductionSha:"1be06306bb58f550d2f066187f2a408b9836ad09",
+            referenceProductionSha:"1be06306bb58f550d2f066187f2a408b9836ad09",
+            captureCommit:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),
+            productionTree:execFileSync("git",["rev-parse","HEAD:js"],{encoding:"utf8"}).trim(),
             testCommit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,
             browser:browser.version(),url:page.url(),viewport:page.viewportSize(),
             capturedAt:new Date().toISOString(),renderer,rows

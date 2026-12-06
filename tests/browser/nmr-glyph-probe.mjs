@@ -11,7 +11,7 @@ export async function writeNmrInventory(){
     const owned=paths.filter(p=>/\.(?:js|mjs|css|html|py|md|toml|yml)$/.test(p)&&!vendor.includes(p));
     const patterns={
         rendering:/<svg\b|<img\b|new Image\b|data:image\/svg|\b(?:mask|maskImage)\s*[:=]|createElement(?:NS)?\([^\n]*(?:canvas|img|svg)|<canvas\b/i,
-        consumer:/\b(?:inlineSvgIcons|loadIcons|applyIconMask|getIconHtml|createDefaultPresetItem|createPresetColumn|createPresetCard|createViewModeToggleBar|onModeChange|theme_twilight|theme_native)\b/,
+        consumer:/icon_utils\.js|\b(?:glyphMarkup|setGlyph|setGlyphLabel|inlineSvgIcons|loadIcons|applyIconMask|getIconHtml|createDefaultPresetItem|createPresetColumn|createPresetCard|createViewModeToggleBar|onModeChange|theme_twilight|theme_native)\b/,
         emoji:/[\u{1f300}-\u{1faff}]|[⚠❌✅➕]\uFE0F?/u,
         styles:/::(?:before|after)|\bcontent\s*:|url\(|\b(?:innerHTML|textContent|createElement)\b|\.css['"]/,
     };
