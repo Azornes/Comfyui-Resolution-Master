@@ -1,4 +1,3 @@
-// custom_presets_manager.js - Manages custom user presets with persistence
 import { createModuleLogger } from "../log_system/log_funcs.js";
 
 const log = createModuleLogger('custom_presets_manager');
@@ -152,13 +151,6 @@ export class CustomPresetsManager {
         }catch(error){return this.fail("Could not change preset data.",error);}
     }
 
-    /**
-     * Saves custom presets to node properties
-     */
-    saveCustomPresets() {
-        return this.commit({customPresets:this.customPresets,hiddenBuiltInPresets:this.hiddenBuiltInPresets});
-    }
-    
     /**
      * Gets all custom presets
      * @returns {Object} Custom presets object
@@ -459,14 +451,6 @@ export class CustomPresetsManager {
             if(targetIndex>=0)customPresets[targetCategory]=reorderObjectEntries(target,presetName,targetIndex);
             return true;
         });
-    }
-    
-    /**
-     * Gets all hidden built-in presets
-     * @returns {Object} Hidden built-in presets object
-     */
-    getHiddenBuiltInPresets() {
-        return this.hiddenBuiltInPresets;
     }
     
     /**

@@ -1,4 +1,3 @@
-// searchable_dropdown.js - A searchable dropdown component for better UX with large lists
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { glyphMarkup } from "../utils/semantic_glyphs.js";
 import { createModalWrapper } from "../utils/dialog_helper.js";
@@ -19,7 +18,6 @@ export class SearchableDropdown {
         this.callback = null;
         this.isExpanded = false;
         
-        // Constants for layout calculations
         this.ITEM_HEIGHT = 28; // Height per item in pixels (padding + line-height)
         this.DEFAULT_MAX_HEIGHT = 300; // Default max-height of itemsContainer
         this.EXPANDED_BOTTOM_MARGIN = 0; // Bottom margin when expanded
@@ -52,7 +50,6 @@ export class SearchableDropdown {
         this.selectedIndex = -1;
         this.isExpanded = options.initialExpanded || false;
 
-        // Create overlay and dialog container via dialog_helper
         this.modalWrapper = createModalWrapper({
             className: 'resolution-master-searchable-dropdown',
             overlayClassName: 'resolution-master-searchable-dropdown-overlay',
@@ -65,7 +62,6 @@ export class SearchableDropdown {
         this.overlay = this.modalWrapper.overlay;
         this.container = this.modalWrapper.dialog;
 
-        // Position container
         const event = options.event;
         let x = 100;
         let y = 100;
@@ -80,7 +76,6 @@ export class SearchableDropdown {
         this.container.style.top = `${initialTop}px`;
         this.originalTop = initialTop; // Store original position for later restoration
 
-        // Create title if provided
         if (options.title) {
             const titleContainer = document.createElement('div');
             titleContainer.className = 'resolution-master-searchable-dropdown-title-container';
@@ -89,7 +84,6 @@ export class SearchableDropdown {
             title.className = 'resolution-master-searchable-dropdown-title';
             title.textContent = options.title;
             
-            // Add close button (X)
             const closeButton = document.createElement('button');
             closeButton.className = 'resolution-master-searchable-dropdown-close-btn';
             closeButton.textContent = '×';
@@ -103,7 +97,6 @@ export class SearchableDropdown {
             this.container.appendChild(titleContainer);
         }
 
-        // Create search input
         this.searchInput = document.createElement('input');
         this.searchInput.type = 'text';
         this.searchInput.placeholder = 'Search...';
@@ -112,12 +105,10 @@ export class SearchableDropdown {
         this.searchInput.addEventListener('keydown', (e) => this.handleKeyDown(e));
         this.container.appendChild(this.searchInput);
 
-        // Create items container
         this.itemsContainer = document.createElement('div');
         this.itemsContainer.className = 'resolution-master-searchable-dropdown-items';
         this.container.appendChild(this.itemsContainer);
 
-        // Add expand button
         this.expandButton = document.createElement('button');
         this.expandButton.className = 'resolution-master-searchable-dropdown-expand-btn';
         this.expandButton.textContent = 'Show All';
@@ -127,15 +118,12 @@ export class SearchableDropdown {
         });
         this.container.appendChild(this.expandButton);
 
-        // Add items count indicator
         this.countIndicator = document.createElement('div');
         this.countIndicator.className = 'resolution-master-searchable-dropdown-count';
         this.container.appendChild(this.countIndicator);
 
-        // Render items
         this.renderItems();
         
-        // Apply initial expanded state if needed
         if (this.isExpanded) {
             // Use setTimeout to ensure DOM is ready
             setTimeout(() => {
@@ -146,7 +134,6 @@ export class SearchableDropdown {
             }, 0);
         }
 
-        // Focus search input
         setTimeout(() => this.searchInput.focus(), 50);
     }
 
@@ -162,7 +149,6 @@ export class SearchableDropdown {
             
             // Show hint about custom values if allowed and search has text
             if (this.allowCustomValues && this.searchInput.value.trim()) {
-                // Create "No results found" text
                 const noResultsText = document.createElement('div');
                 noResultsText.textContent = 'No results found';
                 noResults.appendChild(noResultsText);
@@ -177,7 +163,6 @@ export class SearchableDropdown {
                 });
                 noResults.appendChild(useCustomButton);
                 
-                // Add hint text below the button
                 const hintText = document.createElement('div');
                 hintText.className = 'resolution-master-searchable-dropdown-hint';
                 hintText.textContent = 'Press Enter to use custom value';
@@ -203,7 +188,6 @@ export class SearchableDropdown {
 
             const customIndicator = isCustom ? glyphMarkup("custom",{before:6}) : '';
 
-            // Highlight matching text
             if (searchTerm) {
                 const lowerItem = itemText.toLowerCase();
                 const matchIndex = lowerItem.indexOf(searchTerm);
@@ -221,7 +205,6 @@ export class SearchableDropdown {
                 itemElement.innerHTML = `${this.escapeHtml(itemText)}${customIndicator}`;
             }
 
-            // Hover effect
             itemElement.addEventListener('mouseenter', () => {
                 this.selectedIndex = index;
                 this.updateSelection();
@@ -273,7 +256,6 @@ export class SearchableDropdown {
         items.forEach((item, index) => {
             if (index === this.selectedIndex) {
                 item.classList.add('selected');
-                // Scroll into view if needed
                 item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             } else {
                 item.classList.remove('selected');
@@ -340,7 +322,6 @@ export class SearchableDropdown {
                     const itemText = typeof selectedItem === 'string' ? selectedItem : selectedItem.text;
                     this.selectItem(itemText);
                 } else if (this.filteredItems.length === 1) {
-                    // Auto-select if only one item
                     const singleItem = this.filteredItems[0];
                     const itemText = typeof singleItem === 'string' ? singleItem : singleItem.text;
                     this.selectItem(itemText);
@@ -383,17 +364,14 @@ export class SearchableDropdown {
         const currentRect = this.container.getBoundingClientRect();
         const currentItemsHeight = this.itemsContainer.getBoundingClientRect().height;
         
-        // Calculate overhead (everything except the items container)
         const overhead = currentRect.height - currentItemsHeight;
         
         // Calculate how much height we need for all items (no extra padding)
         const neededHeight = this.filteredItems.length * this.ITEM_HEIGHT;
         
-        // Determine the actual expanded height we'll use for items
         const maxAllowedItemsHeight = window.innerHeight - this.EXPANDED_BOTTOM_MARGIN - overhead;
         const expandedItemsHeight = Math.min(neededHeight, maxAllowedItemsHeight);
         
-        // Calculate the total container height (items + overhead)
         const totalContainerHeight = expandedItemsHeight + overhead;
         
         // Use viewport-relative position (getBoundingClientRect gives us position relative to viewport)
@@ -404,9 +382,7 @@ export class SearchableDropdown {
         
         // If it would overflow viewport, calculate new position BEFORE setting heights
         if (potentialBottom > window.innerHeight - this.EXPANDED_BOTTOM_MARGIN) {
-            // Calculate new viewport-relative top position
             let newViewportTop = window.innerHeight - totalContainerHeight - this.EXPANDED_BOTTOM_MARGIN;
-            // Ensure it doesn't go above screen top
             newViewportTop = Math.max(10, newViewportTop);
             
             // Convert viewport-relative position to document-relative position
@@ -426,7 +402,6 @@ export class SearchableDropdown {
     toggleExpand() {
         this.isExpanded = !this.isExpanded;
         
-        // Notify about state change
         if (this.onExpandedChange) {
             this.onExpandedChange(this.isExpanded);
         }
@@ -434,12 +409,10 @@ export class SearchableDropdown {
         if (this.isExpanded) {
             this.applyExpandedState();
         } else {
-            // Collapse back to default
             this.itemsContainer.style.maxHeight = `${this.DEFAULT_MAX_HEIGHT}px`;
             this.container.style.maxHeight = '400px';
             this.expandButton.textContent = 'Show All';
             
-            // Restore original position
             this.container.style.top = `${this.originalTop}px`;
         }
     }

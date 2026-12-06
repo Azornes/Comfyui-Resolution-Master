@@ -26,8 +26,8 @@
 .resolution-master-ratio-silhouette-shape {
     display: block;
     flex: none;
-    /* Outline is centered on the nominal rectangle, like the former SVG stroke.
-       It does not impose a border-box minimum on very narrow silhouettes. */
+    /* Center the outline on the nominal rectangle without imposing a
+       border-box minimum on very narrow silhouettes. */
     outline: 1.5px solid currentColor;
     outline-offset: -0.75px;
     opacity: 0.9;

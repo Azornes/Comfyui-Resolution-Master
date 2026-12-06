@@ -23,7 +23,6 @@ export class CustomValueDialogManager {
         
         log.debug(`Clicked on value area: ${valueAreaKey}`);
         
-        // Determine the type and current value based on the control key
         let valueType, currentValue, propertyName, minValue = 0.01, integerOnly = false;
         
         if(valueAreaKey==="baseMPValueArea"){
@@ -89,7 +88,6 @@ export class CustomValueDialogManager {
         this.inputDialogActive = true;
         log.debug(`Creating dialog for ${valueType}, current: ${currentValue}`);
         
-        // Create overlay and dialog container via dialog_helper
         const wrapper = createModalWrapper({
             className: 'litegraph-custom-input-dialog',
             overlayStyle: `
@@ -116,13 +114,11 @@ export class CustomValueDialogManager {
         this.closeWrapper = wrapper.close;
         const dialog = wrapper.dialog;
         
-        // Position dialog
         const x = e.clientX ? e.clientX + 20 : (window.innerWidth - 280) / 2;
         const y = e.clientY ? e.clientY + 20 : (window.innerHeight - 200) / 2;
         dialog.style.left = `${Math.max(10, Math.min(x, window.innerWidth - 300))}px`;
         dialog.style.top = `${Math.max(10, Math.min(y, window.innerHeight - 200))}px`;
         
-        // Create dialog content
         const inputStep = integerOnly ? '1' : '0.01';
         dialog.innerHTML = `
             <div style="color: var(--foreground, var(--input-text, #ddd)); font-size: 16px; font-weight: bold; margin-bottom: 15px; text-align: center;">Set Custom ${valueType}</div>
@@ -139,7 +135,6 @@ export class CustomValueDialogManager {
             </div>
         `;
         
-        // Get elements
         const input = dialog.querySelector('#customValueInput');
         const validationMsg = dialog.querySelector('#validationMessage');
         const infoMsg = dialog.querySelector('#infoMessage');
@@ -154,10 +149,8 @@ export class CustomValueDialogManager {
         // Block decimal characters for integer-only inputs
         if (integerOnly) {
             input.addEventListener('keydown', (e) => {
-                // Allow: backspace, delete, tab, escape, enter, arrows, home, end
                 const allowedKeys = ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
                 
-                // Block: decimal point, comma, e, E, +, - (except for navigation)
                 const blockedChars = ['.', ',', 'e', 'E', '+', '-'];
                 
                 if (allowedKeys.includes(e.key)) {
@@ -169,23 +162,19 @@ export class CustomValueDialogManager {
                     return;
                 }
                 
-                // Block decimal and scientific notation characters
                 if (blockedChars.includes(e.key)) {
                     e.preventDefault();
                     return;
                 }
                 
-                // Allow only digits 0-9
                 if (!/^\d$/.test(e.key)) {
                     e.preventDefault();
                 }
             });
         }
         
-        // Focus and select input
         setTimeout(() => { input.focus(); input.select(); }, 50);
         
-        // Real-time validation
         const validateInput = () => {
             const value = this.parseCustomInputValue(input.value, valueType);
             if (isNaN(value) || value < minValue) {
@@ -211,7 +200,6 @@ export class CustomValueDialogManager {
             }
         };
         
-        // Event listeners
         input.addEventListener('input', validateInput);
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && validateInput()) {

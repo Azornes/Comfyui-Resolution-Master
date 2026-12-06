@@ -9,6 +9,10 @@ function createManager(customPresetsJSON = "") {
     return { rm, manager: new CustomPresetsManager(rm) };
 }
 
+function exportedHiddenPresets(manager) {
+    return JSON.parse(manager.exportToJSON()).hiddenBuiltInPresets;
+}
+
 
 test("legacy workflow preset JSON is loaded and migrated on save", () => {
     const legacy = JSON.stringify({
@@ -19,9 +23,9 @@ test("legacy workflow preset JSON is loaded and migrated on save", () => {
     assert.deepEqual(manager.getCustomPresets(), {
         Portraits: { Tall: { width: 768, height: 1024 } }
     });
-    assert.deepEqual(manager.getHiddenBuiltInPresets(), {});
+    assert.deepEqual(exportedHiddenPresets(manager), {});
 
-    manager.saveCustomPresets();
+    assert.equal(manager.updatePreset("Portraits", "Tall", "Tall", 768, 1024), true);
     const persisted = JSON.parse(rm.node.properties.customPresetsJSON);
     assert.deepEqual(persisted.customPresets, manager.getCustomPresets());
     assert.deepEqual(persisted.hiddenBuiltInPresets, {});
@@ -38,7 +42,7 @@ test("export and replace-import preserve custom and hidden presets", () => {
     assert.equal(secondState.manager.importFromJSON(exported, false), true);
 
     assert.deepEqual(secondState.manager.getCustomPresets(), first.getCustomPresets());
-    assert.deepEqual(secondState.manager.getHiddenBuiltInPresets(), first.getHiddenBuiltInPresets());
+    assert.deepEqual(exportedHiddenPresets(secondState.manager), exportedHiddenPresets(first));
     assert.deepEqual(
         JSON.parse(secondState.rm.node.properties.customPresetsJSON),
         JSON.parse(exported)
@@ -70,7 +74,7 @@ test("merge import overrides matching presets and deduplicates hidden names", ()
         Existing: { width: 1024, height: 1024 },
         New: { width: 768, height: 512 }
     });
-    assert.deepEqual(manager.getHiddenBuiltInPresets().Standard, ["Square", "Portrait"]);
+    assert.deepEqual(exportedHiddenPresets(manager).Standard, ["Square", "Portrait"]);
 });
 
 
@@ -264,7 +268,7 @@ test("damaged legacy and wrapped documents remain exportable and read-only until
         const {rm,manager}=createManager(raw);
         assert.equal(manager.needsRecovery,true);
         assert.equal(manager.exportToJSON(),raw);
-        assert.equal(manager.saveCustomPresets(),false);
+        assert.equal(manager.updatePreset("Safe","Good","Good",640,480),false);
         assert.equal(manager.addPreset("Safe","New",512,512),false);
         assert.equal(manager.clearAllPresets(),false);
         assert.equal(manager.importFromJSON('{"Safe":{"New":{"width":512,"height":512}}}',true),false);
