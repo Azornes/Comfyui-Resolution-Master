@@ -1,14 +1,14 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M02 REVIEW (F01/F02 corrected; correction review and integration gate pending).
-Baseline: integrated main `5bd3cd98b04cf0444f8184c836681e75b27e58df`, tree `782b214790c91ee10a9d7b3c21dce4319ac2f53c` (RCR-M01); active regression contracts.
-Next step: perform RCR-M02 correction review before owner-authorized Ready and integration. Read predecessor [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for the verified inventory, preservation matrix and handoff.
+Status: ACTIVE — RCR-M03 next, subject to verified predecessor integration and owner authorization.
+Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
+Next step: after verified integration of [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17), authorize RCR-M03. Consult predecessor [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix and PR #17 for frontend and cross-runtime handoff evidence.
 
 ## RCR-G01 — Goal
 
 Make Resolution Master repository-wide as small, understandable, robust and maintainable as its actual product and ComfyUI contracts allow. Remove obsolete code, comments, assets, tests, wrappers, configuration and documentation first; only then simplify the surviving active architecture and fix demonstrated defects at their root. Prefer deletion and direct coherent replacement over additive patches. Preserve existing functionality, workflow compatibility, host integration and visual design. Neither line-count reduction nor zero warnings, zero SVG, fewer files or maximum abstraction is an independent success criterion.
 
-Phase A (remaining M02–M05) is cleanup, including test/tool/documentation hygiene. Phase B (M06–M08) is semantic refactoring. M09 closes the whole program. RCR-G02 is the hard cleanup-to-refactoring gate; RCR-G03 is final acceptance. No active architectural restructuring, feature redesign, speculative migration or broad renaming in Phase A. Minimal deletions/edits needed for proven dead paths and preserved tests are cleanup; any active-path redesign is deferred to Phase B with a code anchor and evidence. A blocking correctness/security issue must not be hidden or left knowingly in a merged change: isolate a minimal causal fix in a separately authorized scope, or block the milestone. If necessary rebaseline.
+Phase A (remaining M03–M05) is cleanup, including test/tool/documentation hygiene. Phase B (M06–M08) is semantic refactoring. M09 closes the whole program. RCR-G02 is the hard cleanup-to-refactoring gate; RCR-G03 is final acceptance. No active architectural restructuring, feature redesign, speculative migration or broad renaming in Phase A. Minimal deletions/edits needed for proven dead paths and preserved tests are cleanup; any active-path redesign is deferred to Phase B with a code anchor and evidence. A blocking correctness/security issue must not be hidden or left knowingly in a merged change: isolate a minimal causal fix in a separately authorized scope, or block the milestone. If necessary rebaseline.
 
 ## Reference and adaptation
 
@@ -19,11 +19,10 @@ Primary sources from Ladies Explorer Android:
 | Reference obligation | Resolution Master adaptation |
 | --- | --- |
 | DC01 inventory, native-export decisions, compiler evidence and follow-up reviews | M01–M03 per-file and symbol/consumer inventory; JS exports, mixins, Python routes/schema, dynamically resolved callbacks/CSS/host hooks; actual tests/diagnostics and re-review |
-| M13.1 Kotlin/Compose production cleanup | M02 all first-party JS, CSS, DOM, dialogs, registries, detector modules, assets, logging and comments |
 | M13.2 Rust/internal API/UniFFI cleanup | M03 Python core, node extension, schema, execution, routes and JS↔Python contract; test-only helpers; no JNI/Rust/FFI/Android build mechanisms |
 | M13.3 active redundancy | M06–M08, moved AFTER all cleanup; domain, host/lifecycle, presets/support owners |
 | M13.4 fixtures and tests | M04 Node test, pytest, browser fixture and real ComfyUI host; recheck affected tests in every later milestone |
-| M13.5 build, dependencies, docs and comments | M05 plus comments in M02/M03; workflow discovery, packaging/registry, bundled editor provenance, test pins, semantic docs and all remaining comments |
+| M13.5 build, dependencies, docs and comments | M05 plus backend comments in M03; workflow discovery, packaging/registry, bundled editor provenance, test pins, semantic docs and all remaining comments |
 | M13.6 cumulative closure | RCR-G02 and M09: inventory/diagnostic reconciliation, exact-head verification, no endless re-audit |
 | AGENTS ongoing hygiene and PR protocol | Apply the rules below on every change; one active plan, Git/PR evidence, no redundant tracking systems; delete completed internal work documents |
 | Android APK/ABI/R8, Rust Cargo/Clippy/UniFFI, SQLite migration, source scraping, media/cache, device acceptance and app-specific license task L01 | Not applicable as mechanisms or product requirements. Replace with ComfyUI backend/frontend installation and workflow serialization, JSON import/storage, cache/event lifecycle, browser/platform limits, current MIT/vendor license/provenance checks. Do not copy historical findings or invent equivalents. |
@@ -63,16 +62,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 ## Phase A — Cleanup
 
-### RCR-M02 — First-party frontend, assets and comments (REVIEW)
-
-IST: JS/CSS/DOM implementation evolved through canvas → DOM → monochrome; historical names, fields and helpers are candidates, not evidence.
-DANN: every first-party frontend source and asset is semantically audited, proven obsolete paths removed with exclusive dependents and comments; active behavior/architecture remains intact.
-- RCR-M02-T01: inspect root/controller, node, canvas, drawing, interaction, calculations, scaling, config, components and dialogs file-by-file. Remove proven unused imports, exports, fields, private functions, no-op/redundant guards only when semantics provably identical, dead callbacks and obsolete drawing/hit-testing/fallback remnants. Trace host/dynamic consumers before removal.
-- RCR-M02-T02: inspect auto_detect/detectors, presets and preset_manager, log_system and utils; distinguish diagnostic public/optional hooks, active fallback and legacy load from obsolete state. Move truly test-only helpers to test scope; remove entire exclusive chains and outdated comments. Cross-runtime candidates pass to M03; active redundancy/defects to M06–M08.
-- RCR-M02-T03: audit all first-party CSS tokens, selectors, stylesheets, dynamic classes, SVG exceptions, assets and tooltip text; preserve hover/disabled/focus/custom theme and vendor boundaries. Remove unused rules/assets only with actual selector/loader/consumer proof. Clean all touched frontend comments; don't rename broad directories or redesign presentation yet.
-- RCR-M02-R01/G01: review per-file decisions, deleted consumer chains and host integration. Gate: no confirmed frontend dead-path findings open, no active restructure; relevant JS/browser + full required checks, actual visual comparisons for affected surfaces, preserved workflow/host contracts.
-
-### RCR-M03 — Backend and JS↔Python contract cleanup (PLANNED; after M02)
+### RCR-M03 — Backend and JS↔Python contract cleanup (PLANNED; next)
 
 IST: Python schema and extension, execution, dimension cache, calculation routes/strategies and logging, with JS callers and externally loaded contracts.
 DANN: all first-party backend files and cross-boundary candidates resolved; no proven obsolete Python/API path or exclusive wrapper remains, no public contract regression.
