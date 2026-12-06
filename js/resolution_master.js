@@ -71,7 +71,7 @@ class ResolutionMasterCanvas {
             log.error('Failed to load CSS:', error);
         });
         
-        // Mark initialization complete after a short delay to allow ComfyUI to finish setup
+        // Defer the initial redraw until the next animation frame so host setup can finish.
         requestAnimationFrame(() => {
             this._isInitializing = false;
             if (this._pendingCanvasUpdate) {
