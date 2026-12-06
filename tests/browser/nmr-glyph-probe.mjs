@@ -116,7 +116,11 @@ export async function captureNmrGlyphs({page,surface,dir,theme}){
                     }
                     const imbalance=Math.max(...sums)-Math.min(...sums);
                     const mean=sums.reduce((sum,v)=>sum+v,0)/3;
-                    if(imbalance>Math.max(2*sx*sy,.12*mean))offColor++;
+                    // Windows ClearType uses unequal integrated RGB coverage even for
+                    // ordinary text (+ and arrows). The observed maximum was
+                    // 24.31%; retain the stricter bound for vector paint.
+                    const integratedLimit=slot.tag==="span"?.30:.12;
+                    if(imbalance>Math.max(2*sx*sy,integratedLimit*mean))offColor++;
                     return {key:slot.key,ink,offColor,peak,signature,coverage:sums,imbalance};
                 });
             },{png:png.toString("base64"),bounds,fg,bg});
