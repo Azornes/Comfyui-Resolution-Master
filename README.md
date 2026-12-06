@@ -619,6 +619,16 @@ You can either apply this tweak manually or report it to the mixlab authors so i
 
 ---
 
+## Development and CI
+
+- Develop in draft pull requests. The regression jobs are skipped; a single lightweight `merge-gate` job deliberately fails to prevent an untested draft revision from satisfying a required status check. GitHub treats skipped checks as successful.
+- Mark the PR ready for review only when its changes and review are complete. Ready, reopen and subsequent commits select tests from the entire merge-candidate diff: known documentation/metadata only uses scope and gate; frontend/browser changes run JavaScript, browser and real-host tests; backend changes run Python and real-host tests; unit-test-only changes run their own suite. Workflow, packaging and unknown changes run all suites. Mixed changes combine selections.
+- Before retargeting a PR, convert it to draft; update it against the intended current base, then mark it ready again. If the base advances, update the branch and require a new check on the resulting candidate. Title and description edits do not trigger or cancel CI. Before every merge verify the current base, head, tested merge candidate/tree and the latest Ready-run `merge-gate` conclusion is **success** with all selected jobs successful. Never accept skipped, stale, pending, cancelled or failed checks; correct failures and recheck. Merge only with owner approval.
+- In GitHub branch rules for `main`, require a pull request, the `merge-gate` status check from GitHub Actions, an up-to-date branch, and no bypass (including administrators). Until these settings are active, enforce the same checks explicitly; the workflow alone cannot block merges. See [required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+- Ordinary pushes to main do not duplicate regression tests. Run **Resolution Master regression checks** manually for full-suite verification when needed; its result is named `manual-regression-result` and cannot substitute for the PR gate. Release, registry publishing and scheduled badge workflows remain separate.
+
+---
+
 ## 📜 License
 
 This project is licensed under the MIT License. Feel free to use, modify, and distribute.
