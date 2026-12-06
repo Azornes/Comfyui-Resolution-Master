@@ -6,7 +6,8 @@ const TEXT = Object.freeze({
     "add": "+",
     "import": "↓",
     "export": "↑",
-    "star": "★"
+    "star": "★",
+    "warning": "⚠︎"
 });
 const VECTOR = Object.freeze({
     "width": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 5H20V19H4Z M1 12H23 M1 12L4 9 M1 12L4 15 M23 12L20 9 M23 12L20 15\"/></svg>",
@@ -40,7 +41,9 @@ export function glyphMarkup(role,{size=14,before=0,after=0,workspace=false}={}){
     if(Object.hasOwn(TEXT,role)){
         return '<span'+attrs+' style="display:inline-flex;align-items:center;justify-content:center;line-height:1;font-size:'+size+'px;font-variant-emoji:text;'+slot+'">'+TEXT[role]+'</span>';
     }
-    return VECTOR[role].replace("<svg","<svg"+attrs+' focusable="false" style="'+slot+'"');
+    // The host may reset SVG to display:block (e.g. Tailwind preflight).
+    // An icon is an inline optical slot even within a prose label.
+    return VECTOR[role].replace("<svg","<svg"+attrs+' focusable="false" style="display:inline-block;'+slot+'"');
 }
 
 /** Only replace changed decorative glyphs; retain the owning control. */

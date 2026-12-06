@@ -231,6 +231,21 @@ try {
         assert.equal(pointerRatio,4/3);
         await clickControl("swapBtn");
         assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio,nodeId),3/4);
+        // A stateful decorative glyph must never replace its owning button.
+        const lock=surface.getByRole("button",{name:"Lock megapixels",exact:true});
+        const lockElement=await lock.elementHandle();
+        const initialPressed=await lock.getAttribute("aria-pressed");
+        assert.ok(["true","false"].includes(initialPressed));
+        await lock.focus();await lock.press("Space");
+        const changed=initialPressed==="true"?"false":"true";
+        assert.equal(await lock.getAttribute("aria-pressed"),changed);
+        assert.equal(await lock.locator('[data-rm-glyph="'+(changed==="true"?"lock":"unlock")+'"]').count(),1);
+        assert.ok(await lockElement.evaluate(el=>el.isConnected&&el===el.ownerDocument.activeElement));
+        await lock.press("Enter");
+        assert.equal(await lock.getAttribute("aria-pressed"),initialPressed);
+        assert.equal(await lock.locator('[data-rm-glyph="'+(initialPressed==="true"?"lock":"unlock")+'"]').count(),1);
+        assert.ok(await lockElement.evaluate(el=>el.isConnected&&el===el.ownerDocument.activeElement));
+        await lockElement.dispose();
         await clickControl("megapixelLockBtn");
         await clickControl("megapixelLockBtn");
         await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
@@ -254,6 +269,16 @@ try {
             await page.waitForTimeout(400);
             const actual=await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth);
             assert.ok(Math.abs(actual-zoom)<.06,"Graph zoom must actually transform the DOM: "+actual+" vs "+zoom);
+            const glyphs=await surface.evaluate(root=>[...root.querySelectorAll(".rm-icon[data-rm-glyph]")].filter(el=>el.getClientRects().length).map(el=>{
+                const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
+                return {role:el.dataset.rmGlyph,w:rect.width,h:rect.height,color:style.color,parentColor:getComputedStyle(el.parentElement).color,mask:style.maskImage};
+            }));
+            assert.ok(glyphs.length>=8,"Visible workspace glyphs must be measured");
+            for(const glyph of glyphs){
+                assert.ok(Math.abs(glyph.w-15*actual)<1&&Math.abs(glyph.h-15*actual)<1,"Glyph slot must scale with the real host: "+JSON.stringify(glyph));
+                assert.equal(glyph.mask,"none");
+                assert.equal(glyph.color,glyph.parentColor,"Glyph must inherit its owning foreground");
+            }
             await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100)+".png"});
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});

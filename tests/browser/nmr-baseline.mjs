@@ -21,19 +21,39 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
     const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const capture=async (name,locator=surface)=>{
         await locator.waitFor({state:"visible",timeout:10000});
-        await settle();
-        const bounds=await locator.boundingBox();
+        // Wait for host measurement/reflow, not just two paint frames. A
+        // previous Classic Light capture had stale bounds despite matching node size.
+        let bounds=null,stable=0;
+        for(let i=0;i<30&&stable<3;i++){
+            await settle();
+            const next=await locator.boundingBox();
+            const observed=await state();
+            const matchesHost=locator!==surface||next&&
+                Math.abs(next.width-observed.workspace[0]*observed.zoom)<1.5&&
+                Math.abs(next.height-observed.workspace[1]*observed.zoom)<1.5;
+            stable=matchesHost&&next&&bounds&&Object.keys(next).every(k=>Math.abs(next[k]-bounds[k])<.1)?stable+1:0;
+            bounds=next;
+            if(stable<3)await page.waitForTimeout(80);
+        }
+        assert.equal(stable,3,"NMR reference geometry must settle: "+name);
         assert.ok(bounds?.width>0&&bounds?.height>0,"NMR reference surface must be rendered: "+name);
         const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
             const style=getComputedStyle(el),b=el.getBoundingClientRect();
+            const origin=root.getBoundingClientRect();
             return {tag:el.localName,role:el.dataset.rmGlyph||null,control:el.dataset.control||null,text:el.textContent,
+                x:b.x-origin.x,y:b.y-origin.y,pressed:el.getAttribute("aria-pressed"),disabled:el.disabled??null,
                 label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
                 width:b.width,height:b.height,color:style.color,font:style.fontFamily,
                 fontSize:style.fontSize,mask:style.maskImage};
         }));
         for(const glyph of visuals.filter(v=>v.role))assert.equal(glyph.mask,"none","Semantic glyph must not use a mask: "+glyph.role);
+        const before=await state();
         await page.screenshot({path:dir+"/"+name+".png",animations:"disabled"});
-        rows.push({name,bounds,state:await state(),visuals});
+        const after=await state(),finalBounds=await locator.boundingBox();
+        assert.deepEqual(after,before,"NMR state must not change while capturing "+name);
+        assert.ok(finalBounds&&Object.keys(bounds).every(k=>Math.abs(finalBounds[k]-bounds[k])<1.5),
+            "NMR bounds must remain stable during capture: "+name);
+        rows.push({name,bounds:finalBounds,state:after,visuals});
     };
     const control=key=>surface.locator('[data-control="'+key+'"]');
     const dropdown=page.locator(".resolution-master-searchable-dropdown").filter({visible:true});
@@ -83,8 +103,9 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         await setView("Manual",true);await capture("custom-manual-compact");
         await setView("Manual",false);await capture("custom-manual-expanded");
         await captureNmrGlyphs({page,surface,dir,theme:"custom"});
+        let priorPalette=await waitPaint();
         for(const theme of ["dark","light"]){
-            await setPalette(theme);await waitPaint();
+            await setPalette(theme);priorPalette=await waitPaint(priorPalette.wanted);
             await captureNmrGlyphs({page,surface,dir,theme});
             for(const mode of ["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"]){
                 const slug=mode.toLowerCase().replaceAll(" ","-");
@@ -107,7 +128,35 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
                 c.node.properties.showCalcInfo=true;c.node.properties.selectedCategory="Standard";c.requestCanvasUpdate(true);
             },nodeId);
+            const info=surface.locator("[data-value=modelInfo]");
+            const assertInlineInfo=async role=>{
+                const geometry=await info.evaluate((el,role)=>{
+                    const glyph=el.querySelector('[data-rm-glyph="'+role+'"]'),text=el.querySelector(".rm-model-info-message");
+                    const range=document.createRange();range.setStart(text.firstChild,0);range.setEnd(text.firstChild,1);
+                    const first=range.getBoundingClientRect(),icon=glyph.getBoundingClientRect(),box=el.getBoundingClientRect();
+                    const lineHeight=parseFloat(getComputedStyle(el).lineHeight);
+                    return {iconRight:icon.right,textLeft:first.left,iconCenter:icon.top+icon.height/2,
+                        textCenter:first.top+first.height/2,lineHeight,infoHeight:box.height,
+                        actualLines:[...text.getClientRects()].length,display:getComputedStyle(glyph).display};
+                },role);
+                assert.ok(geometry.textLeft>=geometry.iconRight-.5&&
+                    Math.abs(geometry.iconCenter-geometry.textCenter)<geometry.lineHeight*.5,
+                    "Model info glyph and first character must share the same line: "+JSON.stringify(geometry));
+                assert.ok(geometry.infoHeight<=geometry.lineHeight*geometry.actualLines+2,
+                    "Model info must not allocate an extra glyph-only line: "+JSON.stringify(geometry));
+            };
+            await info.locator('[data-rm-glyph="tip"]').waitFor({state:"visible"});
+            assert.match(await info.textContent(),/Uses the closest preset aspect ratio/);
+            await assertInlineInfo("tip");
             await capture(theme+"-model-info",surface);
+            await page.evaluate(id=>{
+                const c=window.app.graph.getNodeById(id).resolutionMaster;
+                c.node.properties.selectedCategory="NMR baseline fixture";c.requestCanvasUpdate(true);
+            },nodeId);
+            await info.locator('[data-rm-glyph="warning"]').waitFor({state:"visible"});
+            assert.match(await info.textContent(),/Custom calculation not available/);
+            await assertInlineInfo("warning");
+            await capture(theme+"-model-info-unavailable",surface);
             await page.evaluate(id=>{
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
                 c.selectFormatRatio(0);c.node.properties.selectedCategory="";c.selectWorkspaceTab("automation");c.requestCanvasUpdate(true);

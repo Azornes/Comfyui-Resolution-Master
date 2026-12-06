@@ -9,9 +9,15 @@ test("ZImageTurbo calculation info describes active preset matching", () => {
         node: { properties: { selectedCategory: "ZImageTurbo" } }
     };
 
-    assert.equal(
-        nodeLifecycleMethods.getCalcInfoMessage.call(context),
-        "💡 ZImageTurbo Mode: Uses the closest active preset size while preserving orientation. Built-in presets use official resolutions."
+    assert.deepEqual(
+        nodeLifecycleMethods.getCalcInfo.call(context),
+        {role:"tip",message:"ZImageTurbo Mode: Uses the closest active preset size while preserving orientation. Built-in presets use official resolutions."}
     );
 });
 
+test("unavailable custom profile returns a semantic warning, not rendering markup",()=>{
+    const context={node:{properties:{selectedCategory:"Unlisted custom profile"}}};
+    assert.deepEqual(nodeLifecycleMethods.getCalcInfo.call(context),{
+        role:"warning",message:"Calc Mode: Custom calculation not available for this category."
+    });
+});

@@ -81,7 +81,17 @@ try {
  const compactActions=await metricActions();
  const before=await geom();await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"false");assert.deepEqual(await geom(),before);
  assert.deepEqual(await metricActions(),compactActions);
- await control("megapixelLockBtn").click();await control("baseMP_20").click();await control("format_9:16").click();
+ const lock=control("megapixelLockBtn");
+ await lock.focus();
+ const lockIdentity=await lock.elementHandle();
+ assert.equal(await lock.getAttribute("aria-pressed"),"false");
+ await lock.press("Space");
+ assert.equal(await lock.getAttribute("aria-pressed"),"true");
+ assert.equal(await lock.locator('[data-rm-glyph="lock"]').count(),1);
+ assert.equal(await lock.getAttribute("aria-description"),"Locked: format changes keep target megapixels");
+ assert.ok(await lockIdentity.evaluate(el=>el===document.activeElement&&el.isConnected));
+ await lockIdentity.dispose();
+ await control("baseMP_20").click();await control("format_9:16").click();
  assert.equal((await state()).targetMP,20);assert.equal((await state()).ratio,9/16);
  await control("swapBtn").click();assert.equal((await state()).ratio,16/9);assert.equal((await state()).targetMP,20);
  await control("swapBtn").press("Enter");assert.equal((await state()).ratio,9/16);assert.equal((await state()).targetMP,20);
