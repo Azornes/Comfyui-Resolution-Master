@@ -525,7 +525,7 @@ When using auto-detect with scaling:
 4. **Auto-Snap can round the result** to the configured snap value when enabled
 5. **Auto-Calc can apply model-specific constraints** when enabled
 6. **rescale_factor recalculates** to maintain your scaling intent
-7. **Canvas drag operations** update base resolution but preserve scaling intent
+7. **Format editor drag operations** update base resolution but preserve scaling intent
 
 This design allows **resolution-independent workflows** where you can swap input images without breaking your scaling logic.
 

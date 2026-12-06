@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M05 PLANNED.
+Status: ACTIVE — RCR-M05 IN_PROGRESS.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: RCR-M05 is next, subject to owner authorization after verified integration of [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19). Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, and PR #19 for test cleanup and remaining toolchain diagnostics.
+Current step: owner-authorized RCR-M05 implementation based on verified integration of [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19). Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, and PR #19 for test cleanup and remaining toolchain diagnostics.
 
 ## RCR-G01 — Goal
 
@@ -62,7 +62,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 ## Phase A — Cleanup
 
-### RCR-M05 — Build, workflows, dependencies, documentation and residual cleanup (PLANNED)
+### RCR-M05 — Build, workflows, dependencies, documentation and residual cleanup (IN_PROGRESS)
 
 IST: metadata, workflow scripts, bundled editor, current README and comments from several generations; need distinguish current product contracts and obsolete clutter.
 DANN: all remaining tracked files reviewed; obsolete tooling/dependencies/references/comments removed, current valid contracts preserved; whole repo cleanup complete.
