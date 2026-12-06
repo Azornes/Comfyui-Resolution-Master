@@ -45,7 +45,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 x:b.x-origin.x,y:b.y-origin.y,pressed:el.getAttribute("aria-pressed"),disabled:el.disabled??null,
                 label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
                 width:b.width,height:b.height,color:style.color,font:style.fontFamily,
-                fontSize:style.fontSize,mask:style.maskImage};
+                fontSize:style.fontSize,slotWidth:style.width,slotHeight:style.height,mask:style.maskImage};
         }));
         for(const glyph of visuals.filter(v=>v.role))assert.equal(glyph.mask,"none","Semantic glyph must not use a mask: "+glyph.role);
         await assertOwnedRendering(locator,name);
@@ -102,12 +102,9 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         },customId);
         await setPalette("dark");const previous=await waitPaint();
         await setPalette(customId);await waitPaint(previous.wanted);
-        await setView("Manual",true);await capture("custom-manual-compact");
-        await setView("Manual",false);await capture("custom-manual-expanded");
-        await captureNmrGlyphs({page,surface,dir,theme:"custom"});
         let priorPalette=await waitPaint();
-        for(const theme of ["dark","light"]){
-            await setPalette(theme);priorPalette=await waitPaint(priorPalette.wanted);
+        for(const theme of ["dark","light","custom"]){
+            await setPalette(theme==="custom"?customId:theme);priorPalette=await waitPaint(priorPalette.wanted);
             await captureNmrGlyphs({page,surface,dir,theme});
             for(const mode of ["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"]){
                 const slug=mode.toLowerCase().replaceAll(" ","-");
