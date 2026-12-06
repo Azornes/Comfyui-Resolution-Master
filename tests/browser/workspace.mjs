@@ -139,6 +139,26 @@ try {
  }
  await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"true");
  await mkdir("browser-artifacts",{recursive:true});
- await captureNmrGlyphs({page,surface:root,dir:"browser-artifacts",theme:"dark"});
+ // The real Linux host artifacts report Inter, sans-serif; exercise its
+ // representative Windows fallback rather than the default serif fixture.
+ const font='Inter, "Segoe UI", Arial, sans-serif';
+ await root.evaluate((el,font)=>el.style.setProperty("--rm-font",font),font);
+ for(const theme of ["dark","light","custom"]){
+   await captureNmrGlyphs({page,surface:root,dir:"browser-artifacts",theme});
+ }
+ // Separate test-only process: normal host/browser rendering stays unchanged.
+ // Strict RGB coverage is valid only after the actual calibration text
+ // demonstrates that LCD subpixel rasterization is disabled.
+ const grayscale=await chromium.launch({headless:true,args:["--disable-lcd-text"]});
+ try {
+   const gp=await grayscale.newPage({viewport:{width:1100,height:1200}});
+   await gp.goto("http://127.0.0.1:8765/tests/browser/workspace.html");
+   const surface=gp.locator("#host");
+   await surface.evaluate((el,font)=>el.style.setProperty("--rm-font",font),font);
+   await mkdir("browser-artifacts/grayscale",{recursive:true});
+   for(const theme of ["dark","light","custom"]){
+     await captureNmrGlyphs({page:gp,surface,dir:"browser-artifacts/grayscale",theme,controlled:true});
+   }
+ }finally{await grayscale.close();}
  assert.deepEqual(errors,[]);console.log("DOM workspace regression passed");
 } finally{await browser.close();}

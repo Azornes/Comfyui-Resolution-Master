@@ -1,3 +1,4 @@
+import { isPresetKey } from "../custom_presets_manager.js";
 // rename_dialog_manager.js - Rename dialogs for categories and presets
 
 import { createModalWrapper } from "../../utils/dialog_helper.js";
@@ -56,8 +57,8 @@ export class RenameDialogManager {
         const validateInput = () => {
             const newName = input.value.trim();
             
-            if (!newName) {
-                validationMsg.textContent = 'Category name cannot be empty';
+            if (!isPresetKey(newName)) {
+                validationMsg.textContent = 'Choose a non-empty, non-reserved category name';
                 applyBtn.disabled = true;
                 applyBtn.style.opacity = '0.5';
                 applyBtn.style.cursor = 'not-allowed';
@@ -105,7 +106,7 @@ export class RenameDialogManager {
                 this.parentDialog.renderDialog();
             } else {
                 // Failed - show error in validation message
-                validationMsg.textContent = `Failed to rename category. Check browser console for details.`;
+                validationMsg.textContent = this.parentDialog.manager.lastError || 'Failed to rename category.';
             }
         };
         
@@ -205,6 +206,7 @@ export class RenameDialogManager {
             inputClassName: 'resolution-master-rename-inline-category-input',
             onRestore: () => this.recreateCategoryTitleElement(originalText, categoryNameOnly),
             onSave: (newName) => {
+                if(!isPresetKey(newName)){alert('Choose a non-empty, non-reserved name.');return false;}
                 let finalNewName = newName;
                 const customPresets = this.parentDialog.manager.getCustomPresets();
 
@@ -259,6 +261,7 @@ export class RenameDialogManager {
             inputClassName: 'resolution-master-rename-inline-preset-input',
             onRestore: () => this.recreatePresetNameElement(originalText, category, presetName, dims),
             onSave: (newName) => {
+                if(!isPresetKey(newName)){alert('Choose a non-empty, non-reserved name.');return false;}
                 // Check if new name already exists in category
                 const customPresets = this.parentDialog.manager.getCustomPresets();
                 const categoryPresets = customPresets[category] || {};

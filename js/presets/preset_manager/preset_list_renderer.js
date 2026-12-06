@@ -1,6 +1,5 @@
 // preset_list_renderer.js - Renders the preset list view
 
-import { AspectRatioUtils } from "../aspect_ratio_utils.js";
 import { glyphMarkup } from "../../utils/semantic_glyphs.js";
 import { DragDropHandler } from "./drag_drop_handler.js";
 import { PresetUIComponents } from "./preset_ui_components.js";
@@ -361,7 +360,7 @@ export class PresetListRenderer {
         const info = this.createPresetInfo(category, name, dims);
 
         // Action buttons (includes clone handle, edit, and delete)
-        const actions = this.createActionButtons(category, name, dims, presetIndex);
+        const actions = this.createActionButtons(category, name, dims);
 
         item.appendChild(checkbox);
         item.appendChild(info);
@@ -436,20 +435,22 @@ export class PresetListRenderer {
                     for (let suffix = 1; manager.presetExists(category, targetName); suffix++) {
                         targetName = drag.name + " (" + suffix + ")";
                     }
-                    changed = manager.duplicatePreset(drag.category, drag.name, category, targetName, manager.rm.presetCategories);
-                    if (changed) manager.reorderPresets(category, targetName, index);
+                    changed = manager.duplicatePreset(drag.category, drag.name, category, targetName, manager.rm.presetCategories,index);
                 } else if (drag.category === category) {
                     // The insertion slot is measured before removal of the source.
                     const sourceIndex = Object.keys(manager.getCustomPresets()[category]).indexOf(drag.name);
                     if (sourceIndex < index) index--;
                     changed = manager.reorderPresets(category, drag.name, index);
-                } else {
+                } else if (!manager.presetExists(category,drag.name)) {
                     changed = manager.movePreset(drag.category, drag.name, category, index);
+                } else {
+                    return; // A rejected collision is not a storage error.
                 }
             } finally {
                 this.resetPresetDrag();
             }
             if (changed) this.parentDialog.renderDialog();
+            else if(manager.lastError)alert(manager.lastError);
         });
     }
 
@@ -555,7 +556,7 @@ export class PresetListRenderer {
     /**
      * Creates action buttons for preset item
      */
-    createActionButtons(category, name, dims, presetIndex) {
+    createActionButtons(category, name, dims) {
         const actions = document.createElement('div');
         actions.className = 'resolution-master-preset-list-actions';
 

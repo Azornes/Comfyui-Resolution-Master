@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
 import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
+import { GLYPH_ROLES } from "../../js/utils/semantic_glyphs.js";
 
 export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,setPalette,waitPaint}) {
     const dir="host-artifacts/nmr-baseline/"+renderer;
@@ -79,6 +80,11 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         const c=window.app.graph.getNodeById(id).resolutionMaster;
         c.searchableDropdown.hide();c.presetManagerDialog.searchableDropdown.hide();
     },nodeId);
+    const presetState=()=>page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        return {live:JSON.parse(c.presetManagerDialog.manager.exportToJSON()),persisted:JSON.parse(c.node.properties.customPresetsJSON||"{}")};
+    },nodeId);
+    const originalPresets=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
     let fixtureCreated=false;
     try {
         await page.evaluate(id=>{
@@ -119,6 +125,11 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 await capture(theme+"-tab-"+tab);
             }
             await setView("Manual",false);
+            const originalLock=(await state()).format.locked;
+            if(!originalLock)await control("megapixelLockBtn").click();
+            await surface.locator('[data-rm-glyph="lock"]').waitFor({state:"visible"});
+            await capture(theme+"-locked");
+            if(!originalLock){await control("megapixelLockBtn").click();await surface.locator('[data-rm-glyph="unlock"]').waitFor({state:"visible"});}
             const settings=await page.evaluate(id=>{
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
                 return {category:c.node.properties.selectedCategory,info:c.node.properties.showCalcInfo,notice:c.formatNotice};
@@ -197,6 +208,19 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await control("menuBtn").click();
             await dropdown.getByText("Manage presets",{exact:true}).click();
             await capture(theme+"-preset-list",manager);
+            const fullPresets=await page.evaluate(id=>{
+                const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+                const backup=p.manager.exportToJSON();p.manager.clearAllPresets();p.renderDialog();return backup;
+            },nodeId);
+            try {
+                await manager.locator('[data-rm-glyph="empty"]').waitFor({state:"visible"});
+                await capture(theme+"-preset-list-empty",manager);
+            }finally{
+                await page.evaluate(({id,backup})=>{
+                    const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+                    if(!p.manager.importFromJSON(backup,false))throw Error("restore preset fixture failed");p.renderDialog();
+                },{id:nodeId,backup:fullPresets});
+            }
             const select=manager.locator(".resolution-master-preset-list-checkbox").first();
             await select.check();await capture(theme+"-preset-selected",manager);await select.uncheck();
             await manager.locator(".resolution-master-preset-list-edit-btn").first().click();
@@ -228,12 +252,27 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             const download=await downloadEvent;
             assert.equal(download.suggestedFilename(),"custom-presets.json");
             assert.deepEqual(JSON.parse(await readFile(await download.path(),"utf8")),JSON.parse(exported));
-            const chooserEvent=page.waitForEvent("filechooser");
-            await manager.locator("#import-btn").click();
-            const chooser=await chooserEvent;
-            page.once("dialog",dialog=>dialog.accept());
-            await chooser.setFiles({name:"nmr-roundtrip.json",mimeType:"application/json",buffer:Buffer.from(exported)});
-            await page.waitForFunction(({id,exported})=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON()===exported,{id:nodeId,exported});
+            const importFile=async(data,expected)=>{
+                const chooserEvent=page.waitForEvent("filechooser");
+                await manager.locator("#import-btn").click();
+                const chooser=await chooserEvent;
+                const message=page.waitForEvent("dialog").then(async dialog=>{
+                    const msg=dialog.message();await dialog.accept();return msg;
+                });
+                await chooser.setFiles({name:"nmr-roundtrip.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});
+                assert.match(await message,expected);
+            };
+            const originalData=JSON.parse(exported);
+            const modified=JSON.parse(exported);
+            modified.customPresets[fixtureCategory][fixtureName].width=832;
+            assert.notDeepEqual(modified,originalData);
+            await importFile(modified,/imported successfully/i);
+            assert.deepEqual(await presetState(),{live:modified,persisted:modified});
+            const invalid=JSON.parse(JSON.stringify(modified));
+            invalid.customPresets[fixtureCategory][fixtureName].width=896;
+            invalid.hiddenBuiltInPresets.Standard="not-an-array";
+            await importFile(invalid,/Error importing presets/i);
+            assert.deepEqual(await presetState(),{live:modified,persisted:modified});
             await manager.locator("#edit-json-btn").click();
             await editor.waitFor({state:"visible"});
             await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
@@ -243,7 +282,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                     e.setMode(mode);return {mode:e.getMode(),data:e.get()};
                 },{id:nodeId,mode});
                 assert.equal(actual.mode,mode);
-                assert.deepEqual(actual.data,JSON.parse(exported),"JSON roundtrip in "+mode);
+                assert.deepEqual(actual.data,modified,"JSON roundtrip in "+mode);
                 await capture(theme+"-json-"+mode,editor);
             }
             const editorBody=editor.locator(".resolution-master-json-editor-container");
@@ -259,27 +298,37 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await editor.getByText(/Please drop a \.json file/).waitFor({state:"visible"});
             assert.equal(await editor.locator('[data-rm-glyph="error"]').count(),1);
             await capture(theme+"-json-error",editor);
-            await page.evaluate(({id,exported})=>{
+            await page.evaluate(({id,invalid})=>{
                 const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
-                e.setMode("tree");e.set(JSON.parse(exported));
-            },{id:nodeId,exported});
+                e.setMode("tree");e.set(invalid);
+            },{id:nodeId,invalid});
+            await editor.locator("#json-editor-apply-btn").click();
+            await editor.getByText(/Failed to apply changes/).waitFor({state:"visible"});
+            assert.deepEqual(await presetState(),{live:modified,persisted:modified});
+            // Restore via the real editor, proving Apply changes persisted data.
+            await page.evaluate(({id,originalData})=>{
+                const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
+                e.set(originalData);
+            },{id:nodeId,originalData});
             await editor.locator("#json-editor-apply-btn").click();
             await editor.waitFor({state:"hidden"});
-            assert.deepEqual(JSON.parse(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId)),JSON.parse(exported));
+            assert.deepEqual(await presetState(),{live:originalData,persisted:originalData});
             await manager.locator(".resolution-master-preset-manager-close-btn").click();
         }
+        const observed=new Set(rows.flatMap(r=>r.visuals.map(v=>v.role).filter(Boolean)));
+        assert.deepEqual([...observed].sort(),[...GLYPH_ROLES].sort(),"Every registry role must have a real captured consumer");
     } finally {
         // Preserve the existing host regression state, even on a failed capture.
-        await page.evaluate(({id,category,name,original,fixtureCreated})=>{
+        await page.evaluate(({id,original,fixtureCreated,originalPresets})=>{
             const n=window.app.graph.getNodeById(id),c=n.resolutionMaster,p=c.presetManagerDialog;
             p.searchableDropdown.hide();c.searchableDropdown.hide();c.closeHelpDialog();
             c.closeWorkspaceStatus();c.customValueDialogManager.closeCustomInputDialog();
             document.querySelector(".resolution-master-json-editor-close-btn")?.click();
             p.hide();
-            if(fixtureCreated)p.manager.deletePreset(category,name);
+            if(fixtureCreated&&!p.manager.importFromJSON(originalPresets,false))throw Error("restore original presets failed");
             c.setWorkspaceMode(original.mode);c.setFocusMode(original.compact,{record:false});c.selectWorkspaceTab(original.tab);
             n.setSize(original.size);c.resizeWorkspace(true);
-        },{id:nodeId,category:fixtureCategory,name:fixtureName,original,fixtureCreated});
+        },{id:nodeId,original,fixtureCreated,originalPresets});
         await setPalette("dark");await waitPaint();
         await writeFile(dir+"/evidence.json",JSON.stringify({
             historicalBaselineSha:"1be06306bb58f550d2f066187f2a408b9836ad09",

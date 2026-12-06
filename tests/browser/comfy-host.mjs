@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
 import { writeNmrInventory } from "./nmr-glyph-probe.mjs";
+import { captureTextProbe, isolateHostCompositing } from "./nmr-text-probe.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -338,7 +339,19 @@ try {
             const clipped={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
             assert.ok(clipped.x>=0&&clipped.y>=0&&clipped.x+clipped.width<=viewport.width&&clipped.y+clipped.height<=viewport.height,"full label must be visible at zoom "+zoom);
             assert.ok(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth)-zoom)<.06);
-            await page.screenshot({path:prefix+"-owned-label.png",clip:clipped});
+            const textProbe=await captureTextProbe({page,label,clip:clipped,zoom,prefix,dpr,includeScaled:mode&&zoom===4});
+            let ownedHeightProbe=null;
+            const cropText=async loc=>{
+                const b=await loc.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
+                const crop={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
+                assert.ok(crop.x>=0&&crop.y>=0&&crop.x+crop.width<=viewport.width&&crop.y+crop.height<=viewport.height,"full reference label crop must fit viewport");
+                return crop;
+            };
+            if(mode&&zoom===4){
+                await isolateHostCompositing({page,label,clip:clipped,zoom,prefix,dpr,baseline:textProbe});
+                const heightLabel=surface.locator(".rm-metric-label").filter({hasText:/^Height$/}).first();
+                ownedHeightProbe=await captureTextProbe({page,label:heightLabel,clip:await cropText(heightLabel),zoom,prefix:prefix+"-owned-height",dpr,includeScaled:true});
+            }
             const reference=await page.evaluate(zoom=>{
                 const app=window.app,n=app.graph.nodes.find(n=>n.type==="EmptyLatentImage");
                 if(!n)throw Error("Missing built-in reference node");
@@ -349,7 +362,18 @@ try {
             await page.waitForTimeout(400);
             assert.equal(reference.zoom,zoom);
             await page.screenshot({path:prefix+"-native-reference.png",clip:{x:140,y:Math.max(0,220-35*zoom),width:Math.min(1200,Math.ceil(reference.size[0]*zoom)+20),height:Math.min(1000,Math.ceil(reference.size[1]*zoom)+35*zoom)}});
-            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference},null,2));
+            let nativeTextProbe=null;
+            if(mode&&zoom===4){
+                // Pinned upstream WidgetLayoutFieldLabel.vue provides this
+                // semantic part. Compare its actual text to its own matched
+                // direct reference rather than assuming equal font contrast.
+                // Width is linked in this graph, so its label is a port, not
+                // a native numeric widget. Height remains an actual widget.
+                const nativeLabel=page.locator('[data-node-id="'+reference.id+'"] [data-part="widget-label"]').filter({hasText:/^\s*height\s*$/i}).first();
+                await nativeLabel.waitFor({state:"visible"});
+                nativeTextProbe=await captureTextProbe({page,label:nativeLabel,clip:await cropText(nativeLabel),zoom,prefix:prefix+"-native-height",dpr,includeScaled:true});
+            }
+            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe,ownedHeightProbe,nativeTextProbe},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
@@ -501,7 +525,106 @@ try {
     },nodeId);
     assert.ok(Object.values(presetInteractions).every(Boolean),JSON.stringify(presetInteractions));
     await writeFile("host-artifacts/preset-interactions.json",JSON.stringify({dpr,method:"real host DOM synthetic DragEvents",results:presetInteractions},null,2));
-    await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
+    // Browser-driven native HTML drag gesture, not dispatchEvent. Use a
+    // separate disposable fixture and retain the prior collision tests.
+    const pointerBackup=await page.evaluate(id=>{
+        const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+        const backup=p.manager.exportToJSON();
+        if(p.manager.categoryExists("NMR pointer"))throw Error("pointer fixture already exists");
+        p.manager.addPreset("NMR pointer","First",640,480);
+        p.manager.addPreset("NMR pointer","Second",800,600);
+        p.show();return backup;
+    },nodeId);
+    const pointerManager=page.locator(".resolution-master-preset-manager-dialog");
+    const pointerRow=name=>pointerManager.locator('[data-category="NMR pointer"][data-preset-name="'+name+'"]');
+    const pointerOrder=()=>page.evaluate(id=>Object.keys(window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.getCustomPresets()["NMR pointer"]),nodeId);
+    try{
+        const target=pointerRow("Second");
+        const box=await target.boundingBox();
+        await pointerRow("First").dragTo(target,{targetPosition:{x:Math.floor(box.width/2),y:Math.floor(box.height-3)}});
+        assert.deepEqual(await pointerOrder(),["Second","First"]);
+        const source=pointerRow("First"),clone=source.locator(".resolution-master-preset-list-clone-handle");
+        const firstBox=await source.boundingBox();
+        await clone.dragTo(source,{targetPosition:{x:Math.floor(firstBox.width/2),y:Math.floor(firstBox.height-3)}});
+        assert.deepEqual(await pointerOrder(),["Second","First","First (1)"]);
+        // Cancel an active drag and reopen; no stale record or selection.
+        const first=await pointerRow("First").boundingBox();
+        await page.mouse.move(first.x+first.width/2,first.y+first.height/2);
+        await page.mouse.down();
+        await page.mouse.move(first.x+first.width/2+12,first.y+first.height/2,{steps:4});
+        await page.keyboard.press("Escape");await page.mouse.up();
+        assert.deepEqual(await pointerOrder(),["Second","First","First (1)"]);
+        await page.evaluate(id=>{
+            const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+            p.hide();p.show();if(p.listRenderer.presetDrag||p.selectedPresetsForDeletion.size)throw Error("stale reopened drag state");
+        },nodeId);
+        assert.deepEqual(await pointerOrder(),["Second","First","First (1)"]);
+        await writeFile("host-artifacts/preset-pointer-interactions.json",JSON.stringify({dpr,method:"Playwright dragTo and mouse/keyboard cancellation",reorder:true,clone:true,cancel:true,reopen:true},null,2));
+    }finally{
+        await page.evaluate(({id,backup})=>{
+            const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+            p.hide();if(!p.manager.importFromJSON(backup,false))throw Error("pointer fixture restore failed");
+        },{id:nodeId,backup:pointerBackup});
+    }
+    // Real recovery route, including export of the exact damaged bytes and
+    // user-confirmed repair. A failed load is not an empty writable document.
+    const damaged='{"Legacy":{"Good":{"width":640,"height":480},"Bad":{"width":0,"height":480}}}';
+    const recoveryBackup=await page.evaluate(({id,damaged})=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog;
+        const backup=c.node.properties.customPresetsJSON;
+        c.node.properties.customPresetsJSON=damaged;p.manager.loadCustomPresets();p.show();
+        return backup;
+    },{id:nodeId,damaged});
+    const recoveryDialog=page.locator(".resolution-master-preset-manager-dialog");
+    const repairEditor=page.locator(".resolution-master-json-editor-dialog");
+    const recoveryState=()=>page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,m=c.presetManagerDialog.manager;
+        return {raw:c.node.properties.customPresetsJSON,exported:m.exportToJSON(),recovery:m.needsRecovery};
+    },nodeId);
+    try{
+        await recoveryDialog.getByRole("alert").waitFor({state:"visible"});
+        assert.equal(await recoveryDialog.locator("#add-preset-btn").count(),0);
+        assert.equal(await recoveryDialog.locator("#delete-selected-btn").count(),0);
+        assert.deepEqual(await recoveryState(),{raw:damaged,exported:damaged,recovery:true});
+        await page.screenshot({path:"host-artifacts/preset-recovery.png"});
+        const downloadPromise=page.waitForEvent("download");
+        await recoveryDialog.locator("#export-btn").click();
+        const download=await downloadPromise;
+        assert.equal(await readFile(await download.path(),"utf8"),damaged);
+        await recoveryDialog.locator("#edit-json-btn").click();
+        await repairEditor.waitFor({state:"visible"});
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
+        const repaired={Legacy:{Good:{width:640,height:480}}};
+        await page.evaluate(({id,repaired})=>{
+            const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
+            if(e.get().Legacy.Good.width!==640||e.get().Legacy.Bad.width!==0)throw Error("original data missing from recovery editor");
+            e.setMode("tree");e.set(repaired);
+        },{id:nodeId,repaired});
+        const answer=async accept=>{
+            const confirmation=page.waitForEvent("dialog").then(async dialog=>{
+                assert.match(dialog.message(),/Replace the damaged preset document/);
+                if(accept)await dialog.accept();else await dialog.dismiss();
+            });
+            await repairEditor.locator("#json-editor-apply-btn").click();await confirmation;
+        };
+        await answer(false);
+        assert.deepEqual(await recoveryState(),{raw:damaged,exported:damaged,recovery:true});
+        await answer(true);
+        await repairEditor.waitFor({state:"hidden"});
+        const state=await recoveryState();
+        assert.equal(state.recovery,false);
+        assert.deepEqual(JSON.parse(state.raw),{customPresets:repaired,hiddenBuiltInPresets:{}});
+        assert.deepEqual(JSON.parse(state.exported),JSON.parse(state.raw));
+        await recoveryDialog.locator("#add-preset-btn").waitFor({state:"visible"});
+        await writeFile("host-artifacts/preset-recovery.json",JSON.stringify({dpr,rawExport:true,readOnly:true,declinedRepairPreserved:true,explicitRepair:true},null,2));
+    }finally{
+        await page.evaluate(({id,backup})=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog;
+            document.querySelector(".resolution-master-json-editor-close-btn")?.click();
+            p.hide();c.node.properties.customPresetsJSON=backup;p.manager.loadCustomPresets();c.requestCanvasUpdate(true);
+        },{id:nodeId,backup:recoveryBackup});
+    }
+        await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),secondId);
     // Toggle while detection is enabled, without restarting it as a side effect.
     await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;

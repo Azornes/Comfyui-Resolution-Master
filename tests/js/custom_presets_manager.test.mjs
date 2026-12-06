@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CustomPresetsManager } from "../../js/presets/custom_presets_manager.js";
+import { CustomPresetsManager, parsePresetDimension } from "../../js/presets/custom_presets_manager.js";
 
 
 function createManager(customPresetsJSON = "") {
@@ -207,3 +207,116 @@ test("reorderCategories and renameCategory preserve key order in customPresets",
     assert.equal(manager.updatePreset("CatA_Renamed", "NonExistent", "New", 100, 100), false);
 });
 
+
+test("rejects prototype-sensitive keys at every preset mutation boundary", () => {
+    const {rm,manager}=createManager();
+    const other=createManager().manager;
+    assert.equal(manager.addPreset("Safe","Original",640,480),true);
+    const before=rm.node.properties.customPresetsJSON;
+    const inherited=Object.getOwnPropertyNames(Object.prototype);
+    for(const key of [...inherited,"prototype"]){
+        assert.equal(manager.addPreset(key,"Probe",512,512),false);
+        assert.equal(manager.addPreset("Safe",key,512,512),false);
+        assert.equal(manager.renameCategory("Safe",key),false);
+        assert.equal(manager.updatePreset("Safe","Original",key,640,480),false);
+        assert.equal(manager.movePreset("Safe","Original",key),false);
+        assert.equal(manager.duplicatePreset("Safe","Original",key,"Copy",{}),false);
+        assert.equal(manager.toggleBuiltInPresetVisibility(key,"Probe"),false);
+        assert.equal(manager.categoryExists(key),false);
+        const hostile=JSON.stringify({customPresets:{[key]:{NMRPrototypeProbe:{width:512,height:512}}}});
+        assert.equal(manager.importFromJSON(hostile,true),false);
+        assert.equal(manager.importFromJSON(hostile,false),false);
+        assert.equal(createManager(hostile).manager.categoryExists(key),false);
+    }
+    assert.equal(rm.node.properties.customPresetsJSON,before);
+    assert.deepEqual(manager.getCustomPresets(),{Safe:{Original:{width:640,height:480}}});
+    assert.deepEqual(other.getCustomPresets(),{});
+    assert.deepEqual(Object.getOwnPropertyNames(Object.prototype),inherited);
+    assert.equal(Object.hasOwn(Object.prototype,"NMRPrototypeProbe"),false);
+});
+
+test("validates entire import including visibility before mutating live or persisted data",()=>{
+    const {rm,manager}=createManager();
+    manager.addPreset("Safe","Original",640,480);
+    const before=manager.exportToJSON(),persisted=rm.node.properties.customPresetsJSON;
+    for(const invalid of [
+        {customPresets:{Safe:{Valid:{width:512,height:512}}},hiddenBuiltInPresets:{Standard:"bad"}},
+        {customPresets:{Safe:{Valid:{width:512,height:512}}},hiddenBuiltInPresets:{Standard:[null]}},
+        {customPresets:{Safe:{Invalid:{width:-1,height:512}}}},
+        {customPresets:{Safe:{Invalid:{width:1.5,height:512}}}},
+        {customPresets:{Safe:[]}}, {customPresets:null}, []
+    ]){
+        for(const merge of [true,false]){
+            assert.equal(manager.importFromJSON(JSON.stringify(invalid),merge),false);
+            assert.equal(manager.exportToJSON(),before);
+            assert.equal(rm.node.properties.customPresetsJSON,persisted);
+        }
+    }
+    assert.equal(manager.addPreset("Safe","Invalid",Infinity,512),false);
+    assert.equal(manager.updatePreset("Safe","Original","Original",0,512),false);
+    assert.equal(manager.exportToJSON(),before);
+    assert.equal(manager.importFromJSON(JSON.stringify({customPresets:{Safe:{Original:{width:800,height:600}}}}),true),true);
+    assert.deepEqual(createManager(rm.node.properties.customPresetsJSON).manager.getCustomPresets(),{Safe:{Original:{width:800,height:600}}});
+});
+
+test("damaged legacy and wrapped documents remain exportable and read-only until explicit repair",()=>{
+    for(const raw of ['{"Safe":{"Good":{"width":640,"height":480},"Bad":{"width":0,"height":480}}}', '{"customPresets":{"Safe":{"Good":{"width":640,"height":480}}},"hiddenBuiltInPresets":{"Standard":false}}','{broken']){
+        const {rm,manager}=createManager(raw);
+        assert.equal(manager.needsRecovery,true);
+        assert.equal(manager.exportToJSON(),raw);
+        assert.equal(manager.saveCustomPresets(),false);
+        assert.equal(manager.addPreset("Safe","New",512,512),false);
+        assert.equal(manager.clearAllPresets(),false);
+        assert.equal(manager.importFromJSON('{"Safe":{"New":{"width":512,"height":512}}}',true),false);
+        assert.equal(manager.importFromJSON('{}broken',false),false);
+        assert.equal(rm.node.properties.customPresetsJSON,raw);
+        assert.equal(manager.exportToJSON(),raw);
+        assert.equal(manager.importFromJSON('{"Safe":{"Good":{"width":640,"height":480}}}',false),true);
+        assert.equal(manager.needsRecovery,false);
+        assert.equal(createManager(rm.node.properties.customPresetsJSON).manager.presetExists("Safe","Good"),true);
+    }
+});
+test("failed persistence leaves live data, selection, and persisted JSON unchanged",()=>{
+    const {rm,manager}=createManager();
+    manager.addPreset("Safe","Original",640,480);
+    manager.addPreset("Safe","Second",800,600);
+    const before=manager.exportToJSON(),raw=rm.node.properties.customPresetsJSON;
+    rm.node.properties.selectedCategory="Standard";rm.node.properties.selectedPreset="Square";
+    Object.defineProperty(rm.node.properties,"customPresetsJSON",{get:()=>raw,set:()=>{throw Error("write denied");}});
+    const edits=[
+        ()=>manager.addPreset("Safe","New",512,512),
+        ()=>manager.updatePreset("Safe","Original","New",512,512),
+        ()=>manager.deletePreset("Safe","Original"),
+        ()=>manager.deletePresets([["Safe","Original"],["Safe","Second"]]),
+        ()=>manager.renameCategory("Safe","New"),
+        ()=>manager.reorderPresets("Safe","Second",0),
+        ()=>manager.movePreset("Safe","Original","New"),
+        ()=>manager.duplicatePreset("Safe","Original","Safe","Copy",{},0),
+        ()=>manager.clearAllPresets(),
+        ()=>manager.importFromJSON("{}",false),
+        ()=>manager.toggleBuiltInPresetVisibility("Standard","Square")
+    ];
+    for(const edit of edits){
+        assert.equal(edit(),false);assert.match(manager.lastError,/save/);
+        assert.equal(manager.exportToJSON(),before);
+        assert.equal(rm.node.properties.customPresetsJSON,raw);
+        assert.equal(rm.node.properties.selectedPreset,"Square");
+    }
+});
+test("dimension parser rejects coercion and fractional input",()=>{
+    for(const v of ["512.9",512.9,true,[],null,"1e3","0x200","",Infinity,0,-1])assert.equal(parsePresetDimension(v),null);
+    assert.equal(parsePresetDimension(" 512 "),512);
+    assert.equal(parsePresetDimension(512),512);
+    const {manager}=createManager();assert.equal(manager.addPreset("Safe","Bad","512.9",480),false);
+});
+test("clone insertion and bulk deletion commit as a single transaction",()=>{
+    const {rm,manager}=createManager();
+    manager.addPreset("Safe","A",640,480);manager.addPreset("Safe","B",800,600);
+    assert.equal(manager.duplicatePreset("Safe","A","Safe","Copy",{},1),true);
+    assert.deepEqual(Object.keys(manager.getCustomPresets().Safe),["A","Copy","B"]);
+    const before=rm.node.properties.customPresetsJSON;
+    assert.equal(manager.deletePresets([["Safe","A"],["Safe","Missing"]]),false);
+    assert.equal(rm.node.properties.customPresetsJSON,before);
+    assert.equal(manager.deletePresets([["Safe","A"],["Safe","B"]]),true);
+    assert.deepEqual(Object.keys(manager.getCustomPresets().Safe),["Copy"]);
+});

@@ -1,7 +1,7 @@
 # NMR — Native Monochrome Rendering
-Status: NMR-M05 IN_PROGRESS — owner-authorized progression; visual gates remain evidence-based.
-Scope: branch `refactor/nmr-m05-rendering-contract` based on main `1f1269cfc72cca3a988c63773110336a846e898a`.
-Execution and evidence: [NMR evidence log](native-monochrome-rendering-evidence.md). The historical source audit below remains a reference, not current acceptance evidence.
+Status: NMR-M06 IN_PROGRESS — owner-authorized progression; inherited visual gates remain evidence-based.
+Scope: branch `refactor/nmr-m06-integration-audit` based on main `f631c361b2b807167cb7c15199e1f8e25d8ea627`.
+Execution and evidence: [NMR evidence log](native-monochrome-rendering-evidence.md) (current cross-milestone reconciliation and exact run/artifact records). The historical source audit below remains a reference, not current acceptance evidence.
 Audited source baseline: `02f96ae9e02c4933ee614919297873d1b0cc1fbb` (2026-12-06).
 Parent contract: [Native DOM workspace migration](native-dom-workspace.md), design-reference.md and existing PR behavior. This plan tightens the parent plan's static SVG exception; it does not waive its gates.
 
@@ -140,4 +140,4 @@ DANN: single coherent implementation, no unnecessary code or new dependencies, t
 - [ ] NMR-M06-R01 — Fresh cross-milestone review of final diff, semantic contracts, visual parity, tests, security/accessibility, future host compatibility, KISS and all resolved findings. Remediate causes, rerun affected/full gates on final SHA, re-review. NMR-M06-G01: no open in-scope issues and no unsupported acceptance claims.
 
 ## NMR-G02 — Final definition of done
-All NMR milestone gates VERIFIED, final head and actual run/artifacts recorded, no own image/mask/Base64 icon pipeline or unused role code, no geometry SVG, only documented justified small inline SVGs; all glyphs monochrome by contextual foreground and verified for supported environments; no colored emoji fallbacks. Existing layout and features preserved, including vendor editor and host fallback. Native host and parent plan gates fully passed. If real host/browser or required evidence is unavailable, leave PR draft and identify blocker. Do not mark Ready or merge autonomously; owner approval and existing PR process remain binding. This is a plan only; all implementation tasks/reviews/gates start unchecked.
+All NMR milestone gates VERIFIED, final head and actual run/artifacts recorded, no own image/mask/Base64 icon pipeline or unused role code, no geometry SVG, only documented justified small inline SVGs; all glyphs monochrome by contextual foreground and verified for supported environments; no colored emoji fallbacks. Existing layout and features preserved, including vendor editor and host fallback. Native host and parent plan gates fully passed. If real host/browser or required evidence is unavailable, leave PR draft and identify blocker. Do not mark Ready or merge autonomously; owner approval and existing PR process remain binding. Unchecked tasks/reviews/gates remain open until their evidence has been reconciled; owner-directed merges are not equivalent to technical verification.
