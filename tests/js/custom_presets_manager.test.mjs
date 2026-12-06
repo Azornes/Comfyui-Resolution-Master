@@ -207,3 +207,54 @@ test("reorderCategories and renameCategory preserve key order in customPresets",
     assert.equal(manager.updatePreset("CatA_Renamed", "NonExistent", "New", 100, 100), false);
 });
 
+
+test("rejects prototype-sensitive keys at every preset mutation boundary", () => {
+    const {rm,manager}=createManager();
+    const other=createManager().manager;
+    assert.equal(manager.addPreset("Safe","Original",640,480),true);
+    const before=rm.node.properties.customPresetsJSON;
+    const inherited=Object.getOwnPropertyNames(Object.prototype);
+    for(const key of [...inherited,"prototype"]){
+        assert.equal(manager.addPreset(key,"Probe",512,512),false);
+        assert.equal(manager.addPreset("Safe",key,512,512),false);
+        assert.equal(manager.renameCategory("Safe",key),false);
+        assert.equal(manager.updatePreset("Safe","Original",key,640,480),false);
+        assert.equal(manager.movePreset("Safe","Original",key),false);
+        assert.equal(manager.duplicatePreset("Safe","Original",key,"Copy",{}),false);
+        assert.equal(manager.toggleBuiltInPresetVisibility(key,"Probe"),false);
+        assert.equal(manager.categoryExists(key),false);
+        const hostile=JSON.stringify({customPresets:{[key]:{NMRPrototypeProbe:{width:512,height:512}}}});
+        assert.equal(manager.importFromJSON(hostile,true),false);
+        assert.equal(manager.importFromJSON(hostile,false),false);
+        assert.equal(createManager(hostile).manager.categoryExists(key),false);
+    }
+    assert.equal(rm.node.properties.customPresetsJSON,before);
+    assert.deepEqual(manager.getCustomPresets(),{Safe:{Original:{width:640,height:480}}});
+    assert.deepEqual(other.getCustomPresets(),{});
+    assert.deepEqual(Object.getOwnPropertyNames(Object.prototype),inherited);
+    assert.equal(Object.hasOwn(Object.prototype,"NMRPrototypeProbe"),false);
+});
+
+test("validates entire import including visibility before mutating live or persisted data",()=>{
+    const {rm,manager}=createManager();
+    manager.addPreset("Safe","Original",640,480);
+    const before=manager.exportToJSON(),persisted=rm.node.properties.customPresetsJSON;
+    for(const invalid of [
+        {customPresets:{Safe:{Valid:{width:512,height:512}}},hiddenBuiltInPresets:{Standard:"bad"}},
+        {customPresets:{Safe:{Valid:{width:512,height:512}}},hiddenBuiltInPresets:{Standard:[null]}},
+        {customPresets:{Safe:{Invalid:{width:-1,height:512}}}},
+        {customPresets:{Safe:{Invalid:{width:1.5,height:512}}}},
+        {customPresets:{Safe:[]}}, {customPresets:null}, []
+    ]){
+        for(const merge of [true,false]){
+            assert.equal(manager.importFromJSON(JSON.stringify(invalid),merge),false);
+            assert.equal(manager.exportToJSON(),before);
+            assert.equal(rm.node.properties.customPresetsJSON,persisted);
+        }
+    }
+    assert.equal(manager.addPreset("Safe","Invalid",Infinity,512),false);
+    assert.equal(manager.updatePreset("Safe","Original","Original",0,512),false);
+    assert.equal(manager.exportToJSON(),before);
+    assert.equal(manager.importFromJSON(JSON.stringify({customPresets:{Safe:{Original:{width:800,height:600}}}}),true),true);
+    assert.deepEqual(createManager(rm.node.properties.customPresetsJSON).manager.getCustomPresets(),{Safe:{Original:{width:800,height:600}}});
+});
