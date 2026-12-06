@@ -1,33 +1,8 @@
-// NMR-M01-T03 — test-only candidate measurement in the real ComfyUI browser.
 // A glyph panel is not a screenshot of the node or an alternative renderer.
 import assert from "node:assert/strict";
 import { GLYPH_ROLES, glyphMarkup } from "../../js/utils/semantic_glyphs.js";
 import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
 import { writeFile } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
-
-export async function writeNmrInventory(){
-    const paths=execFileSync("git",["ls-files","-z"],{encoding:"utf8"}).split("\0").filter(Boolean);
-    const vendor=paths.filter(p=>/^js\/lib\/(?:img\/|jsoneditor\.min\.)/.test(p));
-    const owned=paths.filter(p=>/\.(?:js|mjs|css|html|py|md|toml|yml)$/.test(p)&&!vendor.includes(p));
-    const patterns={
-        rendering:/<svg\b|<img\b|new Image\b|data:image\/svg|\b(?:mask|maskImage)\s*[:=]|createElement(?:NS)?\([^\n]*(?:canvas|img|svg)|<canvas\b/i,
-        consumer:/icon_utils\.js|\b(?:glyphMarkup|setGlyph|setGlyphLabel|inlineSvgIcons|loadIcons|applyIconMask|getIconHtml|createDefaultPresetItem|createPresetColumn|createPresetCard|createViewModeToggleBar|onModeChange|theme_twilight|theme_native)\b/,
-        emoji:/[\u{1f300}-\u{1faff}]|[⚠❌✅➕]\uFE0F?/u,
-        styles:/::(?:before|after)|\bcontent\s*:|url\(|\b(?:innerHTML|textContent|createElement)\b|\.css['"]/,
-    };
-    const entries=[];
-    for(const path of owned){
-        const source=await readFile(path,"utf8");
-        const matches=source.split("\n").flatMap((line,index)=>{
-            const kinds=Object.entries(patterns).filter(([,re])=>re.test(line)).map(([key])=>key);
-            return kinds.length?[{line:index+1,kinds,text:line.trim()}]:[];
-        });
-        entries.push({path,lines:source.split("\n").length,matches});
-    }
-    await writeFile("host-artifacts/nmr-source-inventory.json",JSON.stringify({commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,vendor,entries},null,2));
-}
 
 // Production glyphs, not hypothetical candidates. Neutral and semantic colors
 // isolate font/paint behavior; the actual node remains covered by host captures.

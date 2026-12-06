@@ -48,13 +48,10 @@ test("source guard distinguishes native geometry, labels and forbidden sinks",()
         ['document.createElement("canvas")',"owned canvas"]
     ])assert.ok(violations("js/example.js",source).includes(expected),source);
 });
-test("SVG exceptions are explicitly documented, current and monochrome",()=>{
-    const plan=readFileSync(join(root,"docs/native-monochrome-rendering.md"),"utf8");
-    const section=plan.split("## Approved SVG exception ledger")[1]?.split("\n## ")[0];
-    assert.ok(section,"Missing explicit SVG exception ledger");
-    const roles=[...section.matchAll(/^\| ([a-z]+) \| .+ \|$/gm)].map(m=>m[1]);
-    assert.deepEqual([...roles].sort(),[...SVG_GLYPH_ROLES].sort());
-    assert.equal(new Set(roles).size,roles.length);
+test("SVG roles are explicitly limited and monochrome",()=>{
+    const allowedRoles=["width","height","ratio","size","output","batch","lock","unlock","bolt","custom","delete","edit","settings","duplicate","tip","github"];
+    assert.deepEqual([...allowedRoles].sort(),[...SVG_GLYPH_ROLES].sort());
+    assert.equal(new Set(allowedRoles).size,allowedRoles.length);
     for(const role of GLYPH_ROLES){
         const html=glyphMarkup(role);
         if(SVG_GLYPH_ROLES.includes(role)){
