@@ -112,6 +112,7 @@ class ResolutionMasterTests(unittest.TestCase):
     def test_detect_image_dimensions_supports_hwc_and_bhwc(self):
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((600, 800, 3))), (800, 600))
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((2, 600, 800, 3))), (800, 600))
+        self.assertIsNone(self.node_class.detect_image_dimensions(FakeImage((800, 600))))
 
     def test_backend_auto_resize_preserves_ratio_and_snap(self):
         result = self.node_class.execute(**self.execute_kwargs(
@@ -120,7 +121,6 @@ class ResolutionMasterTests(unittest.TestCase):
             preserve_scaling_ratio=True, preserve_scaling_snap=True, snap_value=64,
         ))
         self.assertEqual(result.values[:2], (1024, 576))
-        self.assertIsNone(self.node_class.detect_image_dimensions(FakeImage((800, 600))))
 
     def test_empty_local_image_gallery_selection_is_detected_from_prompt(self):
         self.node_class.hidden = SimpleNamespace(
@@ -141,6 +141,11 @@ class ResolutionMasterTests(unittest.TestCase):
             )
         )
 
+        self.node_class.hidden.prompt["gallery"]["inputs"]["selected_image"] = "selected.png"
+        self.assertFalse(self.node_class.is_empty_local_image_gallery_input(
+            self.node_class.hidden.prompt, self.node_class.hidden.unique_id
+        ))
+
     def test_execute_creates_expected_latent_shapes(self):
         standard = self.node_class.execute(**self.execute_kwargs(width=1025, height=769))
         flux2 = self.node_class.execute(
@@ -157,10 +162,12 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(flux2.values[4]["samples"]["dtype"], "float32")
 
     def test_invalid_or_unaffordable_latent_is_rejected_before_allocation(self):
-        for overrides in ({"width": 0}, {"height": 7}, {"batch_size": 0}, {"width": 32769}):
-            with self.subTest(overrides=overrides):
-                with self.assertRaisesRegex(ValueError, "must be an integer"):
-                    self.node_class.execute(**self.execute_kwargs(**overrides))
+        with patch.object(self.aztoolkit.torch, "zeros") as zeros:
+            for overrides in ({"width": 0}, {"height": 7}, {"batch_size": 0}, {"width": 32769}):
+                with self.subTest(overrides=overrides):
+                    with self.assertRaisesRegex(ValueError, "must be an integer"):
+                        self.node_class.execute(**self.execute_kwargs(**overrides))
+            zeros.assert_not_called()
         with patch.object(self.aztoolkit.comfy.model_management, "get_free_memory", return_value=1024):
             with patch.object(self.aztoolkit.torch, "zeros") as zeros:
                 with self.assertRaisesRegex(ValueError, "empty latent requires"):

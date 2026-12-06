@@ -117,7 +117,7 @@ test("stale backend cache is ignored after a frontend source change", async () =
 });
 
 
-test("overlapping dimension checks are serialized and schedule one follow-up", async () => {
+test("overlapping dimension checks are serialized and schedule one follow-up", {timeout: 2000}, async () => {
     const sourceNode = { id: 9, imgs: [], widgets: [] };
     const state = createController(sourceNode);
     let resolveBackend;
@@ -291,7 +291,7 @@ test("async source widget callbacks notify watchers and are restored on teardown
     assert.equal(state.controller.watchedLivePreviewWidgets.size, 0);
 });
 
-test("disabling auto detect while a calculation is in flight discards its result", async () => {
+test("disabling auto detect while a calculation is in flight discards its result", {timeout: 2000}, async () => {
     const state = createController({id:9, imgs:[{naturalWidth:640,naturalHeight:480,src:"image.png"}],widgets:[]});
     const c=state.controller;
     let finish, started;

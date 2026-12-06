@@ -12,6 +12,8 @@ class FakeRoutes:
 
     def get(self, path):
         def register(handler):
+            if path in self.get_handlers:
+                raise AssertionError(f"Duplicate route: {path}")
             self.get_handlers[path] = handler
             return handler
 
@@ -26,12 +28,8 @@ class FakeWeb:
 
 class DimensionCacheTests(unittest.TestCase):
     def setUp(self):
-        dimension_cache._image_dimensions_cache.clear()
-        dimension_cache._routes_registered = False
-
-    def tearDown(self):
-        dimension_cache._image_dimensions_cache.clear()
-        dimension_cache._routes_registered = False
+        self.enterContext(patch.dict(dimension_cache._image_dimensions_cache, clear=True))
+        self.enterContext(patch.object(dimension_cache, "_routes_registered", False))
 
     def test_store_normalizes_node_id_dimensions_and_timestamp(self):
         with patch.object(dimension_cache.time, "time", return_value=123.5):
@@ -54,20 +52,33 @@ class DimensionCacheTests(unittest.TestCase):
             patch.object(dimension_cache, "PromptServer", prompt_server),
             patch.object(dimension_cache, "web", FakeWeb),
         ):
-            dimension_cache._routes_registered = False
             dimension_cache.register_dimension_routes()
             handler = routes.get_handlers["/resolutionmaster/dimensions/{node_id}"]
+            dimension_cache.register_dimension_routes()
+            self.assertIs(routes.get_handlers["/resolutionmaster/dimensions/{node_id}"], handler)
             missing_request = SimpleNamespace(match_info={"node_id": "node-1"})
             missing = asyncio.run(handler(missing_request))
+            self.assertEqual(missing.status, 200)
             self.assertEqual(missing.payload, {"found": False})
 
             with patch.object(dimension_cache.time, "time", return_value=200.0):
                 dimension_cache.store_detected_dimensions("node-1", 640, 480)
+                dimension_cache.store_detected_dimensions("node-2", 800, 600)
             found = asyncio.run(handler(missing_request))
-
+            self.assertEqual(found.status, 200)
             self.assertEqual(
                 found.payload,
                 {"found": True, "width": 640, "height": 480, "timestamp": 200.0},
             )
+            other = asyncio.run(handler(SimpleNamespace(match_info={"node_id": "node-2"})))
+            self.assertEqual(other.payload, {"found": True, "width": 800, "height": 600, "timestamp": 200.0})
+            with patch.object(dimension_cache.time, "time", return_value=201.0):
+                dimension_cache.store_detected_dimensions("node-1", 1024, 768)
+            self.assertEqual(asyncio.run(handler(missing_request)).payload,
+                             {"found": True, "width": 1024, "height": 768, "timestamp": 201.0})
+            self.assertEqual(asyncio.run(handler(SimpleNamespace(match_info={"node_id": "node-2"}))).payload,
+                             other.payload)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -171,7 +171,7 @@ test("buildCalculationPayload normalizes properties, clamp values, and applies s
 });
 
 
-test("backend calculation discards out-of-order results and changed live state",async t=>{
+test("backend calculation discards out-of-order results and changed live state",{timeout:2000},async t=>{
     const pending=[];
     t.mock.method(globalThis,"fetch",(_url,options)=>new Promise(resolve=>pending.push({resolve,options})));
     const c=Object.assign({},calculationMethods,{
@@ -197,7 +197,7 @@ test("backend calculation discards out-of-order results and changed live state",
     assert.equal(await fourth,STALE_CALCULATION);
 });
 
-test("preset application commits only after its model rules complete",async()=>{
+test("preset application commits only after its model rules complete",{timeout:2000},async()=>{
     let finish;
     const c=Object.assign({},calculationMethods,{
         node:{properties:{selectedCategory:"Standard",selectedPreset:"old",useCustomCalc:true}},
