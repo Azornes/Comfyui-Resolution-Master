@@ -5,7 +5,6 @@
 
 <p align="center">
 
-<a href="https://registry.comfy.org/publishers/azornes/nodes/Comfyui-Resolution-Master" style="display:inline-flex; align-items:center; gap:6px;">
   <a href="https://registry.comfy.org/publishers/azornes/nodes/Comfyui-Resolution-Master"><img alt="ComfyUI" src="https://img.shields.io/badge/ComfyUI-1a1a1a?style=for-the-badge&logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAASFBMVEVHcEwYLtsYLtkXLtkXLdkYLtkWLdcFIdoAD95uerfI1XLR3mq3xIP8/yj0/zvw/0FSYMP5/zKMmKQtPNOuuozj8FOhrZW7x4FMWFFbAAAABnRSTlMAUrPX87KxijklAAAA00lEQVR4AX3SBw6DMAxA0UzbrIzO+9+02GkEpoWP9hPZZs06Hw75aI3k4W/+wkQtnGZNhF1I34BzalQcxkmasY0b9raklNcvLYU1GNiiOeVWauOa/XS526gRyzpV/7HeUOG9Jp6vcsvUrCPeKg/3KBKBQhoTD1dQggPWzPVfFOIgo85/kR4y6oB/8SlIEh7wvmTuKd3wgLVW1sTfRBoR7oWVqy/U2NcrWDYMINE7NUuJuoV+2fhaWmnbjzcOWnRv7XbiLh/Y9dNUqk2y0QcNwTu7wgf+/BhsPUhf4QAAAABJRU5ErkJggg=="><img alt="Downloads" src="https://img.shields.io/badge/dynamic/json?color=%230D2A4A&label=&query=downloads&url=https://gist.githubusercontent.com/Azornes/685c440e952c0eadfefc2ca10fc347dd/raw/top_resolutionmaster.json&style=for-the-badge"></a>
   <a href='https://github.com/Azornes/Comfyui-Resolution-Master' style="display:inline-flex; align-items:center; gap:6px;">
   <img alt='GitHub Clones' src='https://img.shields.io/badge/dynamic/json?color=2F80ED&label=Clone&query=count&url=https://gist.githubusercontent.com/Azornes/dc1baa944bb2145d066bdf4e3f490cfc/raw/clone.json&logo=github&style=for-the-badge&labelColor=1a1a1a'></a>
@@ -39,8 +38,8 @@ https://github.com/user-attachments/assets/f15ea0c2-0a65-4578-b2c7-db812bf4020c
 - **Format Editor**: Normalized aspect ratio independent of the pixel count. Drag handles or use rounded presets; Shift + Drag snaps to a standard ratio.
 - **Base pixel budget**: 0.1–30 MP with a fine-grained lower slider range and an independent megapixel lock.
 - **Smart Rescaling**: Automatic calculation of rescale factors for upscaling workflows
-- **Snap Button**: Round current dimensions to the scaling/automation snap value (independent of base alignment)
-- **Real-time Info Display**: Shows current resolution, megapixels, p-value and aspect ratio
+- **Apply snap now**: Round current dimensions to the scaling/automation snap value (independent of base alignment)
+- **Real-time Info Display**: Shows width, height, target ratio, actual megapixels, output multiplier and batch size
 - **Visual Output Values**: Native workspace metrics with editable width, height and batch size
 
 ### 📐 Advanced Scaling Options
@@ -56,6 +55,7 @@ Extensive preset library organized by use case:
 - **SDXL**: Optimized resolutions for Stable Diffusion XL
 - **Flux**: Flux model optimized presets with smart constraints
 - **Flux.2**: Flux.2 optimized presets with 128-channel latent support
+- **Krea 2 Turbo / RAW**: Model-specific presets
 - **WAN**: Video model presets with resolution recommendations
 - **HiDream Dev**: HiDream model optimized presets
 - **Qwen-Image**: Qwen-Image model optimized presets
@@ -71,7 +71,7 @@ Extensive preset library organized by use case:
 |------|----------|--------------------|
 | **SDXL** | Stable Diffusion XL generation | Enforces officially supported fixed resolutions for optimal generation quality |
 | **Flux** | Flux image workflows | Uses 32px increments, keeps dimensions between 320px and 2560px, and limits output to 4.0 MP |
-| **Flux.2** | Flux.2 workflows | Uses Flux.2-specific preset matching and supports the `latent_128x16` latent type |
+| **Flux.2** | Flux.2 workflows | Uses 16px increments, edges from 320px to 3840px, up to 6 MP, and supports the `latent_128x16` latent type |
 | **Krea 2** | Krea 2 Turbo/RAW workflows | Finds the closest Krea 2 preset by dimensions and aspect ratio (multiples of 16, 1K–2K for Turbo, 1K for RAW) |
 | **WAN** | Video generation | Supports 320p to 820p, uses 16px increments, keeps video-friendly ratios, and recommends 480p or 720p |
 | **HiDream Dev** | HiDream preset matching | Finds the closest HiDream Dev preset by dimensions and aspect ratio, including flipped orientations |
@@ -100,15 +100,15 @@ saved workflows working.
 ## 🚀 Installation
 
 ### Install via ComfyUI-Manager
-1. Search `Comfyui-Resolution-Master` in ComfyUI-Manager and click `Install` button.
+1. Search `Comfyui-Resolution-Master` in ComfyUI-Manager to install the published upstream node. To test this fork, use the manual installation below.
 2. Restart ComfyUI.
 
 ### Manual Install
 1. Install [ComfyUi](https://github.com/comfyanonymous/ComfyUI). I use [portable](https://docs.comfy.org/installation/comfyui_portable_windows) version.
-2. Clone the node into `custom_nodes`:
+2. Clone this fork into `custom_nodes` (the original published node remains available from [Azornes](https://github.com/Azornes/Comfyui-Resolution-Master)):
     ```bash
     cd ComfyUI/custom_nodes/
-    git clone https://github.com/Azornes/Comfyui-Resolution-Master.git
+    git clone https://github.com/Justify87/Comfyui-Resolution-Master.git
     ```
 3. Start up ComfyUI.
 
@@ -130,7 +130,7 @@ saved workflows working.
 If you want to resize an input image using Resolution Master:
 
 1. **Load Image**: Add a "Load Image" node and connect your image.
-2. **Connect to Resolution Master**: Link the image output to the input of Resolution Master (enables Auto-Detect).
+2. **Connect to Resolution Master**: Link the image output to the input of Resolution Master.
 3. **Configure Resolution Master**:
    - Enable **Auto-Detect** toggle to read input image dimensions.
    - Select a preset or set target resolution/aspect ratio.
@@ -158,7 +158,7 @@ The format-first workspace separates the requested aspect ratio, base pixel budg
 New nodes open in **Compact** mode by default. Use **Compact** above the aspect editor to keep the aspect frame, six output metrics, all 25 aspect ratios, numeric MP target, nonlinear MP slider, lock and automation status/toggle. Both modes use the same compact aspect editor, format catalogue and fixed six-row metrics table. The MP lock is beside Size and the only latent selector is above the aspect editor. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode. The status details button shows the full warning and automation status. Model info opens the expanded view when necessary.
 
 ### Format editor
-- Drag the colored handles to change **only the requested aspect ratio**; hold Shift to snap to a standard ratio. The centered frame is normalized and does not grow with megapixels.
+- Drag the handles to change **only the requested aspect ratio**; hold Shift to snap to a standard ratio. The centered frame is normalized and does not grow with megapixels.
 - Select the rounded Landscape/Portrait pills (all Standard ratios and their reciprocals), Square, or Custom.
 - Swap rotates the aspect and exchanges actual width/height exactly.
 - MP lock holds the requested budget across aspect changes; unlocked preserves the long edge where possible. Explicit dimension edits, exact presets and automation establish a new budget.
@@ -168,53 +168,47 @@ New nodes open in **Compact** mode by default. Use **Compact** above the aspect 
 - Choose model profile, exact-size preset and base alignment (Auto uses the latent divisor: 8 or 16 pixels). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the metrics; latent type remains editable above the aspect editor.
 - Ratio lock for numeric width/height edits is separate from MP lock; the menu retains snap, preset manager and help.
 
-### Scale – Scaling and output factor
-- **⬆ Manual Scale Button**: Applies the manual scale factor to current dimensions
-- **📺 Resolution Button**: Scales to target resolution (e.g., 1080p)
-- **📷 Megapixels Button**: Scales to target megapixel count
+### Scaling – output factor
+- Each of the **Multiplier**, **Target resolution (16:9 equivalent)** and **Target megapixels** rows has an **Apply** button that immediately changes the base dimensions.
 - **Prioritize Ratio Checkbox**: Preserves the current aspect ratio as the top priority when applying scaling. The final dimensions may be slightly above or below the selected scale, p-value, or megapixel target.
-- **Prioritize Snap Checkbox**: Rounds scaled width and height to multiples of the selected Snap step. Works with manual scale, p-resolution, megapixels, and auto-resize. When both priority checkboxes are enabled, the closest size preserving the exact aspect ratio and Snap divisibility is used. This may differ substantially from the scaling target for unusual aspect ratios. Disabled by default.
-- **Out radio buttons**: Select which scaling mode affects the `rescale_factor` output. Set changes the dimensions immediately. The 16:9 pixel-equivalent resolution target preserves the existing area-based calculation; it is not a short-edge target.
+- **Prioritize alignment** checkbox: Rounds scaled width and height to multiples of the selected Snap step. Works with manual scale, p-resolution, megapixels, and auto-resize. When both priority checkboxes are enabled, the closest size preserving the exact aspect ratio and Snap divisibility is used. This may differ substantially from the scaling target for unusual aspect ratios. Disabled by default.
+- **Radio buttons** select which scaling mode affects the `rescale_factor` output; the corresponding Apply button changes base dimensions immediately. The 16:9 pixel-equivalent resolution target preserves the existing area-based calculation; it is not a short-edge target.
 
-### Auto – Detection and automation
+### Automation – Detection and model rules
 - **Auto-detect Toggle**: ON/OFF switch for automatic dimension detection from connected images
   - Monitors input connection every second
   - Updates dimensions when new image is detected
-  - Shows detected resolution in green text
+  - Shows the detected source status and dimensions when available
 - Auto-Detect buttons can be clicked manually. The checkbox beside each button enables that same action automatically for newly detected images.
-- **🎯 Auto-fit Button**: Finds best matching preset for current dimensions
+- **Fit to preset**: Finds the best matching preset for current dimensions
   - Analyzes both aspect ratio and total pixels
   - Checks both normal and flipped orientations
   - Applies category-specific scaling when Custom Calc is enabled
 - **Fit Checkbox**: Automatically run Fit when dimensions change
   - Located next to the Fit button
   - Only active when category is selected and image detected
-- **📐 Auto-Resize Button**: Applies scaling based on selected mode (Manual/Resolution/Megapixels)
+- **Resize using scaling**: Applies scaling based on the selected mode (Manual/Resolution/Megapixels)
   - Integrates with active scaling mode from Scaling section
   - Maintains manual scale value without reset to 1.0x
 - **Resize Checkbox**: Automatically apply scaling when new image is detected
   - Works in sequence after Auto-fit (if enabled)
   - Applies chosen scaling mode to detected dimensions
-- **Auto-Snap Button**: Snaps current dimensions to the configured snap value
-  - Uses the same snap logic as the Snap button in the Actions section
+- **Snap to alignment**: Snaps current dimensions to the configured snap value
+  - Uses the same snap logic as Apply snap now in the menu
   - Prevents dimensions from snapping down to 0; small dimensions snap up to at least one snap step
 - **Snap Checkbox**: Automatically snap dimensions after Resize when a new image is detected
   - Runs in sequence after Auto-Fit and Auto-Resize
   - Useful for keeping detected or resized dimensions aligned to model-friendly multiples
-- **Detected Text (green)**: Click to apply the detected image's original dimensions
-- **⚡ Auto-calc Button**: Applies model-specific calculations to current dimensions
+- **Detected dimensions**: Click the detected-size control to apply the detected image's original dimensions
+- **Apply model rules**: Applies model-specific calculations to current dimensions
 - **Calc Checkbox**: Automatically applies model-specific optimizations after Fit, Resize, and Snap
-- **Show Toggle**: Shows or hides the orange Calc information panel without changing Auto-Calc behavior
-
-### Size – Presets and model
-- **Category Dropdown**: Select preset category (Standard, SDXL, Flux, etc.)
-- **Preset Dropdown**: Choose specific preset from selected category
+- **Model info** in the menu shows or hides model information without changing Auto-Calc behavior.
 
 ---
 
 ## 🔧 Node Properties Configuration
 
-You can customize various parameters by accessing the node's Properties panel in ComfyUI. Here's a complete list of all configurable properties:
+You can customize various parameters by accessing the node's Properties panel in ComfyUI. The following properties control the main workspace and scaling options:
 
 ### Format properties
 - `formatRatio`, `baseTargetMegapixels`, `formatLongEdge`, `formatSizing`, `baseAlignment` and `megapixelLock`: persisted requested intent, independent of rounded width/height.
@@ -246,16 +240,14 @@ Choose the desired aspect ratio and a target up to 30 MP. For an exact larger si
 
 1. **Select a Category**: Choose from the dropdown (e.g., "SDXL", "Social Media")
 2. **Choose a Preset**: Select specific aspect ratio or resolution
-3. **Enable Custom Calc** (optional): Checkbox appears next to preset dropdown
-   - Activates model-specific constraints
-   - Automatically adjusts dimensions to model requirements
-4. **Apply**: Dimensions are automatically updated
+3. Optionally enable automatic **Apply model rules** in the Automation tab to use model-specific constraints.
+4. Selecting an exact-size preset applies it, including model rules when enabled.
 
 ---
 
 ## 🎯 Advanced Preset Management
 
-ResolutionMaster includes a powerful **Preset Manager** system for creating, organizing, and managing custom presets. Access it by clicking the **"⚙️ Manage Presets"** button in the Presets section.
+ResolutionMaster includes a powerful **Preset Manager** system for creating, organizing, and managing custom presets. Open **Manage presets** from the workspace menu (⋮).
 
 ### Preset Manager Features
 
@@ -276,7 +268,7 @@ Create or modify presets with an intuitive interface:
   - Name field with real-time validation
   - Width and Height inputs (minimum 64px)
   - Live preview showing aspect ratio and shape visualization
-  - Visual feedback for edit mode (green accents) vs add mode (blue accents)
+  - Theme-based visual feedback distinguishes edit mode from add mode
 - **Preset Preview**: Grid view of all presets in selected category
   - Click any preset to load its values into the form for editing
   - Delete custom presets or hide/unhide built-in presets
@@ -287,15 +279,15 @@ Create or modify presets with an intuitive interface:
 The Preset Manager supports advanced drag & drop with visual feedback:
 
 ##### Preset Reordering & Moving
-- **Drag Handle (left side)**: Drag presets to reorder within category or move between categories
+- **Drag a preset row** to reorder within its category or move between categories
 - **Visual Indicators**:
-  - **Blue line**: Reordering within same category
-  - **Orange line**: Moving to different category
-  - **Red line**: Invalid drop (name conflict)
-  - **Green line**: Duplicate/clone operation
-- **Modifier Keys**:
+  - **Foreground indicator**: Reordering within same category
+  - **Warning indicator**: Moving to different category
+  - **Error indicator**: Invalid drop (name conflict)
+  - **Success indicator**: Duplicate/clone operation
+- **Drag actions**:
   - **Normal Drag**: Move preset to new position
-  - **Drag by Clone Handle (⊕)**: Duplicate preset to new location
+  - **Drag by the clone handle**: Duplicate preset to new location
 
 ##### Category Reordering
 - **Drag Category Headers**: Reorder entire categories by dragging their headers
@@ -305,7 +297,7 @@ The Preset Manager supports advanced drag & drop with visual feedback:
   - At top (drop on statistics header)
 
 #### 🔄 Clone/Duplicate Presets
-- **Clone Handle (⊕ icon)**: Drag this handle to duplicate a preset
+- **Clone handle**: Drag this handle to duplicate a preset
 - **Auto-naming**: Automatically generates unique names (e.g., "Preset (1)", "Preset (2)")
 - **Cross-category Cloning**: Duplicate presets between different categories
 - **Smart Positioning**: Dropped preset appears at the exact position where you drop it
@@ -339,7 +331,7 @@ Advanced users can directly edit the preset configuration as JSON:
   - Export current configuration as JSON file
 - **All Features Available**: Sort, transform, search, and more
 
-**Access**: Click **"{ } JSON Editor"** button in Preset Manager footer
+**Access**: Click **"{ } Edit JSON"** button in Preset Manager footer
 
 **Use Cases**:
 - Bulk editing multiple presets
@@ -357,7 +349,6 @@ Advanced users can directly edit the preset configuration as JSON:
   - Select multiple presets using checkboxes
   - Click **"Delete Selected"** button
   - Shift+Click for range selection
-- **Delete Empty Categories**: Option in footer to clean up categories with no presets
 
 #### 🎨 Visual Feedback & Tooltips
 
@@ -373,24 +364,20 @@ Advanced users can directly edit the preset configuration as JSON:
 - **Enter**: Apply rename or save changes
 - **Escape**: Cancel current operation or close dialog
 - **Shift+Click**: Select range of presets (bulk operations)
-- **Ctrl/Cmd+Drag**: Fine control for drag operations
 
 ### Import/Export Presets
 
 #### Export
 1. Open Preset Manager
-2. Click **"📥 Export JSON"** button
+2. Click **Export**
 3. JSON file downloads with current preset configuration
 4. Share or backup your custom presets
 
 #### Import
 1. Open Preset Manager
-2. Click **"📤 Import JSON"** button
-3. Choose merge or replace mode:
-   - **Merge**: Add new presets, keep existing ones
-   - **Replace**: Completely replace current configuration
-4. Select your .json file
-5. Presets are loaded instantly
+2. Click **Import** and select a JSON file. A valid document is merged with the existing configuration.
+3. For an explicit replacement, open **Edit JSON**, load or edit the document, then use **Apply Changes**.
+4. If the stored document is damaged, normal mutations and merge are blocked. Export preserves its original bytes; repair it in Edit JSON or confirm replacement with a valid import file.
 
 **Alternative**: Use the JSON Editor's drag & drop feature to load preset files directly
 
@@ -420,14 +407,14 @@ The node provides three scaling methods that work together:
 
 ### Snap Functionality
 
-- **Snap Button**: Rounds dimensions to nearest grid value
+- **Apply snap now**: Rounds dimensions to nearest grid value
 - **Adjustable Grid**: 16px to 256px increments (adjustable via slider)
-- **Smart Snapping**: Respects model constraints when Custom Calc is enabled
+- Model rules can further constrain snapped dimensions when enabled.
 - **Format drag**: Changes only the requested aspect ratio; Shift snaps to a preset. Base alignment is independent of this Snap setting.
 
 ### Auto-Detect Automation Order
 
-The detailed controls are described in **Understanding the Controls > Auto-Detect Section**. When multiple Auto-Detect checkboxes are enabled, actions run in this order:
+The detailed controls are described in **Understanding the Controls > Automation**. When multiple Auto-Detect checkboxes are enabled, actions run in this order:
 
 1. **Fit**: Match the detected size to the closest preset.
 2. **Resize**: Apply the active scaling mode.
@@ -465,7 +452,7 @@ The rescale factor adapts based on your selection (choose via radio buttons):
 - **Megapixels Mode**: Calculates factor to reach target pixel count (0.1 to 30 MP (default slider range))
 
 Each scaling row shows:
-- Control button for immediate application (⬆, 📺, 📷)
+- Apply button for immediate application
 - Adjustment method (slider/dropdown)
 - Calculated scale factor
 - Preview of resulting dimensions
@@ -544,7 +531,7 @@ Choose Auto base alignment for latent-compatible dimensions (8 or 16 px), or cho
 ### Example 2: SDXL Portrait Generation
 1. Select "SDXL" category
 2. Choose "3:4 Portrait (768×1024)"
-3. Enable "Custom Calc" for SDXL optimization
+3. Enable automatic Apply model rules in the Automation tab for SDXL optimization
 4. Connect to your SDXL workflow
 
 ### Example 3: Social Media Content
@@ -555,7 +542,7 @@ Choose Auto base alignment for latent-compatible dimensions (8 or 16 px), or cho
 
 ### Example 4: Flux Model Generation
 1. Select "Flux" category
-2. Enable "Custom Calc" for automatic constraints
+2. Enable automatic Apply model rules in the Automation tab for automatic constraints
 3. Choose any preset - dimensions auto-adjust to Flux requirements
 4. Node enforces 32px increments and 4MP limit
 
@@ -577,45 +564,15 @@ The format frame is resolution-independent. The base target supports 0.1–30 MP
 
 ## ⚠️ Known Issues / Compatibility
 
-#### ○ ‎ Conflict with comfyui-mixlab-nodes
->  Some users have reported that the *Resolution Master* node appears completely blank when added to the canvas.  
->  This issue is caused by a conflict with **comfyui-mixlab-nodes**.  
+#### Conflict with comfyui-mixlab-nodes
 
->  ✅ Temporary Fix: Disable or uninstall `comfyui-mixlab-nodes` – the node will then display and work correctly.
->  👉 Until a proper fix is implemented in `comfyui-mixlab-nodes`, the only workaround is disabling `comfyui-mixlab-nodes` or manual patch (see below).  
-
-<details>
-<summary><strong>🔧 Advanced explanation and manual patch (click to expand)</strong></summary>
-
-- If you *really* want or need to use comfyui-mixlab-nodes despite this, here’s the deal:
-  The problem occurs because **mixlab overrides the `onDrawForeground` method of other nodes**, which breaks their display. This behavior is, frankly, unacceptable since it hijacks a method other nodes legitimately rely on. The good news is that mixlab only uses this override if the method is defined in the prototype, which means we can adjust it safely.  
-
-In `ui_mixlab.js` (see [source line here](https://github.com/shadowcz007/comfyui-mixlab-nodes/blob/67c974c96e6472316cb4bf4326281d9f86a25ae6/web/javascript/ui_mixlab.js#L2186C11-L2186C55)), replace this part:  
-
-```js
-const orig = node.__proto__.onDrawForeground;
-```
-
-with this safer version:  
-
-```js
-const orig = node.onDrawForeground ?? node.__proto__.onDrawForeground;
-```
-
-With this modification, the Resolution Master node (and potentially other affected nodes) will render correctly again.  
-You can either apply this tweak manually or report it to the mixlab authors so it can be properly integrated upstream.  
-
-📌 *Full discussion and context are available [here](https://github.com/Smirnov75/ComfyUI-mxToolkit/issues/28#issuecomment-2603091317)*
-
-</details>
+Older canvas-based releases had a reported conflict with mixlab's `onDrawForeground` override. The current Resolution Master workspace is a native DOM widget, not the former canvas renderer. The current regression matrix does not include mixlab; do not assume the historical patch is required or sufficient. If the workspace is blank, test with the conflicting extension disabled and report the exact versions and browser errors. See the [original compatibility discussion](https://github.com/Smirnov75/ComfyUI-mxToolkit/issues/28#issuecomment-2603091317) for historical context.
 
 ---
 
 #### ○ ‎ Compatibility with Modern Node 2.0 Design (Vue Nodes)
-> **Modern Node Design (Vue Nodes)** is fully supported starting with **version 2.0.0**.  
->  
-> ⚠️ **Note:** Versions prior to 2.0.0 do not support the Vue Nodes display system. If you are using an older version of this node and experience rendering or interaction issues, you will need to disable it:  
-> Go to **Settings → (search) "Vue Nodes" → Disable "Modern Node Design (Vue Nodes)"**.
+The current native workspace is regression-tested in Classic and Vue Nodes on the pinned ComfyUI host (see Development and CI). Versions prior to 2.0.0 did not support Vue Nodes.  
+For older installations with rendering or interaction problems, disable Vue Nodes in ComfyUI settings or update the node.
 
 ---
 
@@ -626,6 +583,8 @@ You can either apply this tweak manually or report it to the mixlab authors so i
 - Before retargeting a PR, convert it to draft; update it against the intended current base, then mark it ready again. If the base advances, update the branch and require a new check on the resulting candidate. Title and description edits do not trigger or cancel CI. Before every merge verify the current base, head, tested merge candidate/tree and the latest Ready-run `merge-gate` conclusion is **success** with all selected jobs successful. Never accept skipped, stale, pending, cancelled or failed checks; correct failures and recheck. Merge only with owner approval.
 - In GitHub branch rules for `main`, require a pull request, the `merge-gate` status check from GitHub Actions, an up-to-date branch, and no bypass (including administrators). Until these settings are active, enforce the same checks explicitly; the workflow alone cannot block merges. See [required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 - Ordinary pushes to main do not duplicate regression tests. Run **Resolution Master regression checks** manually for full-suite verification when needed; its result is named `manual-regression-result` and cannot substitute for the PR gate. Release and registry publishing remain separate. The README badges link to the original Azornes project; this fork does not maintain independent clone/download statistics.
+- Keep one authoritative description of each current contract. Remove obsolete code, assets, tests and docs with their exclusive consumers; verify dynamic and serialized consumers before deletion. Comments should explain constraints, units, lifecycle, concurrency, security, and non-obvious host behavior rather than restating the code. Keep attribution and required compatibility paths.
+- The first-party interface uses native DOM/CSS and monochrome semantic glyphs, with deliberate vector exceptions in [semantic_glyphs.js](js/utils/semantic_glyphs.js). Preserve host rendering, focus, accessibility, theme and zoom; vendor JSONEditor rendering is a separate boundary. Keep real-host and negative-control assertions intact.
 
 ---
 
