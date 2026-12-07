@@ -97,14 +97,15 @@ function attachWatcher(controller, sourceNode) {
 
     if (!controller.localImageGalleryChangeHandler) {
         controller.localImageGalleryChangeHandler = () => {
+            // Keep the existing gallery change signal, but record its intent
+            // when the event occurs, not after the selection handler settles.
             if (controller.localImageGalleryChangeTimeout != null) {
                 clearTimeout(controller.localImageGalleryChangeTimeout);
+            } else {
+                controller.markLivePreviewPending();
             }
-            // Wait for the gallery's selection handler, but own the pending work.
             controller.localImageGalleryChangeTimeout = setTimeout(() => {
                 controller.localImageGalleryChangeTimeout = null;
-                // Viewport events are observation hints, not proof of a new
-                // selection. The detector signature owns the transition.
                 controller.scheduleAutoDetectCheck(0);
             }, 0);
         };
