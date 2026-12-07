@@ -76,7 +76,7 @@ export const autoDetectMethods = {
     },
 
     scheduleAutoDetectCheck(delay = AUTO_DETECT_DEBOUNCE_MS) {
-        if (this._disposed || !this.node?.properties?.autoDetect) return;
+        if (this._disposed || this.hasLinkedParameter?.() || !this.node?.properties?.autoDetect) return;
 
         this.clearScheduledAutoDetectCheck();
         this.autoDetectCheckTimeout = setTimeout(() => {
@@ -201,7 +201,7 @@ export const autoDetectMethods = {
                 this.detectedDimensions.signature === backendDimensions.signature &&
                 frontendDimensions.signature != null &&
                 this.detectedDimensions.correctedPreviewSignature === frontendDimensions.signature &&
-                this.detectedDimensions.correctionRevision === (this._detectionRevision ?? 0);
+                this.detectedDimensions.observationRevision === (this._detectionRevision ?? 0);
         }
         return Number.isFinite(this.autoDetectStartedAtMs);
     },
@@ -482,7 +482,7 @@ export const autoDetectMethods = {
         }
 
         const node = this.node;
-        if (this._disposed || !node.properties?.autoDetect) return;
+        if (this._disposed || this.hasLinkedParameter?.() || !node.properties?.autoDetect) return;
         this._isCheckingDimensions = true;
         try {
             this.refreshLivePreviewWatcher(false);
@@ -505,7 +505,7 @@ export const autoDetectMethods = {
             const previewDimensions = getSourceDimensions(sourceNode);
             const suppressBackendFallback = shouldSuppressBackendFallback(sourceNode);
             const isCurrent = () => {
-                if (this._disposed || !node.properties.autoDetect ||
+                if (this._disposed || this.hasLinkedParameter?.() || !node.properties.autoDetect ||
                     revision !== (this._detectionRevision ?? 0)) return false;
                 const currentSource = this.getConnectedSourceNode();
                 if (isInputConnected(node, findInputIndex(node, "input_image")) &&
@@ -577,8 +577,7 @@ export const autoDetectMethods = {
                     backendTimestamp: backendDimensions.timestamp
                 });
                 dimensions = {...backendDimensions,
-                    correctedPreviewSignature: previewDimensions.signature,
-                    correctionRevision: revision};
+                    correctedPreviewSignature: previewDimensions.signature};
             }
             if (!dimensions) {
                 if (this.detectedDimensions) {
