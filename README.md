@@ -135,7 +135,7 @@ If you want to resize an input image using Resolution Master:
 For new image generation:
 1. Connect Resolution Master's `width`/`height` to your sampler/checkpoint nodes.
 2. Use `rescale_factor` with upscaling nodes if needed.
-3. Enable Auto-Detect if using an input image as reference. Known, attributable input sizes update the editor before execution, including the original sizes of downscaled native previews. When the original is not already available, the current original may be read through ComfyUI's native image interface. The current successful observation survives suspension and late preview publication; a failed read is retried only after a meaningful source change or an explicit stop/resume. LocalImageGallery's original dimensions are unoriented: its own EXIF-corrected thumbnail response can establish axis order without estimating original size or downloading a second full image. If the orientation cannot be established, the editor waits for the actual tensor. Unknown sources are resolved from the actual image tensor during execution. The last detected execution is shown in workspace status details and never overwrites the current editor. No dimension-cache polling is used.
+3. Enable Auto-Detect to size the editor from a directly connected, supported source before execution. LoadImage and LoadImageOutput use their native file selection; LocalImageGallery uses its serialized selection and configured source folder. The server reads supported still-image geometry with Pillow, including EXIF orientation, without downloading the image solely for sizing. EmptyImage uses literal unlinked dimensions and LayerForge uses its actual output bounds. Unknown, linked/dynamic, ambiguous, unsupported or inaccessible sources wait for the real tensor at execution. A local 250 ms source comparison makes no HTTP requests for unchanged selections. Toggle detection off/on to retry or refresh a file replaced under the same name; silent replacements have no guaranteed live notification. Runtime tensor geometry remains authoritative, and execution never asynchronously overwrites the editor.
 
 ---
 
@@ -176,7 +176,7 @@ For example, with automatic resizing and other automatic rules disabled, detecti
 
 ### Automation – Detection and model rules
 
-Enable **Detect connected image** to read connected source dimensions (source watchers and a one-second fallback poll). The detected-size control applies available detected dimensions directly. The status shows source availability and dimensions when known.
+Enable **Detect connected image** to observe the connected source while the workspace is active. The detected-size control applies available raw dimensions directly. The status shows source availability and dimensions when known.
 
 Use the **Run now** buttons for the current dimensions. The adjacent **Automatic** checkboxes configure which actions run for newly detected dimensions, in this order:
 

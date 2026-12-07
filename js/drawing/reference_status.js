@@ -32,8 +32,6 @@ export function workspaceFeedback(controller,width,height,state){
     if(host.modelConnected)warnings.push({short:"Model unchecked",detail:"Connected model compatibility is checked by the backend, not this preview."});
     if(p.autoDetect&&!host.available)warnings.push({short:"Waiting for image",detail:host.label});
     const auto=workspaceStatus(p).auto;
-    const run=controller.lastRunDimensions;
-    const lastRun=run ? ["Last detected execution: "+run.input_width+" × "+run.input_height+" → "+run.output_width+" × "+run.output_height] : [];
     const short=warnings[0]?.short??host.footer;
-    return {host,auto,short,warning:warnings.length>0,details:[auto,"Status: "+host.footer,...warnings.map(w=>w.detail),...lastRun].join("\n")};
+    return {host,auto,short,warning:warnings.length>0,details:[auto,"Status: "+host.footer,...warnings.map(w=>w.detail)].join("\n")};
 }

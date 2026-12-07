@@ -1,189 +1,157 @@
 import { STALE_CALCULATION } from "../calculations/calculation_request.js";
 import { normalizeCalculationSettings } from "../calculations/calculation_settings.js";
-import { loadedSize, readGallerySize, readImageSnapshot, sameImageSource, sameSnapshot } from "./source_snapshot.js";
+import { readSourceDescriptor, sameSource } from "./source_descriptor.js";
 
 const POLL_INTERVAL_MS=250;
+const sameSize=(a,b)=>!!a&&!!b&&a.width===b.width&&a.height===b.height;
 
 export const autoDetectMethods = {
     canAutoDetect() {
         return !this._disposed&&!!this.node?.graph&&!!this.node.properties?.autoDetect&&
             (this.isWorkspaceActive?.()??!this.hasLinkedParameter?.());
     },
-    startAutoDetect() {
+    startAutoDetect({refresh=false}={}) {
         if(!this.canAutoDetect())return;
         if(this.dimensionCheckInterval==null){
-            // A real resume is an explicit recovery boundary, not a periodic retry.
-            const read=this.originalImageRead;
-            if(read&&!read.cancel&&!read.size)this.releaseOriginalImage();
+            const current=this._sourceObservation;
+            if(current&&(current.state==="failed"||(refresh&&current.descriptor.kind==="file"))){
+                this._sourceObservation={...current,state:"queued",refresh:refresh&&current.state==="settled"};
+            }
             this.dimensionCheckInterval=setInterval(()=>this.checkForImageDimensions(),POLL_INTERVAL_MS);
         }
         this.checkForImageDimensions();
     },
-    // Suspend an unfinished observation without aborting unrelated manual work.
-    deferAutoDetectCalculation() {
-        const operation=this._autoDetectCalculation;
-        if(!operation)return;
-        this._autoDetectCalculation=null;
-        if(this._calculationRequest&&this._calculationRequest!==operation.request)return;
-        operation.dimensions.needsCalculation=true;
-        if(this._calculationRequest===operation.request)return operation.request;
+    // The observation object is also the consumer lease. Replacing it revokes
+    // even a response whose shared transport has already settled.
+    invalidateSourceCalculation(preserve=false) {
+        const current=this._sourceObservation;
+        if(!current||!["queued","pending"].includes(current.state))return false;
+        this._sourceObservation={...current,state:preserve?"queued":"manual"};
+        return current.state==="pending";
     },
-    releaseOriginalImage() {
-        const read=this.originalImageRead;
-        this.originalImageRead=null;
-        read?.cancel?.();
-    },
-    beginOriginalImage(next) {
-        const read={source:next.source,key:next.key,url:next.originalUrl,
-            version:next.originalVersion,cancel:null,size:null};
-        this.originalImageRead=read;
-        // A single owned operation: pending (cancel), failed (neither) or
-        // completed (size). No additional decoded image is kept after settlement.
-        const finish=size=>{
-            if(this.originalImageRead!==read)return;
-            read.size=size;
-            read.cancel=null;
-        };
-        if(next.galleryRaw){
-            const abort=new AbortController();
-            read.cancel=()=>abort.abort();
-            readGallerySize(next.originalUrl,next.galleryRaw,abort.signal,next.reloadOriginal)
-                .then(finish,()=>finish(null));
-            return;
+    abortSourceCalculation(preserve=false) {
+        if(this.invalidateSourceCalculation(preserve)){
+            this._calculationRequest?.abort();
+            this._calculationRequest=null;
         }
-        const image=new Image();
-        const detach=()=>{image.onload=image.onerror=null;};
-        read.cancel=()=>{
-            detach();
-            if(!image.complete)image.removeAttribute?.("src");
-        };
-        image.onload=()=>{const size=loadedSize(image);detach();finish(size);};
-        image.onerror=()=>{detach();finish(null);};
-        image.src=next.originalUrl;
     },
     stopAutoDetect({cancelAll=false}={}) {
         if(this.dimensionCheckInterval!=null)clearInterval(this.dimensionCheckInterval);
         this.dimensionCheckInterval=null;
-        // Suspension is not source removal; the current read can settle without
-        // committing a calculation. Restore and disposal revoke its ownership.
-        if(this._disposed||!this.node?.graph)this.releaseOriginalImage();
         if(cancelAll)this.cancelBackendCalculation?.({preserveDetection:true});
-        else this.deferAutoDetectCalculation()?.abort();
+        else this.abortSourceCalculation(true);
     },
     prepareAutoDetectWorkflowRestore() {
-        this.deferAutoDetectCalculation()?.abort();
-        this.imageSnapshot=null;
+        this.abortSourceCalculation();
+        this._sourceObservation=null;
         this.detectedDimensions=null;
-        // true: awaiting the restored source; object: its protected dimensions.
         this.autoDetectRestore=this.node.properties.autoDetect?true:null;
-        this.releaseOriginalImage();
-        this.lastRunDimensions=null;
     },
-    readImageSnapshot() {
-        return readImageSnapshot(this.node,this.app?.graph,this.imageSnapshot,this.originalImageRead,this.app?.api);
+    clearSourceAcknowledgment(source="backend") {
+        this.setAutoDetectSource(source);
+        this.setRawAutoDetectDimensions(null);
     },
-    observeImage() {
-        const next=this.readImageSnapshot(),previous=this.imageSnapshot;
-        // One current-source read. Native publication can update its version
-        // evidence without replacing its URL or reloading a successful original.
-        const read=this.originalImageRead;
-        if(!next.originalUrl)this.releaseOriginalImage();
-        else if(next.kind==="known"){
-            if(!sameImageSource(read,next)||read.url!==next.originalUrl||read.cancel){
-                this.releaseOriginalImage();
-                this.originalImageRead={source:next.source,key:next.key,url:next.originalUrl,
-                    version:next.originalVersion,cancel:null,size:{width:next.width,height:next.height}};
-            }else{
-                read.version=next.originalVersion;
-                read.size={width:next.width,height:next.height};
-            }
-        }else if(!sameImageSource(read,next)||read.url!==next.originalUrl||next.replaceRead){
-            this.releaseOriginalImage();
-            this.beginOriginalImage(next);
-        }else{
-            read.version=next.originalVersion;
-        }
-        this.imageSnapshot=next;
-        if(sameSnapshot(previous,next))return;
-        this.deferAutoDetectCalculation()?.abort();
+    matchesAcknowledgment(size) {
         const p=this.node.properties;
-        const sameIdentity=sameImageSource(previous,next);
-        const changedIdentity=!!previous?.source&&!sameIdentity;
-        if(changedIdentity&&this.autoDetectRestore===true)this.autoDetectRestore=null;
-        if(next.kind!=="known"){
-            this.detectedDimensions=null;
-            const restored=this.autoDetectRestore,raw=next.galleryRaw;
-            // Gallery orientation is asynchronous. A source-bound raw pair
-            // that could still equal the restored geometry must not revoke
-            // the restore contract merely because its orientation is pending.
-            // This does not certify dimensions; the actual tensor still checks
-            // the acknowledgment, and a different resolved size recalculates.
-            const pendingRestore=next.kind==="unknown"&&raw&&restored&&restored!==true&&
-                ((raw.width===restored.width&&raw.height===restored.height)||
-                 (raw.width===restored.height&&raw.height===restored.width));
-            if(next.kind==="empty"||next.kind==="disconnected"||(changedIdentity&&!pendingRestore)){
-                this.autoDetectRestore=null;
+        return p.autoDetectSource==="frontend"&&p.autoDetectWidth===size.width&&p.autoDetectHeight===size.height;
+    },
+    // Restored editor dimensions remain intentional until the observed raw
+    // geometry changes. An ordinary new source with equal size still runs automation.
+    preserveRestoredGeometry(size,initial=false) {
+        const restored=this.autoDetectRestore;
+        const matches=this.matchesAcknowledgment(size);
+        const preserve=restored===true||(restored&&sameSize(restored,size))||(initial&&matches);
+        if(!preserve){
+            this.autoDetectRestore=null;
+            return false;
+        }
+        const acknowledged=matches||Boolean(restored?.acknowledged);
+        this.autoDetectRestore={...size,acknowledged};
+        this.setRawAutoDetectDimensions(size);
+        this.setAutoDetectSource(acknowledged?"frontend":"backend");
+        return true;
+    },
+    observeSource() {
+        const descriptor=readSourceDescriptor(this.node),previous=this._sourceObservation;
+        if(sameSource(previous?.descriptor,descriptor))return previous;
+        this.abortSourceCalculation();
+        if(previous&&this.autoDetectRestore===true)this.autoDetectRestore=null;
+        const initial=!previous;
+        const current={descriptor,state:"settled",initial};
+        this._sourceObservation=current;
+        this.detectedDimensions=null;
+        if(descriptor.kind==="known"){
+            this.detectedDimensions=descriptor.value;
+            if(!this.preserveRestoredGeometry(descriptor.value,initial)){
+                this.setAutoDetectSource("backend");
+                this.setRawAutoDetectDimensions(descriptor.value);
+                current.state="queued";
             }
-            // A temporarily missing preview is not a new selected image.
-            const keepAcknowledgment=next.kind==="unknown"&&p.autoDetectSource==="frontend"&&
-                (this.autoDetectRestore===true||sameIdentity||pendingRestore);
-            if(!keepAcknowledgment){
-                this.setAutoDetectSource(next.kind==="empty"?"frontend-empty":"backend");
+        }else if(descriptor.kind==="file"){
+            if(!initial)this.clearSourceAcknowledgment();
+            current.state="queued";
+        }else{
+            if(descriptor.kind!=="unknown"||!initial||this.autoDetectRestore!==true){
+                this.autoDetectRestore=null;
+                this.clearSourceAcknowledgment(descriptor.kind==="empty"?"frontend-empty":"backend");
+            }
+        }
+        this.requestCanvasUpdate(true);
+        return current;
+    },
+    async checkForImageDimensions() {
+        if(!this.canAutoDetect()){
+            if(this.dimensionCheckInterval!=null)this.stopAutoDetect();
+            return;
+        }
+        const current=this.observeSource();
+        if(current.state!=="queued"||this._calculationRequest)return;
+        const {descriptor}=current;
+        current.state="pending";
+        const overrides=descriptor.kind==="known"?descriptor.value:{file_source:descriptor.value};
+        const result=await this.requestBackendCalculation("auto_detect",overrides,{autoDetection:true});
+        if(this._sourceObservation!==current||!this.canAutoDetect())return;
+        if(!sameSource(descriptor,readSourceDescriptor(this.node))){
+            this.observeSource();
+            return;
+        }
+        if(result===STALE_CALCULATION){current.state="manual";return;}
+        if(!result){
+            current.state="failed";
+            this.autoDetectRestore=null;
+            this.setAutoDetectSource("backend");
+            if(descriptor.kind==="known"){
+                this.setDimensions?.(descriptor.value.width,descriptor.value.height);
+            }else{
+                this.detectedDimensions=null;
                 this.setRawAutoDetectDimensions(null);
             }
             this.requestCanvasUpdate(true);
             return;
         }
-        const {width,height}=next;
-        const matchesSaved=p.autoDetectSource==="frontend"&&p.autoDetectWidth===width&&p.autoDetectHeight===height;
-        const restored=this.autoDetectRestore;
-        const preserveRestore=restored===true||(!previous&&matchesSaved)||(restored?.width===width&&restored?.height===height);
-        const preserve=preserveRestore||(sameIdentity&&matchesSaved);
-        this.autoDetectRestore=preserveRestore?{width,height}:null;
-        this.detectedDimensions={width,height,needsCalculation:!preserve};
-        this.setAutoDetectSource(preserve&&matchesSaved?"frontend":"backend");
-        this.setRawAutoDetectDimensions(next);
-        this.requestCanvasUpdate(true);
-    },
-    async checkForImageDimensions() {
-        if(!this.canAutoDetect())return;
-        this.observeImage();
-        const dimensions=this.detectedDimensions;
-        if(!dimensions?.needsCalculation||this._calculationRequest||this._autoDetectCalculation)return;
-        const snapshot=this.imageSnapshot;
-        dimensions.needsCalculation=false;
-        const pending=this.requestBackendCalculation("auto_detect",{width:dimensions.width,height:dimensions.height});
-        const operation={dimensions,request:this._calculationRequest};
-        this._autoDetectCalculation=operation;
-        try{
-            const result=await pending;
-            if(this._autoDetectCalculation!==operation||!this.canAutoDetect())return;
-            if(!sameSnapshot(snapshot,this.readImageSnapshot())){this.observeImage();return;}
-            if(result===STALE_CALCULATION)return;
-            // Release the consumer before the shared dimension commit cancels work.
-            this._autoDetectCalculation=null;
-            if(result){
-                if(this.applyBackendCalculationResult(result)===true)this.setAutoDetectSource("frontend");
-            }else if(this.widthWidget&&this.heightWidget){
-                this.setDimensions(dimensions.width,dimensions.height);
-            }
+        const size=descriptor.kind==="known"?descriptor.value:{width:result.source_width,height:result.source_height};
+        if(![size.width,size.height].every(v=>Number.isSafeInteger(v)&&v>0)){
+            current.state="failed";
+            this.detectedDimensions=null;
+            this.clearSourceAcknowledgment();
             this.requestCanvasUpdate(true);
-        }finally{
-            if(this._autoDetectCalculation===operation)this._autoDetectCalculation=null;
+            return;
         }
-    },
-    recordAutoDetectExecution(output) {
-        if(this._disposed)return;
-        const record=output?.resolution_master_dimensions?.at?.(-1);
-        if(!record||![record.input_width,record.input_height,record.output_width,record.output_height].every(v=>Number.isSafeInteger(v)&&v>0))return;
-        // An execution report is not evidence about the current editor.
-        this.lastRunDimensions={...record};
+        const unchangedRefresh=current.refresh&&sameSize(this.detectedDimensions,size)&&this.matchesAcknowledgment(size);
+        current.state="settled";
+        this.detectedDimensions=size;
+        if(!unchangedRefresh&&!this.preserveRestoredGeometry(size,current.initial)){
+            this.setRawAutoDetectDimensions(size);
+            this.setAutoDetectSource("backend");
+            if(this.applyBackendCalculationResult(result)===true)this.setAutoDetectSource("frontend");
+        }
         this.requestCanvasUpdate(true);
     },
     getAutoDetectLiveStatus() {
-        const current=this.readImageSnapshot();
-        if(current.kind==="empty"||current.kind==="disconnected")return {code:current.kind};
-        return {code:current.kind==="known"&&sameSnapshot(current,this.imageSnapshot)?"live":"waiting"};
+        const descriptor=readSourceDescriptor(this.node);
+        if(descriptor.kind==="empty"||descriptor.kind==="disconnected")return {code:descriptor.kind};
+        const current=this._sourceObservation;
+        return {code:sameSource(current?.descriptor,descriptor)&&this.detectedDimensions?"live":"waiting"};
     },
 
     setAutoDetectSource(source) {

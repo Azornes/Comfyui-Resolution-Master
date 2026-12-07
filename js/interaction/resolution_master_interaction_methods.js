@@ -136,7 +136,7 @@ export const interactionMethods = {
             props.autoDetect = !props.autoDetect;
             if (props.autoDetect) {
                 this.cancelBackendCalculation?.({preserveDetection:true});
-                this.startAutoDetect();
+                this.startAutoDetect({refresh:true});
             } else this.stopAutoDetect({cancelAll:true});
             const widget = this.node.widgets?.find(w => w.name === 'auto_detect');
             if (widget) widget.value = props.autoDetect;

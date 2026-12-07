@@ -284,7 +284,6 @@ export const nodeLifecycleMethods = {
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
-        chain(node,"onExecuted",output=>this.recordAutoDetectExecution?.(output));
         chain(node,"onWidgetChanged",()=>{
             const previousMode=node.properties.mode;
             this.restoreWidgetState();
