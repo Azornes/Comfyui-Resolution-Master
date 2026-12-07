@@ -118,6 +118,8 @@ export const nodeLifecycleMethods = {
             if(widget && widget.hidden!==!linked)widget.hidden=!linked;
         }
         if(linked) {
+            this.workspaceSurface.cancelGesture?.();
+            this.finishFormatDrag?.();
             this.cancelBackendCalculation?.();
             this.stopAutoDetect?.();
             this.closeHelpDialog?.();
@@ -197,7 +199,7 @@ export const nodeLifecycleMethods = {
     },
     refreshWorkspaceView({restoreExpanded=false}={}) {
         this.workspaceSurface?.cancelGesture?.();
-        this.activeDrag=false;this.formatDrag=null;
+        this.finishFormatDrag?.();
         this.closeWorkspaceStatus?.();
         this.searchableDropdown?.hide?.();
         this.customValueDialogManager?.closeCustomInputDialog?.();
@@ -253,6 +255,8 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onConfigure",data=>{
+            this.workspaceSurface?.cancelGesture?.();
+            this.finishFormatDrag?.();
             const legacyMode=!data?.properties?.resolutionMasterWorkspaceVersion && data?.properties?.mode;
             this.initializeProperties();
             this.bindBackendWidgets();
@@ -309,8 +313,9 @@ export const nodeLifecycleMethods = {
         this.cancelBackendCalculation?.();
         if(this._canvasUpdateFrame!=null)globalThis.cancelAnimationFrame?.(this._canvasUpdateFrame);
         this._canvasUpdateFrame=null;
-        this._canvasUpdateScheduled=false;
+        this._pendingCanvasUpdate=false;
         this.workspaceSurface?.dispose();
+        this.finishFormatDrag?.();
         this.closeHelpDialog?.();
         this.closeWorkspaceStatus?.();
         this.searchableDropdown?.hide?.();
