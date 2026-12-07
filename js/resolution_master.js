@@ -34,7 +34,7 @@ class ResolutionMasterCanvas {
         this.autoDetectStartedAtMs = null;
         this.dimensionCheckInterval = null;
         this.autoDetectCheckTimeout = null;
-        this.watchedLivePreviewSourceNode = null;
+        this.watchedLivePreviewConnection = null;
         this.watchedLivePreviewElement = null;
         this.watchedLivePreviewWidgets = new Set();
         this.watchedLocalImageGalleryElement = null;
