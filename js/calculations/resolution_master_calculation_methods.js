@@ -17,6 +17,11 @@ function normalizeRescaleValue(value) {
 }
 
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
+function calculationDimension(value) {
+    const dimension = Math.max(1, Math.round(finiteNumber(value, 1)));
+    if (!positiveInteger(dimension)) throw new RangeError("Calculation dimensions exceed the supported integer range");
+    return dimension;
+}
 const validDimensions = result => positiveInteger(result?.width) && positiveInteger(result?.height);
 
 export const calculationMethods = {
@@ -49,8 +54,8 @@ export const calculationMethods = {
 
         return {
             action,
-            width: Math.max(1, Math.round(finiteNumber(get('width', 'width', this.widthWidget?.value ?? props.valueX ?? 512), 1) || 1)),
-            height: Math.max(1, Math.round(finiteNumber(get('height', 'height', this.heightWidget?.value ?? props.valueY ?? 512), 1) || 1)),
+            width: calculationDimension(get('width', 'width', this.widthWidget?.value ?? props.valueX ?? 512)),
+            height: calculationDimension(get('height', 'height', this.heightWidget?.value ?? props.valueY ?? 512)),
             auto_fit_on_change: settings.autoFitOnChange,
             auto_resize_on_change: settings.autoResizeOnChange,
             auto_snap_on_change: settings.autoSnapOnChange,

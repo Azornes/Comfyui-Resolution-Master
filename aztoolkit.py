@@ -289,6 +289,11 @@ class ResolutionMaster(io.ComfyNode):
                         auto_detect_presets_json,
                         preserve_scaling_snap=preserve_scaling_snap,
                     )
+                    # Match the frontend dimension commit; direct native/linked
+                    # dimensions still use the allocator's explicit validation.
+                    _, downscale = latent_spec(latent_type)
+                    width = max(downscale, min(MAX_DIMENSION, width))
+                    height = max(downscale, min(MAX_DIMENSION, height))
                     log.info(
                         "Applied backend auto-detect fallback",
                         f"{previous_width}x{previous_height}",

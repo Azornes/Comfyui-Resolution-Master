@@ -1,5 +1,6 @@
 import json
 import math
+import re
 
 from .log_system import create_module_logger
 
@@ -62,11 +63,38 @@ def safe_int(value, default=0):
 
 
 def safe_float(value, default=0.0):
+    if isinstance(value, bool) or (isinstance(value, str) and not re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?', value.strip(), re.IGNORECASE)):
+        return default
     try:
         number = float(value)
         return number if math.isfinite(number) else default
     except (TypeError, ValueError, OverflowError):
         return default
+
+
+# JSON numbers must be losslessly representable by the frontend. This is
+# independent of the smaller native latent bounds applied at commit time.
+MAX_SAFE_DIMENSION = 2**53 - 1
+SCALING_LIMITS = {"snap_value": (64, 32768, True), "upscale_value": (1.0, 100, False),
+                  "target_resolution": (1080, 32768, True), "target_megapixels": (2.0, 1000, False)}
+
+
+def normalize_scaling_setting(key, value):
+    default, maximum, integer = SCALING_LIMITS[key]
+    # Compare large Python integers before float conversion can overflow.
+    if isinstance(value, int) and not isinstance(value, bool):
+        number = min(maximum, value)
+    else:
+        number = min(maximum, safe_float(value, default))
+    if integer:
+        return max(1, math.floor((number or default) + 0.5))
+    return max(0.0, number)
+
+
+def positive_dimensions(width, height):
+    if any(not isinstance(value, int) or abs(value) > MAX_SAFE_DIMENSION for value in (width, height)):
+        raise ValueError("Calculation dimensions exceed the supported integer range")
+    return max(1, width), max(1, height)
 
 
 def load_calculation_config(presets_json):
@@ -129,7 +157,7 @@ def find_closest_preset(width, height, presets):
 
         preset_width = safe_int(preset.get("width"))
         preset_height = safe_int(preset.get("height"))
-        if preset_width <= 0 or preset_height <= 0:
+        if not (0 < preset_width <= MAX_SAFE_DIMENSION and 0 < preset_height <= MAX_SAFE_DIMENSION):
             continue
 
         for orientation_width, orientation_height in ((preset_width, preset_height), (preset_height, preset_width)):
@@ -307,14 +335,19 @@ def calculate_auto_fit(width, height, smart_fit, presets, preserve_scaling_ratio
 
 
 def calculate_scaled_dimensions(width, height, scale, preserve_ratio, preserve_snap=False, snap_value=64):
-    snap = max(1, safe_int(snap_value, 64))
+    width, height = positive_dimensions(width, height)
+    snap = normalize_scaling_setting("snap_value", snap_value)
+    scale = max(0.0, safe_float(scale, 1.0))
+    if max(width, height) * scale > MAX_SAFE_DIMENSION:
+        raise ValueError("Scaled dimensions exceed the supported integer range")
     if not preserve_ratio:
         if preserve_snap:
-            return {
-                "width": max(snap, math.floor(width * scale / snap + 0.5) * snap),
-                "height": max(snap, math.floor(height * scale / snap + 0.5) * snap),
-            }
-        return {"width": round(width * scale), "height": round(height * scale)}
+            scaled = (max(snap, math.floor(width * scale / snap + 0.5) * snap),
+                      max(snap, math.floor(height * scale / snap + 0.5) * snap))
+        else:
+            scaled = (round(width * scale), round(height * scale))
+        w, h = positive_dimensions(*scaled)
+        return {"width": w, "height": h}
 
     divisor = math.gcd(max(1, width), max(1, height))
     ratio_x = width // divisor
@@ -328,7 +361,8 @@ def calculate_scaled_dimensions(width, height, scale, preserve_ratio, preserve_s
         ratio_scale = max(snap, math.floor(multiplier / snap + 0.5) * snap)
     else:
         ratio_scale = max(1, round(multiplier))
-    return {"width": ratio_x * ratio_scale, "height": ratio_y * ratio_scale}
+    w, h = positive_dimensions(ratio_x * ratio_scale, ratio_y * ratio_scale)
+    return {"width": w, "height": h}
 
 
 def apply_auto_resize(width, height, rescale_mode, upscale_value, target_resolution, target_megapixels, preserve_ratio, preserve_snap=False, snap_value=64):
@@ -337,13 +371,14 @@ def apply_auto_resize(width, height, rescale_mode, upscale_value, target_resolut
 
 
 def calculate_rescale_factor(width, height, rescale_mode, upscale_value, target_resolution, target_megapixels):
-    current_pixels = max(1, width * height)
+    width, height = positive_dimensions(width, height)
+    current_pixels = width * height
     if rescale_mode == "manual":
-        return max(0.0, safe_float(upscale_value, 1.0))
+        return normalize_scaling_setting("upscale_value", upscale_value)
     if rescale_mode == "megapixels":
-        return math.sqrt(max(0.0, safe_float(target_megapixels, 2.0)) * 1000000 / current_pixels)
+        return math.sqrt(normalize_scaling_setting("target_megapixels", target_megapixels) * 1000000 / current_pixels)
 
-    target_resolution = max(1, safe_int(target_resolution, 1080))
+    target_resolution = normalize_scaling_setting("target_resolution", target_resolution)
     target_pixels = (target_resolution * (16 / 9)) * target_resolution
     return math.sqrt(target_pixels / current_pixels)
 
@@ -406,15 +441,23 @@ def apply_backend_auto_detect_fallback(
 
 
 def calculate_target_resolution_from_scale(width, height, scale_value):
-    target_pixels = max(1, width * height) * max(0.0, scale_value) * max(0.0, scale_value)
-    return max(1, round(math.sqrt(target_pixels / (16 / 9))))
+    width, height = positive_dimensions(width, height)
+    scale = max(0.0, safe_float(scale_value, 1.0))
+    # Reject an unrepresentable target before squaring a potentially huge scale.
+    if scale > 32768.5 / math.sqrt(width * height / (16 / 9)):
+        raise ValueError("Target resolution exceeds 32768")
+    target_pixels = width * height * scale * scale
+    target = max(1, round(math.sqrt(target_pixels / (16 / 9))))
+    if target > 32768:
+        raise ValueError("Target resolution exceeds 32768")
+    return target
 
 
 def _step_auto_fit(width, height, category, smart_fit, presets, preserve_scaling_ratio):
     if not category:
         return width, height, None
     fitted = calculate_auto_fit(width, height, smart_fit, presets, preserve_scaling_ratio)
-    return fitted["width"], fitted["height"], fitted.get("selected_preset")
+    return (*positive_dimensions(fitted["width"], fitted["height"]), fitted.get("selected_preset"))
 
 
 def _step_auto_resize(
@@ -444,7 +487,7 @@ def _step_auto_resize(
 
 def _step_auto_snap(width, height, snap_value):
     snapped = apply_auto_snap(width, height, snap_value)
-    return snapped["width"], snapped["height"]
+    return positive_dimensions(snapped["width"], snapped["height"])
 
 
 def _step_custom_calc(width, height, category, presets, calculation_profile):
@@ -457,7 +500,7 @@ def _step_custom_calc(width, height, category, presets, calculation_profile):
         presets,
         calculation_profile,
     )
-    return calculated["width"], calculated["height"]
+    return positive_dimensions(calculated["width"], calculated["height"])
 
 
 def calculate_resolution(
@@ -480,9 +523,8 @@ def calculate_resolution(
     scale_value=1.0,
     preserve_scaling_snap=False,
 ):
-    width = max(1, safe_int(width, 1))
-    height = max(1, safe_int(height, 1))
-    snap_value = max(1, safe_int(snap_value, 64))
+    width, height = positive_dimensions(safe_int(width, 1), safe_int(height, 1))
+    snap_value = normalize_scaling_setting("snap_value", snap_value)
     selected_category = selected_category or ""
     presets, calculation_profile = load_calculation_config(presets_json)
     selected_preset = None
@@ -557,8 +599,7 @@ def calculate_resolution(
         log.warning("Unsupported calculation action", action)
         raise ValueError(f"Unsupported calculation action: {action}")
 
-    width = max(1, int(width))
-    height = max(1, int(height))
+    width, height = positive_dimensions(width, height)
     rescale_factor = calculate_rescale_factor(
         width,
         height,

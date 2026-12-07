@@ -178,6 +178,9 @@ export class CustomValueDialogManager {
         
         const validateInput = () => {
             const value = this.parseCustomInputValue(input.value, valueType);
+            const maxValue = valueType === "Base Megapixels" ? 30 :
+                valueType === "Resolution Scale" ? (SCALING_LIMITS.targetResolution + 0.5) / Math.sqrt(Math.max(1, this.rm.widthWidget?.value * this.rm.heightWidget?.value) / (16/9)) :
+                SCALING_LIMITS[propertyName] ?? Infinity;
             if (isNaN(value) || value < minValue) {
                 let errorMsg = `Value must be ≥ ${minValue}`;
                 if (typeof input.value === 'string' && input.value.startsWith('/')) {
@@ -187,8 +190,8 @@ export class CustomValueDialogManager {
                 validationMsg.textContent = errorMsg;
                 applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
                 return false;
-            } else if (!Number.isFinite(value) || value > (valueType==="Base Megapixels" ? 30 : (valueType==="Resolution Scale" ? Infinity : SCALING_LIMITS[propertyName] ?? Infinity))) {
-                validationMsg.textContent=Number.isFinite(value) ? `Value must be ≤ ${valueType==="Base Megapixels" ? 30 : SCALING_LIMITS[propertyName]}` : "Enter a finite value";
+            } else if (!Number.isFinite(value) || value > maxValue) {
+                validationMsg.textContent=Number.isFinite(value) ? (valueType === "Resolution Scale" ? "Target resolution must be ≤ 32768p" : `Value must be ≤ ${maxValue}`) : "Enter a finite value";
                 applyBtn.disabled=true;applyBtn.style.opacity="0.5";return false;
             } else if (integerOnly && !Number.isInteger(value)) {
                 validationMsg.textContent = 'Value must be a whole number';

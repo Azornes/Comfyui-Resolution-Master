@@ -34,16 +34,9 @@ export function calculateScaledDimensions(width, height, scale, preserveRatio, p
         !Number.isSafeInteger(Math.ceil(safeWidth * scale)) || !Number.isSafeInteger(Math.ceil(safeHeight * scale))) return null;
 
     if (!preserveRatio) {
-        if (preserveSnap) {
-            return {
-                width: Math.max(snap, Math.round(safeWidth * scale / snap) * snap),
-                height: Math.max(snap, Math.round(safeHeight * scale / snap) * snap)
-            };
-        }
-        return {
-            width: Math.max(1, roundUnsnapped(safeWidth * scale)),
-            height: Math.max(1, roundUnsnapped(safeHeight * scale))
-        };
+        const roundDimension = value => preserveSnap ? Math.max(snap, Math.round(value / snap) * snap) : Math.max(1, roundUnsnapped(value));
+        const w = roundDimension(safeWidth * scale), h = roundDimension(safeHeight * scale);
+        return Number.isSafeInteger(w) && Number.isSafeInteger(h) ? {width:w,height:h} : null;
     }
 
     const divisor = gcd(safeWidth, safeHeight);
