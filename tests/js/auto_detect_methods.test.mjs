@@ -646,3 +646,125 @@ test("disposal and configure abort the current backend cache request and release
     assert.equal(c._isCheckingDimensions,false);
     assert.equal(state.requests.length,0);
 });
+
+test("polled preview replacement invalidates pending GET even on the same source",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"old.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    let finish;
+    c.getBackendDetectedDimensions=()=>new Promise(resolve=>finish=resolve);
+    const pending=c.checkForImageDimensions();
+    source.imgs[0]={naturalWidth:1024,naturalHeight:768,src:"new.png"};
+    c.refreshLivePreviewWatcher();
+    finish(null);await pending;
+    assert.equal(state.appliedResults.length,0);
+    c.getBackendDetectedDimensions=async()=>null;
+    await c.checkForImageDimensions();
+    assert.deepEqual(state.requests.map(x=>x.payload),[{width:1024,height:768}]);
+    assert.equal(c.autoDetectSourceWidget.value,"frontend");
+});
+
+test("preview replacement without a watcher notification invalidates the response",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"old.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    let finish;
+    c.getBackendDetectedDimensions=()=>new Promise(resolve=>finish=resolve);
+    const pending=c.checkForImageDimensions();
+    source.imgs[0]={naturalWidth:1024,naturalHeight:768,src:"new.png"};
+    finish(null);await pending;
+    assert.equal(state.requests.length,0);
+    assert.deepEqual(state.schedules,[0]);
+    c.getBackendDetectedDimensions=async()=>null;
+    await c.checkForImageDimensions();
+    assert.deepEqual(state.requests.map(x=>x.payload),[{width:1024,height:768}]);
+});
+
+test("source invalidation aborts only its own calculation and retries unfinished observation once",async()=>{
+    const state=createController({id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"same.png"}],widgets:[]}),c=state.controller;
+    let calls=0,started;
+    const ready=new Promise(resolve=>started=resolve);
+    c.requestBackendCalculation=()=>{
+        calls++;
+        const request=new AbortController();
+        c._calculationRequest=request;
+        started();
+        return new Promise(resolve=>request.signal.addEventListener("abort",()=>{
+            if(c._calculationRequest===request)c._calculationRequest=null;
+            resolve(STALE_CALCULATION);
+        },{once:true}));
+    };
+    const pending=c.checkForImageDimensions();await ready;
+    const oldRequest=c._calculationRequest;
+    c.markLivePreviewPending();
+    assert.equal(oldRequest.signal.aborted,true);
+    await pending;
+    assert.equal(state.appliedResults.length,0);
+    c.requestBackendCalculation=async()=>{calls++;return {ok:true,width:640,height:480,rescale_factor:1};};
+    const manual=new AbortController();
+    c._calculationRequest=manual;
+    await c.checkForImageDimensions();
+    assert.equal(manual.signal.aborted,false);
+    assert.equal(calls,1);
+    c._calculationRequest=null;
+    await c.checkForImageDimensions();await c.checkForImageDimensions();
+    assert.equal(calls,2);
+    assert.equal(state.appliedResults.length,1);
+    assert.equal(c.autoDetectSourceWidget.value,"frontend");
+});
+
+test("manual supersession does not turn an unchanged stale auto calculation into a retry",async()=>{
+    const state=createController({id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"same.png"}],widgets:[]}),c=state.controller;
+    let finish,started,calls=0;
+    const ready=new Promise(resolve=>started=resolve);
+    const auto=new AbortController(),manual=new AbortController();
+    c.requestBackendCalculation=()=>{calls++;c._calculationRequest=auto;started();return new Promise(resolve=>finish=resolve);};
+    const pending=c.checkForImageDimensions();await ready;
+    auto.abort();c._calculationRequest=manual;
+    c.markLivePreviewPending();
+    finish(STALE_CALCULATION);await pending;
+    assert.equal(manual.signal.aborted,false);
+    c._calculationRequest=null;
+    c.requestBackendCalculation=async()=>{calls++;return null;};
+    await c.checkForImageDimensions();
+    assert.equal(calls,1);
+    assert.equal(state.appliedResults.length,0);
+});
+
+test("cache transport error retains current correction; authoritative miss releases it",async t=>{
+    const state=createController({id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]}),c=state.controller;
+    c.getBackendDetectedDimensions=autoDetectMethods.getBackendDetectedDimensions;
+    let payload={found:true,width:800,height:600,timestamp:2},fail=false;
+    t.mock.method(globalThis,"fetch",async()=>{if(fail)throw Error("temporary");return {ok:true,json:async()=>payload};});
+    await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"backend");
+    fail=true;await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"backend");
+    fail=false;await c.checkForImageDimensions();
+    assert.equal(state.requests.length,1);
+    payload={found:false};await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"frontend");
+    payload={found:true,width:800,height:600,timestamp:3};await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"backend");
+    assert.equal(state.requests.length,3);
+});
+
+test("configure revokes old widget completion and leaves other controllers subscribed",async()=>{
+    const first=createController(),second=createController();
+    let finish;
+    const widget={name:"image",value:"a",callback:()=>new Promise(resolve=>finish=resolve)};
+    const source={widgets:[widget]};
+    first.controller.attachLivePreviewWidgetWatchers(source);
+    second.controller.attachLivePreviewWidgetWatchers(source);
+    const pending=widget.callback();
+    first.controller.prepareAutoDetectWorkflowRestore();
+    first.controller.attachLivePreviewWidgetWatchers(source);
+    const revision=first.controller._detectionRevision;
+    finish("old");await pending;
+    assert.equal(first.controller._detectionRevision,revision);
+    assert.deepEqual(first.schedules,[]);
+    assert.deepEqual(second.schedules,[0]);
+    const current=widget.callback();finish("new");await current;
+    assert.deepEqual(first.schedules,[0]);
+    assert.deepEqual(second.schedules,[0,0]);
+    first.controller.detachLivePreviewWidgetWatchers();second.controller.detachLivePreviewWidgetWatchers();
+});
