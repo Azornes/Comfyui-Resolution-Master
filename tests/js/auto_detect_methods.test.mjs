@@ -1274,3 +1274,28 @@ test("same upstream node with replaced output link rejects in-flight cache read 
         assert.equal(state.requests.length,2);
     }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
 });
+
+test("response-boundary link discovery and later polling share one freshness cutoff",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    c.node.inputs=[{name:"input_image",type:"IMAGE",link:1}];
+    c.app.graph.links={1:{id:1,origin_id:9,origin_slot:0},2:{id:2,origin_id:9,origin_slot:1}};
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const originalNow=Date.now;let now=10000;Date.now=()=>now;
+    try{
+        let finish;c.getBackendDetectedDimensions=()=>new Promise(resolve=>finish=resolve);
+        const old=c.checkForImageDimensions();
+        now=11000;c.node.inputs[0].link=2;
+        finish({width:800,height:600,source:"backend",timestamp:10.1,signature:"cache-old"});
+        await old;
+        assert.equal(state.requests.length,0);
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        const revision=c._detectionRevision;
+        now=12000;c.getBackendDetectedDimensions=async()=>({width:1200,height:800,source:"backend",timestamp:11.5,signature:"cache-new"});
+        await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.equal(c._detectionRevision,revision);
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:1200,height:800}]);
+    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
