@@ -11,20 +11,6 @@ const HELP_DIALOG_SCALE = 0.7;
 
 export const interactionMethods = {
     ...formatEditorMethods,
-    finishFormatDrag() {
-
-        if (!this.activeDrag) return false;
-
-        this.activeDrag = false;
-        this.formatDrag = null;
-        
-
-        this.updateRescaleValue();
-        this.requestCanvasUpdate();
-
-        return true;
-    },
-
     handlePropertyChange(property) {
         this.handleNativePropertyChange?.(property);
     },
