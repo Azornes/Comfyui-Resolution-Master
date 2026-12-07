@@ -208,3 +208,29 @@ test("native fallback cannot restart frontend detection from connection or widge
     assert.ok(calls.includes("schedule"));
     assert.equal(c.workspaceSurface.widget.hidden,false);
 });
+
+test("restore, native fallback and removal terminate gestures before stale input can commit",()=>{
+    const c=fixture(),calls=[];
+    c.setupNode();
+    c.finishFormatDrag=()=>{if(c.formatDrag){calls.push("finish");c.formatDrag=null;}};
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){calls.push("cancel");},dispose(){calls.push("dispose");},resume(){calls.push("resume");}};
+    c.formatDrag={old:true};
+    c.node.onConfigure({});
+    assert.equal(c.formatDrag,null);
+    assert.deepEqual(calls.slice(0,2),["cancel","finish"]);
+    calls.length=0;c.formatDrag={old:true};
+    c.node.inputs=[{name:"width",type:"INT",link:7}];
+    c.node.onConnectionsChange();
+    assert.equal(c.formatDrag,null);
+    assert.deepEqual(calls,["cancel","finish"]);
+    calls.length=0;c.formatDrag={old:true};c._pendingCanvasUpdate=true;
+    c.node.onRemoved();
+    assert.equal(c.formatDrag,null);
+    assert.equal(c._pendingCanvasUpdate,false);
+    c.node.onRemoved();
+    assert.deepEqual(calls,["dispose","finish"]);
+    c.node.inputs=[];c.node.onAdded();
+    assert.equal(c._disposed,false);
+    assert.equal(c.workspaceSurface.widget.hidden,false);
+    assert.equal(calls.filter(x=>x==="resume").length,1);
+});
