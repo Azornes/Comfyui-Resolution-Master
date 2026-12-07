@@ -249,13 +249,17 @@ export const autoDetectMethods = {
 
         const dimensions = this.getConnectedPreviewDimensions();
         const previous = this.lastLivePreviewObservation;
-        if ((dimensions?.signature ?? null) !== (previous?.signature ?? null)) {
+        // A detector may distinguish observed settings from ready geometry.
+        // Undefined means its signature already describes readiness; null
+        // means it can report dimensions but its preview is still loading.
+        const readiness = observation => observation?.readinessSignature === undefined
+            ? observation?.signature ?? null : observation.readinessSignature;
+        const ready = readiness(dimensions);
+        const readinessChanged = ready !== readiness(previous);
+        if ((dimensions?.signature ?? null) !== (previous?.signature ?? null) || readinessChanged) {
             this.lastLivePreviewObservation = dimensions;
             if ((!sourceChanged || !dimensions) && !sourceIntent) this.invalidatePreviewChange();
-            // Generic signatures include source-widget values. Observing a
-            // new value with the old image is not preview readiness yet.
-            const readiness = observation => observation?.readinessSignature ?? observation?.signature ?? null;
-            if (dimensions && (sourceChanged || readiness(dimensions) !== readiness(previous))) {
+            if (ready != null && (sourceChanged || readinessChanged)) {
                 this.clearLivePreviewPending();
             }
             if (scheduleOnChange) this.scheduleAutoDetectCheck(0);
