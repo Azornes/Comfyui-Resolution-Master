@@ -52,6 +52,8 @@ export const autoDetectMethods = {
         // The observer owns the operation until consumption, even after the
         // transport has settled. Revoke that ownership before any abort.
         this._autoDetectCalculation = null;
+        // A different active transport has already superseded this operation.
+        if (this._calculationRequest && this._calculationRequest !== operation.request) return;
         operation.dimensions.needsCalculation = true;
         if (this._calculationRequest === operation.request) return operation.request;
     },
