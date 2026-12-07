@@ -62,9 +62,11 @@ export function installWorkspaceWidget(controller){
     let unsubscribeTheme=subscribeNativeTheme(root.ownerDocument,requestDraw);
     ensureStyles(root.ownerDocument).then(ok=>{
         if(ok){styleReady=true;requestDraw();}
-        else if(!disposed){
-            // A broken stylesheet must never hide the usable native inputs.
+        else {
+            // Preserve the failure even while detached; onAdded synchronizes
+            // native visibility from this surface when it resumes.
             surface.available=false;
+            if(disposed)return;
             controller.syncNativeWidgetVisibility?.();
             node.setSize?.(node.computeSize?.()??node.size);
             controller.requestCanvasUpdate?.(true);
