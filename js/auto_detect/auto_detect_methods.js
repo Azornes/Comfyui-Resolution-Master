@@ -263,11 +263,11 @@ export const autoDetectMethods = {
 
         for (const widget of this.watchedLivePreviewWidgets) {
             widget?.[AUTO_DETECT_WIDGET_WATCHERS_PROP]?.delete(this.livePreviewWidgetChangeHandler);
-            if (
-                widget?.[AUTO_DETECT_WIDGET_WATCHERS_PROP]?.size === 0 &&
-                widget.callback === widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP]
-            ) {
-                widget.callback = widget[AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP];
+            if (widget?.[AUTO_DETECT_WIDGET_WATCHERS_PROP]?.size === 0) {
+                // A later extension may wrap our callback. Do not overwrite it.
+                if (widget.callback === widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP]) {
+                    widget.callback = widget[AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP];
+                }
                 delete widget[AUTO_DETECT_WIDGET_WATCHERS_PROP];
                 delete widget[AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP];
                 delete widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP];
@@ -316,12 +316,14 @@ export const autoDetectMethods = {
                 const watchers = widget[AUTO_DETECT_WIDGET_WATCHERS_PROP] || new Set();
                 const patchedCallback = function(...args) {
                     // An async callback belongs to the subscribers present when it began.
-                    const subscribers = [...(widget[AUTO_DETECT_WIDGET_WATCHERS_PROP] ?? [])];
+                    const subscribers = [...watchers];
                     const notifyWatchers = () => {
                         try {
-                            const current = widget[AUTO_DETECT_WIDGET_WATCHERS_PROP];
+                            // An older wrapper may still be called by another
+                            // extension. Only the currently registered wrapper notifies.
+                            if (widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP] !== patchedCallback) return;
                             for (const watcher of subscribers) {
-                                if (current?.has(watcher)) watcher();
+                                if (watchers.has(watcher)) watcher();
                             }
                         } catch (error) {
                             log.debug('Live preview widget watcher failed:', error);
