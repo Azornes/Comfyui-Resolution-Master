@@ -201,3 +201,129 @@ test("serialized gallery selection is authoritative during upstream restore",asy
     assert.equal(c.detectedDimensions.width,640);
     assert.equal(c.node.properties.autoDetectSource,"frontend");
 });
+
+test("gallery follows the actual upstream serialized properties, not displayed widgets",async()=>{
+    const source=gallery("same.png");
+    source.properties={selected_image:"same.png",source_folder:"folder-B",actual_source:"folder-A"};
+    let serializerCalls=0;
+    source.widgets=[{name:"selected_image",value:"other.png",serializeValue:()=>{serializerCalls++;return source.properties.selected_image;}},
+        {name:"source_folder",value:"folder-A",serializeValue:()=>{serializerCalls++;return source.properties.source_folder;}}];
+    source._gallery.availableImages=[
+        {original_name:"same.png",source:"folder-A",width:800,height:600},
+        {original_name:"same.png",source:"folder-B",width:1280,height:720}];
+    const {c,requests}=fixture(source);
+    await c.checkForImageDimensions();
+    assert.deepEqual(requests,[{width:1280,height:720}]);assert.equal(serializerCalls,0);
+    source.properties.source_folder="__ALL__";await c.checkForImageDimensions();assert.equal(c.detectedDimensions,null);
+    source.properties.source_folder="";await c.checkForImageDimensions();assert.equal(c.detectedDimensions,null);
+    source.properties.source_folder="folder-A";await c.checkForImageDimensions();
+    assert.deepEqual(requests.at(-1),{width:800,height:600});
+    source.properties.selected_image="";await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-empty");
+});
+
+function nativeReader(t,source) {
+    const {c,requests,commits}=fixture(source),images=[];
+    const previous=globalThis.Image;
+    globalThis.Image=class {
+        complete=false;
+        naturalWidth=0;
+        naturalHeight=0;
+        set src(url){this.url=url;images.push(this);}
+        removeAttribute(name){if(name==="src")this.cancelled=true;}
+        finish(width,height){this.naturalWidth=width;this.naturalHeight=height;this.complete=true;}
+    };
+    t.after(()=>{if(previous===undefined)delete globalThis.Image;else globalThis.Image=previous;});
+    c.app={api:{apiURL:path=>"/api"+path}};
+    return {c,requests,commits,images};
+}
+
+test("native original preview needs no duplicate image load",async t=>{
+    const source={type:"LoadImage",widgets:[{name:"image",value:"large.png"}],
+        imgs:[{complete:true,naturalWidth:2048,naturalHeight:1152,src:"/api/view?filename=large.png&type=input"}]};
+    const {c,images,requests}=nativeReader(t,source);
+    await c.checkForImageDimensions();await c.checkForImageDimensions();
+    assert.deepEqual(requests,[{width:2048,height:1152}]);assert.equal(images.length,0);
+});
+
+test("Vue downscaled previews use their native original URL once, never the thumbnail size",async t=>{
+    const source={type:"LoadImage",widgets:[{name:"image",value:"large image.png"}],
+        imgs:[{complete:true,naturalWidth:1024,naturalHeight:576,src:"blob:preview",
+            dataset:{fullSrc:"/api/view?filename=large%20image.png&type=input&rand=abc"}}]};
+    const {c,images,requests}=nativeReader(t,source);
+    await c.checkForImageDimensions();await c.checkForImageDimensions();
+    assert.equal(images.length,1);assert.equal(images[0].url,"http://localhost/api/view?filename=large%20image.png&type=input&rand=abc");
+    assert.equal(requests.length,0);
+    images[0].finish(2048,1152);await c.checkForImageDimensions();await c.checkForImageDimensions();
+    assert.deepEqual(requests,[{width:2048,height:1152}]);assert.equal(images.length,1);
+    assert.equal(c.originalImageRead.image,null);
+    assert.deepEqual(c.originalImageRead.size,{width:2048,height:1152});
+    source.imgs[0].dataset.fullSrc="/api/view?filename=large%20image.png&type=input&rand=next";
+    await c.checkForImageDimensions();assert.equal(images.length,2);assert.equal(c.detectedDimensions,null);
+    images[1].finish(3072,1728);await c.checkForImageDimensions();
+    assert.deepEqual(requests.at(-1),{width:3072,height:1728});
+});
+
+test("unavailable preview loads only after host opportunity; stale original is released",async t=>{
+    const source={type:"LoadImage",widgets:[{name:"image",value:"a.png"}]};
+    const {c,images,requests}=nativeReader(t,source);
+    await c.checkForImageDimensions();assert.equal(images.length,0);
+    await c.checkForImageDimensions();assert.equal(images.length,1);
+    source.widgets[0].value="b.png";await c.checkForImageDimensions();assert.equal(images[0].cancelled,true);
+    await c.checkForImageDimensions();assert.equal(images.length,2);
+    images[0].finish(2048,1152);await c.checkForImageDimensions();assert.equal(requests.length,0);
+    images[1].finish(1600,1200);await c.checkForImageDimensions();await c.checkForImageDimensions();
+    assert.deepEqual(requests,[{width:1600,height:1200}]);assert.equal(images.length,2);
+    c.stopAutoDetect();assert.equal(c.originalImageRead,null);
+});
+
+test("native preview wins when it appears before a second sample; collapsed source can read immediately",async t=>{
+    const source={type:"LoadImage",widgets:[{name:"image",value:"a.png"}]};
+    const {c,images,requests}=nativeReader(t,source);
+    await c.checkForImageDimensions();
+    source.imgs=[{complete:true,naturalWidth:640,naturalHeight:480,src:"/api/view?filename=a.png&type=input"}];
+    await c.checkForImageDimensions();assert.equal(images.length,0);assert.equal(requests.length,1);
+    source.widgets[0].value="b.png";source.imgs=undefined;source.flags={collapsed:true};
+    await c.checkForImageDimensions();assert.equal(images.length,1);
+    images[0].finish(0,0);await c.checkForImageDimensions();await c.checkForImageDimensions();
+    assert.equal(images.length,1);assert.equal(requests.length,1);
+});
+
+test("native annotations are normalized on both sides; mismatched roots and resized previews are not certified",async()=>{
+    const source={type:"LoadImageOutput",widgets:[{name:"image",value:"folder/out.png [output]"}],
+        imgs:[{complete:true,naturalWidth:640,naturalHeight:480,src:"/view?filename=out.png%20%5Boutput%5D&subfolder=folder&type=output"}]};
+    const {c,requests}=fixture(source);
+    await c.checkForImageDimensions();assert.equal(requests.length,1);
+    source.widgets[0].value="folder/out.png [temp]";await c.checkForImageDimensions();assert.equal(c.detectedDimensions,null);
+    source.imgs[0].src="/view?filename=out.png&subfolder=folder&type=temp";await c.checkForImageDimensions();assert.equal(requests.length,2);
+    source.imgs[0].src+="&res=1024";await c.checkForImageDimensions();assert.equal(c.detectedDimensions,null);
+    source.widgets[0].value="out.png";source.imgs[0].src="/view?filename=out.png&type=output";await c.checkForImageDimensions();assert.equal(c.detectedDimensions,null);
+    source.imgs[0].src="/view?filename=out.png&type=input";await c.checkForImageDimensions();assert.equal(requests.length,3);
+});
+
+test("asset hash identity is exact and independent of preview root",async()=>{
+    const hash="blake3:"+"a".repeat(64);
+    const source={type:"LoadImage",widgets:[{name:"image",value:hash}],
+        imgs:[{complete:true,naturalWidth:1280,naturalHeight:720,src:"/view?filename="+encodeURIComponent(hash)+"&type=output"}]};
+    const {c,requests}=fixture(source);
+    await c.checkForImageDimensions();assert.equal(requests.length,1);
+    source.widgets[0].value="blake3:"+"b".repeat(64);await c.checkForImageDimensions();assert.equal(c.detectedDimensions,null);
+});
+
+test("unrelated nodes are not certified by coincidental gallery or canvas fields",async()=>{
+    const source={type:"Other",_gallery:gallery()._gallery,canvasWidget:{canvas:{outputAreaBounds:{width:640,height:480}}}};
+    const {c,requests}=fixture(source);
+    await c.checkForImageDimensions();assert.equal(requests.length,0);assert.equal(c.detectedDimensions,null);
+});
+
+test("temporary loss of a live preview does not turn a later same-size selection into a restore",async()=>{
+    const source={type:"LoadImage",widgets:[{name:"image",value:"a.png"}],
+        imgs:[{complete:true,naturalWidth:640,naturalHeight:480,src:"/view?filename=a.png&type=input"}]};
+    const {c,requests}=fixture(source);
+    await c.checkForImageDimensions();assert.equal(requests.length,1);
+    const image=source.imgs[0];source.imgs=[];await c.checkForImageDimensions();
+    source.imgs=[image];await c.checkForImageDimensions();
+    assert.equal(requests.length,1);assert.equal(c.autoDetectRestore,null);
+    source.widgets[0].value="b.png";image.src="/view?filename=b.png&type=input";
+    await c.checkForImageDimensions();assert.equal(requests.length,2);
+});

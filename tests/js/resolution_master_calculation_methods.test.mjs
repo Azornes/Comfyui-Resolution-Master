@@ -5,6 +5,7 @@ import { STALE_CALCULATION } from "../../js/calculations/calculation_request.js"
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 import { formatEditorMethods } from "../../js/interaction/format_editor_methods.js";
+import { interactionMethods } from "../../js/interaction/resolution_master_interaction_methods.js";
 import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
 import { canvasMethods } from "../../js/canvas/resolution_master_canvas_methods.js";
 import { CustomValueDialogManager } from "../../js/dialogs/custom_value_dialog_manager.js";
@@ -458,6 +459,22 @@ for (const transition of ["remove/readd","linked/unlinked","disable/enable","con
         await c.checkForImageDimensions();assert.equal(pending.length,2);
     });
 }
+
+test("toggle suspension preserves acknowledgment and observes a changed source",async t=>{
+    const {c,source,pending,commits,reply}=detectionFixture(t);
+    const toggle=()=>interactionMethods.handleToggleClick.call(c,"autoDetectToggle");
+    const first=c.checkForImageDimensions();reply(0,640);await first;
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    toggle();assert.equal(c.node.properties.autoDetect,false);
+    toggle();assert.equal(c.node.properties.autoDetect,true);
+    await c.checkForImageDimensions();assert.equal(pending.length,1);
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    toggle();
+    source.canvasWidget.canvas.outputAreaBounds.width=800;
+    toggle();const changed=c.checkForImageDimensions();
+    assert.equal(pending.length,2);reply(1,800);await changed;
+    assert.deepEqual(commits,[640,800]);assert.equal(c.node.properties.autoDetectSource,"frontend");
+});
 
 test("manual transport owns request while new observation waits",async t=>{
     const {c,pending,commits,reply}=detectionFixture(t);

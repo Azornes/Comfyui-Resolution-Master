@@ -9,8 +9,8 @@ export function referenceStatus(controller,width,height){
     const modelConnected=isInputConnected(node,findInputIndex(node,"model"));
     const detected=controller.detectedDimensions;
     const source=p.autoDetect?controller.getAutoDetectLiveStatus?.()?.code:undefined;
-    const available=!!(p.autoDetect&&hasImage&&detected&&Number(detected.width)>0&&Number(detected.height)>0&&["live","size"].includes(source));
-    const label=!p.autoDetect?"Manual":!hasImage?"No image input":source==="empty"?"No selection":!available?"Waiting for image":({live:"Live",size:"Size"})[source]||"Detected";
+    const available=!!(p.autoDetect&&hasImage&&detected&&Number(detected.width)>0&&Number(detected.height)>0&&source==="live");
+    const label=!p.autoDetect?"Manual":!hasImage?"No image input":source==="empty"?"No selection":!available?"Waiting for image":"Live";
     const downscale=controller.latentTypeWidget?.value==="latent_128x16"?16:8;
     const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>=downscale&&height>=downscale&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
     const latentFloored=valid&&(width%downscale!==0||height%downscale!==0);

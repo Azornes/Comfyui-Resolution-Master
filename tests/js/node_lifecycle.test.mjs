@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
+import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 
 function fixture(overrides={}) {
     const node={id:5,size:[600,800],pos:[0,0],properties:{},flags:{},inputs:[],outputs:[],
@@ -58,7 +59,7 @@ test("native fallback does not hide schema widgets or replace existing callbacks
 
 test("linked schema parameters use native controls and preserve unrelated extension widgets",()=>{
     const unrelated={name:"third_party",hidden:false};
-    const c=fixture({inputs:[{name:"input_image",type:"IMAGE",link:1},{name:"model",type:"MODEL",link:2},{name:"width",link:null}]});
+    const c=Object.assign(fixture({inputs:[{name:"input_image",type:"IMAGE",link:1},{name:"model",type:"MODEL",link:2},{name:"width",link:null}]}),autoDetectMethods);
     c.node.widgets.push(unrelated);
     c.bindBackendWidgets();
     const custom={name:"resolution_master_ui",hidden:false};
@@ -105,12 +106,12 @@ test("mode and focus controls request native sizing only on explicit changes",()
 test("cleanup is idempotent and stops async work before releasing the DOM surface",()=>{
     const calls=[];
     const c=fixture();
-    c.stopAutoDetect=()=>calls.push("stop");
-    c.cancelBackendCalculation=()=>calls.push("cancel");
+    c.stopAutoDetect=options=>calls.push(["stop",options]);
+    c.cancelBackendCalculation=()=>calls.push("unexpected second cancel");
     c.workspaceSurface={dispose:()=>calls.push("dispose")};
     c.disposeWorkspace();
     c.disposeWorkspace();
-    assert.deepEqual(calls,["stop","cancel","dispose"]);
+    assert.deepEqual(calls,[["stop",{cancelAll:true}],"dispose"]);
 });
 
 test("view transition has one persisted state, preserves requested expanded size and brackets history",()=>{

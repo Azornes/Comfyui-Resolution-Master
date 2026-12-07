@@ -1,13 +1,13 @@
 import { STALE_CALCULATION } from "../calculations/calculation_request.js";
 import { normalizeCalculationSettings } from "../calculations/calculation_settings.js";
-import { readImageSnapshot, sameSnapshot } from "./source_snapshot.js";
+import { readImageSnapshot, sameImageSource, sameSnapshot } from "./source_snapshot.js";
 
 const POLL_INTERVAL_MS=250;
 
 export const autoDetectMethods = {
     canAutoDetect() {
         return !this._disposed&&!!this.node?.graph&&!!this.node.properties?.autoDetect&&
-            this.isWorkspaceActive?.()!==false&&!this.hasLinkedParameter?.();
+            (this.isWorkspaceActive?.()??!this.hasLinkedParameter?.());
     },
     startAutoDetect() {
         if(!this.canAutoDetect())return;
@@ -24,41 +24,62 @@ export const autoDetectMethods = {
         operation.dimensions.needsCalculation=true;
         if(this._calculationRequest===operation.request)return operation.request;
     },
-    stopAutoDetect() {
+    releaseOriginalImage() {
+        const image=this.originalImageRead?.image;
+        if(image&&!image.complete)image.removeAttribute?.("src");
+        this.originalImageRead=null;
+    },
+    stopAutoDetect({cancelAll=false}={}) {
         if(this.dimensionCheckInterval!=null)clearInterval(this.dimensionCheckInterval);
         this.dimensionCheckInterval=null;
-        this.deferAutoDetectCalculation()?.abort();
+        this.releaseOriginalImage();
+        if(cancelAll)this.cancelBackendCalculation?.({preserveDetection:true});
+        else this.deferAutoDetectCalculation()?.abort();
     },
     prepareAutoDetectWorkflowRestore() {
         this.deferAutoDetectCalculation()?.abort();
         this.imageSnapshot=null;
         this.detectedDimensions=null;
-        this.restoredAutoDetectDimensions=null;
-        this.autoDetectWorkflowRestorePending=!!this.node.properties.autoDetect;
+        // true: awaiting the restored source; object: its protected dimensions.
+        this.autoDetectRestore=this.node.properties.autoDetect?true:null;
+        this.releaseOriginalImage();
         this.lastRunDimensions=null;
     },
     readImageSnapshot() {
-        return readImageSnapshot(this.node,this.app?.graph,this.imageSnapshot);
+        return readImageSnapshot(this.node,this.app?.graph,this.imageSnapshot,this.originalImageRead,this.app?.api);
     },
     observeImage() {
         const next=this.readImageSnapshot(),previous=this.imageSnapshot;
+        // Only the current file read is retained; no callbacks or additional timer.
+        const read=this.originalImageRead;
+        if(!next.originalUrl||!sameImageSource(read,next)||read.url!==next.originalUrl){
+            this.releaseOriginalImage();
+            if(next.originalUrl){
+                const image=new Image();
+                this.originalImageRead={source:next.source,key:next.key,url:next.originalUrl,image};
+                image.src=next.originalUrl;
+            }
+        }else if(read.image?.complete){
+            // Retain just the current geometry, not an additional decoded large image.
+            read.size=next.kind==="known"?{width:next.width,height:next.height}:null;
+            read.image=null;
+        }
         if(sameSnapshot(previous,next))return;
         this.deferAutoDetectCalculation()?.abort();
         this.imageSnapshot=next;
         const p=this.node.properties;
-        const sameIdentity=previous?.source===next.source&&previous?.key===next.key;
+        const sameIdentity=sameImageSource(previous,next);
         const changedIdentity=!!previous?.source&&!sameIdentity;
-        if(changedIdentity)this.autoDetectWorkflowRestorePending=false;
+        if(changedIdentity&&this.autoDetectRestore===true)this.autoDetectRestore=null;
         if(next.kind!=="known"){
             this.detectedDimensions=null;
             if(next.kind==="empty"||next.kind==="disconnected"||changedIdentity){
-                this.autoDetectWorkflowRestorePending=false;
-                this.restoredAutoDetectDimensions=null;
+                this.autoDetectRestore=null;
             }
             // A temporarily missing preview is not a new selected image.
             // Keep its acknowledgment; Python still validates actual tensor size.
             const keepAcknowledgment=next.kind==="unknown"&&p.autoDetectSource==="frontend"&&
-                (this.autoDetectWorkflowRestorePending||sameIdentity);
+                (this.autoDetectRestore===true||sameIdentity);
             if(!keepAcknowledgment){
                 this.setAutoDetectSource(next.kind==="empty"?"frontend-empty":"backend");
                 this.setRawAutoDetectDimensions(null);
@@ -68,11 +89,11 @@ export const autoDetectMethods = {
         }
         const {width,height}=next;
         const matchesSaved=p.autoDetectSource==="frontend"&&p.autoDetectWidth===width&&p.autoDetectHeight===height;
-        const restored=this.restoredAutoDetectDimensions;
-        const preserve=this.autoDetectWorkflowRestorePending||((!previous||sameIdentity)&&matchesSaved)||(restored?.width===width&&restored?.height===height);
-        this.autoDetectWorkflowRestorePending=false;
-        this.restoredAutoDetectDimensions=preserve?{width,height}:null;
-        this.detectedDimensions={width,height,source:"frontend",needsCalculation:!preserve};
+        const restored=this.autoDetectRestore;
+        const preserveRestore=restored===true||(!previous&&matchesSaved)||(restored?.width===width&&restored?.height===height);
+        const preserve=preserveRestore||(sameIdentity&&matchesSaved);
+        this.autoDetectRestore=preserveRestore?{width,height}:null;
+        this.detectedDimensions={width,height,needsCalculation:!preserve};
         this.setAutoDetectSource(preserve&&matchesSaved?"frontend":"backend");
         this.setRawAutoDetectDimensions(next);
         this.requestCanvasUpdate(true);

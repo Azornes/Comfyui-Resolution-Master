@@ -1,7 +1,7 @@
 import { glyphMarkup, setGlyph } from "../utils/semantic_glyphs.js";
 import { FORMAT_GROUPS, TABS, parseRatio, ratioLabel, formatFrame, ratioFromGesture, alignmentFor, mpPosition } from "../canvas/format_model.js";
 import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/reference_controls.js";
-import { referenceStatus, workspaceFeedback } from "../drawing/reference_status.js";
+import { workspaceFeedback } from "../drawing/reference_status.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
 import { latentLabel } from "../drawing/reference_layout.js";
@@ -181,7 +181,8 @@ export function createWorkspaceView(controller,root){
             }
         }
         set("compactToggleBtn",compact?"Expand":"Compact");control("compactToggleBtn").setAttribute("aria-label",compact?"Expand workspace":"Compact workspace");control("compactToggleBtn").setAttribute("aria-expanded",String(!compact));
-        const status=referenceStatus(controller,width,height),detected=controller.detectedDimensions;
+        const feedback=workspaceFeedback(controller,width,height,state);
+        const status=feedback.host,detected=controller.detectedDimensions;
         const detection=status.available?status.label+": "+detected.width+" × "+detected.height:status.label;
         for(const key of ["liveHeaderBtn","detectedInfo"]){set(key,detection);control(key).disabled=!status.available;}
         set("headerLatValueArea",latentLabel(controller.latentTypeWidget?.value));
@@ -214,7 +215,7 @@ export function createWorkspaceView(controller,root){
         set("resolutionDropdown",p.targetResolution+"p");set("scaleValueArea",Number(p.upscaleValue||0).toFixed(2)+"×");set("resolutionValueArea","× "+Number(controller.calculateScaleFactor("resolution")).toFixed(2));set("megapixelsValueArea",Number(p.targetMegapixels||0).toFixed(2)+" MP");set("snapStepDropdown","Snap: "+p.snapValue+" px");
         for(const [,,,,,mode] of scaling){const d=controller.calculateScalingPreview(mode);set("preview-"+mode,d?Math.round(d.width)+" × "+Math.round(d.height):"—");}
         set("manualWidth",width);set("manualHeight",height);
-        const feedback=workspaceFeedback(controller,width,height,state);controller.workspaceFeedback=feedback;
+        controller.workspaceFeedback=feedback;
         show(control("compactAutoToggle").parentElement,compact);control("compactAutoToggle").checked=Boolean(p.autoDetect);set("auto",compact?feedback.auto.split(" · ").slice(1).join(" · "):feedback.auto);set("workspaceStatusBtn",feedback.short);control("workspaceStatusBtn").title=feedback.details;control("workspaceStatusBtn").setAttribute("aria-label","Workspace status details: "+feedback.short);control("workspaceStatusBtn").dataset.warning=String(feedback.warning);
         const info=values.get("modelInfo");
         show(info,!manual&&!compact&&p.showCalcInfo&&p.selectedCategory);

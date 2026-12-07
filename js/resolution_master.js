@@ -28,8 +28,8 @@ class ResolutionMasterCanvas {
         this.customPresetsManager = new CustomPresetsManager(this);
         this.presetManagerDialog = new PresetManagerDialog(this.customPresetsManager);
         this.detectedDimensions = null;
-        this.restoredAutoDetectDimensions = null;
-        this.autoDetectWorkflowRestorePending = false;
+        this.autoDetectRestore = null;
+        this.originalImageRead = null;
         this.dimensionCheckInterval = null;
         this.imageSnapshot = null;
         this.lastRunDimensions = null;

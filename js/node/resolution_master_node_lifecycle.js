@@ -120,8 +120,7 @@ export const nodeLifecycleMethods = {
         if(linked) {
             this.workspaceSurface.cancelGesture?.();
             this.finishFormatDrag?.();
-            this.stopAutoDetect?.();
-            this.cancelBackendCalculation?.({preserveDetection:true});
+            this.stopAutoDetect?.({cancelAll:true});
             this.closeHelpDialog?.();
             this.closeWorkspaceStatus?.();
             this.searchableDropdown?.hide?.();
@@ -315,8 +314,7 @@ export const nodeLifecycleMethods = {
     disposeWorkspace() {
         if(this._disposed)return;
         this._disposed=true;
-        this.stopAutoDetect?.();
-        this.cancelBackendCalculation?.({preserveDetection:true});
+        this.stopAutoDetect?.({cancelAll:true});
         if(this._canvasUpdateFrame!=null)globalThis.cancelAnimationFrame?.(this._canvasUpdateFrame);
         this._canvasUpdateFrame=null;
         this._pendingCanvasUpdate=false;

@@ -134,10 +134,10 @@ export const interactionMethods = {
         if (isManualControlDisabled(toggleName, props)) return;
         if (toggleName === 'autoDetectToggle') {
             props.autoDetect = !props.autoDetect;
-            this.setAutoDetectSource('backend');
-            this.cancelBackendCalculation?.({preserveDetection:true});
-            if (props.autoDetect) this.startAutoDetect();
-            else this.stopAutoDetect();
+            if (props.autoDetect) {
+                this.cancelBackendCalculation?.({preserveDetection:true});
+                this.startAutoDetect();
+            } else this.stopAutoDetect({cancelAll:true});
             const widget = this.node.widgets?.find(w => w.name === 'auto_detect');
             if (widget) widget.value = props.autoDetect;
             this.syncBackendFallbackWidgets();
