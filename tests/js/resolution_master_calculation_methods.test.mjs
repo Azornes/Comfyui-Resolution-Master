@@ -475,6 +475,8 @@ for(const transition of ["remove/readd","linked/unlinked"]){
         await first;
         assert.equal(pending[0].options.signal.aborted,true);
         assert.deepEqual(commits,[]);
+        await c.checkForImageDimensions();
+        assert.equal(pending.length,1,"inactive controller must not start a new calculation");
         if(transition==="remove/readd"){c._disposed=false;c.workspaceSurface.resume();c.syncNativeWidgetVisibility();}
         else{c.node.inputs.pop();c.syncNativeWidgetVisibility();}
         const resumed=c.checkForImageDimensions();await Promise.resolve();
@@ -523,4 +525,27 @@ test("manual request starting during cache read cannot consume deferred correcti
     assert.equal(JSON.parse(pending[1].options.body).width,800);
     reply(1,800,600);await detection;
     assert.deepEqual(commits,[800]);
+});
+
+test("native detection toggle suspends unfinished observation; configure restores saved output",{timeout:2000},async t=>{
+    const {c,pending,commits,reply}=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"same.png"}],widgets:[]});
+    c.autoDetectWidget={value:true};
+    const first=c.checkForImageDimensions();await Promise.resolve();
+    c.autoDetectWidget.value=false;c.restoreWidgetState();c.syncNativeWidgetVisibility();
+    await first;
+    assert.equal(pending[0].options.signal.aborted,true);
+    await c.checkForImageDimensions();
+    assert.equal(pending.length,1);
+    c.autoDetectWidget.value=true;c.restoreWidgetState();c.syncNativeWidgetVisibility();
+    const second=c.checkForImageDimensions();await Promise.resolve();
+    assert.equal(pending.length,2);
+    reply(1,640,480);await second;
+    assert.deepEqual(commits,[640]);
+    await c.checkForImageDimensions();
+    assert.equal(pending.length,2);
+    c.widthWidget.value=1024;c.heightWidget.value=768;
+    c.restoreWidgetState();c.prepareAutoDetectWorkflowRestore();
+    await c.checkForImageDimensions();
+    assert.equal(pending.length,2);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1024,768]);
 });
