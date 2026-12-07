@@ -1225,3 +1225,26 @@ test("effective image input link changes invalidate cache even when upstream nod
         assert.deepEqual(state.requests.map(x=>x.payload),[{width:800,height:600},{width:640,height:480}]);
     }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
 });
+
+test("gallery filtering and pagination preserve verified dimensions of an unchanged selection only",async()=>{
+    const source={id:9,type:"LocalImageGallery",widgets:[],_gallery:{
+        selectedImage:"a.png",selectedImageSource:"folder",selectedImageWidth:10,selectedImageHeight:10,
+        availableImages:[{original_name:"a.png",source:"folder",width:640,height:480}]
+    }};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    await c.checkForImageDimensions();
+    const revision=c._detectionRevision;
+    source._gallery.availableImages=[{original_name:"b.png",source:"folder",width:800,height:600}];
+    await c.checkForImageDimensions();
+    assert.equal(c.getConnectedPreviewDimensions().width,640);
+    assert.equal(c._detectionRevision,revision);
+    assert.equal(state.requests.length,1);
+    source._gallery.selectedImage="c.png";
+    assert.equal(c.getConnectedPreviewDimensions(),null);
+    source._gallery.availableImages.push({original_name:"c.png",source:"folder",width:640,height:480});
+    await c.checkForImageDimensions();
+    assert.equal(state.requests.length,2);
+    assert.equal(c.getConnectedPreviewDimensions().width,640);
+    c.teardownLivePreviewWatcher();
+});
