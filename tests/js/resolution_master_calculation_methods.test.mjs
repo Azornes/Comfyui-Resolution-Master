@@ -549,3 +549,52 @@ test("native detection toggle suspends unfinished observation; configure restore
     assert.equal(pending.length,2);
     assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1024,768]);
 });
+
+async function atSettledDetectionTransport(fixture,transition){
+    const {c,reply}=fixture;
+    reply(0,640,480);
+    // Stop at the actual transport/consumer promise boundary, not a timer.
+    for(let i=0;c._calculationRequest&&i<20;i++)await Promise.resolve();
+    assert.equal(c._calculationRequest,null);
+    assert.ok(c._autoDetectCalculation);
+    assert.equal(c._isCheckingDimensions,true);
+    transition();
+}
+
+for(const transition of ["remove/readd","same-preview invalidation","manual supersession"]){
+    test("settled detection result respects "+transition+" before consumption",{timeout:2000},async t=>{
+        const f=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"same.png"}],widgets:[]});
+        const {c,pending,commits,reply}=f;
+        const first=c.checkForImageDimensions();await Promise.resolve();
+        assert.equal(pending.length,1);
+        let manual;
+        await atSettledDetectionTransport(f,()=>{
+            if(transition==="remove/readd")c.disposeWorkspace();
+            else if(transition==="same-preview invalidation")c.markLivePreviewPending();
+            else manual=c.requestBackendCalculation("auto_resize");
+        });
+        await first;
+        assert.deepEqual(commits,[]);
+        assert.equal(c.widthWidget.value,512);
+        if(manual){
+            assert.equal(pending[1].options.signal.aborted,false);
+            reply(1,800,600);
+            const result=await manual;
+            assert.equal(result.width,800);
+            await c.checkForImageDimensions();
+            assert.equal(pending.length,2);
+            assert.deepEqual(commits,[]);
+        }else{
+            if(transition==="remove/readd"){
+                c._disposed=false;c.workspaceSurface.resume();c.syncNativeWidgetVisibility();
+            }
+            const resumed=c.checkForImageDimensions();await Promise.resolve();
+            assert.equal(pending.length,2);
+            reply(1,640,480);await resumed;
+            assert.deepEqual(commits,[640]);
+            assert.equal(c.node.properties.autoDetectSource,"frontend");
+            await c.checkForImageDimensions();
+            assert.equal(pending.length,2);
+        }
+    });
+}
