@@ -283,7 +283,7 @@ test("async source widget callbacks notify watchers and are restored on teardown
     const result = await widget.callback("b.png");
 
     assert.equal(result, "loaded:b.png");
-    assert.equal(state.schedules[0], 0);
+    assert.deepEqual(state.schedules, [0,0]);
     assert.equal(state.controller._detectionRevision, 1);
     assert.ok(state.controller.isAwaitingLivePreview());
     assert.notEqual(widget.callback, originalCallback);
@@ -499,14 +499,16 @@ test("gallery selection work is cancelled on watcher detach, including same-elem
     const c={markLivePreviewPending(){calls.push("pending");},scheduleAutoDetectCheck(){calls.push("schedule");}};
     localImageGalleryDetector.attachWatcher(c,source);
     listeners.get("click")();
+    assert.deepEqual(calls,["pending"]);
     localImageGalleryDetector.detachWatcher(c);
     localImageGalleryDetector.attachWatcher(c,source);
     await new Promise(resolve=>setTimeout(resolve,0));
-    assert.deepEqual(calls,[]);
+    assert.deepEqual(calls,["pending"]);
     listeners.get("click")();
     listeners.get("change")();
+    assert.deepEqual(calls,["pending","pending"]);
     await new Promise(resolve=>setTimeout(resolve,0));
-    assert.deepEqual(calls,["pending","schedule"]);
+    assert.deepEqual(calls,["pending","pending","schedule"]);
     localImageGalleryDetector.detachWatcher(c);
     assert.equal(listeners.size,0);
 });
@@ -519,18 +521,19 @@ test("late widget completion does not notify detached or newly attached subscrib
     const source={widgets:[widget]};
     first.controller.attachLivePreviewWidgetWatchers(source);
     const pending=widget.callback();
+    assert.deepEqual(first.schedules,[0]);
     first.controller.detachLivePreviewWidgetWatchers();
     first.controller.attachLivePreviewWidgetWatchers(source);
     second.controller.attachLivePreviewWidgetWatchers(source);
     finish("old");
     assert.equal(await pending,"old");
-    assert.deepEqual(first.schedules,[]);
+    assert.deepEqual(first.schedules,[0]);
     assert.deepEqual(second.schedules,[]);
     const current=widget.callback();
     finish("new");
     assert.equal(await current,"new");
-    assert.deepEqual(first.schedules,[0]);
-    assert.deepEqual(second.schedules,[0]);
+    assert.deepEqual(first.schedules,[0,0,0]);
+    assert.deepEqual(second.schedules,[0,0]);
     first.controller.detachLivePreviewWidgetWatchers();
     assert.notEqual(widget.callback,original);
     second.controller.detachLivePreviewWidgetWatchers();
@@ -761,11 +764,11 @@ test("configure revokes old widget completion and leaves other controllers subsc
     const revision=first.controller._detectionRevision;
     finish("old");await pending;
     assert.equal(first.controller._detectionRevision,revision);
-    assert.deepEqual(first.schedules,[]);
-    assert.deepEqual(second.schedules,[0]);
-    const current=widget.callback();finish("new");await current;
     assert.deepEqual(first.schedules,[0]);
     assert.deepEqual(second.schedules,[0,0]);
+    const current=widget.callback();finish("new");await current;
+    assert.deepEqual(first.schedules,[0,0,0]);
+    assert.deepEqual(second.schedules,[0,0,0,0]);
     first.controller.detachLivePreviewWidgetWatchers();second.controller.detachLivePreviewWidgetWatchers();
 });
 
@@ -935,4 +938,177 @@ test("actual preview load confirms pending source change without moving cache fr
         assert.equal(c.detectedDimensions.source,"backend");
         assert.deepEqual(state.requests.at(-1).payload,{width:1100,height:900});
     }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
+
+async function withSourceEvents(run){
+    const originalNow=Date.now;
+    let now=10000;
+    Date.now=()=>now;
+    const listeners=new Map(),operations=[];
+    const image={naturalWidth:640,naturalHeight:480,src:"a.png",
+        addEventListener(name,fn){listeners.set(name,fn);},removeEventListener(name){listeners.delete(name);}};
+    const original=function(...args){
+        let resolve,reject;
+        const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
+        operations.push({receiver:this,args,promise,resolve,reject});
+        return promise;
+    };
+    const widget={name:"image",value:"a.png",callback:original};
+    const source={id:9,imgs:[image],widgets:[widget]};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const clock=time=>{now=time;};
+    const load=(name,width,height)=>{
+        Object.assign(image,{src:name,naturalWidth:width,naturalHeight:height});
+        listeners.get("load")();
+    };
+    const cache=(width,height,timestamp)=>{
+        c.getBackendDetectedDimensions=async()=>({width,height,source:"backend",timestamp,signature:"cache-"+timestamp});
+    };
+    try{
+        await c.checkForImageDimensions();
+        await run({c,state,widget,source,image,listeners,operations,original,clock,load,cache});
+    }finally{
+        c.teardownLivePreviewWatcher();
+        Date.now=originalNow;
+    }
+}
+
+test("late async widget settlement cannot revoke already accepted backend correction",async()=>{
+    await withSourceEvents(async({c,state,widget,operations,clock,load,cache})=>{
+        clock(11000);widget.value="b.png";const pending=widget.callback("b.png");
+        clock(11200);load("b.png",1024,768);
+        clock(11500);cache(1200,800,11.5);
+        clock(11600);await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        const revision=c._detectionRevision;
+        clock(12500);operations[0].resolve("loaded");assert.equal(await pending,"loaded");
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480},{width:1200,height:800}]);
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.equal(c._detectionRevision,revision);
+    });
+});
+
+test("widget-only poll is not readiness; cache stays eligible across later preview confirmation",async()=>{
+    await withSourceEvents(async({c,state,widget,operations,clock,load,cache})=>{
+        clock(11000);widget.value="b.png";const pending=widget.callback();
+        clock(11200);c.refreshLivePreviewWatcher();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.ok(Number.isFinite(c.awaitingLivePreviewUntilMs));
+        clock(11500);cache(1200,800,11.5);
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        const count=state.requests.length;
+        clock(12000);load("b.png",1024,768);
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.equal(c.awaitingLivePreviewUntilMs,null);
+        assert.equal(state.requests.length,count);
+        clock(12500);operations[0].resolve();await pending;await c.checkForImageDimensions();
+        assert.equal(state.requests.length,count);
+    });
+});
+
+test("overlapping source intents and out-of-order rejected or fulfilled callbacks preserve newest observation",async()=>{
+    await withSourceEvents(async({c,state,widget,operations,clock,load,cache,listeners})=>{
+        const receiver={name:"host receiver"};
+        clock(11000);widget.value="b.png";const first=widget.callback.call(receiver,"b.png",17);
+        const firstRejection=first.catch(error=>error);
+        clock(12000);widget.value="c.png";const second=widget.callback("c.png");
+        assert.equal(first,operations[0].promise);
+        assert.equal(second,operations[1].promise);
+        assert.equal(operations[0].receiver,receiver);
+        assert.deepEqual(operations[0].args,["b.png",17]);
+        clock(12100);load("c.png",1024,768);
+        clock(12200);cache(1200,800,12.2);await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        const revision=c._detectionRevision,count=state.requests.length;
+        clock(12300);operations[1].resolve("second");assert.equal(await second,"second");
+        clock(12500);const rejection=Error("older source failed");operations[0].reject(rejection);
+        assert.equal(await firstRejection,rejection);
+        listeners.get("error")();
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.equal(c.lastLivePreviewChangeAtMs,12000);
+        assert.equal(c._detectionRevision,revision);
+        assert.equal(state.requests.length,count);
+        clock(13000);widget.value="d.png";const third=widget.callback();
+        clock(13100);operations[2].resolve();await third;
+        clock(13200);c.refreshLivePreviewWatcher();
+        clock(13500);cache(1400,900,13.5);
+        clock(14100);load("d.png",1000,700);await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,13000);
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.deepEqual(state.requests.at(-1).payload,{width:1400,height:900});
+    });
+});
+
+for(const phase of ["GET","POST"]){
+    test("same-signature widget invocation invalidates pending "+phase+" before callback settles",async()=>{
+        await withSourceEvents(async({c,state,widget,operations,clock,load})=>{
+            clock(11000);load("b.png",1024,768);
+            let finish,started;
+            const ready=new Promise(resolve=>started=resolve);
+            if(phase==="GET")c.getBackendDetectedDimensions=()=>{started();return new Promise(resolve=>finish=resolve);};
+            else c.requestBackendCalculation=()=>{started();return new Promise(resolve=>finish=resolve);};
+            const before=state.appliedResults.length;
+            const checking=c.checkForImageDimensions();await ready;
+            const revision=c._detectionRevision;
+            clock(12000);const pending=widget.callback();
+            assert.ok(c._detectionRevision>revision);
+            finish(phase==="GET"?null:{ok:true,width:1024,height:768,rescale_factor:1});
+            await checking;
+            assert.equal(state.appliedResults.length,before);
+            operations[0].resolve();await pending;
+            c.getBackendDetectedDimensions=async()=>null;
+            c.requestBackendCalculation=async(_action,payload)=>({ok:true,...payload,rescale_factor:1});
+            await c.checkForImageDimensions();await c.checkForImageDimensions();
+            assert.equal(state.appliedResults.length,before+1);
+            assert.equal(c.autoDetectSourceWidget.value,"frontend");
+        });
+    });
+}
+
+test("deferred gallery confirmation cannot replace an accepted cache cutoff",async()=>{
+    const listeners=new Map();
+    const viewport={addEventListener(n,f){listeners.set(n,f);},removeEventListener(n){listeners.delete(n);}};
+    const source={id:9,type:"LocalImageGallery",widgets:[],_gallery:{
+        selectedImage:"a.png",selectedImageWidth:640,selectedImageHeight:480,elements:{viewport}
+    }};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const originalNow=Date.now;let now=10000;Date.now=()=>now;
+    try{
+        await c.checkForImageDimensions();
+        now=11000;listeners.get("click")();listeners.get("change")();
+        now=11200;Object.assign(source._gallery,{selectedImage:"b.png",selectedImageWidth:1024,selectedImageHeight:768});
+        c.refreshLivePreviewWatcher();
+        now=11500;c.getBackendDetectedDimensions=async()=>({width:1200,height:800,source:"backend",timestamp:11.5,signature:"cache-b"});
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        const revision=c._detectionRevision;
+        now=12500;await new Promise(resolve=>setTimeout(resolve,0));
+        await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.equal(c._detectionRevision,revision);
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480},{width:1200,height:800}]);
+    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
+
+test("synchronous widget throw retains original error and announces intent exactly once",()=>{
+    const state=createController(),c=state.controller,error=Error("original callback failed");
+    const original=function(){throw error;};
+    const widget={name:"image",value:"a.png",callback:original};
+    c.attachLivePreviewWidgetWatchers({widgets:[widget]});
+    let caught;
+    try{widget.callback();}catch(e){caught=e;}
+    assert.equal(caught,error);
+    assert.equal(c._detectionRevision,1);
+    assert.deepEqual(state.schedules,[0]);
+    c.detachLivePreviewWidgetWatchers();
+    assert.equal(widget.callback,original);
 });
