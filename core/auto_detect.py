@@ -339,10 +339,11 @@ def apply_auto_resize(width, height, rescale_mode, upscale_value, target_resolut
 def calculate_rescale_factor(width, height, rescale_mode, upscale_value, target_resolution, target_megapixels):
     current_pixels = max(1, width * height)
     if rescale_mode == "manual":
-        return max(0.0, upscale_value)
+        return max(0.0, safe_float(upscale_value, 1.0))
     if rescale_mode == "megapixels":
-        return math.sqrt(max(0.0, target_megapixels) * 1000000 / current_pixels)
+        return math.sqrt(max(0.0, safe_float(target_megapixels, 2.0)) * 1000000 / current_pixels)
 
+    target_resolution = max(1, safe_int(target_resolution, 1080))
     target_pixels = (target_resolution * (16 / 9)) * target_resolution
     return math.sqrt(target_pixels / current_pixels)
 
@@ -482,9 +483,6 @@ def calculate_resolution(
     width = max(1, safe_int(width, 1))
     height = max(1, safe_int(height, 1))
     snap_value = max(1, safe_int(snap_value, 64))
-    upscale_value = max(0.0, safe_float(upscale_value, 1.0))
-    target_resolution = max(1, safe_int(target_resolution, 1080))
-    target_megapixels = max(0.0, safe_float(target_megapixels, 2.0))
     selected_category = selected_category or ""
     presets, calculation_profile = load_calculation_config(presets_json)
     selected_preset = None

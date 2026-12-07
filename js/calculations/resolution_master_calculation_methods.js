@@ -105,6 +105,9 @@ export const calculationMethods = {
             if (!response.ok || !data?.ok) {
                 throw new Error(data?.error || `Calculation request failed with HTTP ${response.status}`);
             }
+            if (data.width == null || data.height == null || !Number.isFinite(Number(data.width)) || !Number.isFinite(Number(data.height)) || Number(data.width) <= 0 || Number(data.height) <= 0) {
+                throw new Error("Calculation response has invalid dimensions");
+            }
             return data;
         } catch (error) {
             if (!isCurrent()) return STALE_CALCULATION;
@@ -162,13 +165,17 @@ export const calculationMethods = {
         const height = Number(result.height);
         if (options.applyDimensions !== false) {
             if(result.width == null || result.height == null || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
-            if(this.setDimensions(Math.round(width),Math.round(height),{updateBackend:false})===false)return false;
+            if(this.setDimensions(width,height,{updateBackend:false})===false)return false;
         }
         if (options.updatePreset !== false && result.selected_preset) {
             this.reconcileExactPreset(result.selected_preset);
         }
         if (options.applyRescale !== false) {
-            this.applyRescaleResult(result);
+            // The backend calculation is independent of host/latent bounds.
+            // If committing changed its dimensions, project the committed state.
+            if ((options.applyDimensions !== false && (width !== this.widthWidget?.value || height !== this.heightWidget?.value)) || !this.applyRescaleResult(result)) {
+                this.updateRescaleValue();
+            }
         }
         this.syncBackendFallbackWidgets();
         this.requestCanvasUpdate();
@@ -278,7 +285,7 @@ export const calculationMethods = {
             if(result)({width,height}=result);
         }
         if(this.setDimensions(width,height)===false)return false;
-        if(result)this.applyRescaleResult(result);
+        if(result && Number(width) === this.widthWidget?.value && Number(height) === this.heightWidget?.value) this.applyRescaleResult(result);
         return true;
     },
 

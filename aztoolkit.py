@@ -8,7 +8,6 @@ try:
     from .core.auto_detect import (
         apply_backend_auto_detect_fallback,
         calculate_rescale_factor,
-        safe_float,
         safe_int,
     )
     from .core.calculation_api import register_calculation_routes
@@ -18,7 +17,6 @@ except ImportError:
     from core.auto_detect import (
         apply_backend_auto_detect_fallback,
         calculate_rescale_factor,
-        safe_float,
         safe_int,
     )
     from core.calculation_api import register_calculation_routes
@@ -283,10 +281,10 @@ class ResolutionMaster(io.ComfyNode):
                         use_custom_calc,
                         preserve_scaling_ratio,
                         selected_category,
-                        safe_int(snap_value, 64),
-                        safe_float(upscale_value, 1.0),
-                        safe_int(target_resolution, 1080),
-                        safe_float(target_megapixels, 2.0),
+                        snap_value,
+                        upscale_value,
+                        target_resolution,
+                        target_megapixels,
                         rescale_mode,
                         auto_detect_presets_json,
                         preserve_scaling_snap=preserve_scaling_snap,
@@ -302,9 +300,9 @@ class ResolutionMaster(io.ComfyNode):
             width,
             height,
             rescale_mode,
-            safe_float(upscale_value, 1.0),
-            safe_int(target_resolution, 1080),
-            safe_float(target_megapixels, 2.0),
+            upscale_value,
+            target_resolution,
+            target_megapixels,
         )
 
         latent = allocate_empty_latent(width, height, batch_size, latent_type, device)

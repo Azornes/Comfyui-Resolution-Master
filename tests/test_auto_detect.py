@@ -63,6 +63,13 @@ class InvalidCalculationInputTests(unittest.TestCase):
         result = calculate_resolution('auto_resize', float('inf'), float('nan'), rescale_mode='manual', upscale_value=float('inf'))
         self.assertEqual(result, {'width': 1, 'height': 1, 'rescale_factor': 1.0})
 
+    def test_execution_and_api_share_scaling_normalization(self):
+        for mode, upscale, resolution, mp in (("manual", float("inf"), 1080, 2), ("resolution", 1, -720, 2), ("megapixels", 1, 1080, float("nan"))):
+            with self.subTest(mode=mode):
+                result = calculate_resolution("rescale", 640, 480, rescale_mode=mode, upscale_value=upscale, target_resolution=resolution, target_megapixels=mp)
+                self.assertEqual(calculate_rescale_factor(640, 480, mode, upscale, resolution, mp), result["rescale_factor"])
+        self.assertAlmostEqual(calculate_rescale_factor(640, 480, "resolution", 1, -720, 2), math.sqrt((16 / 9) / (640 * 480)))
+
     def test_invalid_profile_keys_do_not_break_calculation(self):
         self.assertEqual(apply_custom_calculation(640, 480, [], {}), {'width': 640, 'height': 480})
         self.assertEqual(apply_custom_calculation(640, 480, 'Standard', {}, {'strategy': ['bad']}), {'width': 640, 'height': 480})

@@ -264,3 +264,23 @@ test("local and backend rescale share widget projection without accepting a miss
     assert.equal(c.node.properties.rescaleValue, 100);
     assert.equal(c.rescaleModeWidget.value, "manual");
 });
+
+test("backend result with invalid dimensions is a failure, not a successful commit", async t => {
+    t.mock.method(globalThis, "fetch", async () => ({ok:true,json:async()=>({ok:true,width:null,height:480,rescale_factor:1})}));
+    const c = Object.assign({}, calculationMethods, {node:{properties:{selectedCategory:""}},widthWidget:{value:640},heightWidget:{value:480}});
+    assert.equal(await c.requestBackendCalculation("auto_resize", {}, {silent:true}), null);
+});
+
+test("rescale projection follows committed dimensions when backend output exceeds host bounds", () => {
+    const c = Object.assign({}, calculationMethods, {
+        node: {properties: {selectedCategory:"",rescaleMode:"megapixels",targetMegapixels:2}},
+        widthWidget:{value:512}, heightWidget:{value:512}, rescaleValueWidget:{},
+        setDimensions(w,h){this.widthWidget.value=Math.min(w,32768);this.heightWidget.value=Math.min(h,32768);return true;},
+        syncBackendFallbackWidgets(){}, requestCanvasUpdate(){}
+    });
+    const result={width:40000,height:512,rescale_factor:Math.sqrt(2e6/(40000*512))};
+    assert.equal(c.applyBackendCalculationResult(result),true);
+    assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(32768*512)));
+    assert.equal(c.applyBackendCalculationResult({width:1024,height:512,rescale_factor:Math.sqrt(2e6/(1024*512))}),true);
+    assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(1024*512)));
+});
