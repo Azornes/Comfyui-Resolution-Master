@@ -159,6 +159,16 @@ jobs:
           # Exact commit observed in the pinned v0.47.0 host capture.
           ref: 4ff9e8438fef74e5953a852e9ce22b738f0c837a
           path: .host/ComfyUI
+      - uses: actions/checkout@v4
+        with:
+          repository: BigStationW/ComfyUi-ImageGalleryLoader
+          ref: 0c8869334c810213d1dd9ef8370befb5f57cc813
+          path: .host/ComfyUI/custom_nodes/SourceFirstGallery
+      - uses: actions/checkout@v4
+        with:
+          repository: Azornes/Comfyui-LayerForge
+          ref: 3f533859804219055015be66f5fd46f027419fa3
+          path: .host/ComfyUI/custom_nodes/SourceFirstLayerForge
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -173,6 +183,7 @@ jobs:
         run: |
           python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r .host/ComfyUI/requirements.txt
+          python -m pip install -r .host/ComfyUI/custom_nodes/SourceFirstGallery/requirements.txt -r .host/ComfyUI/custom_nodes/SourceFirstLayerForge/requirements.txt
       - run: npm install --no-save --no-package-lock playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - name: Install exact frontend release (no implicit fallback)
@@ -184,6 +195,23 @@ jobs:
           test -f .host/frontend/index.html
       - name: Run real host and capture both renderers
         run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image
+          root = Path(".host/ComfyUI").resolve()
+          folders = []
+          for name, size in (("A", (176, 96)), ("B", (96, 176))):
+              folder = root / "rcr-source-fixtures" / name
+              folder.mkdir(parents=True, exist_ok=True)
+              exif = Image.Exif()
+              exif[274] = 6
+              with Image.new("RGB", size) as im:
+                  im.save(folder / "same.jpg", exif=exif)
+              folders.append({"path": str(folder), "name": f"RCR source {name}"})
+          config = root / "custom_nodes/SourceFirstGallery/custom_source_folders.json"
+          config.write_text(json.dumps({"folders": folders}), encoding="utf-8")
+          PY
           ln -s "$GITHUB_WORKSPACE" .host/ComfyUI/custom_nodes/ResolutionMaster
           (cd .host/ComfyUI && exec python main.py --cpu --front-end-root "$GITHUB_WORKSPACE/.host/frontend" --listen 127.0.0.1 --port 8188) > /tmp/comfy-host.log 2>&1 &
           server=$!
