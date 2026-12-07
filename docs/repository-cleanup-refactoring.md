@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-G02 pending.
+Status: ACTIVE — RCR-M06 in progress; RCR-G02 verified and owner-authorized.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: verify the integrated cleanup baseline at RCR-G02 before authorizing Phase B. Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19) for test cleanup and [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20) for tooling, documentation, provenance and cumulative cleanup evidence.
+Current step: implement RCR-M06 on the G02-approved cleanup baseline; [owner authorization](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20#issuecomment-7479830910). Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19) for test cleanup and [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20) for tooling, documentation, provenance and cumulative cleanup evidence.
 
 ## RCR-G01 — Goal
 
@@ -67,7 +67,7 @@ All Phase A milestones must be verified and integrated on main. Reconcile invent
 
 All refactors require a concrete current redundancy/complexity/defect, a simpler equivalent target, actual callers and observable acceptance. Preserve distinct semantics where they matter. Start with clean code, not a mandatory rewrite of every module. If a candidate proves necessary, retain with reason and close it. Prefer direct code and existing owners; no new class/service/framework just to make a chart look cleaner.
 
-### RCR-M06 — Resolution domain, calculation and state semantics (PLANNED; after G02)
+### RCR-M06 — Resolution domain, calculation and state semantics (IN_PROGRESS; G02 verified)
 
 IST: surviving JS/Python math, calculation configuration, model profiles, request/fallback paths and dimension intent may overlap; active behavior must be compared, not assumed.
 DANN: one clear authority per mathematical rule/state transition, minimal coherent cross-runtime contract, no equivalent redundant active implementations except justified runtime needs.
