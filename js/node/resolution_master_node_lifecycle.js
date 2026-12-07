@@ -281,11 +281,11 @@ export const nodeLifecycleMethods = {
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
-        chain(node,"onConnectionsChange",()=>{
-            // Observe the new connection and its intent together, before
-            // native visibility starts/restarts the scheduled observer.
-            if(node.properties.autoDetect&&this.isWorkspaceActive()) {
-                this.refreshLivePreviewWatcher?.(false,true);
+        chain(node,"onConnectionsChange",(type)=>{
+            // LiteGraph NodeSlotType.INPUT = 1. Observe effective image-link
+            // topology before scheduling; output links cannot announce intent.
+            if(type===1&&node.properties.autoDetect&&this.isWorkspaceActive()) {
+                this.refreshLivePreviewWatcher?.(false);
             }
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
