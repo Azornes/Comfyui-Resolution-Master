@@ -400,3 +400,12 @@ test("obsolete resolution dialog operations cannot commit or close a replacement
     assert.deepEqual(writes,[1440]);
     assert.equal(dialog.inputDialogActive,false);
 });
+
+test("explicit calculation cancellation supersedes a queued auto-detection retry",()=>{
+    const c=Object.assign({},calculationMethods,{_retryDetection:{width:640,height:480},_calculationRequest:new AbortController()});
+    const pending=c._calculationRequest;
+    c.cancelBackendCalculation();
+    assert.equal(c._retryDetection,null);
+    assert.equal(c._calculationRequest,null);
+    assert.equal(pending.signal.aborted,true);
+});
