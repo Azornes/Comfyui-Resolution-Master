@@ -12,6 +12,7 @@ export class CustomValueDialogManager {
         this.customInputOverlay = null;
         this.inputDialogActive = false;
         this.closeWrapper = null;
+        this.pendingResolution = null;
     }
     
     /**
@@ -105,6 +106,7 @@ export class CustomValueDialogManager {
                 font-family: inherit; min-width: 280px;
             `,
             onClose: () => {
+                this.pendingResolution = null;
                 this.customInputDialog = null;
                 this.customInputOverlay = null;
                 this.inputDialogActive = false;
@@ -225,6 +227,7 @@ export class CustomValueDialogManager {
     }
     
     closeCustomInputDialog() {
+        this.pendingResolution = null;
         if (this.closeWrapper) {
             this.closeWrapper();
             this.closeWrapper = null;
@@ -273,14 +276,14 @@ export class CustomValueDialogManager {
             return;
         } else if (propertyName === 'targetResolution') {
             if (this.rm.validateWidgets()) {
+                const operation = {};
+                this.pendingResolution = operation;
                 const result = await this.rm.requestBackendCalculation('target_resolution_from_scale', {
                     scale_value: value
                 });
-                if (result === STALE_CALCULATION) {
-                    this.closeCustomInputDialog();
-                    return;
-                }
-                if (result?.target_resolution) {
+                // A close or a newer Apply invalidates only this dialog operation.
+                if (this.pendingResolution !== operation) return;
+                if (result !== STALE_CALCULATION && result?.target_resolution) {
                     this.rm.commitScalingSetting('targetResolution',result.target_resolution);
                 }
             }

@@ -81,11 +81,26 @@ SCALING_LIMITS = {"snap_value": (64, 32768, True), "upscale_value": (1.0, 100, F
                   "target_resolution": (1080, 32768, True), "target_megapixels": (2.0, 1000, False)}
 
 
+def round_half_up(value):
+    lower = math.floor(value)
+    return lower + (value - lower >= 0.5)
+
+
+def normalize_calculation_dimension(value, default=1):
+    # Reject exact Python integers before conversion can lose their magnitude.
+    if isinstance(value, int) and not isinstance(value, bool) and abs(value) > MAX_SAFE_DIMENSION:
+        raise ValueError("Calculation dimensions exceed the supported integer range")
+    dimension = round_half_up(safe_float(value, default))
+    if abs(dimension) > MAX_SAFE_DIMENSION:
+        raise ValueError("Calculation dimensions exceed the supported integer range")
+    return max(1, dimension)
+
+
 def normalize_scaling_setting(key, value):
     default, maximum, integer = SCALING_LIMITS[key]
     number = min(maximum, safe_float(value, default))
     if integer:
-        return math.floor(max(1, number or default) + 0.5)
+        return round_half_up(max(1, number or default))
     return max(0.0, number)
 
 
@@ -342,8 +357,8 @@ def calculate_scaled_dimensions(width, height, scale, preserve_ratio, preserve_s
         raise ValueError("Scaled dimensions exceed the supported integer range")
     if not preserve_ratio:
         if preserve_snap:
-            scaled = (max(snap, math.floor(width * scale / snap + 0.5) * snap),
-                      max(snap, math.floor(height * scale / snap + 0.5) * snap))
+            scaled = (max(snap, round_half_up(width * scale / snap) * snap),
+                      max(snap, round_half_up(height * scale / snap) * snap))
         else:
             scaled = (round(width * scale), round(height * scale))
         w, h = positive_dimensions(*scaled)
@@ -352,13 +367,12 @@ def calculate_scaled_dimensions(width, height, scale, preserve_ratio, preserve_s
     divisor = math.gcd(max(1, width), max(1, height))
     ratio_x = width // divisor
     ratio_y = height // divisor
-    target_pixels = width * height * scale * scale
-    ratio_pixels = ratio_x * ratio_y
-    multiplier = math.sqrt(target_pixels / ratio_pixels)
+    # The reduced ratio's original multiplier is exactly the GCD.
+    multiplier = divisor * scale
     if preserve_snap:
         # Reduced ratio components are coprime, so their common multiplier must
         # be a multiple of snap for both dimensions to be divisible by snap.
-        ratio_scale = max(snap, math.floor(multiplier / snap + 0.5) * snap)
+        ratio_scale = max(snap, round_half_up(multiplier / snap) * snap)
     else:
         ratio_scale = max(1, round(multiplier))
     w, h = positive_dimensions(ratio_x * ratio_scale, ratio_y * ratio_scale)
@@ -525,7 +539,7 @@ def calculate_resolution(
     scale_value=1.0,
     preserve_scaling_snap=False,
 ):
-    width, height = positive_dimensions(safe_int(width, 1), safe_int(height, 1))
+    width, height = normalize_calculation_dimension(width), normalize_calculation_dimension(height)
     snap_value = normalize_scaling_setting("snap_value", snap_value)
     selected_category = selected_category or ""
     presets, calculation_profile = load_calculation_config(presets_json)

@@ -366,3 +366,32 @@ test("exact latent edits and equal-payload restore invalidate pending requests",
     pending[2].resolve(good);
     assert.equal((await p).width,512);
 });
+
+test("obsolete resolution dialog operations cannot commit or close a replacement", async () => {
+    const pending=[], writes=[];
+    const c={node:{properties:{targetResolution:1080}},validateWidgets:()=>true,
+        requestBackendCalculation:()=>new Promise(resolve=>pending.push(resolve)),
+        commitScalingSetting(key,value){writes.push(value);this.node.properties[key]=value;}};
+    const dialog=new CustomValueDialogManager(c);
+    const open=()=>{dialog.inputDialogActive=true;dialog.closeWrapper=()=>{dialog.inputDialogActive=false;dialog.closeWrapper=null;};};
+    const reply=value=>({target_resolution:value});
+    open();
+    const cancelled=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    dialog.closeCustomInputDialog();
+    open();
+    const replacement=dialog.applyCustomValue("targetResolution",3,"Resolution Scale");
+    pending[0](reply(720));await cancelled;
+    assert.equal(dialog.inputDialogActive,true);
+    assert.deepEqual(writes,[]);
+    const latest=dialog.applyCustomValue("targetResolution",4,"Resolution Scale");
+    pending[1](STALE_CALCULATION);await replacement;
+    assert.equal(dialog.inputDialogActive,true);
+    pending[2](reply(1440));await latest;
+    assert.deepEqual(writes,[1440]);
+    assert.equal(dialog.inputDialogActive,false);
+    open();
+    const failure=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    pending[3](null);await failure;
+    assert.deepEqual(writes,[1440]);
+    assert.equal(dialog.inputDialogActive,false);
+});

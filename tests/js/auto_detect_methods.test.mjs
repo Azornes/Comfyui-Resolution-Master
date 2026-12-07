@@ -177,6 +177,7 @@ test("saved detected dimensions are restored without recalculating the workflow"
         widgets: []
     };
     const state = createController(sourceNode);
+    state.controller.node.properties.autoDetectSource = "frontend";
     state.controller.node.properties.autoDetectWidth = 640;
     state.controller.node.properties.autoDetectHeight = 480;
 
@@ -343,4 +344,31 @@ test("rejected dimension commit never acknowledges frontend automation", async (
     c.applyBackendCalculationResult=()=>false;
     await c.checkForImageDimensions();
     assert.equal(c.autoDetectSourceWidget.value,"backend");
+});
+
+test("restoring output cannot promote an unacknowledged frontend observation", async () => {
+    const source={id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"source.png"}],widgets:[]};
+    for (const [marker,width,height] of [["backend",800,600],["backend",512,512],[undefined,512,512],["frontend",1600,1200]]) {
+        for (const configure of [false,true]) {
+            const state=createController(source), c=state.controller;
+            Object.assign(c.node.properties,{autoDetectSource:marker,autoDetectWidth:800,autoDetectHeight:600});
+            c.widthWidget.value=width;c.heightWidget.value=height;
+            if(configure)c.prepareAutoDetectWorkflowRestore();
+            await c.checkForImageDimensions();
+            await c.checkForImageDimensions();
+            assert.equal(c.autoDetectSourceWidget.value,marker==="frontend"?"frontend":"backend");
+            assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[width,height]);
+            assert.equal(state.requests.length,0);
+        }
+    }
+});
+
+test("saved frontend acknowledgment is not transferred to different raw dimensions", async () => {
+    const state=createController({id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"changed.png"}],widgets:[]});
+    const c=state.controller;
+    Object.assign(c.node.properties,{autoDetectSource:"frontend",autoDetectWidth:640,autoDetectHeight:480});
+    c.prepareAutoDetectWorkflowRestore();
+    await c.checkForImageDimensions();
+    assert.equal(c.autoDetectSourceWidget.value,"backend");
+    assert.equal(state.requests.length,0);
 });

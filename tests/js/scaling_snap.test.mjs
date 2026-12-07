@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
 import { calculateScaleFactor, calculateScaledDimensions } from "../../js/scaling/scaling_math.js";
+import { normalizeCalculationDimension } from "../../js/calculations/calculation_settings.js";
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 
@@ -64,4 +65,19 @@ test("bounded settings and unsafe results have consistent numeric policy", () =>
     assert.equal(calculateScaledDimensions(Number.MAX_SAFE_INTEGER,1,1,true,true,64),null);
     assert.equal(calculateScaleFactor(1e308,512,{},"resolution"),null);
     assert.equal(calculateScaledDimensions(-1e308,512,1,false),null);
+});
+
+test("dimension normalization and snap rounding preserve the safe integer contract", () => {
+    for(const [input,expected] of [[512.9,513],["512.9",513],["5.129e2",513],["1024",1024],["1_024",1],["１２８",1],[true,1],[0,1],[Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER]]){
+        assert.equal(normalizeCalculationDimension(input),expected);
+    }
+    for(const input of ["1e308","9007199254740992.0",1e308,-1e308]){
+        assert.throws(()=>normalizeCalculationDimension(input),RangeError);
+    }
+    for(const width of [Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER-2]){
+        for(const ratio of [false,true]){
+            assert.deepEqual(calculateScaledDimensions(width,1,1,ratio,true,1),{width,height:1});
+        }
+    }
+    assert.deepEqual(calculateScaledDimensions(15,10,0.5,true,true,1),{width:9,height:6});
 });

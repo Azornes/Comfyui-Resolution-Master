@@ -130,6 +130,19 @@ class CalculationRouteTests(unittest.TestCase):
                 self.assertEqual(response.status, 400)
                 self.assertFalse(response.payload["ok"])
 
+    def test_dimension_strings_and_numbers_share_the_normalization_contract(self):
+        for value, expected in ((512.9, 513), ("512.9", 513), ("5.129e2", 513), ("1024", 1024),
+                                ("1_024", 512), ("１２８", 512), (True, 512), (0, 1), (2**53-1, 2**53-1)):
+            with self.subTest(value=value):
+                response = asyncio.run(self.handler(FakeRequest({"action":"rescale","width":value})))
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.payload["width"], expected)
+        for value in ("1e308", "9007199254740992.0", 1e308, -1e308):
+            with self.subTest(value=value):
+                response = asyncio.run(self.handler(FakeRequest({"action":"rescale","width":value})))
+                self.assertEqual(response.status, 400)
+                self.assertFalse(response.payload["ok"])
+
     def test_route_returns_500_for_unexpected_request_failure(self):
         response = asyncio.run(self.handler(FakeRequest(error=RuntimeError("request failed"))))
 

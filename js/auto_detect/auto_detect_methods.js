@@ -534,7 +534,12 @@ export const autoDetectMethods = {
                     height: dimensions.height
                 });
                 this.detectedDimensions = dimensions;
-                this.setAutoDetectSource(dimensions.source === 'frontend' ? 'frontend' : 'backend');
+                // Restoring saved output is not proof that automation succeeded.
+                // Legacy/missing acknowledgment is conservatively backend-owned.
+                const p = node.properties;
+                const acknowledged = p.autoDetectSource === 'frontend' &&
+                    p.autoDetectWidth === dimensions.width && p.autoDetectHeight === dimensions.height;
+                this.setAutoDetectSource(acknowledged && dimensions.source === 'frontend' ? 'frontend' : 'backend');
                 this.setRawAutoDetectDimensions(dimensions);
                 this.requestCanvasUpdate(true);
                 return;

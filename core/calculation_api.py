@@ -5,7 +5,7 @@ except Exception:
     web = None
     PromptServer = None
 
-from .auto_detect import calculate_resolution, normalize_scaling_setting, safe_int
+from .auto_detect import calculate_resolution, normalize_calculation_dimension, normalize_scaling_setting
 from .log_system import create_module_logger
 
 
@@ -25,8 +25,8 @@ def _payload_bool(payload, key, default=False):
 def _normalize_payload(payload):
     return {
         "action": payload.get("action", "rescale"),
-        "width": safe_int(payload.get("width"), 512),
-        "height": safe_int(payload.get("height"), 512),
+        "width": normalize_calculation_dimension(payload.get("width"), 512),
+        "height": normalize_calculation_dimension(payload.get("height"), 512),
         "auto_fit_on_change": _payload_bool(payload, "auto_fit_on_change"),
         "auto_resize_on_change": _payload_bool(payload, "auto_resize_on_change"),
         "auto_snap_on_change": _payload_bool(payload, "auto_snap_on_change"),

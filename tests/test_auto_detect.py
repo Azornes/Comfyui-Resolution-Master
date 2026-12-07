@@ -18,6 +18,7 @@ from core.auto_detect import (
     calculate_target_resolution_from_scale,
     find_closest_preset,
     load_calculation_config,
+    normalize_calculation_dimension,
 )
 
 
@@ -434,6 +435,25 @@ class CalculateResolutionTests(unittest.TestCase):
     def test_unsupported_action_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported calculation action"):
             calculate_resolution("unknown-action", 512, 512)
+
+
+
+class CalculationDimensionParityTests(unittest.TestCase):
+    def test_dimension_normalization_and_snap_rounding_preserve_safe_integer_contract(self):
+        maximum = 2**53 - 1
+        for value, expected in ((512.9, 513), ("512.9", 513), ("5.129e2", 513), ("1024", 1024),
+                                ("1_024", 1), ("１２８", 1), (True, 1), (0, 1), (maximum, maximum)):
+            with self.subTest(value=value):
+                self.assertEqual(normalize_calculation_dimension(value), expected)
+                self.assertEqual(calculate_resolution("rescale", value, 512)["width"], expected)
+        for value in ("1e308", "9007199254740992.0", 1e308, -1e308):
+            with self.assertRaises(ValueError):
+                normalize_calculation_dimension(value)
+        for width in (maximum, maximum - 2):
+            for ratio in (False, True):
+                self.assertEqual(calculate_scaled_dimensions(width, 1, 1, ratio, True, 1),
+                                 {"width": width, "height": 1})
+        self.assertEqual(calculate_scaled_dimensions(15, 10, 0.5, True, True, 1), {"width": 9, "height": 6})
 
 
 if __name__ == "__main__":

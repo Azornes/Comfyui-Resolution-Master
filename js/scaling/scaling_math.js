@@ -54,10 +54,9 @@ export function calculateScaledDimensions(width, height, scale, preserveRatio, p
     const divisor = gcd(safeWidth, safeHeight);
     const ratioX = safeWidth / divisor;
     const ratioY = safeHeight / divisor;
-    const targetPixels = safeWidth * safeHeight * scale * scale;
-    const ratioPixels = ratioX * ratioY;
+    // The reduced ratio's original multiplier is exactly the GCD.
     const multiplierStep = preserveSnap ? snap : 1;
-    const multiplier = Math.sqrt(targetPixels / ratioPixels) / multiplierStep;
+    const multiplier = divisor * scale / multiplierStep;
     const ratioScale = Math.max(multiplierStep, (preserveSnap ? Math.round(multiplier) : roundUnsnapped(multiplier)) * multiplierStep);
 
     const widthResult = ratioX * ratioScale, heightResult = ratioY * ratioScale;
