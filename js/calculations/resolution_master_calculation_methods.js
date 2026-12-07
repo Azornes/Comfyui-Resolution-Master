@@ -71,9 +71,10 @@ export const calculationMethods = {
         };
     },
 
-    cancelBackendCalculation() {
-        // Explicit calculation/mutation supersedes any queued detection retry.
-        this._retryDetection = null;
+    cancelBackendCalculation({preserveDetection = false} = {}) {
+        // Explicit user intent supersedes unfinished automation. Lifecycle
+        // suspension instead preserves the existing observation disposition.
+        if (!preserveDetection && this.detectedDimensions) this.detectedDimensions.needsCalculation = false;
         this._calculationRequest?.abort();
         this._calculationRequest = null;
     },
