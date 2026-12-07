@@ -546,6 +546,7 @@ export const autoDetectMethods = {
                 !this.detectedDimensions ||
                 this.detectedDimensions.width !== dimensions.width ||
                 this.detectedDimensions.height !== dimensions.height ||
+                this.detectedDimensions.source !== dimensions.source ||
                 (nextSignature && previousSignature !== nextSignature);
 
             if (hasNewDimensions) {

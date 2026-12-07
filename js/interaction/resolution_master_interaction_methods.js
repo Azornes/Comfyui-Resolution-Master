@@ -147,6 +147,7 @@ export const interactionMethods = {
         const props = this.node.properties;
         if (isManualControlDisabled(toggleName, props)) return;
         if (toggleName === 'autoDetectToggle') {
+            this.cancelBackendCalculation?.();
             props.autoDetect = !props.autoDetect;
             this.setAutoDetectSource('backend');
             if (props.autoDetect) this.startAutoDetect();
@@ -360,11 +361,9 @@ export const interactionMethods = {
             title = 'Select Resolution';
             propertyKey = 'dropdown_resolution_expanded';
             callback = (value) => {
-                let resolutionValue = value.trim();
-                if (!resolutionValue.endsWith('p')) {
-                    resolutionValue = resolutionValue + 'p';
-                }
-                this.commitScalingSetting('targetResolution', parseInt(resolutionValue));
+                const resolutionValue = value.trim();
+                if (!/^\d+\s*p?$/i.test(resolutionValue)) return;
+                this.commitScalingSetting('targetResolution', Number(resolutionValue.replace(/p$/i,"")));
             };
         }
 

@@ -5,7 +5,7 @@ import {
     calculateScaledDimensions
 } from "../scaling/scaling_math.js";
 import { createCalculationConfig } from "./model_profiles.js";
-import { finiteNumber, normalizeCalculationSettings, normalizeScalingSetting } from "./calculation_settings.js";
+import { finiteNumber, normalizeCalculationDimension, normalizeCalculationSettings, normalizeScalingSetting } from "./calculation_settings.js";
 
 const log = createModuleLogger('resolution_master_calculation_methods');
 const RESCALE_VALUE_MIN = 0;
@@ -17,12 +17,9 @@ function normalizeRescaleValue(value) {
 }
 
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
-function calculationDimension(value) {
-    const dimension = Math.max(1, Math.round(finiteNumber(value, 1)));
-    if (!positiveInteger(dimension)) throw new RangeError("Calculation dimensions exceed the supported integer range");
-    return dimension;
-}
-const validDimensions = result => positiveInteger(result?.width) && positiveInteger(result?.height);
+const validCalculationResult = result => positiveInteger(result?.width) && positiveInteger(result?.height) &&
+    Number.isFinite(result.rescale_factor) && result.rescale_factor >= 0 &&
+    (result.selected_preset == null || typeof result.selected_preset === "string");
 
 export const calculationMethods = {
     getAllPresets() {
@@ -54,8 +51,8 @@ export const calculationMethods = {
 
         return {
             action,
-            width: calculationDimension(get('width', 'width', this.widthWidget?.value ?? props.valueX ?? 512)),
-            height: calculationDimension(get('height', 'height', this.heightWidget?.value ?? props.valueY ?? 512)),
+            width: normalizeCalculationDimension(get('width', 'width', this.widthWidget?.value ?? props.valueX ?? 512)),
+            height: normalizeCalculationDimension(get('height', 'height', this.heightWidget?.value ?? props.valueY ?? 512)),
             auto_fit_on_change: settings.autoFitOnChange,
             auto_resize_on_change: settings.autoResizeOnChange,
             auto_snap_on_change: settings.autoSnapOnChange,
@@ -117,8 +114,7 @@ export const calculationMethods = {
             if (!response.ok || data?.ok !== true) {
                 throw new Error(data?.error || `Calculation request failed with HTTP ${response.status}`);
             }
-            if (!validDimensions(data) || !Number.isFinite(data.rescale_factor) || data.rescale_factor < 0 ||
-                (data.selected_preset != null && typeof data.selected_preset !== "string")) {
+            if (!validCalculationResult(data)) {
                 throw new Error("Calculation response violates the result contract");
             }
             if (action === "target_resolution_from_scale" && (!positiveInteger(data.target_resolution) || data.target_resolution > 32768)) {
@@ -159,7 +155,8 @@ export const calculationMethods = {
     },
 
     calculateScalingPreview(mode) {
-        return this.calculateLocalScaledDimensions(this.calculateScaleFactor(mode));
+        const scale = this.calculateScaleFactor(mode);
+        return scale === null ? null : this.calculateLocalScaledDimensions(scale);
     },
 
     calculateLocalScaledDimensions(scale) {
@@ -184,7 +181,7 @@ export const calculationMethods = {
     },
 
     commitCalculatedDimensions(result, applyRescale = true) {
-        if (!validDimensions(result) || this.setDimensions(result.width,result.height,{updateBackend:false})===false) return false;
+        if (!validCalculationResult(result) || this.setDimensions(result.width,result.height,{updateBackend:false})===false) return false;
         if (applyRescale) this.projectCalculatedRescale(result);
         return true;
     },
@@ -197,7 +194,7 @@ export const calculationMethods = {
     },
 
     applyBackendCalculationResult(result, options = {}) {
-        if (!result || result === STALE_CALCULATION || this._disposed || this.hasLinkedParameter?.()) return false;
+        if (!validCalculationResult(result) || this._disposed || this.hasLinkedParameter?.()) return false;
 
         if (options.applyDimensions !== false && !this.commitCalculatedDimensions(result, options.applyRescale !== false)) return false;
         if (options.updatePreset !== false && result.selected_preset) {

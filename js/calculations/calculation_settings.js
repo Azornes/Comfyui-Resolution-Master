@@ -10,6 +10,12 @@ export function finiteNumber(value, fallback) {
     return Number.isFinite(number) ? number : fallback;
 }
 
+export function normalizeCalculationDimension(value) {
+    const dimension = Math.max(1, Math.round(finiteNumber(value, 1)));
+    if (!Number.isSafeInteger(dimension)) throw new RangeError("Calculation dimensions exceed the supported integer range");
+    return dimension;
+}
+
 export function normalizeScalingSetting(key, value) {
     const fallback = {snapValue:64, upscaleValue:1, targetResolution:1080, targetMegapixels:2}[key];
     const number = finiteNumber(value, fallback);

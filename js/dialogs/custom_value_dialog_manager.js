@@ -1,6 +1,6 @@
 import { STALE_CALCULATION } from "../calculations/calculation_request.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
-import { SCALING_LIMITS } from "../calculations/calculation_settings.js";
+import { SCALING_LIMITS, finiteNumber } from "../calculations/calculation_settings.js";
 import { createModalWrapper } from "../utils/dialog_helper.js";
 
 const log = createModuleLogger('custom_value_dialog_manager');
@@ -35,6 +35,7 @@ export class CustomValueDialogManager {
             valueType = 'Scale Factor';
             currentValue = this.rm.node.properties.upscaleValue;
             propertyName = 'upscaleValue';
+            minValue = 0;
         } else if (valueAreaKey === 'resolutionValueArea') {
             valueType = 'Resolution Scale';
             currentValue = this.rm.getScaleFactor('resolution');
@@ -43,6 +44,7 @@ export class CustomValueDialogManager {
             valueType = 'Megapixels';
             currentValue = this.rm.node.properties.targetMegapixels;
             propertyName = 'targetMegapixels';
+            minValue = 0;
         } else if (valueAreaKey === 'snapValueArea') {
             valueType = 'Snap Value';
             currentValue = this.rm.node.properties.snapValue;
@@ -184,7 +186,7 @@ export class CustomValueDialogManager {
             if (isNaN(value) || value < minValue) {
                 let errorMsg = `Value must be ≥ ${minValue}`;
                 if (typeof input.value === 'string' && input.value.startsWith('/')) {
-                    const divisor = parseFloat(input.value.substring(1));
+                    const divisor = finiteNumber(input.value.substring(1), NaN);
                     if (isNaN(divisor) || divisor === 0) errorMsg = 'Invalid divisor after /';
                 }
                 validationMsg.textContent = errorMsg;
@@ -247,12 +249,10 @@ export class CustomValueDialogManager {
      */
     parseCustomInputValue(rawValue, valueType) {
         if (valueType === 'Scale Factor' && typeof rawValue === 'string' && rawValue.startsWith('/')) {
-            const divisor = parseFloat(rawValue.substring(1));
-            if (!isNaN(divisor) && divisor !== 0) {
-                return 1 / divisor;
-            }
+            const divisor = finiteNumber(rawValue.substring(1), NaN);
+            return Number.isFinite(divisor) && divisor !== 0 ? 1 / divisor : NaN;
         }
-        return parseFloat(rawValue);
+        return finiteNumber(rawValue, NaN);
     }
     
     /**
@@ -263,6 +263,7 @@ export class CustomValueDialogManager {
      */
     async applyCustomValue(propertyName, value, valueType) {
         const props = this.rm.node.properties;
+        if (this.rm._disposed || this.rm.hasLinkedParameter?.()) return;
         
         if(propertyName==="baseTargetMegapixels"){
             this.rm.setBaseTargetMP(value);

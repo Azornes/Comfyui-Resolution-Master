@@ -87,7 +87,7 @@ def normalize_scaling_setting(key, value):
     else:
         number = min(maximum, safe_float(value, default))
     if integer:
-        return max(1, math.floor((number or default) + 0.5))
+        return math.floor(max(1, number or default) + 0.5)
     return max(0.0, number)
 
 
@@ -442,6 +442,8 @@ def apply_backend_auto_detect_fallback(
 
 def calculate_target_resolution_from_scale(width, height, scale_value):
     width, height = positive_dimensions(width, height)
+    if isinstance(scale_value, int) and not isinstance(scale_value, bool) and scale_value > MAX_SAFE_DIMENSION:
+        raise ValueError("Target resolution exceeds 32768")
     scale = max(0.0, safe_float(scale_value, 1.0))
     # Reject an unrepresentable target before squaring a potentially huge scale.
     if scale > 32768.5 / math.sqrt(width * height / (16 / 9)):
@@ -620,7 +622,7 @@ def calculate_resolution(
         result["target_resolution"] = calculate_target_resolution_from_scale(
             width,
             height,
-            safe_float(scale_value, 1.0),
+            scale_value,
         )
     log.debug("Calculation result", result)
     return result

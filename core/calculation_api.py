@@ -5,7 +5,7 @@ except Exception:
     web = None
     PromptServer = None
 
-from .auto_detect import calculate_resolution, normalize_scaling_setting, safe_float, safe_int
+from .auto_detect import calculate_resolution, normalize_scaling_setting, safe_int
 from .log_system import create_module_logger
 
 
@@ -41,7 +41,7 @@ def _normalize_payload(payload):
         "target_megapixels": normalize_scaling_setting("target_megapixels", payload.get("target_megapixels")),
         "rescale_mode": payload.get("rescale_mode") or "resolution",
         "presets_json": payload.get("presets_json") or "{}",
-        "scale_value": safe_float(payload.get("scale_value"), 1.0),
+        "scale_value": payload.get("scale_value", 1.0),
     }
 
 
