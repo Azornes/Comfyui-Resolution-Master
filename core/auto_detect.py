@@ -321,11 +321,13 @@ def calculate_scaled_dimensions(width, height, scale, preserve_ratio, preserve_s
     ratio_y = height // divisor
     target_pixels = width * height * scale * scale
     ratio_pixels = ratio_x * ratio_y
-    ratio_scale = max(1, round(math.sqrt(target_pixels / ratio_pixels)))
+    multiplier = math.sqrt(target_pixels / ratio_pixels)
     if preserve_snap:
         # Reduced ratio components are coprime, so their common multiplier must
         # be a multiple of snap for both dimensions to be divisible by snap.
-        ratio_scale = max(snap, math.floor(math.sqrt(target_pixels / ratio_pixels) / snap + 0.5) * snap)
+        ratio_scale = max(snap, math.floor(multiplier / snap + 0.5) * snap)
+    else:
+        ratio_scale = max(1, round(multiplier))
     return {"width": ratio_x * ratio_scale, "height": ratio_y * ratio_scale}
 
 

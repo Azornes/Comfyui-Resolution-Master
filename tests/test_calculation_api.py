@@ -38,6 +38,10 @@ class FakeRequest:
 
 
 class PayloadNormalizationTests(unittest.TestCase):
+    def test_non_finite_numbers_use_api_defaults(self):
+        normalized = calculation_api._normalize_payload({'width': float('inf'), 'height': float('nan'), 'target_resolution': float('inf'), 'target_megapixels': 'NaN', 'upscale_value': '-Infinity'})
+        self.assertEqual((normalized['width'], normalized['height'], normalized['target_resolution'], normalized['target_megapixels'], normalized['upscale_value']), (512, 512, 1080, 2.0, 1.0))
+
     def test_string_booleans_and_numbers_are_normalized(self):
         normalized = calculation_api._normalize_payload(
             {

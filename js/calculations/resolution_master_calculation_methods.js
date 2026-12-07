@@ -81,9 +81,15 @@ export const calculationMethods = {
         let baseline;
         // Explicit actions can override the live dimensions or mode; compare live
         // settings on success AND failure so a stale failure cannot apply fallback.
-        const isCurrent = () => !this._disposed && !this.hasLinkedParameter?.() &&
-            this._calculationRequest === request && !request.signal.aborted &&
-            (baseline === undefined || baseline === JSON.stringify(this.buildCalculationPayload(action)));
+        const isCurrent = () => {
+            if (this._disposed || this.hasLinkedParameter?.() || this._calculationRequest !== request || request.signal.aborted) return false;
+            if (baseline === undefined) return true;
+            try {
+                return baseline === JSON.stringify(this.buildCalculationPayload(action));
+            } catch {
+                return false;
+            }
+        };
         try {
             baseline = JSON.stringify(this.buildCalculationPayload(action));
             const payload = this.buildCalculationPayload(action, overrides);
@@ -111,7 +117,7 @@ export const calculationMethods = {
 
     applyRescaleResult(result) {
         const value = normalizeRescaleValue(result?.rescale_factor);
-        if (value === null) return;
+        if (value === null) return false;
 
         const props = this.node.properties;
         props.rescaleValue = value;
@@ -121,6 +127,7 @@ export const calculationMethods = {
         if (this.rescaleModeWidget) {
             this.rescaleModeWidget.value = props.rescaleMode;
         }
+        return true;
     },
 
     getScaleFactor(mode) {
@@ -154,7 +161,7 @@ export const calculationMethods = {
         const width = Number(result.width);
         const height = Number(result.height);
         if (options.applyDimensions !== false) {
-            if(!Number.isFinite(width)||!Number.isFinite(height))return false;
+            if(result.width == null || result.height == null || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
             if(this.setDimensions(Math.round(width),Math.round(height),{updateBackend:false})===false)return false;
         }
         if (options.updatePreset !== false && result.selected_preset) {
@@ -291,9 +298,7 @@ export const calculationMethods = {
 
     updateRescaleValue() {
         const props = this.node.properties;
-        const factor = this.getScaleFactor(props.rescaleMode);
-        this.applyRescaleResult({rescale_factor: factor});
-        if (!Number.isFinite(Number(factor)) && this.rescaleModeWidget) {
+        if (!this.applyRescaleResult({rescale_factor: this.getScaleFactor(props.rescaleMode)}) && this.rescaleModeWidget) {
             this.rescaleModeWidget.value = props.rescaleMode;
         }
     }

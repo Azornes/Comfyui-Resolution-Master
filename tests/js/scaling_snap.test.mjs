@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateScaledDimensions } from "../../js/scaling/scaling_math.js";
+import { gcd } from "../../js/canvas/aspect_ratio_math.js";
+import { calculateScaleFactor, calculateScaledDimensions } from "../../js/scaling/scaling_math.js";
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 
@@ -28,4 +29,17 @@ test("snap preference reaches previews, calculation payloads and saved backend w
     assert.equal(calculationMethods.buildCalculationPayload.call(context, "auto_resize").preserve_scaling_snap, true);
     autoDetectMethods.syncBackendFallbackWidgets.call(context);
     assert.equal(context.backendFallbackWidgets.preserveScalingSnap.value, true);
+});
+
+test("preview follows backend ties-to-even without snap and half-up with snap", () => {
+    assert.deepEqual(calculateScaledDimensions(65, 67, 0.5, false), { width: 32, height: 34 });
+    assert.deepEqual(calculateScaledDimensions(12, 8, 0.625, true), { width: 6, height: 4 });
+    assert.deepEqual(calculateScaledDimensions(96, 160, 1, false, true, 64), { width: 128, height: 192 });
+    assert.deepEqual(calculateScaledDimensions(1000, 600, 0, false), { width: 1, height: 1 });
+});
+test("non-finite restored settings cannot produce non-finite scale or hang ratio reduction", {timeout: 1000}, () => {
+    assert.equal(gcd(Infinity, 64), 1);
+    assert.deepEqual(calculateScaledDimensions(Infinity, 64, 1, true), {width: 1, height: 64});
+    assert.deepEqual(calculateScaledDimensions(512, 512, Infinity, false), {width: 1, height: 1});
+    assert.equal(calculateScaleFactor(512, 512, {upscaleValue: Infinity}, "manual"), 0);
 });

@@ -219,3 +219,48 @@ test("preset application commits only after its model rules complete",{timeout:2
     assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1152,896]);
     assert.equal(c.node.properties.selectedPreset,null);
 });
+
+test("obsolete rejected transport cannot trigger dimension fallback; current rejection still can", async t => {
+    const pending = [];
+    t.mock.method(globalThis, "fetch", () => new Promise((_resolve, reject) => pending.push(reject)));
+    const c = Object.assign({}, calculationMethods, {
+        node: {properties: {selectedCategory: ""}}, widthWidget: {value: 640}, heightWidget: {value: 480}
+    });
+    const stale = c.requestBackendCalculation("auto_detect", {width: 1024, height: 768}, {silent: true});
+    c.node.properties.targetResolution = 720;
+    pending[0](new Error("offline"));
+    assert.equal(await stale, STALE_CALCULATION);
+    const current = c.requestBackendCalculation("auto_detect", {}, {silent: true});
+    pending[1](new Error("offline"));
+    assert.equal(await current, null);
+    const linked = c.requestBackendCalculation("auto_detect", {}, {silent: true});
+    c.hasLinkedParameter = () => true;
+    pending[2](new Error("offline"));
+    assert.equal(await linked, STALE_CALCULATION);
+});
+
+test("non-finite payload settings normalize before JSON serialization", () => {
+    const c = Object.assign({}, calculationMethods, {
+        node: {properties: {selectedCategory: "", snapValue: Infinity, targetResolution: Infinity, targetMegapixels: NaN, upscaleValue: Infinity}},
+        widthWidget: {value: Infinity}, heightWidget: {value: 480}
+    });
+    const p = c.buildCalculationPayload("rescale", {scale_value: Infinity});
+    assert.deepEqual([p.width, p.height, p.snap_value, p.target_resolution, p.target_megapixels, p.upscale_value, p.scale_value], [1, 480, 64, 1080, 0, 0, 1]);
+    assert.deepEqual(JSON.parse(JSON.stringify(p)), p);
+});
+
+test("local and backend rescale share widget projection without accepting a missing factor", () => {
+    const c = Object.assign({}, calculationMethods, {
+        node: {properties: {rescaleMode: "manual", upscaleValue: 1.5}},
+        rescaleModeWidget: {}, rescaleValueWidget: {}
+    });
+    c.updateRescaleValue();
+    assert.equal(c.rescaleValueWidget.value, 1.5);
+    assert.equal(c.node.properties.rescaleValue, 1.5);
+    c.applyRescaleResult({rescale_factor: null});
+    assert.equal(c.rescaleValueWidget.value, 1.5);
+    c.applyRescaleResult({rescale_factor: 200});
+    assert.equal(c.rescaleValueWidget.value, 100);
+    assert.equal(c.node.properties.rescaleValue, 100);
+    assert.equal(c.rescaleModeWidget.value, "manual");
+});

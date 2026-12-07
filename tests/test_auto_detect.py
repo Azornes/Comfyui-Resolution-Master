@@ -43,8 +43,29 @@ class ScalingSnapTests(unittest.TestCase):
                 self.assertEqual(result["height"] % 64, 0)
                 self.assertEqual(result["width"] * 9, result["height"] * 16)
 
+    def test_rounding_parity_with_frontend_preview(self):
+        for width, height, scale, ratio, snap, expected in (
+            (65, 67, 0.5, False, False, (32, 34)),
+            (12, 8, 0.625, True, False, (6, 4)),
+            (96, 160, 1, False, True, (128, 192)),
+            (1000, 600, 0, False, False, (1, 1)),
+        ):
+            with self.subTest(width=width, height=height, scale=scale):
+                result = calculate_resolution('auto_resize', width, height, rescale_mode='manual', upscale_value=scale, preserve_scaling_ratio=ratio, preserve_scaling_snap=snap)
+                self.assertEqual((result['width'], result['height']), expected)
+
     def test_disabled_snap_preserves_existing_scaling(self):
         self.assertEqual(calculate_scaled_dimensions(1000, 600, 1.23, False), {"width": 1230, "height": 738})
+
+
+class InvalidCalculationInputTests(unittest.TestCase):
+    def test_non_finite_input_uses_existing_defaults(self):
+        result = calculate_resolution('auto_resize', float('inf'), float('nan'), rescale_mode='manual', upscale_value=float('inf'))
+        self.assertEqual(result, {'width': 1, 'height': 1, 'rescale_factor': 1.0})
+
+    def test_invalid_profile_keys_do_not_break_calculation(self):
+        self.assertEqual(apply_custom_calculation(640, 480, [], {}), {'width': 640, 'height': 480})
+        self.assertEqual(apply_custom_calculation(640, 480, 'Standard', {}, {'strategy': ['bad']}), {'width': 640, 'height': 480})
 
 
 class FindClosestPresetTests(unittest.TestCase):

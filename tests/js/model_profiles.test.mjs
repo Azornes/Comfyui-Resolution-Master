@@ -61,3 +61,9 @@ test("model information is plain text, with semantic warning for unavailable pro
     assert.deepEqual(getModelInfoFeedback("unknown"),{role:"warning",message:"Calc Mode: Custom calculation not available for this category."});
     assert.equal(getModelInfoFeedback("WAN").role,"warning");
 });
+
+test("inherited object keys are not model profiles", () => {
+    for (const name of ["constructor", "__proto__", "toString"]) {
+        assert.equal(getSerializableModelProfile(name), null);
+    }
+});
