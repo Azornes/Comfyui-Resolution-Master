@@ -257,6 +257,7 @@ export const autoDetectMethods = {
     detachLivePreviewWidgetWatchers() {
         if (!this.watchedLivePreviewWidgets?.size || !this.livePreviewWidgetChangeHandler) {
             this.watchedLivePreviewWidgets = new Set();
+            this.livePreviewWidgetChangeHandler = null;
             return;
         }
 
@@ -274,6 +275,7 @@ export const autoDetectMethods = {
         }
 
         this.watchedLivePreviewWidgets = new Set();
+        this.livePreviewWidgetChangeHandler = null;
     },
 
     attachLivePreviewWidgetWatchers(sourceNode) {
@@ -296,13 +298,14 @@ export const autoDetectMethods = {
         this.detachLivePreviewWidgetWatchers();
         this.watchedLivePreviewWidgets = nextWidgets;
 
-        if (!this.livePreviewWidgetChangeHandler) {
-            this.livePreviewWidgetChangeHandler = () => {
-                this.markLivePreviewPending();
-                this.scheduleAutoDetectCheck(0);
-                globalThis.requestAnimationFrame?.(() => this.scheduleAutoDetectCheck(0));
-            };
-        }
+        const handler = () => {
+            this.markLivePreviewPending();
+            this.scheduleAutoDetectCheck(0);
+            globalThis.requestAnimationFrame?.(() => {
+                if (this.livePreviewWidgetChangeHandler === handler) this.scheduleAutoDetectCheck(0);
+            });
+        };
+        this.livePreviewWidgetChangeHandler = handler;
 
         for (const widget of nextWidgets) {
             if (
@@ -312,9 +315,14 @@ export const autoDetectMethods = {
                 const originalCallback = widget.callback;
                 const watchers = widget[AUTO_DETECT_WIDGET_WATCHERS_PROP] || new Set();
                 const patchedCallback = function(...args) {
+                    // An async callback belongs to the subscribers present when it began.
+                    const subscribers = [...(widget[AUTO_DETECT_WIDGET_WATCHERS_PROP] ?? [])];
                     const notifyWatchers = () => {
                         try {
-                            widget[AUTO_DETECT_WIDGET_WATCHERS_PROP]?.forEach(watcher => watcher());
+                            const current = widget[AUTO_DETECT_WIDGET_WATCHERS_PROP];
+                            for (const watcher of subscribers) {
+                                if (current?.has(watcher)) watcher();
+                            }
                         } catch (error) {
                             log.debug('Live preview widget watcher failed:', error);
                         }
