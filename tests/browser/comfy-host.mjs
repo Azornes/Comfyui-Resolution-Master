@@ -29,6 +29,18 @@ try {
     const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr});
     const errors=[];
     page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
+    // B01 diagnostic only: observe the real browser transport, never alter host delivery.
+    const executionFrames=[];
+    page.on("websocket",socket=>{
+        socket.on("framereceived",({payload})=>{
+            if(typeof payload!=="string")return;
+            try{
+                const {type,data}=JSON.parse(payload);
+                if(data?.prompt_id&&["execution_start","execution_cached","executed","execution_success","execution_error"].includes(type))
+                    executionFrames.push({at:Date.now(),type,data});
+            }catch{/* Non-JSON frames are not execution reports. */}
+        });
+    });
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
     assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);
@@ -608,13 +620,44 @@ try {
                 const c=window.app.graph.getNodeById(rm).resolutionMaster;
                 return c.getAutoDetectLiveStatus().code==="waiting"&&c.node.properties.autoDetectSource==="backend";
             },coreFirst,{timeout:30000});
-            assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),coreFirst),true);
-            await page.waitForFunction(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.lastRunDimensions?.input_width===112,coreFirst,{timeout:120000});
+            const verifyExecutionReport=async phase=>{
+                const diagnostic={phase,dpr,renderer:mode?"Vue":"Classic"};
+                const start=executionFrames.length;
+                try{
+                    const [response,queued]=await Promise.all([
+                        page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname.endsWith("/prompt")),
+                        page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),coreFirst)
+                    ]);
+                    diagnostic.responseAt=Date.now();
+                    diagnostic.submission=await response.json();
+                    const body=response.request().postDataJSON();
+                    diagnostic.prompt={node:body.prompt?.[String(coreFirst.rm)],sink:body.prompt?.[String(coreFirst.sink)],
+                        targets:body.partial_execution_targets??null,clientId:!!body.client_id};
+                    assert.equal(queued,true);
+                    await page.waitForFunction(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.lastRunDimensions?.input_width===112,coreFirst,{timeout:120000});
+                }finally{
+                    const id=diagnostic.submission?.prompt_id;
+                    diagnostic.frames=executionFrames.slice(start).filter(f=>!id||f.data.prompt_id===id);
+                    diagnostic.editor=await page.evaluate(({rm})=>{
+                        const n=window.app.graph.getNodeById(rm),c=n.resolutionMaster;
+                        return {lastRun:c.lastRunDimensions,hostOutput:window.app.nodeOutputs?.[String(n.id)]??null,
+                            autoDetect:c.node.properties.autoDetect,source:c.node.properties.autoDetectSource};
+                    },coreFirst);
+                    if(id){
+                        const history=await page.request.get("/history/"+encodeURIComponent(id));
+                        diagnostic.history=history.ok()?(await history.json())[id]??null:null;
+                    }
+                    await writeFile("host-artifacts/b01-"+(mode?"vue":"classic")+"-"+phase+".json",JSON.stringify(diagnostic,null,2));
+                    console.log("B01 native execution diagnostic",JSON.stringify({phase,dpr,renderer:diagnostic.renderer,submission:diagnostic.submission,
+                        prompt:diagnostic.prompt,frames:diagnostic.frames,editor:diagnostic.editor,
+                        historyOutput:diagnostic.history?.outputs?.[String(coreFirst.rm)]??null}));
+                }
+            };
+            await verifyExecutionReport("first");
             // The identical prompt is cached by the native executor, which
             // also delivers UI output. Clear only the test's read-only display.
             await page.evaluate(({rm})=>{window.app.graph.getNodeById(rm).resolutionMaster.lastRunDimensions=null;},coreFirst);
-            assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),coreFirst),true);
-            await page.waitForFunction(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.lastRunDimensions?.input_width===112,coreFirst,{timeout:120000});
+            await verifyExecutionReport("cached");
             const evidence=await page.evaluate(({rm})=>{
                 const c=window.app.graph.getNodeById(rm).resolutionMaster;
                 return {run:c.lastRunDimensions,editor:[c.widthWidget.value,c.heightWidget.value],status:c.getAutoDetectLiveStatus().code};
