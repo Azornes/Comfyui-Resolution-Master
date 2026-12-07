@@ -219,7 +219,7 @@ export const autoDetectMethods = {
         return Number.isFinite(this.autoDetectStartedAtMs);
     },
 
-    refreshLivePreviewWatcher(scheduleOnChange = true) {
+    refreshLivePreviewWatcher(scheduleOnChange = true, sourceIntent = false) {
         if (!this.node?.properties?.autoDetect) {
             this.teardownLivePreviewWatcher();
             return;
@@ -230,9 +230,10 @@ export const autoDetectMethods = {
         if (sourceChanged) {
             const previousSource = this.watchedLivePreviewSourceNode;
             this.teardownLivePreviewWatcher();
-            if (previousSource) this.markLivePreviewPending();
+            if (previousSource || sourceIntent) this.markLivePreviewPending();
             this.watchedLivePreviewSourceNode = sourceNode;
-            this.lastLivePreviewObservation = null;
+        } else if (sourceIntent) {
+            this.markLivePreviewPending();
         }
 
         if (!sourceNode) {
@@ -250,7 +251,7 @@ export const autoDetectMethods = {
         const previous = this.lastLivePreviewObservation;
         if ((dimensions?.signature ?? null) !== (previous?.signature ?? null)) {
             this.lastLivePreviewObservation = dimensions;
-            if (!sourceChanged || !dimensions) this.invalidatePreviewChange();
+            if ((!sourceChanged || !dimensions) && !sourceIntent) this.invalidatePreviewChange();
             // Generic signatures include source-widget values. Observing a
             // new value with the old image is not preview readiness yet.
             const readiness = observation => observation?.readinessSignature ?? observation?.signature ?? null;
