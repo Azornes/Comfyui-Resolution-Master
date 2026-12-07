@@ -1,6 +1,10 @@
 export function gcd(a, b) {
-    a = Math.abs(Math.floor(Number(a))) || 1;
-    b = Math.abs(Math.floor(Number(b))) || 1;
+    const positiveInteger = value => {
+        const n = Math.abs(Math.floor(Number(value)));
+        return Number.isFinite(n) && n > 0 ? n : 1;
+    };
+    a = positiveInteger(a);
+    b = positiveInteger(b);
 
     while (b !== 0) {
         const t = a % b;

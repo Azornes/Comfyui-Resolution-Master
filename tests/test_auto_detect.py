@@ -18,6 +18,7 @@ from core.auto_detect import (
     calculate_target_resolution_from_scale,
     find_closest_preset,
     load_calculation_config,
+    normalize_calculation_dimension,
 )
 
 
@@ -43,8 +44,67 @@ class ScalingSnapTests(unittest.TestCase):
                 self.assertEqual(result["height"] % 64, 0)
                 self.assertEqual(result["width"] * 9, result["height"] * 16)
 
+    def test_rounding_parity_with_frontend_preview(self):
+        for width, height, scale, ratio, snap, expected in (
+            (65, 67, 0.5, False, False, (32, 34)),
+            (12, 8, 0.625, True, False, (6, 4)),
+            (96, 160, 1, False, True, (128, 192)),
+            (1000, 600, 0, False, False, (1, 1)),
+        ):
+            with self.subTest(width=width, height=height, scale=scale):
+                result = calculate_resolution('auto_resize', width, height, rescale_mode='manual', upscale_value=scale, preserve_scaling_ratio=ratio, preserve_scaling_snap=snap)
+                self.assertEqual((result['width'], result['height']), expected)
+
     def test_disabled_snap_preserves_existing_scaling(self):
         self.assertEqual(calculate_scaled_dimensions(1000, 600, 1.23, False), {"width": 1230, "height": 738})
+
+
+class InvalidCalculationInputTests(unittest.TestCase):
+    def test_non_finite_input_uses_existing_defaults(self):
+        result = calculate_resolution('auto_resize', float('inf'), float('nan'), rescale_mode='manual', upscale_value=float('inf'))
+        self.assertEqual(result, {'width': 1, 'height': 1, 'rescale_factor': 1.0})
+
+    def test_execution_and_api_share_scaling_normalization(self):
+        for mode, upscale, resolution, mp in (("manual", float("inf"), 1080, 2), ("resolution", 1, -720, 2), ("megapixels", 1, 1080, float("nan"))):
+            with self.subTest(mode=mode):
+                result = calculate_resolution("rescale", 640, 480, rescale_mode=mode, upscale_value=upscale, target_resolution=resolution, target_megapixels=mp)
+                self.assertEqual(calculate_rescale_factor(640, 480, mode, upscale, resolution, mp), result["rescale_factor"])
+        self.assertAlmostEqual(calculate_rescale_factor(640, 480, "resolution", 1, -720, 2), math.sqrt((16 / 9) / (640 * 480)))
+
+    def test_zero_and_tiny_scale_are_positive_before_every_model_strategy(self):
+        for scale in (0, 1e-12):
+            for category in LEGACY_MODEL_PROFILES:
+                for snap in (False, True):
+                    with self.subTest(scale=scale, category=category, snap=snap):
+                        result = calculate_resolution("auto_detect", 512, 512,
+                            auto_resize_on_change=True, auto_snap_on_change=snap,
+                            use_custom_calc=True, selected_category=category,
+                            rescale_mode="manual", upscale_value=scale)
+                        self.assertGreaterEqual(result["width"], 1)
+                        self.assertGreaterEqual(result["height"], 1)
+
+    def test_numeric_defaults_bounds_and_unsafe_calculated_dimensions(self):
+        for value in (float("nan"), float("inf"), None, "bad", True, [], "0x10"):
+            self.assertEqual(calculate_rescale_factor(512, 512, "manual", value, 1080, 2), 1)
+            self.assertEqual(calculate_rescale_factor(512, 512, "megapixels", 1, 1080, value), math.sqrt(2e6/(512*512)))
+        self.assertEqual(calculate_rescale_factor(512, 512, "manual", 0, 1080, 2), 0)
+        self.assertEqual(calculate_rescale_factor(512, 512, "manual", 1e308, 1080, 2), 100)
+        self.assertEqual(calculate_rescale_factor(512, 512, "megapixels", 1, 1080, 1e308), math.sqrt(1e9/(512*512)))
+        self.assertEqual(calculate_rescale_factor(512, 512, "resolution", 1, -10**400, 2), math.sqrt((1080*(16/9)*1080)/(512*512)))
+        self.assertEqual(calculate_rescale_factor(512, 512, "manual", 10**400, 1080, 2), 1)
+        self.assertEqual(calculate_rescale_factor(512, 512, "manual", 10**300, 1080, 2), 100)
+        with self.assertRaises(ValueError):
+            calculate_scaled_dimensions(512, 512, 1e308, False)
+        with self.assertRaises(ValueError):
+            calculate_scaled_dimensions(512, 512, 10**400, False)
+        with self.assertRaises(ValueError):
+            calculate_resolution("rescale", 10**400, 512)
+        with self.assertRaises(ValueError):
+            calculate_target_resolution_from_scale(512, 512, 10**400)
+
+    def test_invalid_profile_keys_do_not_break_calculation(self):
+        self.assertEqual(apply_custom_calculation(640, 480, [], {}), {'width': 640, 'height': 480})
+        self.assertEqual(apply_custom_calculation(640, 480, 'Standard', {}, {'strategy': ['bad']}), {'width': 640, 'height': 480})
 
 
 class FindClosestPresetTests(unittest.TestCase):
@@ -375,6 +435,25 @@ class CalculateResolutionTests(unittest.TestCase):
     def test_unsupported_action_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported calculation action"):
             calculate_resolution("unknown-action", 512, 512)
+
+
+
+class CalculationDimensionParityTests(unittest.TestCase):
+    def test_dimension_normalization_and_snap_rounding_preserve_safe_integer_contract(self):
+        maximum = 2**53 - 1
+        for value, expected in ((512.9, 513), ("512.9", 513), ("5.129e2", 513), ("1024", 1024),
+                                ("1_024", 1), ("１２８", 1), (True, 1), (0, 1), (maximum, maximum)):
+            with self.subTest(value=value):
+                self.assertEqual(normalize_calculation_dimension(value), expected)
+                self.assertEqual(calculate_resolution("rescale", value, 512)["width"], expected)
+        for value in ("1e308", "9007199254740992.0", 1e308, -1e308):
+            with self.assertRaises(ValueError):
+                normalize_calculation_dimension(value)
+        for width in (maximum, maximum - 2):
+            for ratio in (False, True):
+                self.assertEqual(calculate_scaled_dimensions(width, 1, 1, ratio, True, 1),
+                                 {"width": width, "height": 1})
+        self.assertEqual(calculate_scaled_dimensions(15, 10, 0.5, True, True, 1), {"width": 9, "height": 6})
 
 
 if __name__ == "__main__":

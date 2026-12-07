@@ -3,6 +3,11 @@ import test from "node:test";
 
 import { STALE_CALCULATION } from "../../js/calculations/calculation_request.js";
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
+import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
+import { formatEditorMethods } from "../../js/interaction/format_editor_methods.js";
+import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
+import { canvasMethods } from "../../js/canvas/resolution_master_canvas_methods.js";
+import { CustomValueDialogManager } from "../../js/dialogs/custom_value_dialog_manager.js";
 import {
     CALCULATION_CONFIG_KEYS,
     CALCULATION_CONFIG_VERSION
@@ -178,7 +183,7 @@ test("backend calculation discards out-of-order results and changed live state",
         node:{properties:{selectedCategory:""}},
         widthWidget:{value:1024},heightWidget:{value:768}
     });
-    const reply=width=>({ok:true,json:async()=>({ok:true,width,height:768})});
+    const reply=width=>({ok:true,json:async()=>({ok:true,width,height:768,rescale_factor:1,target_resolution:720})});
     const first=c.requestBackendCalculation("auto_snap");
     const second=c.requestBackendCalculation("auto_resize");
     assert.equal(pending[0].options.signal.aborted,true);
@@ -218,4 +223,180 @@ test("preset application commits only after its model rules complete",{timeout:2
     assert.equal(await second,true);
     assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1152,896]);
     assert.equal(c.node.properties.selectedPreset,null);
+});
+
+test("obsolete rejected transport cannot trigger dimension fallback; current rejection still can", async t => {
+    const pending = [];
+    t.mock.method(globalThis, "fetch", () => new Promise((_resolve, reject) => pending.push(reject)));
+    const c = Object.assign({}, calculationMethods, {
+        node: {properties: {selectedCategory: ""}}, widthWidget: {value: 640}, heightWidget: {value: 480}
+    });
+    const stale = c.requestBackendCalculation("auto_detect", {width: 1024, height: 768}, {silent: true});
+    c.node.properties.targetResolution = 720;
+    pending[0](new Error("offline"));
+    assert.equal(await stale, STALE_CALCULATION);
+    const current = c.requestBackendCalculation("auto_detect", {}, {silent: true});
+    pending[1](new Error("offline"));
+    assert.equal(await current, null);
+    const linked = c.requestBackendCalculation("auto_detect", {}, {silent: true});
+    c.hasLinkedParameter = () => true;
+    pending[2](new Error("offline"));
+    assert.equal(await linked, STALE_CALCULATION);
+});
+
+test("non-finite payload settings normalize before JSON serialization", () => {
+    const c = Object.assign({}, calculationMethods, {
+        node: {properties: {selectedCategory: "", snapValue: Infinity, targetResolution: Infinity, targetMegapixels: NaN, upscaleValue: Infinity}},
+        widthWidget: {value: Infinity}, heightWidget: {value: 480}
+    });
+    const p = c.buildCalculationPayload("rescale", {scale_value: Infinity});
+    assert.deepEqual([p.width, p.height, p.snap_value, p.target_resolution, p.target_megapixels, p.upscale_value, p.scale_value], [1, 480, 64, 1080, 2, 1, 1]);
+    assert.deepEqual(JSON.parse(JSON.stringify(p)), p);
+});
+
+test("local and backend rescale share widget projection without accepting a missing factor", () => {
+    const c = Object.assign({}, calculationMethods, {
+        node: {properties: {rescaleMode: "manual", upscaleValue: 1.5}},
+        rescaleModeWidget: {}, rescaleValueWidget: {}
+    });
+    c.updateRescaleValue();
+    assert.equal(c.rescaleValueWidget.value, 1.5);
+    assert.equal(c.node.properties.rescaleValue, 1.5);
+    c.applyRescaleResult({rescale_factor: null});
+    assert.equal(c.rescaleValueWidget.value, 1.5);
+    c.applyRescaleResult({rescale_factor: 200});
+    assert.equal(c.rescaleValueWidget.value, 100);
+    assert.equal(c.node.properties.rescaleValue, 100);
+    assert.equal(c.rescaleModeWidget.value, "manual");
+});
+
+test("backend result with invalid dimensions is a failure, not a successful commit", async t => {
+    t.mock.method(globalThis, "fetch", async () => ({ok:true,json:async()=>({ok:true,width:null,height:480,rescale_factor:1})}));
+    const c = Object.assign({}, calculationMethods, {node:{properties:{selectedCategory:""}},widthWidget:{value:640},heightWidget:{value:480}});
+    assert.equal(await c.requestBackendCalculation("auto_resize", {}, {silent:true}), null);
+});
+
+test("rescale projection follows committed dimensions when backend output exceeds host bounds", () => {
+    const c = Object.assign({}, calculationMethods, {
+        node: {properties: {selectedCategory:"",rescaleMode:"megapixels",targetMegapixels:2}},
+        widthWidget:{value:512}, heightWidget:{value:512}, rescaleValueWidget:{},
+        setDimensions(w,h){this.widthWidget.value=Math.min(w,32768);this.heightWidget.value=Math.min(h,32768);return true;},
+        syncBackendFallbackWidgets(){}, requestCanvasUpdate(){}
+    });
+    const result={width:40000,height:512,rescale_factor:Math.sqrt(2e6/(40000*512))};
+    assert.equal(c.applyBackendCalculationResult(result),true);
+    assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(32768*512)));
+    assert.equal(c.applyBackendCalculationResult({width:1024,height:512,rescale_factor:Math.sqrt(2e6/(1024*512))}),true);
+    assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(1024*512)));
+});
+
+test("custom resolution response must contain a finite positive target", async t => {
+    t.mock.method(globalThis, "fetch", async () => ({ok:true,json:async()=>({ok:true,width:640,height:480,target_resolution:null})}));
+    const c = Object.assign({}, calculationMethods, {node:{properties:{selectedCategory:""}},widthWidget:{value:640},heightWidget:{value:480}});
+    assert.equal(await c.requestBackendCalculation("target_resolution_from_scale", {scale_value:2}, {silent:true}), null);
+});
+
+test("custom scaling inputs project rescale once after the new setting is committed", async () => {
+    const properties = {rescaleMode:"manual"};
+    let projections = 0;
+    const c = Object.assign({}, autoDetectMethods, calculationMethods, {
+        node: {properties}, backendFallbackWidgets:{upscaleValue:{value:1},targetMegapixels:{value:2}},
+        updateRescaleValue(){projections++;}, requestCanvasUpdate(){}
+    });
+    const dialog = new CustomValueDialogManager(c);
+    await dialog.applyCustomValue("upscaleValue", 1.25, "Scale Factor");
+    assert.equal(properties.upscaleValue, 1.25);
+    assert.equal(c.backendFallbackWidgets.upscaleValue.value,1.25);
+    assert.equal(projections, 1);
+    properties.rescaleMode = "megapixels";
+    await dialog.applyCustomValue("targetMegapixels", 3, "Megapixels");
+    assert.equal(properties.targetMegapixels, 3);
+    assert.equal(c.backendFallbackWidgets.targetMegapixels.value,3);
+    assert.equal(projections, 2);
+});
+
+test("model calculation publishes the rescale for actual committed dimensions", async () => {
+    const c = Object.assign({}, calculationMethods, {
+        node:{properties:{selectedCategory:"Standard",useCustomCalc:true,rescaleMode:"megapixels",targetMegapixels:2}},
+        widthWidget:{value:512},heightWidget:{value:512},rescaleValueWidget:{},
+        requestBackendCalculation:async()=>({width:40000,height:512,rescale_factor:Math.sqrt(2e6/(40000*512))}),
+        setDimensions(w,h,options){assert.equal(options.updateBackend,false);this.widthWidget.value=Math.min(w,32768);this.heightWidget.value=h;return true;}
+    });
+    assert.equal(await c.applyDimensionChange(1024,512),true);
+    assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(32768*512)));
+});
+
+test("response validation rejects coerced success fields and preserves zero factor", async t => {
+    const good={ok:true,width:640,height:480,rescale_factor:0};
+    let data=good;
+    t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>data}));
+    const c=Object.assign({},calculationMethods,canvasMethods,{
+        node:{properties:{selectedCategory:"",rescaleMode:"manual",upscaleValue:0}},widthWidget:{value:512},heightWidget:{value:512},
+        rescaleValueWidget:{value:1},syncBackendFallbackWidgets(){},requestCanvasUpdate(){}
+    });
+    for(const invalid of [{ok:"false"},{width:true},{height:[512]},{width:0.1},{width:Number.MAX_SAFE_INTEGER+1},{height:"480"},{rescale_factor:false},{rescale_factor:""},{rescale_factor:null},{rescale_factor:-1},{selected_preset:7}]){
+        data={...good,...invalid};
+        assert.equal(await c.requestBackendCalculation("auto_resize",{},{silent:true}),null,JSON.stringify(invalid));
+        if(!Object.hasOwn(invalid,"ok"))assert.equal(c.applyBackendCalculationResult(data),false);
+        assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[512,512]);
+    }
+    data=good;
+    const valid=await c.requestBackendCalculation("auto_resize");
+    assert.equal(c.applyBackendCalculationResult(valid),true);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value,c.rescaleValueWidget.value],[640,480,0]);
+});
+
+test("exact latent edits and equal-payload restore invalidate pending requests", {timeout:2000}, async t => {
+    const pending=[];
+    t.mock.method(globalThis,"fetch",()=>new Promise((resolve,reject)=>pending.push({resolve,reject})));
+    const c=Object.assign({},nodeLifecycleMethods,calculationMethods,formatEditorMethods,{
+        node:{properties:{selectedCategory:"",formatSizing:"exact",rescaleMode:"manual",upscaleValue:1},inputs:[]},
+        widthWidget:{value:512},heightWidget:{value:512},latentTypeWidget:{value:"latent_4x8"},requestCanvasUpdate(){}
+    });
+    const good={ok:true,json:async()=>({ok:true,width:512,height:512,rescale_factor:1})};
+    let p=c.requestBackendCalculation("auto_resize");
+    assert.equal(c.changeLatentFormat("latent_128x16"),true);
+    pending[0].resolve(good);
+    assert.equal(await p,STALE_CALCULATION);
+    p=c.requestBackendCalculation("auto_resize",{}, {silent:true});
+    c.restoreWidgetState();
+    pending[1].reject(new Error("offline"));
+    assert.equal(await p,STALE_CALCULATION);
+    p=c.requestBackendCalculation("auto_resize");
+    pending[2].resolve(good);
+    assert.equal((await p).width,512);
+});
+
+test("obsolete resolution dialog operations cannot commit or close a replacement", async () => {
+    const pending=[], writes=[];
+    const c={node:{properties:{targetResolution:1080}},validateWidgets:()=>true,
+        requestBackendCalculation:()=>new Promise(resolve=>pending.push(resolve)),
+        commitScalingSetting(key,value){writes.push(value);this.node.properties[key]=value;}};
+    const dialog=new CustomValueDialogManager(c);
+    const open=()=>{dialog.inputDialogActive=true;dialog.closeWrapper=()=>{dialog.inputDialogActive=false;dialog.closeWrapper=null;};};
+    const reply=value=>({target_resolution:value});
+    open();
+    const cancelled=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    dialog.closeCustomInputDialog();
+    open();
+    const replacement=dialog.applyCustomValue("targetResolution",3,"Resolution Scale");
+    pending[0](reply(720));await cancelled;
+    assert.equal(dialog.inputDialogActive,true);
+    assert.deepEqual(writes,[]);
+    const latest=dialog.applyCustomValue("targetResolution",4,"Resolution Scale");
+    pending[1](STALE_CALCULATION);await replacement;
+    assert.equal(dialog.inputDialogActive,true);
+    pending[2](reply(1440));await latest;
+    assert.deepEqual(writes,[1440]);
+    assert.equal(dialog.inputDialogActive,false);
+    open();
+    const failure=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    pending[3](null);await failure;
+    assert.deepEqual(writes,[1440]);
+    assert.equal(dialog.inputDialogActive,false);
+    open();
+    const stale=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    pending[4](STALE_CALCULATION);await stale;
+    assert.deepEqual(writes,[1440]);
+    assert.equal(dialog.inputDialogActive,false);
 });

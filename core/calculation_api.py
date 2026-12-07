@@ -5,7 +5,7 @@ except Exception:
     web = None
     PromptServer = None
 
-from .auto_detect import calculate_resolution, safe_float, safe_int
+from .auto_detect import calculate_resolution, normalize_calculation_dimension, normalize_scaling_setting
 from .log_system import create_module_logger
 
 
@@ -25,8 +25,8 @@ def _payload_bool(payload, key, default=False):
 def _normalize_payload(payload):
     return {
         "action": payload.get("action", "rescale"),
-        "width": safe_int(payload.get("width"), 512),
-        "height": safe_int(payload.get("height"), 512),
+        "width": normalize_calculation_dimension(payload.get("width"), 512),
+        "height": normalize_calculation_dimension(payload.get("height"), 512),
         "auto_fit_on_change": _payload_bool(payload, "auto_fit_on_change"),
         "auto_resize_on_change": _payload_bool(payload, "auto_resize_on_change"),
         "auto_snap_on_change": _payload_bool(payload, "auto_snap_on_change"),
@@ -35,13 +35,13 @@ def _normalize_payload(payload):
         "preserve_scaling_ratio": _payload_bool(payload, "preserve_scaling_ratio"),
         "preserve_scaling_snap": _payload_bool(payload, "preserve_scaling_snap"),
         "selected_category": payload.get("selected_category") or "",
-        "snap_value": safe_int(payload.get("snap_value"), 64),
-        "upscale_value": safe_float(payload.get("upscale_value"), 1.0),
-        "target_resolution": safe_int(payload.get("target_resolution"), 1080),
-        "target_megapixels": safe_float(payload.get("target_megapixels"), 2.0),
+        "snap_value": normalize_scaling_setting("snap_value", payload.get("snap_value")),
+        "upscale_value": normalize_scaling_setting("upscale_value", payload.get("upscale_value")),
+        "target_resolution": normalize_scaling_setting("target_resolution", payload.get("target_resolution")),
+        "target_megapixels": normalize_scaling_setting("target_megapixels", payload.get("target_megapixels")),
         "rescale_mode": payload.get("rescale_mode") or "resolution",
         "presets_json": payload.get("presets_json") or "{}",
-        "scale_value": safe_float(payload.get("scale_value"), 1.0),
+        "scale_value": payload.get("scale_value", 1.0),
     }
 
 
@@ -72,7 +72,7 @@ def register_calculation_routes():
             result = calculate_resolution(**normalized)
             log.debug("Calculation response", result)
             return web.json_response({"ok": True, **result})
-        except ValueError as error:
+        except (ValueError, OverflowError) as error:
             log.warning("Invalid calculation request", error)
             return web.json_response({"ok": False, "error": str(error)}, status=400)
         except Exception as error:

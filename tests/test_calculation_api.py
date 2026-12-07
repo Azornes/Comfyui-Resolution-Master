@@ -38,6 +38,10 @@ class FakeRequest:
 
 
 class PayloadNormalizationTests(unittest.TestCase):
+    def test_non_finite_numbers_use_api_defaults(self):
+        normalized = calculation_api._normalize_payload({'width': float('inf'), 'height': float('nan'), 'target_resolution': float('inf'), 'target_megapixels': 'NaN', 'upscale_value': '-Infinity'})
+        self.assertEqual((normalized['width'], normalized['height'], normalized['target_resolution'], normalized['target_megapixels'], normalized['upscale_value']), (512, 512, 1080, 2.0, 1.0))
+
     def test_string_booleans_and_numbers_are_normalized(self):
         normalized = calculation_api._normalize_payload(
             {
@@ -112,6 +116,32 @@ class CalculationRouteTests(unittest.TestCase):
                 self.assertEqual(response.status, 400)
                 self.assertFalse(response.payload["ok"])
                 self.assertIn("error", response.payload)
+
+    def test_extreme_numeric_requests_have_finite_results_or_clear_client_errors(self):
+        response = asyncio.run(self.handler(FakeRequest({"action":"auto_resize","rescale_mode":"manual","upscale_value":1e308})))
+        self.assertEqual(response.status, 200)
+        self.assertEqual((response.payload["width"],response.payload["height"],response.payload["rescale_factor"]), (51200,51200,100))
+        for payload in ({"action":"rescale","width":10**400},
+                        {"action":"rescale","width":-10**400},
+                        {"action":"target_resolution_from_scale","scale_value":1e308},
+                        {"action":"target_resolution_from_scale","scale_value":10**400}):
+            with self.subTest(action=payload["action"]):
+                response = asyncio.run(self.handler(FakeRequest(payload)))
+                self.assertEqual(response.status, 400)
+                self.assertFalse(response.payload["ok"])
+
+    def test_dimension_strings_and_numbers_share_the_normalization_contract(self):
+        for value, expected in ((512.9, 513), ("512.9", 513), ("5.129e2", 513), ("1024", 1024),
+                                ("1_024", 512), ("１２８", 512), (True, 512), (0, 1), (2**53-1, 2**53-1)):
+            with self.subTest(value=value):
+                response = asyncio.run(self.handler(FakeRequest({"action":"rescale","width":value})))
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.payload["width"], expected)
+        for value in ("1e308", "9007199254740992.0", 1e308, -1e308):
+            with self.subTest(value=value):
+                response = asyncio.run(self.handler(FakeRequest({"action":"rescale","width":value})))
+                self.assertEqual(response.status, 400)
+                self.assertFalse(response.payload["ok"])
 
     def test_route_returns_500_for_unexpected_request_failure(self):
         response = asyncio.run(self.handler(FakeRequest(error=RuntimeError("request failed"))))

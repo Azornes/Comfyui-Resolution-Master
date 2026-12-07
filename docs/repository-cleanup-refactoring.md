@@ -1,14 +1,14 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-G02 pending.
+Status: ACTIVE — RCR-M07 planned; owner authorization required.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: verify the integrated cleanup baseline at RCR-G02 before authorizing Phase B. Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19) for test cleanup and [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20) for tooling, documentation, provenance and cumulative cleanup evidence.
+Current step: await owner authorization for RCR-M07 on the integrated RCR-M06 baseline. Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19) for test cleanup and [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20) for tooling, documentation, provenance and cumulative cleanup evidence, and [PR #21](https://github.com/Justify87/Comfyui-Resolution-Master/pull/21) for resolution-domain refactoring and G01 evidence.
 
 ## RCR-G01 — Goal
 
 Make Resolution Master repository-wide as small, understandable, robust and maintainable as its actual product and ComfyUI contracts allow. Remove obsolete code, comments, assets, tests, wrappers, configuration and documentation first; only then simplify the surviving active architecture and fix demonstrated defects at their root. Prefer deletion and direct coherent replacement over additive patches. Preserve existing functionality, workflow compatibility, host integration and visual design. Neither line-count reduction nor zero warnings, zero SVG, fewer files or maximum abstraction is an independent success criterion.
 
-Phase A is cleanup, including test/tool/documentation hygiene. Phase B (M06–M08) is semantic refactoring. M09 closes the whole program. RCR-G02 is the hard cleanup-to-refactoring gate; RCR-G03 is final acceptance. No active architectural restructuring, feature redesign, speculative migration or broad renaming in Phase A. Minimal deletions/edits needed for proven dead paths and preserved tests are cleanup; any active-path redesign is deferred to Phase B with a code anchor and evidence. A blocking correctness/security issue must not be hidden or left knowingly in a merged change: isolate a minimal causal fix in a separately authorized scope, or block the milestone. If necessary rebaseline.
+The remaining Phase B milestones are M07–M08, semantic refactoring on the verified cleanup and resolution-domain baseline. M09 closes the whole program; RCR-G03 is final acceptance. A blocking correctness/security issue must not be hidden or left knowingly in a merged change: isolate a minimal causal fix in a separately authorized scope, or block the milestone. If necessary rebaseline.
 
 ## Reference and adaptation
 
@@ -18,9 +18,9 @@ Primary sources from Ladies Explorer Android:
 
 | Reference obligation | Resolution Master adaptation |
 | --- | --- |
-| M13.3 active redundancy | M06–M08, moved AFTER all cleanup; domain, host/lifecycle, presets/support owners |
+| M13.3 active redundancy | M07–M08, after verified cleanup and resolution-domain refactoring; host/lifecycle and presets/support owners |
 | M13.4 fixtures and tests | Recheck affected Node test, pytest, browser fixture and real ComfyUI host contracts in every remaining milestone |
-| M13.6 cumulative closure | RCR-G02 and M09: inventory/diagnostic reconciliation, exact-head verification, no endless re-audit |
+| M13.6 cumulative closure | M09: inventory/diagnostic reconciliation, exact-head verification, no endless re-audit |
 | AGENTS ongoing hygiene and PR protocol | Apply the rules below on every change; one active plan, Git/PR evidence, no redundant tracking systems; delete completed internal work documents |
 | Android APK/ABI/R8, Rust Cargo/Clippy/UniFFI, SQLite migration, source scraping, media/cache, device acceptance and app-specific license task L01 | Not applicable as mechanisms or product requirements. Replace with ComfyUI backend/frontend installation and workflow serialization, JSON import/storage, cache/event lifecycle, browser/platform limits, current MIT/vendor license/provenance checks. Do not copy historical findings or invent equivalents. |
 
@@ -57,26 +57,11 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 - [custom presets manager](../js/presets/custom_presets_manager.js), preset dialog/renderers and JSONEditor wrappers: current storage safeguards are binding; do not recreate or undo them under simplification.
 - Preserve upstream attribution and serialized IDs as documented in [README](../README.md). [ux-checks](../.github/workflows/ux-checks.yml) actually runs Node 22, Python 3.12, browser Linux/Windows and CPU ComfyUI Linux DPR1/2, exact backend and frontend v1.62.0 archive/checksum. This is the regression foundation; the owner-authorized ready-only, path-selective workflow preserves all existing suites and uses the exact merge candidate as test input. Publishing and release workflows have separate purposes and triggers.
 
-## Phase A — Cleanup
-
-### RCR-G02 — Hard cleanup-to-refactoring gate
-
-All Phase A milestones must be verified and integrated on main. Reconcile inventory including added/deleted paths, all findings/decisions and actual test logs at the cleaned revision. Confirm first-party production, test, configuration, tooling, asset, comment and documentation cleanup completed before restructuring. Confirm no pending cleanup task disguised as refactoring, no weakened host/storage/security contracts or tests, and current rendering/host regressions remain effective. Record exact cleaned baseline and owner authorization to enter Phase B. Failure or missing required evidence = BLOCKED. No M06 implementation before this gate.
-
 ## Phase B — Refactoring and causal remediation
 
 All refactors require a concrete current redundancy/complexity/defect, a simpler equivalent target, actual callers and observable acceptance. Preserve distinct semantics where they matter. Start with clean code, not a mandatory rewrite of every module. If a candidate proves necessary, retain with reason and close it. Prefer direct code and existing owners; no new class/service/framework just to make a chart look cleaner.
 
-### RCR-M06 — Resolution domain, calculation and state semantics (PLANNED; after G02)
-
-IST: surviving JS/Python math, calculation configuration, model profiles, request/fallback paths and dimension intent may overlap; active behavior must be compared, not assumed.
-DANN: one clear authority per mathematical rule/state transition, minimal coherent cross-runtime contract, no equivalent redundant active implementations except justified runtime needs.
-- RCR-M06-T01: trace width/height/MP/ratio/alignment/scale from controls through setDimensions, native widgets, calculation settings, Python routes/backend execution, output and serialization. Establish parity cases (rounding, limits, exact/approx, locks, snap, model/latent, scaling intent). Identify actual duplicate calculations and unnecessary delegation/state writes. Compare JS scaling/math and profile settings against Python auto_detect/calculation_api/aztoolkit, including non-finite input handling, legacy maps and all supported actions; preserve preview versus execution and stale versus failure semantics.
-- RCR-M06-T02: refactor proven equivalent calculations and transformations at their existing domain owner, remove superseded branches/wrappers; keep Python execution authority and genuinely necessary frontend preview/offline/fallback semantics. No network-only dependence, no stale result treated as failure, no new rounding or automation ordering. Cross-language parity fixtures where appropriate rather than a new shared-runtime framework.
-- RCR-M06-T03: repair evidenced domain/root-cause defects; consolidate only equivalent validation, state projections and request orchestration. Recheck invalid payloads, races, user edits during pending request, backend unavailability, model constraints and latent shapes.
-- RCR-M06-R01/G01: independent semantic comparison and regression matrix; gate documented reductions/justified retention, preserved output/rounding/intent and full applicable tests.
-
-### RCR-M07 — Controller, host integration, interaction and lifecycle (PLANNED; after M06)
+### RCR-M07 — Controller, host integration, interaction and lifecycle (PLANNED)
 
 IST: surviving controller mixins, DOM workspace, host redraw/geometry, input detection watchers, scheduling and state synchronization cross responsibilities.
 DANN: smallest coherent ownership for UI/host state, events and lifecycle, no redundant dispatch, redraw or stale work, robust create/configure/remove/restore and host-native rendering.
@@ -109,6 +94,6 @@ All nine milestones integrated and verified, G02 proven before any active refact
 - Node 22: `node --experimental-default-type=module --experimental-test-module-mocks --test tests/js/*.test.mjs`; browser module syntax/import preflight.
 - Python 3.12: `python -m pytest` with existing configuration and dependencies.
 - Real Chromium Playwright browser fixture on Linux and Windows; calibrated/default glyph and negative-control evidence as required. Real pinned CPU ComfyUI backend/frontend, classic/Vue, Linux DPR1/2, actual host zoom, dark/light/custom, compact/expanded, tabs/modes, linked fallback, serialization/history, multi-node/lifecycle, preset/JSON behaviors. Verify requested host identity and artifact metadata; no fallback substitution.
-- Inspect actual CI warnings, job steps, discovery and assertions; a green summary alone is insufficient. Verify exact ready PR head/merge candidate and completed successful merge-gate before merging, re-run on relevant changes or stale base, and verify integrated main tree. At G02 and G03 run all existing suites on the exact cumulative revision even if the scope selector would skip some; use the manual full-suite workflow when needed. Windows browser is not Windows real-host coverage; macOS/other untested environments and any unexecuted tests explicitly report. No claim of exhaustive proof of absence of dead code beyond actual scope and methods.
+- Inspect actual CI warnings, job steps, discovery and assertions; a green summary alone is insufficient. Verify exact ready PR head/merge candidate and completed successful merge-gate before merging, re-run on relevant changes or stale base, and verify integrated main tree. At G03 run all existing suites on the exact cumulative revision even if the scope selector would skip some; use the manual full-suite workflow when needed. Windows browser is not Windows real-host coverage; macOS/other untested environments and any unexecuted tests explicitly report. No claim of exhaustive proof of absence of dead code beyond actual scope and methods.
 
 The result must be measurably simpler where simplification was justified, retain equivalent functionality and stronger or equivalent test evidence, and have no needless newly introduced abstraction. No separate product redesign, feature addition, broad formatting, global host workaround, new release or unrelated cleanup program.

@@ -163,7 +163,7 @@ class ResolutionMasterTests(unittest.TestCase):
 
     def test_invalid_or_unaffordable_latent_is_rejected_before_allocation(self):
         with patch.object(self.aztoolkit.torch, "zeros") as zeros:
-            for overrides in ({"width": 0}, {"height": 7}, {"batch_size": 0}, {"width": 32769}):
+            for overrides in ({"width": 0}, {"height": 7}, {"batch_size": 0}, {"width": 32769}, {"width": 1.5}, {"width": 10**400}):
                 with self.subTest(overrides=overrides):
                     with self.assertRaisesRegex(ValueError, "must be an integer"):
                         self.node_class.execute(**self.execute_kwargs(**overrides))
@@ -191,6 +191,42 @@ class ResolutionMasterTests(unittest.TestCase):
         fallback.assert_called_once()
         self.assertEqual(result.values[:2], (640, 640))
         self.assertEqual(result.values[4]["samples"]["shape"], [2, 4, 80, 80])
+
+    def test_unacknowledged_frontend_observation_runs_backend_automation(self):
+        for marker, width, height in (("backend", 800, 600), ("backend", 512, 512), ("frontend", 1600, 1200)):
+            with self.subTest(marker=marker, width=width):
+                result = self.node_class.execute(**self.execute_kwargs(
+                    width=width, height=height, auto_detect=True, auto_detect_source=marker,
+                    auto_detect_width=800, auto_detect_height=600, input_image=FakeImage((1,600,800,3)),
+                    auto_resize_on_change=True, upscale_value=2))
+                self.assertEqual(result.values[:3], (1600,1200,2))
+
+    def test_restored_acknowledgment_preserves_saved_output_only_for_matching_tensor(self):
+        for marker, raw, expected in (
+            ("frontend", (800, 600), (1024, 768)),
+            ("backend", (800, 600), (1600, 1200)),
+            ("frontend", (640, 480), (1600, 1200)),
+            ("frontend-empty", (0, 0), (1024, 768)),
+        ):
+            with self.subTest(marker=marker, raw=raw):
+                result = self.node_class.execute(**self.execute_kwargs(
+                    width=1024, height=768, auto_detect=True, auto_detect_source=marker,
+                    auto_detect_width=raw[0], auto_detect_height=raw[1],
+                    input_image=FakeImage((1, 600, 800, 3)),
+                    auto_resize_on_change=True, upscale_value=2))
+                self.assertEqual(result.values[:3], (*expected, 2))
+                self.assertEqual(result.values[4]["samples"]["shape"],
+                                 [2, 4, expected[1] // 8, expected[0] // 8])
+
+    def test_auto_detect_fallback_matches_native_commit_bounds_for_both_latent_formats(self):
+        for latent, minimum, channels in (("latent_4x8",8,4),("latent_128x16",16,128)):
+            for scale, expected in ((0,minimum),(100,32768)):
+                with self.subTest(latent=latent,scale=scale):
+                    result = self.node_class.execute(**self.execute_kwargs(
+                        auto_detect=True,input_image=FakeImage((1,512,512,3)),
+                        auto_resize_on_change=True,upscale_value=scale,latent_type=latent,batch_size=1))
+                    self.assertEqual(result.values[:3], (expected,expected,scale))
+                    self.assertEqual(result.values[4]["samples"]["shape"],[1,channels,expected//minimum,expected//minimum])
 
     def test_execute_skips_duplicate_fallback_when_frontend_matches_tensor(self):
         with patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:

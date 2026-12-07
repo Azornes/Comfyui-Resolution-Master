@@ -1,4 +1,5 @@
 import { getModelInfoFeedback } from "../calculations/model_profiles.js";
+import { SCALING_LIMITS, normalizeScalingSetting } from "../calculations/calculation_settings.js";
 import { dimensionIntent } from "../canvas/format_model.js";
 import { isInputConnected } from "./graph_inputs.js";
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH } from "../drawing/reference_layout.js";
@@ -126,9 +127,16 @@ export const nodeLifecycleMethods = {
         if(changed&&!linked)this.resizeWorkspace(true,true);
     },
     restoreWidgetState() {
+        this.cancelBackendCalculation?.();
         const p=this.node.properties;
+        const linked = this.hasLinkedParameter?.();
         for(const [key,widget] of Object.entries(this.backendFallbackWidgets??{})){
-            if(widget && widget.value!=null) p[key]=widget.value;
+            if (!widget) continue;
+            if (!linked && Object.hasOwn(SCALING_LIMITS,key)) {
+                const value = normalizeScalingSetting(key, widget.value ?? p[key]);
+                p[key] = value;
+                if (widget.value !== value) widget.value = value;
+            } else if (widget.value != null) p[key]=widget.value;
         }
         if(this.modeWidget?.value!=null)p.mode=this.modeWidget.value;
         if(this.autoDetectWidget)p.autoDetect=Boolean(this.autoDetectWidget.value);
@@ -206,7 +214,10 @@ export const nodeLifecycleMethods = {
         return record?this.withWorkspaceChange(change):change();
     },
     handleNativePropertyChange(property) {
-        if(property==="mode") this.setWorkspaceMode(this.node.properties.mode);
+        if(Object.hasOwn(SCALING_LIMITS,property)) {
+            this.cancelBackendCalculation?.();
+            this.commitScalingSetting(property,this.node.properties[property]);
+        } else if(property==="mode") this.setWorkspaceMode(this.node.properties.mode);
         else if(property==="section_extraControls_collapsed"){
             // Native property editor already assigned the persisted value.
             // Reflow without creating a second history transaction.
@@ -264,7 +275,6 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onWidgetChanged",()=>{
-            this.cancelBackendCalculation?.();
             this.restoreWidgetState();
             if(this.workspaceSurface&&!this.hasLinkedParameter()) {
                 this.updateRescaleValue?.();

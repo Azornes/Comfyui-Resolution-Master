@@ -5,17 +5,21 @@ import {
     calculateScaledDimensions
 } from "../scaling/scaling_math.js";
 import { createCalculationConfig } from "./model_profiles.js";
-import { normalizeCalculationSettings } from "./calculation_settings.js";
+import { finiteNumber, normalizeCalculationDimension, normalizeCalculationSettings, normalizeScalingSetting } from "./calculation_settings.js";
 
 const log = createModuleLogger('resolution_master_calculation_methods');
 const RESCALE_VALUE_MIN = 0;
 const RESCALE_VALUE_MAX = 100;
 
 function normalizeRescaleValue(value) {
-    const numericValue = Number(value);
-    if (!Number.isFinite(numericValue)) return null;
-    return Math.max(RESCALE_VALUE_MIN, Math.min(RESCALE_VALUE_MAX, numericValue));
+    if (!Number.isFinite(value) || value < 0) return null;
+    return Math.max(RESCALE_VALUE_MIN, Math.min(RESCALE_VALUE_MAX, value));
 }
+
+const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
+const validCalculationResult = result => positiveInteger(result?.width) && positiveInteger(result?.height) &&
+    Number.isFinite(result.rescale_factor) && result.rescale_factor >= 0 &&
+    (result.selected_preset == null || typeof result.selected_preset === "string");
 
 export const calculationMethods = {
     getAllPresets() {
@@ -47,8 +51,8 @@ export const calculationMethods = {
 
         return {
             action,
-            width: Math.max(1, Math.round(Number(get('width', 'width', this.widthWidget?.value ?? props.valueX ?? 512)) || 1)),
-            height: Math.max(1, Math.round(Number(get('height', 'height', this.heightWidget?.value ?? props.valueY ?? 512)) || 1)),
+            width: normalizeCalculationDimension(get('width', 'width', this.widthWidget?.value ?? props.valueX ?? 512)),
+            height: normalizeCalculationDimension(get('height', 'height', this.heightWidget?.value ?? props.valueY ?? 512)),
             auto_fit_on_change: settings.autoFitOnChange,
             auto_resize_on_change: settings.autoResizeOnChange,
             auto_snap_on_change: settings.autoSnapOnChange,
@@ -63,7 +67,7 @@ export const calculationMethods = {
             target_megapixels: settings.targetMegapixels,
             rescale_mode: settings.rescaleMode,
             presets_json: settings.presetsJson,
-            scale_value: Number(get("scale_value","scaleValue",1))
+            scale_value: finiteNumber(get("scale_value","scaleValue",1), 1)
         };
     },
 
@@ -77,13 +81,26 @@ export const calculationMethods = {
         this.cancelBackendCalculation();
         const request = new AbortController();
         this._calculationRequest = request;
+        let baseline;
+        const snapshot = () => {
+            const p = this.node.properties;
+            return JSON.stringify([this.buildCalculationPayload(action), this.latentTypeWidget?.value,
+                p.formatRatio, p.formatSizing, p.baseTargetMegapixels, p.baseAlignment, p.formatLongEdge,
+                p.megapixelLock, p.aspectLock, p.aspectLockRatio, p.autoDetect]);
+        };
+        // Explicit actions can override the live dimensions or mode; compare live
+        // settings on success AND failure so a stale failure cannot apply fallback.
+        const isCurrent = () => {
+            if (this._disposed || this.hasLinkedParameter?.() || this._calculationRequest !== request || request.signal.aborted) return false;
+            if (baseline === undefined) return true;
+            try {
+                return baseline === snapshot();
+            } catch {
+                return false;
+            }
+        };
         try {
-            // Compare against the live, non-overridden settings; explicit actions
-            // may request a different mode or use detected rather than UI dimensions.
-            const baseline = JSON.stringify(this.buildCalculationPayload(action));
-            const isCurrent = () => this._calculationRequest === request &&
-                !request.signal.aborted &&
-                baseline === JSON.stringify(this.buildCalculationPayload(action));
+            baseline = snapshot();
             const payload = this.buildCalculationPayload(action, overrides);
             const response = await fetch('/resolutionmaster/calculate', {
                 method: 'POST',
@@ -94,12 +111,18 @@ export const calculationMethods = {
             });
             const data = await response.json().catch(() => null);
             if (!isCurrent()) return STALE_CALCULATION;
-            if (!response.ok || !data?.ok) {
+            if (!response.ok || data?.ok !== true) {
                 throw new Error(data?.error || `Calculation request failed with HTTP ${response.status}`);
+            }
+            if (!validCalculationResult(data)) {
+                throw new Error("Calculation response violates the result contract");
+            }
+            if (action === "target_resolution_from_scale" && (!positiveInteger(data.target_resolution) || data.target_resolution > 32768)) {
+                throw new Error("Calculation response has invalid target resolution");
             }
             return data;
         } catch (error) {
-            if (request.signal.aborted || this._calculationRequest !== request) return STALE_CALCULATION;
+            if (!isCurrent()) return STALE_CALCULATION;
             if (!options.silent) log.error(`Backend calculation failed for ${action}:`, error);
             return null;
         } finally {
@@ -109,7 +132,7 @@ export const calculationMethods = {
 
     applyRescaleResult(result) {
         const value = normalizeRescaleValue(result?.rescale_factor);
-        if (value === null) return;
+        if (value === null) return false;
 
         const props = this.node.properties;
         props.rescaleValue = value;
@@ -119,6 +142,7 @@ export const calculationMethods = {
         if (this.rescaleModeWidget) {
             this.rescaleModeWidget.value = props.rescaleMode;
         }
+        return true;
     },
 
     getScaleFactor(mode) {
@@ -127,20 +151,17 @@ export const calculationMethods = {
 
     calculateScaleFactor(mode = this.node.properties.rescaleMode) {
         const props = this.node.properties;
-        const width = Math.max(1, Number(this.widthWidget?.value ?? props.valueX) || 1);
-        const height = Math.max(1, Number(this.heightWidget?.value ?? props.valueY) || 1);
-        return calculateScaleFactorForDimensions(width, height, props, mode);
+        return calculateScaleFactorForDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, props, mode);
     },
 
     calculateScalingPreview(mode) {
-        return this.calculateLocalScaledDimensions(this.calculateScaleFactor(mode));
+        const scale = this.calculateScaleFactor(mode);
+        return scale === null ? null : this.calculateLocalScaledDimensions(scale);
     },
 
     calculateLocalScaledDimensions(scale) {
         const props = this.node.properties;
-        const width = Math.max(1, Math.round(Number(this.widthWidget?.value ?? props.valueX) || 1));
-        const height = Math.max(1, Math.round(Number(this.heightWidget?.value ?? props.valueY) || 1));
-        return calculateScaledDimensions(width, height, scale, props.preserveScalingRatio, props.preserveScalingSnap, props.snapValue);
+        return calculateScaledDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, scale, props.preserveScalingRatio, props.preserveScalingSnap, props.snapValue);
     },
 
     reconcileExactPreset(name=this.node.properties.selectedPreset) {
@@ -149,21 +170,37 @@ export const calculationMethods = {
         p.selectedPreset=preset&&!preset.isHidden&&preset.width===this.widthWidget?.value&&preset.height===this.heightWidget?.value?name:null;
     },
 
-    applyBackendCalculationResult(result, options = {}) {
-        if (!result || result === STALE_CALCULATION || this._disposed || this.hasLinkedParameter?.()) return false;
+    commitScalingSetting(key, value) {
+        if (this._disposed || this.hasLinkedParameter?.()) return false;
+        const normalized = normalizeScalingSetting(key, value);
+        if (this.node.properties[key] !== normalized) this.cancelBackendCalculation();
+        this.setBackendFallbackWidgetValue(key, normalized);
+        this.updateRescaleValue();
+        this.requestCanvasUpdate(true);
+        return true;
+    },
 
-        const width = Number(result.width);
-        const height = Number(result.height);
-        if (options.applyDimensions !== false) {
-            if(!Number.isFinite(width)||!Number.isFinite(height))return false;
-            if(this.setDimensions(Math.round(width),Math.round(height),{updateBackend:false})===false)return false;
+    commitCalculatedDimensions(result, applyRescale = true) {
+        if (!validCalculationResult(result) || this.setDimensions(result.width,result.height,{updateBackend:false})===false) return false;
+        if (applyRescale) this.projectCalculatedRescale(result);
+        return true;
+    },
+
+    projectCalculatedRescale(result) {
+        // Host/latent bounds can change the dimensions returned by the calculator.
+        if (result.width !== this.widthWidget?.value || result.height !== this.heightWidget?.value || !this.applyRescaleResult(result)) {
+            this.updateRescaleValue();
         }
+    },
+
+    applyBackendCalculationResult(result, options = {}) {
+        if (!validCalculationResult(result) || this._disposed || this.hasLinkedParameter?.()) return false;
+
+        if (options.applyDimensions !== false && !this.commitCalculatedDimensions(result, options.applyRescale !== false)) return false;
         if (options.updatePreset !== false && result.selected_preset) {
             this.reconcileExactPreset(result.selected_preset);
         }
-        if (options.applyRescale !== false) {
-            this.applyRescaleResult(result);
-        }
+        if (options.applyDimensions === false && options.applyRescale !== false && !this.applyRescaleResult(result)) this.updateRescaleValue();
         this.syncBackendFallbackWidgets();
         this.requestCanvasUpdate();
         return true;
@@ -269,11 +306,9 @@ export const calculationMethods = {
         if(props.useCustomCalc&&category) {
             result=await this.requestBackendCalculation("custom_calc",{width,height,selected_category:category});
             if(result===STALE_CALCULATION)return false;
-            if(result)({width,height}=result);
+            if(result)return this.commitCalculatedDimensions(result);
         }
-        if(this.setDimensions(width,height)===false)return false;
-        if(result)this.applyRescaleResult(result);
-        return true;
+        return this.setDimensions(width,height)!==false;
     },
 
     async applyPreset(category,presetName) {
@@ -292,14 +327,7 @@ export const calculationMethods = {
 
     updateRescaleValue() {
         const props = this.node.properties;
-        const cachedValue = normalizeRescaleValue(this.getScaleFactor(props.rescaleMode));
-        if (cachedValue !== null) {
-            props.rescaleValue = cachedValue;
-            if (this.rescaleValueWidget) {
-                this.rescaleValueWidget.value = cachedValue;
-            }
-        }
-        if (this.rescaleModeWidget) {
+        if (!this.applyRescaleResult({rescale_factor: this.getScaleFactor(props.rescaleMode)}) && this.rescaleModeWidget) {
             this.rescaleModeWidget.value = props.rescaleMode;
         }
     }

@@ -43,11 +43,13 @@ export const formatEditorMethods = {
         if(p.formatSizing==="target")return this.applyFormat(state.ratio,state.targetMP,{latent:value,longEdge:p.formatLongEdge});
         // Exact presets and externally supplied dimensions retain their native contract.
         if(Math.min(state.width,state.height)<(value==="latent_128x16"?16:8))return this.formatFailure("Exact dimensions too small for selected latent format");
+        if(this.latentTypeWidget.value!==value)this.cancelBackendCalculation?.();
         this.latentTypeWidget.value=value;this.formatNotice=null;this.requestCanvasUpdate(true);return true;
     },
     toggleMegapixelLock(){
         if(this.hasLinkedParameter?.())return;
         const p=this.node.properties,s=this.getFormatState();
+        this.cancelBackendCalculation?.();
         p.megapixelLock=!p.megapixelLock;
         p.baseTargetMegapixels=s.targetMP;
         p.formatLongEdge=Math.sqrt(s.targetMP*1e6*Math.max(s.ratio,1/s.ratio));

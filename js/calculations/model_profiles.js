@@ -82,7 +82,7 @@ export const modelProfiles = Object.freeze({
 });
 
 function getModelProfile(category) {
-    return modelProfiles[category] || null;
+    return typeof category === "string" && Object.hasOwn(modelProfiles, category) ? modelProfiles[category] : null;
 }
 
 export function getSerializableModelProfile(category) {

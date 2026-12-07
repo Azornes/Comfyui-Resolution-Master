@@ -105,6 +105,8 @@ export const autoDetectMethods = {
     },
 
     prepareAutoDetectWorkflowRestore() {
+        // A pending observation from before configure cannot certify restored state.
+        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
         this.restoredAutoDetectDimensions = null;
         this.autoDetectWorkflowRestorePending = !!this.node?.properties?.autoDetect;
         if (this.autoDetectWorkflowRestorePending) {
@@ -518,9 +520,17 @@ export const autoDetectMethods = {
                         nodeId: node.id ?? null
                     });
                 }
+                // A missing preview is not a changed source. Retain the serialized
+                // acknowledgment during restore; Python still checks the actual tensor.
+                const p = node.properties;
+                const preserveAcknowledgment = p.autoDetectSource === 'frontend' &&
+                    p.autoDetectWidth > 0 && p.autoDetectHeight > 0 &&
+                    (this.autoDetectWorkflowRestorePending || this.restoredAutoDetectDimensions || !this.detectedDimensions);
                 this.detectedDimensions = null;
-                this.setAutoDetectSource('backend');
-                this.setRawAutoDetectDimensions(null);
+                if (!preserveAcknowledgment) {
+                    this.setAutoDetectSource('backend');
+                    this.setRawAutoDetectDimensions(null);
+                }
                 return;
             }
 
@@ -534,14 +544,17 @@ export const autoDetectMethods = {
                     height: dimensions.height
                 });
                 this.detectedDimensions = dimensions;
-                this.setAutoDetectSource(dimensions.source === 'frontend' ? 'frontend' : 'backend');
+                // Observation source and execution acknowledgment are distinct.
+                // Keep a confirmed saved result even when only a matching backend
+                // cache is available; saving again must not erase that confirmation.
+                const p = node.properties;
+                const acknowledged = p.autoDetectSource === 'frontend' &&
+                    p.autoDetectWidth === dimensions.width && p.autoDetectHeight === dimensions.height;
+                this.setAutoDetectSource(acknowledged ? 'frontend' : 'backend');
                 this.setRawAutoDetectDimensions(dimensions);
                 this.requestCanvasUpdate(true);
                 return;
             }
-
-            this.setAutoDetectSource(dimensions.source === 'frontend' ? 'frontend' : 'backend');
-            this.setRawAutoDetectDimensions(dimensions);
 
             const previousSignature = this.detectedDimensions?.signature || null;
             const nextSignature = dimensions.signature || null;
@@ -549,9 +562,13 @@ export const autoDetectMethods = {
                 !this.detectedDimensions ||
                 this.detectedDimensions.width !== dimensions.width ||
                 this.detectedDimensions.height !== dimensions.height ||
+                this.detectedDimensions.source !== dimensions.source ||
                 (nextSignature && previousSignature !== nextSignature);
 
             if (hasNewDimensions) {
+                // Observation alone does not establish that automation was applied.
+                this.setAutoDetectSource('backend');
+                this.setRawAutoDetectDimensions(dimensions);
                 this.detectedDimensions = dimensions;
                 log.info('Auto-detected image dimensions changed', {
                     nodeId: node.id ?? null,
@@ -568,7 +585,9 @@ export const autoDetectMethods = {
                 });
                 if (!isCurrent() || result === STALE_CALCULATION) return;
                 if (result) {
-                    this.applyBackendCalculationResult(result);
+                    if (this.applyBackendCalculationResult(result) === true && dimensions.source === 'frontend') {
+                        this.setAutoDetectSource('frontend');
+                    }
                 } else if (props.autoDetect && this.widthWidget && this.heightWidget) {
                     this.setDimensions(this.detectedDimensions.width, this.detectedDimensions.height);
                 }

@@ -168,3 +168,17 @@ test("unavailable custom profile returns a semantic warning, not rendering marku
         role:"warning",message:"Calc Mode: Custom calculation not available for this category."
     });
 });
+
+test("restored invalid scaling widget values normalize without overwriting linked native authority",()=>{
+    const c=fixture();
+    c.node.widgets.push({name:"upscale_value",value:Infinity},{name:"target_megapixels",value:0});
+    c.bindBackendWidgets();
+    c.restoreWidgetState();
+    assert.equal(c.backendFallbackWidgets.upscaleValue.value,1);
+    assert.equal(c.node.properties.upscaleValue,1);
+    assert.equal(c.node.properties.targetMegapixels,0);
+    c.node.inputs=[{name:"upscale_value",type:"FLOAT",link:9}];
+    c.backendFallbackWidgets.upscaleValue.value=Infinity;
+    c.restoreWidgetState();
+    assert.equal(c.backendFallbackWidgets.upscaleValue.value,Infinity);
+});

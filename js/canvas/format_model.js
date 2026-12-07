@@ -1,9 +1,9 @@
 // Pure format and pixel-budget model. No host, DOM, or backend dependencies.
+import { gcd } from "./aspect_ratio_math.js";
 export const MP_MIN=0.1, MP_MAX=30, MP_STEP=0.1;
 export const TABS=Object.freeze(["resolution","scaling","automation"]);
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const finite=(v,f)=>Number.isFinite(Number(v))&&Number(v)>0?Number(v):f;
-const gcd=(a,b)=>{while(b){[a,b]=[b,a%b]}return a;};
 const pairs=["1:3","9:21","5:12","1:2","9:16","4:7","10:16","2:3","13:19","3:4","7:9","4:5"];
 const invert=s=>s.split(":").reverse().join(":");
 export const FORMAT_GROUPS=Object.freeze([

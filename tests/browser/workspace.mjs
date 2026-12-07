@@ -17,12 +17,13 @@ try {
         const { canvasMethods } = await import("/js/canvas/resolution_master_canvas_methods.js");
         const { interactionMethods } = await import("/js/interaction/resolution_master_interaction_methods.js");
         const { DEFAULT_NODE_PROPERTIES } = await import("/js/node/default_node_properties.js");
-        const { calculateScaleFactor, calculateScaledDimensions } = await import("/js/scaling/scaling_math.js");
+        const { calculationMethods } = await import("/js/calculations/resolution_master_calculation_methods.js");
+        const { autoDetectMethods } = await import("/js/auto_detect/auto_detect_methods.js");
         
         const { tooltips } = await import("/js/config/resolution_master_tooltips.js");
         globalThis.LiteGraph = { NODE_TITLE_HEIGHT: 30, NODE_SLOT_HEIGHT: 20, vueNodesMode: false };
         const root = document.querySelector("#host");
-        const ctrl = Object.assign({}, nodeLifecycleMethods, canvasMethods, interactionMethods, {
+        const ctrl = Object.assign({}, nodeLifecycleMethods, canvasMethods, calculationMethods, interactionMethods, {
             node: { size: [600, 830], min_size: [560, 200], pos: [0,0], flags: {}, inputs:[{name:"input_image",link:1}], intpos: {x:.5,y:.375},
                 properties: {...DEFAULT_NODE_PROPERTIES, valueX:1024, valueY:768, autoDetect:true, autoResizeOnChange:true} },
             widthWidget: {value:1024}, heightWidget: {value:768}, batchSizeWidget:{value:1}, latentTypeWidget:{value:"latent_4x8"},
@@ -30,9 +31,7 @@ try {
             detectedDimensions:{width:1024,height:768},
             getAutoDetectLiveStatus(){return {code:"live"};},
             syncBackendFallbackWidgets(){},
-            calculateScaleFactor(mode){return calculateScaleFactor(this.widthWidget.value,this.heightWidget.value,this.node.properties,mode);},
-            calculateScalingPreview(mode){const p=this.node.properties;return calculateScaledDimensions(this.widthWidget.value,this.heightWidget.value,this.calculateScaleFactor(mode),p.preserveScalingRatio,p.preserveScalingSnap,p.snapValue);},
-            updateRescaleValue(){this.node.properties.rescaleValue=this.calculateScaleFactor(this.node.properties.rescaleMode);},
+            setBackendFallbackWidgetValue:autoDetectMethods.setBackendFallbackWidgetValue,
             requestCanvasUpdate(){render();},
             customValueDialogManager:{showCustomValueDialog(key){globalThis.lastValueControl=key;}}
         });

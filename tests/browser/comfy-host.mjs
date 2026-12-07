@@ -390,6 +390,48 @@ try {
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
     }
+    // Real workspace input must commit native execution widgets before serialization.
+    const scalingState=await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        const input=(key,value)=>{const el=c.workspaceSurface.root.querySelector('[data-control="'+key+'"]');el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));};
+        c.setFocusMode(false);c.selectWorkspaceTab("scaling");c.handleRadioClick("upscaleRadio");
+        input("scaleSlider",2);input("megapixelsSlider",3);
+        return {scale:c.backendFallbackWidgets.upscaleValue.value,mp:c.backendFallbackWidgets.targetMegapixels.value,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+    },nodeId);
+    assert.deepEqual(scalingState,{scale:2,mp:3,factor:2,mode:"manual"});
+    // Exercise actual modal close handlers with a deliberately delayed conversion.
+    const cancelledConversions=await page.evaluate(async id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        const manager=c.customValueDialogManager, original=c.requestBackendCalculation;
+        const before=c.node.properties.targetResolution, observations=[];
+        try {
+            for(const close of ["cancel","escape","overlay"]){
+                let finish;
+                c.requestBackendCalculation=()=>new Promise(resolve=>{finish=resolve;});
+                manager.showCustomValueDialog("resolutionValueArea",{clientX:0,clientY:0});
+                const dialog=manager.customInputDialog;
+                dialog.querySelector("#customValueInput").value="2";
+                dialog.querySelector("#applyBtn").click();
+                if(!finish)throw Error("Resolution conversion did not start");
+                if(close==="cancel")dialog.querySelector("#cancelBtn").click();
+                else if(close==="escape")dialog.querySelector("#customValueInput").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+                else manager.customInputOverlay.dispatchEvent(new MouseEvent("mousedown",{bubbles:true}));
+                const closed=!manager.inputDialogActive;
+                manager.showCustomValueDialog("scaleValueArea",{clientX:0,clientY:0});
+                const replacement=manager.customInputDialog;
+                finish({target_resolution:720});
+                await Promise.resolve();
+                observations.push({closed,replacement:manager.customInputDialog===replacement&&manager.inputDialogActive,
+                    unchanged:c.node.properties.targetResolution===before&&c.backendFallbackWidgets.targetResolution.value===before});
+                manager.closeCustomInputDialog();
+            }
+            return observations;
+        }finally{
+            c.requestBackendCalculation=original;
+            manager.closeCustomInputDialog();
+        }
+    },nodeId);
+    assert.deepEqual(cancelledConversions,Array.from({length:3},()=>({closed:true,replacement:true,unchanged:true})));
     // Real workflow serialization/configuration, including independent format intent.
     await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.properties.megapixelLock=true;c.setBaseTargetMP(2);c.selectFormatRatio(13/19);c.setFocusMode(true);},nodeId);
     const saved=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
@@ -407,6 +449,11 @@ try {
     assert.deepEqual(restored.dims,[saved.width,saved.height]);
     const intent=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
     assert.deepEqual(intent,saved);
+    const restoredScaling=await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        return {scale:c.node.properties.upscaleValue,mp:c.node.properties.targetMegapixels,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+    },nodeId);
+    assert.deepEqual(restoredScaling,scalingState);
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
