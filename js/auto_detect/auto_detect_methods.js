@@ -1,5 +1,5 @@
 import { STALE_CALCULATION } from "../calculations/calculation_request.js";
-import { findInputIndex, isInputConnected, inputSource } from "../node/graph_inputs.js";
+import { findInputIndex, isInputConnected, inputLink, inputSource } from "../node/graph_inputs.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { normalizeCalculationSettings } from "../calculations/calculation_settings.js";
 import { isLivePreviewWidget } from "./source_detectors/shared.js";
@@ -219,21 +219,21 @@ export const autoDetectMethods = {
         return Number.isFinite(this.autoDetectStartedAtMs);
     },
 
-    refreshLivePreviewWatcher(scheduleOnChange = true, sourceIntent = false) {
+    refreshLivePreviewWatcher(scheduleOnChange = true) {
         if (!this.node?.properties?.autoDetect) {
             this.teardownLivePreviewWatcher();
             return;
         }
 
         const sourceNode = this.getConnectedSourceNode();
-        const sourceChanged = sourceNode !== this.watchedLivePreviewSourceNode;
+        const connection = this.getImageInputConnection();
+        const previousConnection = this.watchedLivePreviewConnection;
+        const sourceChanged = !previousConnection || previousConnection.source !== sourceNode ||
+            previousConnection.link !== connection;
         if (sourceChanged) {
-            const previousSource = this.watchedLivePreviewSourceNode;
             this.teardownLivePreviewWatcher();
-            if (previousSource || sourceIntent) this.markLivePreviewPending();
-            this.watchedLivePreviewSourceNode = sourceNode;
-        } else if (sourceIntent) {
-            this.markLivePreviewPending();
+            if (previousConnection) this.markLivePreviewPending();
+            this.watchedLivePreviewConnection = {source: sourceNode, link: connection};
         }
 
         if (!sourceNode) {
@@ -258,7 +258,7 @@ export const autoDetectMethods = {
         const readinessChanged = ready !== readiness(previous);
         if ((dimensions?.signature ?? null) !== (previous?.signature ?? null) || readinessChanged) {
             this.lastLivePreviewObservation = dimensions;
-            if ((!sourceChanged || !dimensions) && !sourceIntent) this.invalidatePreviewChange();
+            if (!sourceChanged) this.invalidatePreviewChange();
             if (ready != null && (sourceChanged || readinessChanged)) {
                 this.clearLivePreviewPending();
             }
@@ -270,7 +270,7 @@ export const autoDetectMethods = {
         this.detachLivePreviewElementWatcher();
         this.detachLivePreviewWidgetWatchers();
         detachSourceDetectorWatchers(this);
-        this.watchedLivePreviewSourceNode = null;
+        this.watchedLivePreviewConnection = null;
         this.lastLivePreviewObservation = null;
         this.clearLivePreviewPending();
     },
@@ -516,6 +516,7 @@ export const autoDetectMethods = {
             }
 
             const sourceNode = this.getConnectedSourceNode();
+            const connection = this.getImageInputConnection();
             const revision = this._detectionRevision ?? 0;
             const previewDimensions = getSourceDimensions(sourceNode);
             const suppressBackendFallback = shouldSuppressBackendFallback(sourceNode);
@@ -525,6 +526,7 @@ export const autoDetectMethods = {
                 const currentSource = this.getConnectedSourceNode();
                 if (isInputConnected(node, findInputIndex(node, "input_image")) &&
                     currentSource === sourceNode &&
+                    this.getImageInputConnection() === connection &&
                     (getSourceDimensions(currentSource)?.signature ?? null) === (previewDimensions?.signature ?? null) &&
                     shouldSuppressBackendFallback(currentSource) === suppressBackendFallback) return true;
                 this.invalidatePreviewChange();
@@ -699,6 +701,16 @@ export const autoDetectMethods = {
                 this.scheduleAutoDetectCheck(0);
             }
         }
+    },
+
+    getImageInputConnection() {
+        const index = findInputIndex(this.node, "input_image");
+        if (!isInputConnected(this.node, index)) return null;
+        const link = inputLink(this.node, index, this.app?.graph);
+        // Snapshot the effective public link, not an output/unrelated slot
+        // notification or the mutable link object itself.
+        return JSON.stringify([index, link?.id ?? this.node.inputs?.[index]?.link ?? null,
+            link?.origin_id ?? null, link?.origin_slot ?? null]);
     },
 
     getConnectedSourceNode() {
