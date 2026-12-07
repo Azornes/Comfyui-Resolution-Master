@@ -372,3 +372,100 @@ test("saved frontend acknowledgment is not transferred to different raw dimensio
     assert.equal(c.autoDetectSourceWidget.value,"backend");
     assert.equal(state.requests.length,0);
 });
+
+test("restored acknowledgment survives missing previews, matching cache and another save/reload", async () => {
+    const preview={naturalWidth:800,naturalHeight:600,src:"saved.png"};
+    const cache={width:800,height:600,source:"backend",timestamp:2,signature:"backend:7:2:800x600"};
+    for (const marker of ["frontend","backend",undefined]) {
+        for (const configure of [false,true]) {
+            const source={id:9,imgs:[],widgets:[]};
+            const state=createController(source), c=state.controller;
+            Object.assign(c.node.properties,{autoDetectSource:marker,autoDetectWidth:800,autoDetectHeight:600});
+            c.autoDetectSourceWidget.value=marker;
+            c.autoDetectWidthWidget.value=800;c.autoDetectHeightWidget.value=600;
+            c.widthWidget.value=1024;c.heightWidget.value=768;
+            if(configure)c.prepareAutoDetectWorkflowRestore();
+            const expected=marker==="frontend"?"frontend":"backend";
+            // During an actual reload, the confirmed preview may not exist yet.
+            await c.checkForImageDimensions();
+            assert.equal(c.autoDetectSourceWidget.value,expected);
+            if(marker==="frontend"){
+                assert.deepEqual([c.autoDetectWidthWidget.value,c.autoDetectHeightWidget.value],[800,600]);
+            }
+            // Backend/legacy without a configure boundary need not preserve an
+            // unavailable source; establish the ordinary restore context here.
+            if(!configure && marker!=="frontend")c.prepareAutoDetectWorkflowRestore();
+            c.getBackendDetectedDimensions=async()=>cache;
+            await c.checkForImageDimensions();
+            assert.equal(c.detectedDimensions.source,"backend");
+            assert.equal(c.autoDetectSourceWidget.value,expected);
+            assert.equal(state.requests.length,0);
+            // Serialize while no preview is available and restore the actual widget values.
+            const loaded=createController(source), next=loaded.controller;
+            Object.assign(next.node.properties,{autoDetectSource:c.autoDetectSourceWidget.value,
+                autoDetectWidth:c.autoDetectWidthWidget.value,autoDetectHeight:c.autoDetectHeightWidget.value});
+            next.widthWidget.value=c.widthWidget.value;next.heightWidget.value=c.heightWidget.value;
+            next.prepareAutoDetectWorkflowRestore();
+            next.getBackendDetectedDimensions=async()=>cache;
+            await next.checkForImageDimensions();
+            assert.equal(next.autoDetectSourceWidget.value,expected);
+            source.imgs=[preview];next.getBackendDetectedDimensions=async()=>null;
+            await next.checkForImageDimensions();
+            assert.equal(next.autoDetectSourceWidget.value,expected);
+            assert.equal(next.detectedDimensions.source,"frontend");
+            source.imgs=[];
+            await next.checkForImageDimensions();
+            assert.equal(next.autoDetectSourceWidget.value,expected);
+            source.imgs=[{...preview,src:"returned.png"}];
+            await next.checkForImageDimensions();
+            assert.equal(next.autoDetectSourceWidget.value,expected);
+            assert.deepEqual([next.widthWidget.value,next.heightWidget.value],[1024,768]);
+            assert.equal(loaded.requests.length,0);
+        }
+    }
+});
+
+test("restored acknowledgment is invalidated on changed dimensions, disconnect, empty source or new configure", async () => {
+    for(const transition of ["different","disconnect","empty","configure"]){
+        const source={id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"saved.png"}],widgets:[]};
+        const state=createController(source),c=state.controller;
+        Object.assign(c.node.properties,{autoDetectSource:"frontend",autoDetectWidth:800,autoDetectHeight:600});
+        c.prepareAutoDetectWorkflowRestore();
+        await c.checkForImageDimensions();
+        assert.equal(c.autoDetectSourceWidget.value,"frontend");
+        if(transition==="different"){
+            source.imgs=[{naturalWidth:640,naturalHeight:480,src:"different.png"}];
+            c.requestBackendCalculation=async()=>null;
+        }else if(transition==="disconnect"){
+            c.node.inputs[0].link=null;
+        }else if(transition==="empty"){
+            source.type="LocalImageGallery";source.properties={selected_image:"none"};source.imgs=[];
+        }else{
+            Object.assign(c.node.properties,{autoDetectSource:"backend",autoDetectWidth:800,autoDetectHeight:600});
+            c.prepareAutoDetectWorkflowRestore();
+        }
+        await c.checkForImageDimensions();
+        assert.equal(c.autoDetectSourceWidget.value,transition==="empty"?"frontend-empty":"backend");
+        if(transition!=="configure")assert.equal(c.restoredAutoDetectDimensions,null);
+        assert.equal(c.node.properties.autoDetectSource,c.autoDetectSourceWidget.value);
+    }
+});
+
+test("configure invalidates a pending observation from the previous workflow", async () => {
+    const state=createController({id:9,imgs:[],widgets:[]}),c=state.controller;
+    let finish;
+    c.getBackendDetectedDimensions=()=>new Promise(resolve=>{finish=resolve;});
+    const old=c.checkForImageDimensions();
+    await Promise.resolve();
+    Object.assign(c.node.properties,{autoDetectSource:"frontend",autoDetectWidth:800,autoDetectHeight:600});
+    c.prepareAutoDetectWorkflowRestore();
+    finish({width:640,height:480,source:"backend",timestamp:2,signature:"old"});
+    await old;
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    assert.equal(c.autoDetectWorkflowRestorePending,true);
+    assert.equal(state.requests.length,0);
+    c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:3,signature:"new"});
+    await c.checkForImageDimensions();
+    assert.equal(c.autoDetectSourceWidget.value,"frontend");
+    assert.equal(state.requests.length,0);
+});

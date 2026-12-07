@@ -105,6 +105,8 @@ export const autoDetectMethods = {
     },
 
     prepareAutoDetectWorkflowRestore() {
+        // A pending observation from before configure cannot certify restored state.
+        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
         this.restoredAutoDetectDimensions = null;
         this.autoDetectWorkflowRestorePending = !!this.node?.properties?.autoDetect;
         if (this.autoDetectWorkflowRestorePending) {
@@ -518,9 +520,17 @@ export const autoDetectMethods = {
                         nodeId: node.id ?? null
                     });
                 }
+                // A missing preview is not a changed source. Retain the serialized
+                // acknowledgment during restore; Python still checks the actual tensor.
+                const p = node.properties;
+                const preserveAcknowledgment = p.autoDetectSource === 'frontend' &&
+                    p.autoDetectWidth > 0 && p.autoDetectHeight > 0 &&
+                    (this.autoDetectWorkflowRestorePending || this.restoredAutoDetectDimensions || !this.detectedDimensions);
                 this.detectedDimensions = null;
-                this.setAutoDetectSource('backend');
-                this.setRawAutoDetectDimensions(null);
+                if (!preserveAcknowledgment) {
+                    this.setAutoDetectSource('backend');
+                    this.setRawAutoDetectDimensions(null);
+                }
                 return;
             }
 
@@ -534,12 +544,13 @@ export const autoDetectMethods = {
                     height: dimensions.height
                 });
                 this.detectedDimensions = dimensions;
-                // Restoring saved output is not proof that automation succeeded.
-                // Legacy/missing acknowledgment is conservatively backend-owned.
+                // Observation source and execution acknowledgment are distinct.
+                // Keep a confirmed saved result even when only a matching backend
+                // cache is available; saving again must not erase that confirmation.
                 const p = node.properties;
                 const acknowledged = p.autoDetectSource === 'frontend' &&
                     p.autoDetectWidth === dimensions.width && p.autoDetectHeight === dimensions.height;
-                this.setAutoDetectSource(acknowledged && dimensions.source === 'frontend' ? 'frontend' : 'backend');
+                this.setAutoDetectSource(acknowledged ? 'frontend' : 'backend');
                 this.setRawAutoDetectDimensions(dimensions);
                 this.requestCanvasUpdate(true);
                 return;
