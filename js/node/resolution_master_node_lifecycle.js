@@ -98,12 +98,16 @@ export const nodeLifecycleMethods = {
             slot.name!=="input_image" && slot.name!=="model" &&
             slot.type!=="IMAGE" && isInputConnected(this.node,index));
     },
+    isWorkspaceActive() {
+        return !this._disposed && Boolean(this.workspaceSurface) &&
+            this.workspaceSurface.available !== false && !this.hasLinkedParameter();
+    },
     syncNativeWidgetVisibility() {
         if (!this.workspaceSurface) return;
         // A linked schema parameter is resolved by the backend, not by this
         // preview. Fall back to native schema widgets rather than showing or
         // editing values that might not match the execution graph.
-        const linked=this.hasLinkedParameter()||this.workspaceSurface.available===false;
+        const linked=!this.isWorkspaceActive();
         const custom=this.workspaceSurface.widget;
         const changed=Boolean(custom.hidden)!==linked;
         if (changed) custom.hidden=linked;
@@ -268,7 +272,7 @@ export const nodeLifecycleMethods = {
         });
         chain(node,"onConnectionsChange",()=>{
             this.syncNativeWidgetVisibility();
-            if(node.properties.autoDetect&&!this.hasLinkedParameter()) {
+            if(node.properties.autoDetect&&this.isWorkspaceActive()) {
                 this.markLivePreviewPending?.();
                 this.scheduleAutoDetectCheck?.(0);
             }
@@ -276,7 +280,7 @@ export const nodeLifecycleMethods = {
         });
         chain(node,"onWidgetChanged",()=>{
             this.restoreWidgetState();
-            if(this.workspaceSurface&&!this.hasLinkedParameter()) {
+            if(this.isWorkspaceActive()) {
                 this.updateRescaleValue?.();
                 if(node.properties.autoDetect)this.startAutoDetect?.();
                 else this.stopAutoDetect?.();
