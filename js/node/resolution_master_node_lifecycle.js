@@ -135,8 +135,10 @@ export const nodeLifecycleMethods = {
         if(changed&&!linked)this.resizeWorkspace(true,true);
     },
     restoreWidgetState() {
-        this.cancelBackendCalculation?.();
         const p=this.node.properties;
+        const detectionToggled=this.autoDetectWidget && Boolean(this.autoDetectWidget.value)!==Boolean(p.autoDetect);
+        if(detectionToggled && !this.autoDetectWidget.value)this.stopAutoDetect?.();
+        this.cancelBackendCalculation?.({preserveDetection:Boolean(detectionToggled)});
         const linked = this.hasLinkedParameter?.();
         for(const [key,widget] of Object.entries(this.backendFallbackWidgets??{})){
             if (!widget) continue;
