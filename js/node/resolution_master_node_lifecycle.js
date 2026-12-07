@@ -180,7 +180,7 @@ export const nodeLifecycleMethods = {
     setWorkspaceMode(mode) {
         const modes=["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"];
         if(!modes.includes(mode))return;
-        if(mode!==this.node.properties.mode){
+        if(mode!==this.node.properties.mode || (this.modeWidget && mode!==this.modeWidget.value)){
             this.workspaceSurface?.cancelGesture?.();
             this.finishFormatDrag?.();
         }
