@@ -74,6 +74,10 @@ function detachWatcher(controller) {
         controller.watchedLocalImageGalleryElement.removeEventListener?.('change', controller.localImageGalleryChangeHandler);
     }
     controller.watchedLocalImageGalleryElement = null;
+    if (controller.localImageGalleryChangeTimeout != null) {
+        clearTimeout(controller.localImageGalleryChangeTimeout);
+        controller.localImageGalleryChangeTimeout = null;
+    }
 }
 
 function attachWatcher(controller, sourceNode) {
@@ -93,7 +97,12 @@ function attachWatcher(controller, sourceNode) {
 
     if (!controller.localImageGalleryChangeHandler) {
         controller.localImageGalleryChangeHandler = () => {
-            globalThis.setTimeout?.(() => {
+            if (controller.localImageGalleryChangeTimeout != null) {
+                clearTimeout(controller.localImageGalleryChangeTimeout);
+            }
+            // Wait for the gallery's selection handler, but own the pending work.
+            controller.localImageGalleryChangeTimeout = setTimeout(() => {
+                controller.localImageGalleryChangeTimeout = null;
                 controller.markLivePreviewPending();
                 controller.scheduleAutoDetectCheck(0);
             }, 0);
