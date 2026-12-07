@@ -89,25 +89,79 @@ try{
    });
    await record(mode,"LocalImageGallery",async()=>{
     const id=await add("LocalImageGallery");
+    let sink;
+    const observed=[];
     try{
-     const card=page.locator('.localimage-image-card[data-original-name="sf-PNG-1.png"]').filter({visible:true}).first();
-     // Actual rendered Gallery card click, not a synthetic event injection.
-     await card.waitFor({state:"visible",timeout:20000});
-     await clear();await card.click();
-     const selected=await page.evaluate(async id=>{
-       const n=window.app.graph.getNodeById(id);
-       const result={};
+     await page.evaluate(id=>{
+       const a=window.app,n=a.graph.getNodeById(id);
+       a.canvas.ds.scale=.85;a.canvas.ds.offset=[0,0];
+       n.setSize([650,600]);a.graph.setDirtyCanvas(true,true);
+     },id);
+     const folder=page.locator(".localimage-container-wrapper .source-folder-select").filter({visible:true}).first();
+     await folder.waitFor({state:"visible",timeout:20000});
+     await page.waitForFunction(id=>{
+       const g=window.app.graph.getNodeById(id)?._gallery;
+       return !g?.isLoading&&g?.availableSourceFolders?.some(f=>f.name==="A")&&g?.availableSourceFolders?.some(f=>f.name==="B")&&g?.availableImages?.length>0;
+     },id,{timeout:20000});
+     const roots=await page.evaluate(id=>window.app.graph.getNodeById(id)._gallery.availableSourceFolders.filter(f=>["A","B"].includes(f.name)),id);
+     sink=await add("SaveImage");
+     await page.evaluate(({id,sink})=>{
+       const g=window.app.graph,n=g.getNodeById(id),out=g.getNodeById(sink);
+       out.pos=[1000,100];n.connect(0,out,out.inputs.findIndex(i=>i.type==="IMAGE"));g.setDirtyCanvas(true,true);
+     },{id,sink});
+     const snapshot=()=>page.evaluate(async id=>{
+       const n=window.app.graph.getNodeById(id),p=await window.app.graphToPrompt();
+       const fields={};
        for(const name of ["selected_image","source_folder"]){
          const w=n.widgets.find(w=>w.name===name);
-         result[name]={value:w.value,serialized:await w.serializeValue?.()};
+         fields[name]={value:w.value,serialized:await w.serializeValue?.()};
        }
-       return result;
+       return {fields,properties:{selected_image:n.properties.selected_image,source_folder:n.properties.source_folder,actual_source:n.properties.actual_source},prompt:p.output?.[String(id)]?.inputs??null};
      },id);
-     assert.equal(selected.selected_image.serialized,"sf-PNG-1.png");
-     const selectedEvents=await events();
+     for(const root of roots.sort((a,b)=>a.name.localeCompare(b.name))){
+       await folder.selectOption(root.path);
+       await page.waitForFunction(({id,root})=>{
+         const g=window.app.graph.getNodeById(id)?._gallery;
+         return g?.currentSourceFolder===root&&!g.isLoading&&g.availableImages?.some(i=>i.original_name==="same.jpg"||i.name==="same.jpg");
+       },{id,root:root.path},{timeout:20000});
+       const card=page.locator('.localimage-image-card[data-original-name="same.jpg"]').filter({visible:true}).first();
+       await card.waitFor({state:"visible",timeout:15000});
+       assert.equal(await card.getAttribute("data-image-source"),root.path);
+       await clear();await card.click();
+       const selected=await snapshot(),selectedEvents=await events();
+       observed.push({root:root.name,selected,selectedEvents});
+       assert.equal(selected.fields.selected_image.serialized,"same.jpg");
+       assert.equal(selected.fields.source_folder.serialized,root.path);
+       assert.equal(selected.prompt?.selected_image,"same.jpg");
+       assert.equal(selected.prompt?.source_folder,root.path);
+       await clear();await card.click();
+       const deselected=await snapshot();
+       observed.push({root:root.name,deselected,events:await events()});
+       assert.equal(deselected.fields.selected_image.serialized,"");
+     }
+     // All Folders may expose a different serialized root than the visible selection.
+     await folder.selectOption("__ALL__");
+     await page.waitForFunction(id=>{
+       const g=window.app.graph.getNodeById(id)?._gallery;
+       return g?.currentSourceFolder==="__ALL__"&&!g.isLoading&&g.availableImages?.some(i=>i.original_name==="same.jpg");
+     },id,{timeout:20000});
+     const search=page.locator(".localimage-container-wrapper .search-input").filter({visible:true}).first();
+     await search.fill("same.jpg");
+     const card=page.locator('.localimage-image-card[data-original-name="same.jpg"]').filter({visible:true}).first();
+     await card.waitFor({state:"visible",timeout:15000});
+     const cardRoot=await card.getAttribute("data-image-source");
      await clear();await card.click();
-     return {selected,selectedEvents,clearEvents:await events()};
-    }finally{await remove(id);}
+     observed.push({root:"__ALL__",cardRoot,selected:await snapshot(),events:await events()});
+     return observed;
+    }catch(e){
+     const state=await page.evaluate(id=>{
+       const n=window.app.graph.getNodeById(id),g=n?._gallery;
+       return {source:g?.currentSourceFolder,loading:g?.isLoading,images:g?.availableImages?.map(i=>({name:i.name,source:i.source})).slice(0,20),cards:[...document.querySelectorAll(".localimage-image-card")].map(c=>c.dataset.originalName),wrappers:[...document.querySelectorAll(".localimage-container-wrapper")].map(e=>({width:e.clientWidth,height:e.clientHeight,text:e.innerText.slice(0,500)}))};
+     },id).catch(e=>({error:String(e)}));
+     console.log("SOURCE_FIRST_GALLERY_CONTEXT",JSON.stringify({mode,observed,state}));
+     await page.screenshot({path:"host-artifacts/source-first-gallery-"+(mode?"vue":"classic")+".png"}).catch(()=>{});
+     throw e;
+    }finally{if(sink!==undefined)await remove(sink);await remove(id);}
    });
    await record(mode,"LayerForge",async()=>{
     const id=await add("LayerForgeNode");
