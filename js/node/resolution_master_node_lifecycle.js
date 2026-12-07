@@ -126,6 +126,7 @@ export const nodeLifecycleMethods = {
         if(changed&&!linked)this.resizeWorkspace(true,true);
     },
     restoreWidgetState() {
+        this.cancelBackendCalculation?.();
         const p=this.node.properties;
         for(const [key,widget] of Object.entries(this.backendFallbackWidgets??{})){
             if(widget && widget.value!=null) p[key]=widget.value;
@@ -264,7 +265,6 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onWidgetChanged",()=>{
-            this.cancelBackendCalculation?.();
             this.restoreWidgetState();
             if(this.workspaceSurface&&!this.hasLinkedParameter()) {
                 this.updateRescaleValue?.();

@@ -1,5 +1,6 @@
 import { STALE_CALCULATION } from "../calculations/calculation_request.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
+import { SCALING_LIMITS } from "../calculations/calculation_settings.js";
 import { createModalWrapper } from "../utils/dialog_helper.js";
 
 const log = createModuleLogger('custom_value_dialog_manager');
@@ -186,8 +187,8 @@ export class CustomValueDialogManager {
                 validationMsg.textContent = errorMsg;
                 applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
                 return false;
-            } else if (!Number.isFinite(value)||(valueType==="Base Megapixels"&&value>30)) {
-                validationMsg.textContent=valueType==="Base Megapixels"?"Value must be ≤ 30 MP":"Enter a finite value";
+            } else if (!Number.isFinite(value) || value > (valueType==="Base Megapixels" ? 30 : (valueType==="Resolution Scale" ? Infinity : SCALING_LIMITS[propertyName] ?? Infinity))) {
+                validationMsg.textContent=Number.isFinite(value) ? `Value must be ≤ ${valueType==="Base Megapixels" ? 30 : SCALING_LIMITS[propertyName]}` : "Enter a finite value";
                 applyBtn.disabled=true;applyBtn.style.opacity="0.5";return false;
             } else if (integerOnly && !Number.isInteger(value)) {
                 validationMsg.textContent = 'Value must be a whole number';
@@ -262,8 +263,10 @@ export class CustomValueDialogManager {
         
         if(propertyName==="baseTargetMegapixels"){
             this.rm.setBaseTargetMP(value);
-        } else if (propertyName === 'upscaleValue') {
-            props.upscaleValue = value;
+        } else if (["upscaleValue", "targetMegapixels", "snapValue"].includes(propertyName)) {
+            this.rm.commitScalingSetting(propertyName,value);
+            this.closeCustomInputDialog();
+            return;
         } else if (propertyName === 'targetResolution') {
             if (this.rm.validateWidgets()) {
                 const result = await this.rm.requestBackendCalculation('target_resolution_from_scale', {
@@ -274,13 +277,11 @@ export class CustomValueDialogManager {
                     return;
                 }
                 if (result?.target_resolution) {
-                    props.targetResolution = Math.round(Number(result.target_resolution));
+                    this.rm.commitScalingSetting('targetResolution',result.target_resolution);
                 }
             }
-        } else if (propertyName === 'targetMegapixels') {
-            props.targetMegapixels = value;
-        } else if (propertyName === 'snapValue') {
-            props.snapValue = Math.round(value);
+            this.closeCustomInputDialog();
+            return;
         } else if (propertyName === 'width') {
             const newWidth = Math.round(value);
             const currentHeight = this.rm.heightWidget ? this.rm.heightWidget.value : props.valueY;

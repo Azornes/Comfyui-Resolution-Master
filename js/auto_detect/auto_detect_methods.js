@@ -540,9 +540,6 @@ export const autoDetectMethods = {
                 return;
             }
 
-            this.setAutoDetectSource(dimensions.source === 'frontend' ? 'frontend' : 'backend');
-            this.setRawAutoDetectDimensions(dimensions);
-
             const previousSignature = this.detectedDimensions?.signature || null;
             const nextSignature = dimensions.signature || null;
             const hasNewDimensions =
@@ -552,6 +549,9 @@ export const autoDetectMethods = {
                 (nextSignature && previousSignature !== nextSignature);
 
             if (hasNewDimensions) {
+                // Observation alone does not establish that automation was applied.
+                this.setAutoDetectSource('backend');
+                this.setRawAutoDetectDimensions(dimensions);
                 this.detectedDimensions = dimensions;
                 log.info('Auto-detected image dimensions changed', {
                     nodeId: node.id ?? null,
@@ -568,7 +568,9 @@ export const autoDetectMethods = {
                 });
                 if (!isCurrent() || result === STALE_CALCULATION) return;
                 if (result) {
-                    this.applyBackendCalculationResult(result);
+                    if (this.applyBackendCalculationResult(result) === true && dimensions.source === 'frontend') {
+                        this.setAutoDetectSource('frontend');
+                    }
                 } else if (props.autoDetect && this.widthWidget && this.heightWidget) {
                     this.setDimensions(this.detectedDimensions.width, this.detectedDimensions.height);
                 }

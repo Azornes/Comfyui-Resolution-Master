@@ -1,5 +1,5 @@
 import { gcd } from "../canvas/aspect_ratio_math.js";
-import { finiteNumber, normalizeCalculationSettings } from "../calculations/calculation_settings.js";
+import { finiteNumber, normalizeCalculationSettings, normalizeScalingSetting } from "../calculations/calculation_settings.js";
 
 // Python execution uses ties-to-even when scaling without snap; snap retains half-up.
 function roundUnsnapped(value) {
@@ -28,8 +28,10 @@ export function calculateScaleFactor(width, height, props, mode = props.rescaleM
 export function calculateScaledDimensions(width, height, scale, preserveRatio, preserveSnap = false, snapValue = 64) {
     const safeWidth = Math.max(1, Math.round(finiteNumber(width, 1) || 1));
     const safeHeight = Math.max(1, Math.round(finiteNumber(height, 1) || 1));
-    const snap = Math.max(1, Math.round(finiteNumber(snapValue, 64) || 64));
-    scale = Math.max(0, finiteNumber(scale, 0));
+    const snap = normalizeScalingSetting("snapValue", snapValue);
+    scale = Math.max(0, finiteNumber(scale, 1));
+    if (!Number.isSafeInteger(safeWidth) || !Number.isSafeInteger(safeHeight) ||
+        !Number.isSafeInteger(Math.ceil(safeWidth * scale)) || !Number.isSafeInteger(Math.ceil(safeHeight * scale))) return null;
 
     if (!preserveRatio) {
         if (preserveSnap) {
@@ -53,8 +55,6 @@ export function calculateScaledDimensions(width, height, scale, preserveRatio, p
     const multiplier = Math.sqrt(targetPixels / ratioPixels) / multiplierStep;
     const ratioScale = Math.max(multiplierStep, (preserveSnap ? Math.round(multiplier) : roundUnsnapped(multiplier)) * multiplierStep);
 
-    return {
-        width: ratioX * ratioScale,
-        height: ratioY * ratioScale
-    };
+    const widthResult = ratioX * ratioScale, heightResult = ratioY * ratioScale;
+    return Number.isSafeInteger(widthResult) && Number.isSafeInteger(heightResult) ? {width:widthResult,height:heightResult} : null;
 }

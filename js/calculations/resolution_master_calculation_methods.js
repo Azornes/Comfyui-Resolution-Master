@@ -5,18 +5,19 @@ import {
     calculateScaledDimensions
 } from "../scaling/scaling_math.js";
 import { createCalculationConfig } from "./model_profiles.js";
-import { finiteNumber, normalizeCalculationSettings } from "./calculation_settings.js";
+import { finiteNumber, normalizeCalculationSettings, normalizeScalingSetting } from "./calculation_settings.js";
 
 const log = createModuleLogger('resolution_master_calculation_methods');
 const RESCALE_VALUE_MIN = 0;
 const RESCALE_VALUE_MAX = 100;
 
 function normalizeRescaleValue(value) {
-    if (value == null) return null;
-    const numericValue = Number(value);
-    if (!Number.isFinite(numericValue)) return null;
-    return Math.max(RESCALE_VALUE_MIN, Math.min(RESCALE_VALUE_MAX, numericValue));
+    if (!Number.isFinite(value) || value < 0) return null;
+    return Math.max(RESCALE_VALUE_MIN, Math.min(RESCALE_VALUE_MAX, value));
 }
+
+const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
+const validDimensions = result => positiveInteger(result?.width) && positiveInteger(result?.height);
 
 export const calculationMethods = {
     getAllPresets() {
@@ -79,19 +80,25 @@ export const calculationMethods = {
         const request = new AbortController();
         this._calculationRequest = request;
         let baseline;
+        const snapshot = () => {
+            const p = this.node.properties;
+            return JSON.stringify([this.buildCalculationPayload(action), this.latentTypeWidget?.value,
+                p.formatRatio, p.formatSizing, p.baseTargetMegapixels, p.baseAlignment, p.formatLongEdge,
+                p.megapixelLock, p.aspectLock, p.aspectLockRatio, p.autoDetect]);
+        };
         // Explicit actions can override the live dimensions or mode; compare live
         // settings on success AND failure so a stale failure cannot apply fallback.
         const isCurrent = () => {
             if (this._disposed || this.hasLinkedParameter?.() || this._calculationRequest !== request || request.signal.aborted) return false;
             if (baseline === undefined) return true;
             try {
-                return baseline === JSON.stringify(this.buildCalculationPayload(action));
+                return baseline === snapshot();
             } catch {
                 return false;
             }
         };
         try {
-            baseline = JSON.stringify(this.buildCalculationPayload(action));
+            baseline = snapshot();
             const payload = this.buildCalculationPayload(action, overrides);
             const response = await fetch('/resolutionmaster/calculate', {
                 method: 'POST',
@@ -102,13 +109,14 @@ export const calculationMethods = {
             });
             const data = await response.json().catch(() => null);
             if (!isCurrent()) return STALE_CALCULATION;
-            if (!response.ok || !data?.ok) {
+            if (!response.ok || data?.ok !== true) {
                 throw new Error(data?.error || `Calculation request failed with HTTP ${response.status}`);
             }
-            if (data.width == null || data.height == null || !Number.isFinite(Number(data.width)) || !Number.isFinite(Number(data.height)) || Number(data.width) <= 0 || Number(data.height) <= 0) {
-                throw new Error("Calculation response has invalid dimensions");
+            if (!validDimensions(data) || !Number.isFinite(data.rescale_factor) || data.rescale_factor < 0 ||
+                (data.selected_preset != null && typeof data.selected_preset !== "string")) {
+                throw new Error("Calculation response violates the result contract");
             }
-            if (action === "target_resolution_from_scale" && (!Number.isFinite(Number(data.target_resolution)) || Number(data.target_resolution) <= 0)) {
+            if (action === "target_resolution_from_scale" && (!positiveInteger(data.target_resolution) || data.target_resolution > 32768)) {
                 throw new Error("Calculation response has invalid target resolution");
             }
             return data;
@@ -160,25 +168,37 @@ export const calculationMethods = {
         p.selectedPreset=preset&&!preset.isHidden&&preset.width===this.widthWidget?.value&&preset.height===this.heightWidget?.value?name:null;
     },
 
+    commitScalingSetting(key, value) {
+        if (this._disposed || this.hasLinkedParameter?.()) return false;
+        const normalized = normalizeScalingSetting(key, value);
+        if (this.node.properties[key] !== normalized) this.cancelBackendCalculation();
+        this.setBackendFallbackWidgetValue(key, normalized);
+        this.updateRescaleValue();
+        this.requestCanvasUpdate(true);
+        return true;
+    },
+
+    commitCalculatedDimensions(result, applyRescale = true) {
+        if (!validDimensions(result) || this.setDimensions(result.width,result.height,{updateBackend:false})===false) return false;
+        if (applyRescale) this.projectCalculatedRescale(result);
+        return true;
+    },
+
+    projectCalculatedRescale(result) {
+        // Host/latent bounds can change the dimensions returned by the calculator.
+        if (result.width !== this.widthWidget?.value || result.height !== this.heightWidget?.value || !this.applyRescaleResult(result)) {
+            this.updateRescaleValue();
+        }
+    },
+
     applyBackendCalculationResult(result, options = {}) {
         if (!result || result === STALE_CALCULATION || this._disposed || this.hasLinkedParameter?.()) return false;
 
-        const width = Number(result.width);
-        const height = Number(result.height);
-        if (options.applyDimensions !== false) {
-            if(result.width == null || result.height == null || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
-            if(this.setDimensions(width,height,{updateBackend:false})===false)return false;
-        }
+        if (options.applyDimensions !== false && !this.commitCalculatedDimensions(result, options.applyRescale !== false)) return false;
         if (options.updatePreset !== false && result.selected_preset) {
             this.reconcileExactPreset(result.selected_preset);
         }
-        if (options.applyRescale !== false) {
-            // The backend calculation is independent of host/latent bounds.
-            // If committing changed its dimensions, project the committed state.
-            if ((options.applyDimensions !== false && (width !== this.widthWidget?.value || height !== this.heightWidget?.value)) || !this.applyRescaleResult(result)) {
-                this.updateRescaleValue();
-            }
-        }
+        if (options.applyDimensions === false && options.applyRescale !== false && !this.applyRescaleResult(result)) this.updateRescaleValue();
         this.syncBackendFallbackWidgets();
         this.requestCanvasUpdate();
         return true;
@@ -284,13 +304,9 @@ export const calculationMethods = {
         if(props.useCustomCalc&&category) {
             result=await this.requestBackendCalculation("custom_calc",{width,height,selected_category:category});
             if(result===STALE_CALCULATION)return false;
-            if(result)({width,height}=result);
+            if(result)return this.commitCalculatedDimensions(result);
         }
-        if(this.setDimensions(width,height,{updateBackend:!result})===false)return false;
-        if(result && (Number(width) !== this.widthWidget?.value || Number(height) !== this.heightWidget?.value || !this.applyRescaleResult(result))) {
-            this.updateRescaleValue();
-        }
-        return true;
+        return this.setDimensions(width,height)!==false;
     },
 
     async applyPreset(category,presetName) {

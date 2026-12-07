@@ -34,7 +34,7 @@ export const interactionMethods = {
         const actions = {
             swapBtn: () => this.swapFormat(),
             megapixelLockBtn: () => this.toggleMegapixelLock(),
-            aspectLockBtn: () => {const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
+            aspectLockBtn: () => {this.cancelBackendCalculation?.();const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
             liveHeaderBtn: () => this.handleDetectedClick(),
             snapBtn: () => this.handleSnap(),
             scaleBtn: () => this.handleScaleMode('manual'),
@@ -156,6 +156,7 @@ export const interactionMethods = {
             this.syncBackendFallbackWidgets();
             this.requestCanvasUpdate(true);
         } else if (toggleName === 'smartFitToggle' && props.selectedCategory) {
+            this.cancelBackendCalculation?.();
             props.smartFit = !props.smartFit;
             this.syncBackendFallbackWidgets();
             this.requestCanvasUpdate(true);
@@ -174,6 +175,7 @@ export const interactionMethods = {
     handleCheckboxClick(checkboxName) {
         const props = this.node.properties;
         if (isManualControlDisabled(checkboxName, props)) return;
+        this.cancelBackendCalculation?.();
         if (checkboxName === 'autoFitCheckbox' && props.selectedCategory) {
             props.autoFitOnChange = !props.autoFitOnChange;
         } else if (checkboxName === 'autoResizeCheckbox') {
@@ -199,6 +201,7 @@ export const interactionMethods = {
             resolutionRadio: 'resolution',
             megapixelsRadio: 'megapixels'
         };
+        if (props.rescaleMode !== radioMap[radioName]) this.cancelBackendCalculation?.();
         props.rescaleMode = radioMap[radioName];
         this.updateRescaleValue();
         this.requestCanvasUpdate(true);
@@ -218,7 +221,7 @@ export const interactionMethods = {
         this.searchableDropdown.show(items,{event:e,title:"Snap step (px)",callback:value=>{
             if(value==="Custom…")this.customValueDialogManager.showCustomValueDialog("snapValueArea",e);
             else if(value==="Apply snap now")this.handleSnap();
-            else {p.snapValue=Number(value);this.syncBackendFallbackWidgets();this.updateRescaleValue();this.requestCanvasUpdate(true);}
+            else this.commitScalingSetting("snapValue",value);
         }});
     },
 
@@ -247,8 +250,8 @@ export const interactionMethods = {
 
         const sliderConfig = {
             snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
-            scaleSlider: { prop: 'upscaleValue', min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step, updateOn: 'manual' },
-            megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step, updateOn: 'megapixels' },
+            scaleSlider: { prop: 'upscaleValue', min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step },
+            megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step },
             widthSlider: { prop: 'valueX', min: props.manual_slider_min_w, max: props.manual_slider_max_w, step: props.manual_slider_step_w },
             heightSlider: { prop: 'valueY', min: props.manual_slider_min_h, max: props.manual_slider_max_h, step: props.manual_slider_step_h }
         };
@@ -261,17 +264,11 @@ export const interactionMethods = {
                 this.setReferenceDimension(sliderName==="widthSlider"?"width":"height",newValue);
                 return;
             }
-            props[config.prop] = newValue;
-
             if (sliderName === 'megapixelsSlider' || sliderName === 'scaleSlider') {
-                props[config.prop] = roundSliderValue(props[config.prop], config.step);
+                newValue = roundSliderValue(newValue, config.step);
             }
-
-            if (config.updateOn) {
-                this.updateRescaleValue();
-            }
-
-            if(sliderName.includes('Slider'))this.handlePropertyChange();
+            this.commitScalingSetting(config.prop, newValue);
+            return;
         }
 
         this.requestCanvasUpdate(true);
@@ -348,6 +345,7 @@ export const interactionMethods = {
             title = 'Select Category';
             propertyKey = 'dropdown_category_expanded';
             callback = (value) => {
+                if (props.selectedCategory !== value) this.cancelBackendCalculation?.();
                 props.selectedCategory = value;
                 props.selectedPreset = null;
                 this.syncBackendFallbackWidgets();
@@ -366,9 +364,7 @@ export const interactionMethods = {
                 if (!resolutionValue.endsWith('p')) {
                     resolutionValue = resolutionValue + 'p';
                 }
-                props.targetResolution = parseInt(resolutionValue);
-                this.updateRescaleValue();
-                this.requestCanvasUpdate(true);
+                this.commitScalingSetting('targetResolution', parseInt(resolutionValue));
             };
         }
 
