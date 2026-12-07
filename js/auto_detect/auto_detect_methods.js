@@ -103,8 +103,13 @@ export const autoDetectMethods = {
     invalidatePreviewChange() {
         // A later poll confirms an already announced change; it is not
         // a new cache freshness boundary, even after the preview wait expires.
-        if (Number.isFinite(this.awaitingLivePreviewUntilMs)) this.invalidateDetection();
-        else this.markLivePreviewPending();
+        if (Number.isFinite(this.awaitingLivePreviewUntilMs)) {
+            this.invalidateDetection();
+            // The same announced source transition can refine its preview
+            // after a cache observation. Re-evaluate that cache against the
+            // original intent cutoff, not the previous read's watermark.
+            this.lastBackendDimensionsTimestamp = null;
+        } else this.markLivePreviewPending();
     },
 
     clearLivePreviewPending() {
@@ -227,7 +232,7 @@ export const autoDetectMethods = {
             this.teardownLivePreviewWatcher();
             if (previousSource) this.markLivePreviewPending();
             this.watchedLivePreviewSourceNode = sourceNode;
-            this.lastLivePreviewSignature = null;
+            this.lastLivePreviewObservation = null;
         }
 
         if (!sourceNode) {
@@ -242,18 +247,17 @@ export const autoDetectMethods = {
         attachSourceDetectorWatchers(this, sourceNode);
 
         const dimensions = this.getConnectedPreviewDimensions();
-        const nextSignature = dimensions?.signature || null;
-        if (nextSignature !== this.lastLivePreviewSignature) {
-            this.lastLivePreviewSignature = nextSignature;
-            if (nextSignature) {
-                if (!sourceChanged) this.invalidatePreviewChange();
+        const previous = this.lastLivePreviewObservation;
+        if ((dimensions?.signature ?? null) !== (previous?.signature ?? null)) {
+            this.lastLivePreviewObservation = dimensions;
+            if (!sourceChanged || !dimensions) this.invalidatePreviewChange();
+            // Generic signatures include source-widget values. Observing a
+            // new value with the old image is not preview readiness yet.
+            const readiness = observation => observation?.readinessSignature ?? observation?.signature ?? null;
+            if (dimensions && (sourceChanged || readiness(dimensions) !== readiness(previous))) {
                 this.clearLivePreviewPending();
-            } else {
-                this.invalidatePreviewChange();
             }
-            if (scheduleOnChange) {
-                this.scheduleAutoDetectCheck(0);
-            }
+            if (scheduleOnChange) this.scheduleAutoDetectCheck(0);
         }
     },
 
@@ -262,7 +266,7 @@ export const autoDetectMethods = {
         this.detachLivePreviewWidgetWatchers();
         detachSourceDetectorWatchers(this);
         this.watchedLivePreviewSourceNode = null;
-        this.lastLivePreviewSignature = null;
+        this.lastLivePreviewObservation = null;
         this.clearLivePreviewPending();
     },
 
@@ -341,8 +345,10 @@ export const autoDetectMethods = {
         this.detachLivePreviewWidgetWatchers();
         this.watchedLivePreviewWidgets = nextWidgets;
 
-        const handler = () => {
-            this.markLivePreviewPending();
+        const handler = (intent) => {
+            // Callback invocation announces a change. Settlement merely asks
+            // the existing observer to inspect the actual current source.
+            if (intent) this.markLivePreviewPending();
             this.scheduleAutoDetectCheck(0);
             globalThis.requestAnimationFrame?.(() => {
                 if (this.livePreviewWidgetChangeHandler === handler) this.scheduleAutoDetectCheck(0);
@@ -360,31 +366,24 @@ export const autoDetectMethods = {
                 const patchedCallback = function(...args) {
                     // An async callback belongs to the subscribers present when it began.
                     const subscribers = [...watchers];
-                    const notifyWatchers = () => {
+                    const notifyWatchers = intent => {
                         try {
                             // An older wrapper may still be called by another
                             // extension. Only the currently registered wrapper notifies.
                             if (widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP] !== patchedCallback) return;
                             for (const watcher of subscribers) {
-                                if (watchers.has(watcher)) watcher();
+                                if (watchers.has(watcher)) watcher(intent);
                             }
                         } catch (error) {
                             log.debug('Live preview widget watcher failed:', error);
                         }
                     };
 
-                    let result;
-                    try {
-                        result = originalCallback?.apply(this, args);
-                    } catch (error) {
-                        notifyWatchers();
-                        throw error;
-                    }
-
+                    notifyWatchers(true);
+                    const result = originalCallback?.apply(this, args);
                     if (typeof result?.then === "function") {
-                        result.then(notifyWatchers, notifyWatchers);
-                    } else {
-                        notifyWatchers();
+                        const settled = () => notifyWatchers(false);
+                        result.then(settled, settled);
                     }
                     return result;
                 };
