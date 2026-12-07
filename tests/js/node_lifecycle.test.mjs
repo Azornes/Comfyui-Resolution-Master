@@ -234,3 +234,32 @@ test("restore, native fallback and removal terminate gestures before stale input
     assert.equal(c.workspaceSurface.widget.hidden,false);
     assert.equal(calls.filter(x=>x==="resume").length,1);
 });
+
+test("configure and native widget transitions share detection eligibility and mode teardown",()=>{
+    const c=fixture(),calls=[];
+    c.startAutoDetect=()=>calls.push("start");
+    c.stopAutoDetect=()=>calls.push("stop");
+    c.setupNode();
+    c.node.graph={};
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){calls.push("gesture");}};
+    c.autoDetectWidget.value=true;
+    c.node.onWidgetChanged();
+    assert.ok(calls.includes("start"));
+    calls.length=0;
+    c.autoDetectWidget.value=false;
+    c.node.onConfigure({});
+    assert.deepEqual(calls,["gesture","stop"]);
+    calls.length=0;
+    c.modeWidget.value="Manual Sliders";
+    c.node.onWidgetChanged();
+    assert.deepEqual(calls,["gesture","stop"]);
+    calls.length=0;
+    c.setWorkspaceMode("Manual");
+    assert.deepEqual(calls,["gesture"]);
+    calls.length=0;
+    c.workspaceSurface.available=false;
+    const size=[...c.node.size];
+    c.resizeWorkspace(true);
+    assert.deepEqual(c.node.size,size);
+    assert.deepEqual(calls,[]);
+});
