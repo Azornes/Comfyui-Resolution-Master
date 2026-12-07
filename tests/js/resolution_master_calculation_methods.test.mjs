@@ -418,7 +418,7 @@ test("real calculation request ownership releases an invalidated detection witho
     }));
     const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
     const c=Object.assign({},calculationMethods,autoDetectMethods,{
-        node:{id:7,properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],getInputNode:()=>source},
+        node:{id:7,graph:{},properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],getInputNode:()=>source},
         widthWidget:{value:512},heightWidget:{value:512},
         getBackendDetectedDimensions:async()=>null,refreshLivePreviewWatcher(){},scheduleAutoDetectCheck(){},
         applyBackendCalculationResult(result){commits.push(result.width);this.widthWidget.value=result.width;this.heightWidget.value=result.height;return true;},
