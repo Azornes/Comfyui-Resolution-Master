@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gcd } from "../../js/canvas/aspect_ratio_math.js";
+import { execFileSync } from "node:child_process";
 import { calculateScaleFactor, calculateScaledDimensions } from "../../js/scaling/scaling_math.js";
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
@@ -37,9 +37,17 @@ test("preview follows backend ties-to-even without snap and half-up with snap", 
     assert.deepEqual(calculateScaledDimensions(96, 160, 1, false, true, 64), { width: 128, height: 192 });
     assert.deepEqual(calculateScaledDimensions(1000, 600, 0, false), { width: 1, height: 1 });
 });
-test("non-finite restored settings cannot produce non-finite scale or hang ratio reduction", {timeout: 1000}, () => {
-    assert.equal(gcd(Infinity, 64), 1);
-    assert.deepEqual(calculateScaledDimensions(Infinity, 64, 1, true), {width: 1, height: 64});
+test("non-finite restored settings cannot produce non-finite scale or hang ratio reduction", () => {
+    // A broken Euclidean loop is synchronous; a test-runner timeout alone cannot stop it.
+    const ratioModule = new URL("../../js/canvas/aspect_ratio_math.js", import.meta.url).href;
+    const scalingModule = new URL("../../js/scaling/scaling_math.js", import.meta.url).href;
+    execFileSync(process.execPath, ["--experimental-default-type=module", "--input-type=module", "-e", `
+        import assert from "node:assert/strict";
+        import { gcd } from ${JSON.stringify(ratioModule)};
+        import { calculateScaledDimensions } from ${JSON.stringify(scalingModule)};
+        assert.equal(gcd(Infinity, 64), 1);
+        assert.deepEqual(calculateScaledDimensions(Infinity, 64, 1, true), {width: 1, height: 64});
+    `], {timeout: 5000});
     assert.deepEqual(calculateScaledDimensions(512, 512, Infinity, false), {width: 1, height: 1});
     assert.equal(calculateScaleFactor(512, 512, {upscaleValue: Infinity}, "manual"), 0);
 });

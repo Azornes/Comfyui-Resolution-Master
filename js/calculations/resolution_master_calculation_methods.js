@@ -286,8 +286,10 @@ export const calculationMethods = {
             if(result===STALE_CALCULATION)return false;
             if(result)({width,height}=result);
         }
-        if(this.setDimensions(width,height)===false)return false;
-        if(result && Number(width) === this.widthWidget?.value && Number(height) === this.heightWidget?.value) this.applyRescaleResult(result);
+        if(this.setDimensions(width,height,{updateBackend:!result})===false)return false;
+        if(result && (Number(width) !== this.widthWidget?.value || Number(height) !== this.heightWidget?.value || !this.applyRescaleResult(result))) {
+            this.updateRescaleValue();
+        }
         return true;
     },
 

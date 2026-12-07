@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { STALE_CALCULATION } from "../../js/calculations/calculation_request.js";
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
+import { CustomValueDialogManager } from "../../js/dialogs/custom_value_dialog_manager.js";
 import {
     CALCULATION_CONFIG_KEYS,
     CALCULATION_CONFIG_VERSION
@@ -283,4 +284,38 @@ test("rescale projection follows committed dimensions when backend output exceed
     assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(32768*512)));
     assert.equal(c.applyBackendCalculationResult({width:1024,height:512,rescale_factor:Math.sqrt(2e6/(1024*512))}),true);
     assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(1024*512)));
+});
+
+test("custom resolution response must contain a finite positive target", async t => {
+    t.mock.method(globalThis, "fetch", async () => ({ok:true,json:async()=>({ok:true,width:640,height:480,target_resolution:null})}));
+    const c = Object.assign({}, calculationMethods, {node:{properties:{selectedCategory:""}},widthWidget:{value:640},heightWidget:{value:480}});
+    assert.equal(await c.requestBackendCalculation("target_resolution_from_scale", {scale_value:2}, {silent:true}), null);
+});
+
+test("custom scaling inputs project rescale once after the new setting is committed", async () => {
+    const properties = {rescaleMode:"manual"};
+    let projections = 0;
+    const c = {
+        node: {properties}, updateRescaleValue(){projections++;},
+        syncBackendFallbackWidgets(){}, requestCanvasUpdate(){}
+    };
+    const dialog = new CustomValueDialogManager(c);
+    await dialog.applyCustomValue("upscaleValue", 1.25, "Scale Factor");
+    assert.equal(properties.upscaleValue, 1.25);
+    assert.equal(projections, 1);
+    properties.rescaleMode = "megapixels";
+    await dialog.applyCustomValue("targetMegapixels", 3, "Megapixels");
+    assert.equal(properties.targetMegapixels, 3);
+    assert.equal(projections, 2);
+});
+
+test("model calculation publishes the rescale for actual committed dimensions", async () => {
+    const c = Object.assign({}, calculationMethods, {
+        node:{properties:{selectedCategory:"Standard",useCustomCalc:true,rescaleMode:"megapixels",targetMegapixels:2}},
+        widthWidget:{value:512},heightWidget:{value:512},rescaleValueWidget:{},
+        requestBackendCalculation:async()=>({width:40000,height:512,rescale_factor:Math.sqrt(2e6/(40000*512))}),
+        setDimensions(w,h,options){assert.equal(options.updateBackend,false);this.widthWidget.value=Math.min(w,32768);this.heightWidget.value=h;return true;}
+    });
+    assert.equal(await c.applyDimensionChange(1024,512),true);
+    assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(32768*512)));
 });
