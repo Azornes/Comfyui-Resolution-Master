@@ -489,6 +489,9 @@ export const autoDetectMethods = {
             const previousBackendTimestamp = this.lastBackendDimensionsTimestamp;
             const backendDimensions = await this.getBackendDetectedDimensions();
             if (!isCurrent()) return;
+            if (Number.isFinite(backendDimensions?.timestamp)) {
+                this.lastBackendDimensionsTimestamp = backendDimensions.timestamp;
+            }
             const backendCacheIsStale = this.isBackendCacheStaleForLivePreviewChange(backendDimensions);
             if (!previewDimensions && backendCacheIsStale) {
                 log.debug('Ignoring stale backend dimensions after frontend source change', {
@@ -631,10 +634,6 @@ export const autoDetectMethods = {
             const timestamp = Number(data.timestamp);
             if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
                 return null;
-            }
-
-            if (Number.isFinite(timestamp)) {
-                this.lastBackendDimensionsTimestamp = timestamp;
             }
 
             return {
