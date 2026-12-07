@@ -464,7 +464,7 @@ export const autoDetectMethods = {
         }
 
         const sourceNode = this.getConnectedSourceNode();
-        const previewDimensions = getSourceDimensions(sourceNode);
+        const previewDimensions = this.getConnectedPreviewDimensions();
         if (shouldSuppressBackendFallback(sourceNode)) {
             return {
                 code: "empty"
@@ -518,7 +518,7 @@ export const autoDetectMethods = {
             const sourceNode = this.getConnectedSourceNode();
             const connection = this.getImageInputConnection();
             const revision = this._detectionRevision ?? 0;
-            const previewDimensions = getSourceDimensions(sourceNode);
+            const previewDimensions = this.getConnectedPreviewDimensions();
             const suppressBackendFallback = shouldSuppressBackendFallback(sourceNode);
             const isCurrent = () => {
                 if (this._disposed || this.hasLinkedParameter?.() || !node.properties.autoDetect ||
@@ -527,7 +527,7 @@ export const autoDetectMethods = {
                 if (isInputConnected(node, findInputIndex(node, "input_image")) &&
                     currentSource === sourceNode &&
                     this.getImageInputConnection() === connection &&
-                    (getSourceDimensions(currentSource)?.signature ?? null) === (previewDimensions?.signature ?? null) &&
+                    (this.getConnectedPreviewDimensions()?.signature ?? null) === (previewDimensions?.signature ?? null) &&
                     shouldSuppressBackendFallback(currentSource) === suppressBackendFallback) return true;
                 this.invalidatePreviewChange();
                 this._pendingDimensionCheck = true;
@@ -719,7 +719,10 @@ export const autoDetectMethods = {
 
     getConnectedPreviewDimensions() {
         const sourceNode = this.getConnectedSourceNode();
-        return getSourceDimensions(sourceNode);
+        const watched = this.watchedLivePreviewConnection;
+        const previous = watched?.source === sourceNode && watched.link === this.getImageInputConnection()
+            ? this.lastLivePreviewObservation : null;
+        return getSourceDimensions(sourceNode, previous);
     },
 
     async getBackendDetectedDimensions() {
