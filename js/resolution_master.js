@@ -39,7 +39,7 @@ class ResolutionMasterCanvas {
         this.watchedLivePreviewWidgets = new Set();
         this.watchedLocalImageGalleryElement = null;
         this.localImageGalleryChangeHandler = null;
-        this.lastLivePreviewSignature = null;
+        this.lastLivePreviewObservation = null;
         this.lastLivePreviewChangeAtMs = null;
         this.awaitingLivePreviewUntilMs = null;
         this.resolutions = [...RESOLUTION_OPTIONS];
