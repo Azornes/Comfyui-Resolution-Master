@@ -820,3 +820,53 @@ test("configure cancels queued gallery selection and revokes an old widget anima
         else delete globalThis.requestAnimationFrame;
     }
 });
+
+test("backend-only observation survives transport and HTTP failures without duplicate automation",async t=>{
+    const source={id:9,imgs:[],widgets:[]},state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    c.getBackendDetectedDimensions=autoDetectMethods.getBackendDetectedDimensions;
+    let mode="ok",payload={found:true,width:800,height:600,timestamp:2};
+    t.mock.method(globalThis,"fetch",async()=>{
+        if(mode==="offline")throw Error("offline");
+        return {ok:mode!=="http",json:async()=>payload};
+    });
+    await c.checkForImageDimensions();
+    for(const modeValue of ["offline","http","ok"]){
+        mode=modeValue;await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions?.source,"backend");
+        assert.deepEqual([c.autoDetectWidthWidget.value,c.autoDetectHeightWidget.value],[800,600]);
+        assert.equal(state.requests.length,1);
+    }
+    payload={found:false};await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions,null);
+    assert.deepEqual([c.autoDetectWidthWidget.value,c.autoDetectHeightWidget.value],[0,0]);
+    payload={found:true,width:1024,height:768,timestamp:3};await c.checkForImageDimensions();
+    assert.equal(state.requests.length,2);
+    c.node.inputs[0].link=null;mode="offline";await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions,null);
+});
+
+test("poll confirmation preserves explicit source-change time but invalidates stale requests",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const originalNow=Date.now;let now=10000;
+    Date.now=()=>now;
+    try{
+        await c.checkForImageDimensions();
+        now=11000;c.markLivePreviewPending();
+        // An intermediate poll still sees the previous preview.
+        await c.checkForImageDimensions();
+        source.imgs[0]={naturalWidth:1024,naturalHeight:768,src:"b.png"};
+        now=12000;c.getBackendDetectedDimensions=async()=>({width:1200,height:800,source:"backend",timestamp:11.5,signature:"cache-b"});
+        c.refreshLivePreviewWatcher();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        await c.checkForImageDimensions();await c.checkForImageDimensions();
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480},{width:1200,height:800}]);
+        now=13000;source.imgs[0]={naturalWidth:900,naturalHeight:700,src:"c.png"};
+        c.refreshLivePreviewWatcher();await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,13000);
+        assert.equal(c.detectedDimensions.source,"frontend");
+        assert.deepEqual(state.requests.at(-1).payload,{width:900,height:700});
+    }finally{Date.now=originalNow;}
+});
