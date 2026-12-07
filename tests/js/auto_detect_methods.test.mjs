@@ -1154,3 +1154,74 @@ test("LayerForge visibility setting is distinct from output geometry readiness",
         assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480},{width:1200,height:800}]);
     }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
 });
+
+test("gallery upload/paste selection uses metadata for the selected file instead of stale geometry",async()=>{
+    const source={id:9,type:"LocalImageGallery",widgets:[],_gallery:{
+        selectedImage:"a.png",selectedImageSource:"folder",selectedImageWidth:640,selectedImageHeight:480,
+        availableImages:[{original_name:"a.png",source:"folder",width:640,height:480},
+            {original_name:"b.png",source:"folder",width:1024,height:768},
+            {original_name:"b.png",source:"other",width:300,height:200}]
+    }};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const originalNow=Date.now;let now=10000;Date.now=()=>now;
+    try{
+        await c.checkForImageDimensions();
+        now=11000;c.markLivePreviewPending();
+        now=11100;source._gallery.selectedImage="b.png";c.refreshLivePreviewWatcher();
+        assert.equal(c.getConnectedPreviewDimensions().width,1024);
+        now=11500;c.getBackendDetectedDimensions=async()=>({width:1200,height:800,source:"backend",timestamp:11.5,signature:"cache-b"});
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        now=12000;source._gallery.selectedImageWidth=1024;source._gallery.selectedImageHeight=768;
+        c.refreshLivePreviewWatcher();await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480},{width:1200,height:800}]);
+    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
+
+test("gallery restore waits for matching image metadata, never treats old unbound dimensions as current",async()=>{
+    const source={id:9,type:"LocalImageGallery",widgets:[],_gallery:{
+        selectedImage:"b.png",selectedImageSource:"folder",selectedImageWidth:640,selectedImageHeight:480,
+        availableImages:[{original_name:"a.png",source:"folder",width:640,height:480},
+            {original_name:"b.png",source:"other",width:300,height:200}]
+    }};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    assert.equal(c.getConnectedPreviewDimensions(),null);
+    await c.checkForImageDimensions();assert.equal(state.requests.length,0);
+    source._gallery.availableImages.push({original_name:"b.png",source:"folder",width:1024,height:768});
+    await c.checkForImageDimensions();
+    assert.deepEqual(state.requests.at(-1).payload,{width:1024,height:768});
+    source._gallery.selectedImage="";
+    await c.checkForImageDimensions();
+    assert.equal(c.autoDetectSourceWidget.value,"frontend-empty");
+    c.teardownLivePreviewWatcher();
+});
+
+test("effective image input link changes invalidate cache even when upstream node is unchanged",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    c.node.inputs=[{name:"input_image",type:"IMAGE",link:1},{name:"input_image",type:"IMAGE",link:2}];
+    c.app.graph.links={1:{id:1,origin_id:9,origin_slot:0},2:{id:2,origin_id:9,origin_slot:1}};
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const originalNow=Date.now;let now=10000;Date.now=()=>now;
+    try{
+        c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:10.1,signature:"cache-a"});
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        now=11000;c.node.inputs[1].link=null;c.refreshLivePreviewWatcher();
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.equal(c.lastLivePreviewChangeAtMs,null);
+        now=12000;c.node.inputs[1].link=2;c.node.inputs[0].link=null;c.refreshLivePreviewWatcher();
+        await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,12000);
+        assert.equal(c.detectedDimensions.source,"frontend");
+        const revision=c._detectionRevision;
+        c.refreshLivePreviewWatcher();await c.checkForImageDimensions();
+        assert.equal(c._detectionRevision,revision);
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:800,height:600},{width:640,height:480}]);
+    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
