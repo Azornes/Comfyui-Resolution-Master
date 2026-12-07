@@ -19,6 +19,7 @@ function getGenericPreviewDimensions(sourceNode, context = {}) {
         height: Math.round(height),
         source: "frontend",
         signature: signatureInfo.signature,
+        readinessSignature: signatureInfo.readinessSignature,
         liveChangeTracking: signatureInfo.hasChangeSignal
     };
 }
