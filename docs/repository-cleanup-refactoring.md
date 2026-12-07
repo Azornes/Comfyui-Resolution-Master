@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M07 planned; owner authorization required.
+Status: ACTIVE — RCR-M07 in progress; owner authorization granted.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: await owner authorization for RCR-M07 on the integrated RCR-M06 baseline. Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19) for test cleanup and [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20) for tooling, documentation, provenance and cumulative cleanup evidence, and [PR #21](https://github.com/Justify87/Comfyui-Resolution-Master/pull/21) for resolution-domain refactoring and G01 evidence.
+Current step: implement RCR-M07 on the integrated RCR-M06 baseline. Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19) for test cleanup and [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20) for tooling, documentation, provenance and cumulative cleanup evidence, and [PR #21](https://github.com/Justify87/Comfyui-Resolution-Master/pull/21) for resolution-domain refactoring and G01 evidence.
 
 ## RCR-G01 — Goal
 
@@ -61,7 +61,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 All refactors require a concrete current redundancy/complexity/defect, a simpler equivalent target, actual callers and observable acceptance. Preserve distinct semantics where they matter. Start with clean code, not a mandatory rewrite of every module. If a candidate proves necessary, retain with reason and close it. Prefer direct code and existing owners; no new class/service/framework just to make a chart look cleaner.
 
-### RCR-M07 — Controller, host integration, interaction and lifecycle (PLANNED)
+### RCR-M07 — Controller, host integration, interaction and lifecycle (IN_PROGRESS)
 
 IST: surviving controller mixins, DOM workspace, host redraw/geometry, input detection watchers, scheduling and state synchronization cross responsibilities.
 DANN: smallest coherent ownership for UI/host state, events and lifecycle, no redundant dispatch, redraw or stale work, robust create/configure/remove/restore and host-native rendering.
