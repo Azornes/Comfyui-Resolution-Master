@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {formatEditorMethods} from "../../js/interaction/format_editor_methods.js";
 import {FORMAT_GROUPS,FORMAT_PRESETS,parseRatio,ratioLabel,formatState,alignmentFor,solveFormat,targetForRatio,normalizeTargetMP,formatFrame,ratioFromGesture,formatErrors,mpPosition,mpFromPosition,dimensionIntent} from "../../js/canvas/format_model.js";
 import {presetCategories} from "../../js/presets/preset_categories.js";
 test("format catalogue covers all Standard named ratios and their inverse",()=>{
@@ -69,4 +70,36 @@ test("relative drag is directional, bounded and snaps only when requested",()=>{
     assert.ok(ratioFromGesture(4/3,"y",20,300)<4/3);
     assert.equal(ratioFromGesture(4/3,"x",10000,300),32);
     assert.ok(FORMAT_PRESETS.some(s=>parseRatio(s)===ratioFromGesture(1,"x",15,300,true)));
+});
+
+test("format gesture state is single-owner, idempotent and isolated between nodes",()=>{
+    function controller(){
+        let commits=0;
+        const c=Object.assign({},formatEditorMethods,{
+            node:{properties:{valueX:1024,valueY:768}},formatGeometry:{plot:{x:0,y:0,w:240,h:240}},
+            setDimensions(){commits++;return true;},requestCanvasUpdate(){}
+        });
+        c.getCommits=()=>commits;
+        return c;
+    }
+    const a=controller(),b=controller();
+    assert.equal(a.beginFormatDrag("x",220,120),true);
+    assert.equal(a.beginFormatDrag("y",120,220),false);
+    assert.equal(b.beginFormatDrag("y",120,220),true);
+    a.moveFormatDrag(240,120);
+    assert.equal(a.getCommits(),1);
+    a.moveFormatDrag(220,120);
+    assert.equal(a.getCommits(),2);
+    assert.equal(a.finishFormatDrag(),true);
+    assert.equal(a.finishFormatDrag(),false);
+    a.moveFormatDrag(245,120);
+    assert.equal(a.getCommits(),2);
+    assert.ok(b.formatDrag);
+    b._disposed=true;
+    b.moveFormatDrag(120,240);
+    assert.equal(b.getCommits(),0);
+    b.finishFormatDrag();
+    assert.equal(b.beginFormatDrag("x",220,120),false);
+    b._disposed=false;b.hasLinkedParameter=()=>true;
+    assert.equal(b.beginFormatDrag("x",220,120),false);
 });
