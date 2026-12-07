@@ -510,3 +510,29 @@ test("gallery selection work is cancelled on watcher detach, including same-elem
     localImageGalleryDetector.detachWatcher(c);
     assert.equal(listeners.size,0);
 });
+
+test("late widget completion does not notify detached or newly attached subscribers", async () => {
+    const first=createController(),second=createController();
+    let finish;
+    const original=()=>new Promise(resolve=>{finish=resolve;});
+    const widget={name:"image",value:"a.png",callback:original};
+    const source={widgets:[widget]};
+    first.controller.attachLivePreviewWidgetWatchers(source);
+    const pending=widget.callback();
+    first.controller.detachLivePreviewWidgetWatchers();
+    first.controller.attachLivePreviewWidgetWatchers(source);
+    second.controller.attachLivePreviewWidgetWatchers(source);
+    finish("old");
+    assert.equal(await pending,"old");
+    assert.deepEqual(first.schedules,[]);
+    assert.deepEqual(second.schedules,[]);
+    const current=widget.callback();
+    finish("new");
+    assert.equal(await current,"new");
+    assert.deepEqual(first.schedules,[0]);
+    assert.deepEqual(second.schedules,[0]);
+    first.controller.detachLivePreviewWidgetWatchers();
+    assert.notEqual(widget.callback,original);
+    second.controller.detachLivePreviewWidgetWatchers();
+    assert.equal(widget.callback,original);
+});
