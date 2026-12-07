@@ -598,3 +598,34 @@ for(const transition of ["remove/readd","same-preview invalidation","manual supe
         }
     });
 }
+
+test("actual native output and unrelated input notifications preserve accepted image cache",async t=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
+    const {c,pending,commits,reply}=detectionLifecycleFixture(t,source);
+    Object.assign(c.node,{widgets:[{name:"width",value:512},{name:"height",value:512},{name:"auto_detect",value:true}],outputs:[{name:"width",links:[]}],size:[600,800],pos:[0,0],flags:{}});
+    c.node.inputs.push({name:"input_image",type:"IMAGE",link:null});
+    c.node.getInputLink=index=>c.node.inputs[index]?.link==null?null:{id:c.node.inputs[index].link,origin_id:9,origin_slot:index};
+    c.setupNode();
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){}};
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    c.startAutoDetect=()=>c.refreshLivePreviewWatcher();
+    c.autoDetectStartedAtMs=1000;
+    c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:10.1,signature:"cache-a"});
+    const originalNow=Date.now;let now=10200;Date.now=()=>now;
+    try{
+        const first=c.checkForImageDimensions();await Promise.resolve();reply(0,800,600);await first;
+        assert.deepEqual(commits,[800]);assert.equal(c.detectedDimensions.source,"backend");
+        now=12000;c.node.outputs[0].links=[3];
+        c.node.onConnectionsChange(2,0,true,{id:3},c.node.outputs[0]);
+        // A non-effective duplicate input link does not change the selected source.
+        c.node.inputs[1].link=4;c.node.onConnectionsChange(1,1,true,{id:4},c.node.inputs[1]);
+        const unchanged=c.checkForImageDimensions();await Promise.resolve();
+        assert.equal(pending.length,1);await unchanged;
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.equal(c.lastLivePreviewChangeAtMs??null,null);
+        now=13000;c.node.inputs[0].link=null;c.node.onConnectionsChange(1,0,false,{id:1},c.node.inputs[0]);
+        const changed=c.checkForImageDimensions();await Promise.resolve();
+        assert.equal(pending.length,2);reply(1,640,480);await changed;
+        assert.deepEqual(commits,[800,640]);assert.equal(c.lastLivePreviewChangeAtMs,13000);
+    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
