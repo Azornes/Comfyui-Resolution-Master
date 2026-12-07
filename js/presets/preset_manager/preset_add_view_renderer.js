@@ -22,7 +22,6 @@ export class PresetAddViewRenderer {
         const categorySection = this.createCategorySection();
         container.appendChild(categorySection);
 
-        // Quick add form (shown only when category is selected)
         if (this.parentDialog.selectedCategory) {
             this.renderQuickAddForm(container);
             
@@ -41,10 +40,6 @@ export class PresetAddViewRenderer {
         }
     }
 
-    /**
-     * Creates the category selection section
-     * @returns {HTMLElement} Category section
-     */
     createCategorySection() {
         const categorySection = document.createElement('div');
         categorySection.className = 'resolution-master-preset-add-category-section';
@@ -60,7 +55,6 @@ export class PresetAddViewRenderer {
         const categoryButton = this.createCategoryButton();
         categoryButtonContainer.appendChild(categoryButton);
 
-        // Rename category button (only shown when category is selected)
         if (this.parentDialog.selectedCategory) {
             const renameCategoryBtn = this.createRenameCategoryButton();
             categoryButtonContainer.appendChild(renameCategoryBtn);
@@ -70,10 +64,6 @@ export class PresetAddViewRenderer {
         return categorySection;
     }
 
-    /**
-     * Creates the category selection button
-     * @returns {HTMLElement} Category button
-     */
     createCategoryButton() {
         const categoryButton = document.createElement('button');
         categoryButton.id = 'category-select-btn';
@@ -90,10 +80,6 @@ export class PresetAddViewRenderer {
         return categoryButton;
     }
 
-    /**
-     * Creates the rename category button
-     * @returns {HTMLElement} Rename button
-     */
     createRenameCategoryButton() {
         const renameCategoryBtn = document.createElement('button');
         renameCategoryBtn.className = 'resolution-master-preset-add-rename-category-btn';
@@ -107,10 +93,6 @@ export class PresetAddViewRenderer {
         return renameCategoryBtn;
     }
 
-    /**
-     * Renders the quick add form
-     * @param {HTMLElement} container - Container to render into
-     */
     renderQuickAddForm(container) {
         const isEditMode = this.parentDialog.editingPresetData !== null;
         const sectionBorderColor = isEditMode ? 'color-mix(in srgb, var(--success, var(--input-text, #ddd)) 50%, transparent)' : 'color-mix(in srgb, var(--foreground, var(--input-text, #ddd)) 30%, transparent)';
@@ -138,10 +120,6 @@ export class PresetAddViewRenderer {
         container.appendChild(quickAddSection);
     }
 
-    /**
-     * Creates the quick add form
-     * @returns {HTMLElement} Form element
-     */
     createQuickAddForm() {
         const quickAddForm = document.createElement('div');
         quickAddForm.style.cssText = 'display: flex; flex-direction: column; gap: 4px;';
@@ -162,10 +140,6 @@ export class PresetAddViewRenderer {
         return quickAddForm;
     }
 
-    /**
-     * Creates the name input group
-     * @returns {HTMLElement} Name group
-     */
     createNameInput() {
         const nameGroup = document.createElement('div');
         nameGroup.style.cssText = 'display: flex; flex-direction: column; gap: 4px;';
@@ -205,10 +179,6 @@ export class PresetAddViewRenderer {
         return nameGroup;
     }
 
-    /**
-     * Creates the dimensions row (width + height)
-     * @returns {HTMLElement} Dimensions row
-     */
     createDimensionsRow() {
         const dimensionsRow = document.createElement('div');
         dimensionsRow.style.cssText = 'display: flex; gap: 6px;';
@@ -265,10 +235,6 @@ export class PresetAddViewRenderer {
         return group;
     }
 
-    /**
-     * Creates the preview container
-     * @returns {HTMLElement} Preview container
-     */
     createPreviewContainer() {
         const previewContainer = document.createElement('div');
         previewContainer.style.cssText = `
@@ -463,15 +429,10 @@ export class PresetAddViewRenderer {
             updatePreviewShape();
         });
 
-        // Initial validation and preview
         validateForm();
         updatePreviewShape();
     }
 
-    /**
-     * Creates the button container (add/OK and cancel buttons)
-     * @returns {HTMLElement} Button container
-     */
     createButtonContainer() {
         const buttonContainer = document.createElement('div');
         buttonContainer.style.cssText = 'display: flex; flex-direction: row; gap: 4px;';
@@ -508,7 +469,6 @@ export class PresetAddViewRenderer {
         });
         buttonContainer.appendChild(addButton);
 
-        // Cancel button (only visible when editing)
         if (this.parentDialog.editingPresetName) {
             const cancelButton = document.createElement('button');
             cancelButton.textContent = '✕';
@@ -539,10 +499,6 @@ export class PresetAddViewRenderer {
         return buttonContainer;
     }
 
-    /**
-     * Renders the preset preview section
-     * @param {HTMLElement} container - Container to render into
-     */
     renderPresetPreview(container) {
         this.parentDialog.presetPreviewContainer = document.createElement('div');
         this.parentDialog.presetPreviewContainer.id = 'preset-preview';

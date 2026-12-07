@@ -23,8 +23,8 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
     const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const capture=async (name,locator=surface)=>{
         await locator.waitFor({state:"visible",timeout:10000});
-        // Wait for host measurement/reflow, not just two paint frames. A
-        // previous Classic Light capture had stale bounds despite matching node size.
+        // Wait for host measurement/reflow; two paint frames alone do not
+        // guarantee that the rendered bounds match the host workspace size.
         let bounds=null,stable=0;
         for(let i=0;i<30&&stable<3;i++){
             await settle();

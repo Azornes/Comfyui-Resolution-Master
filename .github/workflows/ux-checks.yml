@@ -53,7 +53,7 @@ jobs:
             while IFS= read -r -d '' path; do
               printf 'Changed: %q\n' "$path"
               case "$path" in
-                README.md|CLONE.md|RESOLUTIONMASTER.md|docs/*.md|LICENSE|.github/FUNDING.yml|.github/ISSUE_TEMPLATE/*.yml)
+                README.md|docs/*.md|LICENSE|.github/FUNDING.yml|.github/ISSUE_TEMPLATE/*.yml)
                   ;;
                 js/*|tests/browser/*)
                   javascript=true; browser=true; host=true

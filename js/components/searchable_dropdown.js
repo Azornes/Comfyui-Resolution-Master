@@ -149,13 +149,11 @@ export class SearchableDropdown {
             const noResults = document.createElement('div');
             noResults.className = 'resolution-master-searchable-dropdown-no-results';
             
-            // Show hint about custom values if allowed and search has text
             if (this.allowCustomValues && this.searchInput.value.trim()) {
                 const noResultsText = document.createElement('div');
                 noResultsText.textContent = 'No results found';
                 noResults.appendChild(noResultsText);
                 
-                // Add button that acts like Enter key - ABOVE the hint text
                 const useCustomButton = document.createElement('button');
                 useCustomButton.className = 'resolution-master-searchable-dropdown-use-custom-btn';
                 useCustomButton.textContent = 'Use Custom Value';
@@ -269,7 +267,6 @@ export class SearchableDropdown {
             this.countIndicator.textContent = `${shown} of ${total} item${total !== 1 ? 's' : ''}`;
         }
         
-        // Show/hide expand button based on whether all items fit in default height
         if (this.expandButton) {
             const neededHeight = this.filteredItems.length * this.ITEM_HEIGHT;
             
@@ -277,7 +274,6 @@ export class SearchableDropdown {
                 this.expandButton.style.display = 'block';
             } else {
                 this.expandButton.style.display = 'none';
-                // Also reset to collapsed state if button is hidden
                 if (this.isExpanded) {
                     this.isExpanded = false;
                     this.itemsContainer.style.maxHeight = `${this.DEFAULT_MAX_HEIGHT}px`;
@@ -316,7 +312,6 @@ export class SearchableDropdown {
                     const itemText = typeof singleItem === 'string' ? singleItem : singleItem.text;
                     this.selectItem(itemText);
                 } else if (this.allowCustomValues && this.searchInput.value.trim()) {
-                    // Allow custom value only if allowCustomValues is true
                     this.selectItem(this.searchInput.value.trim());
                 }
                 break;
@@ -344,9 +339,6 @@ export class SearchableDropdown {
         }
     }
 
-    /**
-     * Applies the expanded state without toggling
-     */
     applyExpandedState() {
         if (!this.isExpanded) return;
         
@@ -380,7 +372,6 @@ export class SearchableDropdown {
             this.container.style.top = `${newDocumentTop}px`;
         }
         
-        // Now apply the expanded heights
         this.itemsContainer.style.maxHeight = `${expandedItemsHeight}px`;
         this.container.style.maxHeight = `${totalContainerHeight}px`;
         this.expandButton.textContent = 'Show Less';
@@ -404,9 +395,6 @@ export class SearchableDropdown {
         }
     }
 
-    /**
-     * Selects an item and triggers the callback
-     */
     selectItem(item) {
         log.debug(`Item selected: ${item}`);
         

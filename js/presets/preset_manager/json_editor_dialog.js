@@ -36,7 +36,6 @@ export class JSONEditorDialog {
         tooltipManager.registerTooltips(presetManagerTooltips);
         
         const header = this.createHeader(() => {
-            // Cleanup editor and tooltips before closing
             if (this.editor) {
                 this.editor.destroy();
                 this.editor = null;
@@ -82,7 +81,6 @@ export class JSONEditorDialog {
         const editorContainer = document.createElement('div');
         editorContainer.id = 'json-editor-container';
         editorContainer.className = 'resolution-master-json-editor-container';
-        // Height and width are controlled by CSS flex properties
         
         const validationMsg = document.createElement('div');
         validationMsg.className = 'resolution-master-json-editor-validation';
@@ -92,7 +90,7 @@ export class JSONEditorDialog {
         const options = {
             mode: 'code',
             modalAnchor: dialog,
-            modes: ['code', 'tree', 'form', 'text', 'view', 'preview'], // All available modes
+            modes: ['code', 'tree', 'form', 'text', 'view', 'preview'],
             enableSort: true,
             enableTransform: true,
             onError: (err) => {
@@ -128,7 +126,6 @@ export class JSONEditorDialog {
         dialog.appendChild(validationMsg);
         
         const footer = this.createFooter(validationMsg, () => {
-            // Cleanup editor and tooltips before closing
             if (this.editor) {
                 this.editor.destroy();
                 this.editor = null;
@@ -139,7 +136,6 @@ export class JSONEditorDialog {
         });
         dialog.appendChild(footer);
         
-        // Attach tooltips to buttons (after adding to DOM)
         const closeBtn = dialog.querySelector('#json-editor-close-btn');
         const cancelBtn = dialog.querySelector('#json-editor-cancel-btn');
         const applyBtn = dialog.querySelector('#json-editor-apply-btn');
@@ -300,11 +296,6 @@ export class JSONEditorDialog {
         }, false);
     }
 
-    /**
-     * Creates the header with title and close button
-     * @param {Function} onClose - Close callback
-     * @returns {HTMLElement} Header element
-     */
     createHeader(onClose) {
         const header = document.createElement('div');
         header.className = 'resolution-master-json-editor-header';
@@ -325,10 +316,6 @@ export class JSONEditorDialog {
         return header;
     }
 
-    /**
-     * Creates the info message
-     * @returns {HTMLElement} Info element
-     */
     createInfoMessage() {
         const infoDetails = document.createElement('details');
         infoDetails.className = 'resolution-master-json-editor-info';
@@ -351,12 +338,6 @@ export class JSONEditorDialog {
         return infoDetails;
     }
 
-    /**
-     * Creates the footer with action buttons
-     * @param {HTMLElement} validationMsg - Validation message element
-     * @param {Function} onClose - Close callback
-     * @returns {HTMLElement} Footer element
-     */
     createFooter(validationMsg, onClose) {
         const footer = document.createElement('div');
         footer.className = 'resolution-master-json-editor-footer';
@@ -375,11 +356,6 @@ export class JSONEditorDialog {
         return footer;
     }
 
-    /**
-     * Creates the cancel button
-     * @param {Function} onClose - Close callback
-     * @returns {HTMLElement} Cancel button
-     */
     createCancelButton(onClose) {
         const cancelBtn = document.createElement('button');
         cancelBtn.id = 'json-editor-cancel-btn';
@@ -390,12 +366,6 @@ export class JSONEditorDialog {
         return cancelBtn;
     }
 
-    /**
-     * Creates the apply changes button
-     * @param {HTMLElement} validationMsg - Validation message element
-     * @param {Function} onClose - Close callback
-     * @returns {HTMLElement} Apply button
-     */
     createApplyButton(validationMsg, onClose) {
         const applyBtn = document.createElement('button');
         applyBtn.id = 'json-editor-apply-btn';
@@ -415,7 +385,6 @@ export class JSONEditorDialog {
                     log.info('JSON editor changes applied');
                     setGlyphLabel(validationMsg, "success", 'Changes applied successfully!', {after:3});
                     
-                    // Close dialog immediately and refresh main dialog
                     onClose();
                     this.parentDialog.renderDialog();
                 } else {

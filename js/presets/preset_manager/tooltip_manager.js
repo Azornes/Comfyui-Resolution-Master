@@ -1,9 +1,9 @@
 export class TooltipManager {
     constructor(options = {}) {
         this.tooltipDelay = options.delay || 500; // ms - delay before showing tooltip
-        this.maxWidth = options.maxWidth || 250; // Maximum tooltip width
-        this.tooltipElement = null; // The DOM element for the tooltip
-        this.tooltipTimer = null; // Timer for tooltip delay
+        this.maxWidth = options.maxWidth || 250;
+        this.tooltipElement = null;
+        this.tooltipTimer = null;
         this.tooltips = options.tooltips || {}; // Map of element IDs/classes to tooltip text
         
         this.createTooltipElement();
@@ -80,10 +80,6 @@ export class TooltipManager {
         element.addEventListener('click', this.handleClick);
     }
 
-    /**
-     * Handles mouse enter event
-     * @param {MouseEvent} e - Mouse event
-     */
     handleMouseEnter(e) {
         const element = e.currentTarget;
         
@@ -99,10 +95,6 @@ export class TooltipManager {
         }, this.tooltipDelay);
     }
 
-    /**
-     * Handles mouse leave event
-     * @param {MouseEvent} e - Mouse event
-     */
     handleMouseLeave(e) {
         if (this.tooltipTimer) {
             clearTimeout(this.tooltipTimer);
@@ -112,10 +104,6 @@ export class TooltipManager {
         this.hideTooltip();
     }
 
-    /**
-     * Handles mouse move event
-     * @param {MouseEvent} e - Mouse event
-     */
     handleMouseMove(e) {
         if (this.tooltipElement.style.opacity === '1') {
             this.positionTooltip(e);
@@ -147,7 +135,6 @@ export class TooltipManager {
         
         if (element.id && this.tooltips[element.id]) {
             const tooltip = this.tooltips[element.id];
-            // Check if it's a nested object (for action-specific tooltips)
             if (typeof tooltip === 'object' && tooltip !== null && !Array.isArray(tooltip)) {
                 return this.resolveNestedTooltip(element, tooltip);
             }
@@ -158,7 +145,6 @@ export class TooltipManager {
             for (const cls of element.classList) {
                 if (this.tooltips[cls]) {
                     const tooltip = this.tooltips[cls];
-                    // Check if it's a nested object (for action-specific tooltips)
                     if (typeof tooltip === 'object' && tooltip !== null && !Array.isArray(tooltip)) {
                         return this.resolveNestedTooltip(element, tooltip);
                     }
@@ -169,7 +155,6 @@ export class TooltipManager {
         
         if (element.dataset.tooltipId && this.tooltips[element.dataset.tooltipId]) {
             const tooltip = this.tooltips[element.dataset.tooltipId];
-            // Check if it's a nested object (for action-specific tooltips)
             if (typeof tooltip === 'object' && tooltip !== null && !Array.isArray(tooltip)) {
                 return this.resolveNestedTooltip(element, tooltip);
             }
@@ -197,11 +182,6 @@ export class TooltipManager {
         return null;
     }
 
-    /**
-     * Shows the tooltip
-     * @param {string} text - Tooltip text
-     * @param {MouseEvent} e - Mouse event
-     */
     showTooltip(text, e) {
         this.tooltipElement.textContent = text;
         this.positionTooltip(e);
@@ -213,10 +193,6 @@ export class TooltipManager {
         this.tooltipElement.style.opacity = '0';
     }
 
-    /**
-     * Positions the tooltip relative to mouse
-     * @param {MouseEvent} e - Mouse event
-     */
     positionTooltip(e) {
         const tooltip = this.tooltipElement;
         const mouseX = e.clientX;
