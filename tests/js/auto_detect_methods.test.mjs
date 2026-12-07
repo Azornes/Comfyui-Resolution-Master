@@ -536,3 +536,35 @@ test("late widget completion does not notify detached or newly attached subscrib
     second.controller.detachLivePreviewWidgetWatchers();
     assert.equal(widget.callback,original);
 });
+
+test("foreign callback wrapping preserves both controllers and notifies each only once",async()=>{
+    const first=createController(),second=createController();
+    const calls=[];
+    const original=function(value){calls.push([this,value]);return value;};
+    const widget={name:"image",value:"a.png",callback:original};
+    const source={widgets:[widget]};
+    first.controller.attachLivePreviewWidgetWatchers(source);
+    second.controller.attachLivePreviewWidgetWatchers(source);
+    const inner=widget.callback;
+    const foreign=function(...args){return inner.apply(this,args);};
+    widget.callback=foreign;
+    first.controller.attachLivePreviewWidgetWatchers(source);
+    second.controller.attachLivePreviewWidgetWatchers(source);
+    assert.equal(widget.callback("b.png"),"b.png");
+    assert.equal(calls.length,1);
+    assert.equal(calls[0][0],widget);
+    assert.deepEqual(first.schedules,[0]);
+    assert.deepEqual(second.schedules,[0]);
+    first.controller.detachLivePreviewWidgetWatchers();
+    second.controller.detachLivePreviewWidgetWatchers();
+    assert.equal(widget.callback,foreign);
+    widget.callback("c.png");
+    assert.equal(calls.length,2);
+    assert.deepEqual(first.schedules,[0]);
+    assert.deepEqual(second.schedules,[0]);
+    first.controller.attachLivePreviewWidgetWatchers(source);
+    widget.callback("d.png");
+    assert.deepEqual(first.schedules,[0,0]);
+    first.controller.detachLivePreviewWidgetWatchers();
+    assert.equal(widget.callback,foreign);
+});
