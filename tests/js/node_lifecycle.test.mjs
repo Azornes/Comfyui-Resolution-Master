@@ -186,8 +186,6 @@ test("restored invalid scaling widget values normalize without overwriting linke
 test("native fallback cannot restart frontend detection from connection or widget events",()=>{
     const c=fixture(),calls=[];
     c.startAutoDetect=()=>calls.push("start");
-    c.refreshLivePreviewWatcher=schedule=>calls.push(["refresh",schedule]);
-    c.scheduleAutoDetectCheck=()=>calls.push("schedule");
     c.setupNode();
     c.autoDetectWidget.value=true;
     c.node.properties.autoDetect=true;
@@ -205,8 +203,7 @@ test("native fallback cannot restart frontend detection from connection or widge
     c.node.onConnectionsChange(1,0,true,null,{name:"input_image"});
     c.node.onWidgetChanged();
     assert.ok(calls.includes("start"));
-    assert.deepEqual(calls[0],["refresh",false]);
-    assert.equal(calls.filter(x=>Array.isArray(x)).length,1);
+    assert.equal(calls[0],"start");
     assert.equal(c.workspaceSurface.widget.hidden,false);
 });
 
@@ -286,7 +283,6 @@ test("native property mode notification cancels gesture even after property assi
 test("output notifications do not announce image intent but retain visibility synchronization",()=>{
     const c=fixture(),calls=[];
     c.startAutoDetect=()=>calls.push("start");
-    c.refreshLivePreviewWatcher=(...args)=>calls.push(["refresh",...args]);
     c.setupNode();
     c.node.properties.autoDetect=true;c.node.graph={};
     c.workspaceSurface={widget:{hidden:false},requestDraw(){}};
@@ -294,5 +290,5 @@ test("output notifications do not announce image intent but retain visibility sy
     assert.deepEqual(calls,["start"]);
     calls.length=0;
     c.node.onConnectionsChange(1,0,true,{id:6},{name:"input_image"});
-    assert.deepEqual(calls,[["refresh",false],"start"]);
+    assert.deepEqual(calls,["start"]);
 });

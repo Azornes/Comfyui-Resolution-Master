@@ -30,18 +30,9 @@ class ResolutionMasterCanvas {
         this.detectedDimensions = null;
         this.restoredAutoDetectDimensions = null;
         this.autoDetectWorkflowRestorePending = false;
-        this.lastBackendDimensionsTimestamp = null;
-        this.autoDetectStartedAtMs = null;
         this.dimensionCheckInterval = null;
-        this.autoDetectCheckTimeout = null;
-        this.watchedLivePreviewConnection = null;
-        this.watchedLivePreviewElement = null;
-        this.watchedLivePreviewWidgets = new Set();
-        this.watchedLocalImageGalleryElement = null;
-        this.localImageGalleryChangeHandler = null;
-        this.lastLivePreviewObservation = null;
-        this.lastLivePreviewChangeAtMs = null;
-        this.awaitingLivePreviewUntilMs = null;
+        this.imageSnapshot = null;
+        this.lastRunDimensions = null;
         this.resolutions = [...RESOLUTION_OPTIONS];
 
         this.tooltips = tooltips;

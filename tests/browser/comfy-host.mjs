@@ -503,6 +503,82 @@ try {
             await clone.dispose();
             await cloneRoot.waitFor({state:"hidden",timeout:30000});
         }
+        // Core-first: native LoadImage selection and actual execution delivery.
+        // Leave A06 pointer/lifecycle assertions above intact. Use a separate graph branch.
+        const coreFirst=await page.evaluate(async ({mode,dpr})=>{
+            const app=window.app,lg=window.LiteGraph;
+            const source=lg.createNode("LoadImage"),rm=lg.createNode("ResolutionMaster"),sink=lg.createNode("SaveLatent");
+            if(!source||!rm||!sink)throw Error("Missing core-first host fixtures");
+            source.pos=[50,150];rm.pos=[450,100];sink.pos=[1150,100];
+            for(const node of [source,rm,sink])app.graph.add(node);
+            const c=rm.resolutionMaster;
+            source.connect(source.outputs.findIndex(x=>x.type==="IMAGE"),rm,rm.inputs.findIndex(x=>x.name==="input_image"));
+            rm.connect(rm.outputs.findIndex(x=>x.name==="latent"),sink,sink.inputs.findIndex(x=>x.type==="LATENT"));
+            c.setDimensions(512,512);
+            const names=[];
+            for(const [w,h] of [[80,48],[96,64]]){
+                const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
+                const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+                const form=new FormData();form.append("image",blob,"rcr-core-"+mode+"-"+dpr+"-"+w+".png");
+                form.append("type","input");form.append("overwrite","true");
+                const response=await fetch("/upload/image",{method:"POST",body:form});
+                if(!response.ok)throw Error("Core-first fixture upload failed");
+                const item=await response.json();names.push(item.subfolder?item.subfolder+"/"+item.name:item.name);
+            }
+            const widget=source.widgets.find(w=>w.name==="image");
+            for(const name of names){if(Array.isArray(widget.options?.values)&&!widget.options.values.includes(name))widget.options.values.push(name);}
+            widget.value=names[0];widget.callback?.(names[0]);
+            c.handleToggleClick("autoDetectToggle");
+            app.graph.setDirtyCanvas(true,true);
+            return {source:source.id,rm:rm.id,sink:sink.id,names};
+        },{mode,dpr});
+        try{
+            await page.waitForFunction(({source,rm,names})=>{
+                const n=window.app.graph.getNodeById(source),c=window.app.graph.getNodeById(rm).resolutionMaster;
+                return n.widgets.find(w=>w.name==="image").value===names[0]&&
+                    c.detectedDimensions?.width===80&&c.node.properties.autoDetectSource==="frontend";
+            },coreFirst,{timeout:30000});
+            await page.evaluate(({source,names})=>{
+                const n=window.app.graph.getNodeById(source),w=n.widgets.find(w=>w.name==="image");
+                w.value=names[1];w.callback?.(names[1]);window.app.graph.setDirtyCanvas(true,true);
+            },coreFirst);
+            await page.waitForFunction(({rm})=>{
+                const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                return c.detectedDimensions?.width===96&&c.widthWidget.value===96&&c.node.properties.autoDetectSource==="frontend";
+            },coreFirst,{timeout:30000});
+            // Switch to a source with no certifiable pre-run geometry. The true
+            // tensor result must travel through ComfyUI's native executed event.
+            const runtime=await page.evaluate(({rm})=>{
+                const app=window.app,n=app.graph.getNodeById(rm),c=n.resolutionMaster;
+                const source=window.LiteGraph.createNode("EmptyImage");app.graph.add(source);
+                source.widgets.find(w=>w.name==="width").value=112;
+                source.widgets.find(w=>w.name==="height").value=72;
+                source.connect(0,n,n.inputs.findIndex(x=>x.name==="input_image"));
+                c.setDimensions(512,384);return source.id;
+            },coreFirst);
+            await page.waitForFunction(({rm})=>{
+                const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                return c.getAutoDetectLiveStatus().code==="waiting"&&c.node.properties.autoDetectSource==="backend";
+            },coreFirst,{timeout:30000});
+            assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),coreFirst),true);
+            await page.waitForFunction(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.lastRunDimensions?.input_width===112,coreFirst,{timeout:120000});
+            // The identical prompt is cached by the native executor, which
+            // also delivers UI output. Clear only the test's read-only display.
+            await page.evaluate(({rm})=>{window.app.graph.getNodeById(rm).resolutionMaster.lastRunDimensions=null;},coreFirst);
+            assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),coreFirst),true);
+            await page.waitForFunction(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.lastRunDimensions?.input_width===112,coreFirst,{timeout:120000});
+            const evidence=await page.evaluate(({rm})=>{
+                const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                return {run:c.lastRunDimensions,editor:[c.widthWidget.value,c.heightWidget.value],status:c.getAutoDetectLiveStatus().code};
+            },coreFirst);
+            assert.deepEqual(evidence.run,{input_width:112,input_height:72,output_width:112,output_height:72});
+            assert.deepEqual(evidence.editor,[512,384]);
+            assert.equal(evidence.status,"waiting");
+            await writeFile("host-artifacts/core-first-"+(mode?"vue":"classic")+".json",JSON.stringify({dpr,renderer:mode?"Vue":"Classic",nativeFileSelection:true,repeatedExecutionDelivery:true,...evidence},null,2));
+            await page.evaluate(id=>window.app.graph.remove(window.app.graph.getNodeById(id)),runtime);
+        }finally{
+            await page.evaluate(({source,rm,sink})=>{for(const id of [sink,rm,source]){const n=window.app.graph.getNodeById(id);if(n)window.app.graph.remove(n);}},coreFirst);
+        }
     }
     // Real workspace input must commit native execution widgets before serialization.
     const scalingState=await page.evaluate(id=>{

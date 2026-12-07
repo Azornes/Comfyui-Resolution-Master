@@ -135,9 +135,9 @@ export const interactionMethods = {
         if (toggleName === 'autoDetectToggle') {
             props.autoDetect = !props.autoDetect;
             this.setAutoDetectSource('backend');
+            this.cancelBackendCalculation?.({preserveDetection:true});
             if (props.autoDetect) this.startAutoDetect();
             else this.stopAutoDetect();
-            this.cancelBackendCalculation?.({preserveDetection:true});
             const widget = this.node.widgets?.find(w => w.name === 'auto_detect');
             if (widget) widget.value = props.autoDetect;
             this.syncBackendFallbackWidgets();
@@ -368,7 +368,7 @@ export const interactionMethods = {
     },
 
     handleDetectedClick() {
-        if (!this.detectedDimensions) {
+        if (!this.detectedDimensions || ["waiting","empty","disconnected"].includes(this.getAutoDetectLiveStatus?.()?.code)) {
             log.debug("Detected click: No detected dimensions available");
             return;
         }

@@ -8,9 +8,9 @@ export function referenceStatus(controller,width,height){
     const hasImage=isInputConnected(node,findInputIndex(node,"input_image"));
     const modelConnected=isInputConnected(node,findInputIndex(node,"model"));
     const detected=controller.detectedDimensions;
-    const source=controller.getAutoDetectLiveStatus?.()?.code;
-    const available=!!(p.autoDetect&&hasImage&&detected&&Number(detected.width)>0&&Number(detected.height)>0&&source!=="empty"&&source!=="disconnected");
-    const label=!p.autoDetect?"Manual":!hasImage?"No image input":source==="empty"?"No selection":!available?"Waiting for image":({live:"Live",cached:"Cached",size:"Size"})[source]||"Detected";
+    const source=p.autoDetect?controller.getAutoDetectLiveStatus?.()?.code:undefined;
+    const available=!!(p.autoDetect&&hasImage&&detected&&Number(detected.width)>0&&Number(detected.height)>0&&["live","size"].includes(source));
+    const label=!p.autoDetect?"Manual":!hasImage?"No image input":source==="empty"?"No selection":!available?"Waiting for image":({live:"Live",size:"Size"})[source]||"Detected";
     const downscale=controller.latentTypeWidget?.value==="latent_128x16"?16:8;
     const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>=downscale&&height>=downscale&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
     const latentFloored=valid&&(width%downscale!==0||height%downscale!==0);
@@ -32,6 +32,8 @@ export function workspaceFeedback(controller,width,height,state){
     if(host.modelConnected)warnings.push({short:"Model unchecked",detail:"Connected model compatibility is checked by the backend, not this preview."});
     if(p.autoDetect&&!host.available)warnings.push({short:"Waiting for image",detail:host.label});
     const auto=workspaceStatus(p).auto;
+    const run=controller.lastRunDimensions;
+    const lastRun=run ? ["Last detected execution: "+run.input_width+" × "+run.input_height+" → "+run.output_width+" × "+run.output_height] : [];
     const short=warnings[0]?.short??host.footer;
-    return {host,auto,short,warning:warnings.length>0,details:[auto,"Status: "+host.footer,...warnings.map(w=>w.detail)].join("\n")};
+    return {host,auto,short,warning:warnings.length>0,details:[auto,"Status: "+host.footer,...warnings.map(w=>w.detail),...lastRun].join("\n")};
 }

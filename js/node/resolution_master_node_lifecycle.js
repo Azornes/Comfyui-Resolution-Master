@@ -281,15 +281,11 @@ export const nodeLifecycleMethods = {
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
-        chain(node,"onConnectionsChange",(type)=>{
-            // LiteGraph NodeSlotType.INPUT = 1. Observe effective image-link
-            // topology before scheduling; output links cannot announce intent.
-            if(type===1&&node.properties.autoDetect&&this.isWorkspaceActive()) {
-                this.refreshLivePreviewWatcher?.(false);
-            }
+        chain(node,"onConnectionsChange",()=>{
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
+        chain(node,"onExecuted",output=>this.recordAutoDetectExecution?.(output));
         chain(node,"onWidgetChanged",()=>{
             const previousMode=node.properties.mode;
             this.restoreWidgetState();

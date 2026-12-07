@@ -410,222 +410,97 @@ test("explicit calculation cancellation supersedes a queued auto-detection retry
     assert.equal(pending.signal.aborted,true);
 });
 
-test("real calculation request ownership releases an invalidated detection without aborting user work",{timeout:2000},async t=>{
+function detectionFixture(t) {
     const pending=[],commits=[];
     t.mock.method(globalThis,"fetch",(_url,options)=>new Promise((resolve,reject)=>{
         pending.push({resolve,options});
         options.signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});
     }));
-    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
-    const c=Object.assign({},calculationMethods,autoDetectMethods,{
-        node:{id:7,graph:{},properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],getInputNode:()=>source},
-        widthWidget:{value:512},heightWidget:{value:512},
-        getBackendDetectedDimensions:async()=>null,refreshLivePreviewWatcher(){},scheduleAutoDetectCheck(){},
-        applyBackendCalculationResult(result){commits.push(result.width);this.widthWidget.value=result.width;this.heightWidget.value=result.height;return true;},
-        requestCanvasUpdate(){}
-    });
-    const first=c.checkForImageDimensions();await Promise.resolve();
-    assert.equal(pending.length,1);
-    c.markLivePreviewPending();
-    assert.equal(pending[0].options.signal.aborted,true);
-    await first;
-    assert.equal(c._isCheckingDimensions,false);
-    assert.deepEqual(commits,[]);
-    const second=c.checkForImageDimensions();await Promise.resolve();
-    assert.equal(pending.length,2);
-    pending[1].resolve({ok:true,json:async()=>({ok:true,width:640,height:480,rescale_factor:1})});
-    await second;
-    assert.deepEqual(commits,[640]);
-    await c.checkForImageDimensions();
-    assert.equal(pending.length,2);
-    const manual=c.requestBackendCalculation("auto_resize");
-    c.markLivePreviewPending();
-    assert.equal(pending[2].options.signal.aborted,false);
-    await c.checkForImageDimensions();
-    assert.equal(pending.length,3);
-    pending[2].resolve({ok:true,json:async()=>({ok:true,width:800,height:600,rescale_factor:1})});
-    assert.equal((await manual).width,800);
-});
-
-function detectionLifecycleFixture(t,source){
-    const pending=[],commits=[];
-    t.mock.method(globalThis,"fetch",(_url,options)=>new Promise((resolve,reject)=>{
-        pending.push({resolve,options});
-        options.signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});
-    }));
+    const source={id:9,type:"LayerForgeNode",canvasWidget:{canvas:{outputAreaBounds:{width:640,height:480}}}};
+    const node={id:7,graph:{},properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],
+        getInputNode:()=>source,getInputLink:i=>({id:node.inputs[i].link,origin_id:9,origin_slot:i})};
     const c=Object.assign({},calculationMethods,autoDetectMethods,nodeLifecycleMethods,{
-        node:{id:7,graph:{},properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],getInputNode:()=>source},
-        widthWidget:{value:512},heightWidget:{value:512},
+        node,widthWidget:{value:512},heightWidget:{value:512},
         workspaceSurface:{widget:{hidden:false},dispose(){},resume(){},requestDraw(){},cancelGesture(){}},
-        getBackendDetectedDimensions:async()=>null,refreshLivePreviewWatcher(){},scheduleAutoDetectCheck(){},startAutoDetect(){},resizeWorkspace(){},
-        applyBackendCalculationResult(result){commits.push(result.width);this.widthWidget.value=result.width;this.heightWidget.value=result.height;return true;},
-        requestCanvasUpdate(){}
+        startAutoDetect(){},resizeWorkspace(){},requestCanvasUpdate(){},
+        applyBackendCalculationResult(result){commits.push(result.width);this.widthWidget.value=result.width;this.heightWidget.value=result.height;return true;}
     });
-    const reply=(index,width,height)=>pending[index].resolve({ok:true,json:async()=>({ok:true,width,height,rescale_factor:1})});
-    return {c,pending,commits,reply};
+    const reply=(i,width,height=480)=>pending[i].resolve({ok:true,json:async()=>({ok:true,width,height,rescale_factor:1})});
+    return {c,source,pending,commits,reply};
 }
 
-for(const transition of ["remove/readd","linked/unlinked"]){
-    test("unfinished observation resumes exactly once after "+transition,{timeout:2000},async t=>{
-        const {c,pending,commits,reply}=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"same.png"}],widgets:[]});
-        const first=c.checkForImageDimensions();await Promise.resolve();
-        assert.equal(pending.length,1);
-        if(transition==="remove/readd")c.disposeWorkspace();
-        else{c.node.inputs.push({name:"width",type:"INT",link:2});c.syncNativeWidgetVisibility();}
-        await first;
-        assert.equal(pending[0].options.signal.aborted,true);
-        assert.deepEqual(commits,[]);
-        await c.checkForImageDimensions();
-        assert.equal(pending.length,1,"inactive controller must not start a new calculation");
-        if(transition==="remove/readd"){c._disposed=false;c.workspaceSurface.resume();c.syncNativeWidgetVisibility();}
-        else{c.node.inputs.pop();c.syncNativeWidgetVisibility();}
-        const resumed=c.checkForImageDimensions();await Promise.resolve();
-        assert.equal(pending.length,2);
-        reply(1,640,480);await resumed;
-        assert.deepEqual(commits,[640]);
-        assert.equal(c.node.properties.autoDetectSource,"frontend");
-        await c.checkForImageDimensions();
-        assert.equal(pending.length,2);
-    });
-}
-
-test("deferred backend correction remains eligible after an actual manual request",{timeout:2000},async t=>{
-    const {c,pending,commits,reply}=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]});
-    c.autoDetectStartedAtMs=1000;
-    c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:2,signature:"cache-2"});
-    const manual=c.requestBackendCalculation("auto_resize");
-    await c.checkForImageDimensions();
-    assert.equal(pending.length,1);
-    assert.equal(pending[0].options.signal.aborted,false);
-    assert.equal(c.lastBackendDimensionsTimestamp??null,null);
-    reply(0,512,512);await manual;
-    const detection=c.checkForImageDimensions();await Promise.resolve();
-    assert.equal(pending.length,2);
-    assert.equal(JSON.parse(pending[1].options.body).width,800);
-    reply(1,800,600);await detection;
-    assert.deepEqual(commits,[800]);
-    await c.checkForImageDimensions();
-    assert.equal(pending.length,2);
-});
-
-test("manual request starting during cache read cannot consume deferred correction",{timeout:2000},async t=>{
-    const {c,pending,commits,reply}=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]});
-    c.autoDetectStartedAtMs=1000;
-    const cache={width:800,height:600,source:"backend",timestamp:2,signature:"cache-2"};
-    let finish;
-    c.getBackendDetectedDimensions=()=>new Promise(resolve=>finish=resolve);
-    const read=c.checkForImageDimensions();
-    const manual=c.requestBackendCalculation("auto_resize");
-    finish(cache);await read;
-    assert.equal(c.lastBackendDimensionsTimestamp??null,null);
-    assert.equal(pending[0].options.signal.aborted,false);
-    reply(0,512,512);await manual;
-    c.getBackendDetectedDimensions=async()=>cache;
-    const detection=c.checkForImageDimensions();await Promise.resolve();
-    assert.equal(JSON.parse(pending[1].options.body).width,800);
-    reply(1,800,600);await detection;
-    assert.deepEqual(commits,[800]);
-});
-
-test("native detection toggle suspends unfinished observation; configure restores saved output",{timeout:2000},async t=>{
-    const {c,pending,commits,reply}=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"same.png"}],widgets:[]});
-    c.autoDetectWidget={value:true};
-    const first=c.checkForImageDimensions();await Promise.resolve();
-    c.autoDetectWidget.value=false;c.restoreWidgetState();c.syncNativeWidgetVisibility();
-    await first;
-    assert.equal(pending[0].options.signal.aborted,true);
-    await c.checkForImageDimensions();
-    assert.equal(pending.length,1);
-    c.autoDetectWidget.value=true;c.restoreWidgetState();c.syncNativeWidgetVisibility();
-    const second=c.checkForImageDimensions();await Promise.resolve();
-    assert.equal(pending.length,2);
-    reply(1,640,480);await second;
-    assert.deepEqual(commits,[640]);
-    await c.checkForImageDimensions();
-    assert.equal(pending.length,2);
-    c.widthWidget.value=1024;c.heightWidget.value=768;
-    c.restoreWidgetState();c.prepareAutoDetectWorkflowRestore();
-    await c.checkForImageDimensions();
-    assert.equal(pending.length,2);
-    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1024,768]);
-});
-
-async function atSettledDetectionTransport(fixture,transition){
-    const {c,reply}=fixture;
-    reply(0,640,480);
-    // Stop at the actual transport/consumer promise boundary, not a timer.
-    for(let i=0;c._calculationRequest&&i<20;i++)await Promise.resolve();
-    assert.equal(c._calculationRequest,null);
-    assert.ok(c._autoDetectCalculation);
-    assert.equal(c._isCheckingDimensions,true);
-    transition();
-}
-
-for(const transition of ["remove/readd","same-preview invalidation","manual supersession"]){
-    test("settled detection result respects "+transition+" before consumption",{timeout:2000},async t=>{
-        const f=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"same.png"}],widgets:[]});
-        const {c,pending,commits,reply}=f;
-        const first=c.checkForImageDimensions();await Promise.resolve();
+for (const transition of ["remove/readd","linked/unlinked","disable/enable","configure","manual","source"]) {
+    test("actual calculation ownership survives "+transition,{timeout:2000},async t=>{
+        const {c,source,pending,commits,reply}=detectionFixture(t);
+        const first=c.checkForImageDimensions();
         assert.equal(pending.length,1);
         let manual;
-        await atSettledDetectionTransport(f,()=>{
-            if(transition==="remove/readd")c.disposeWorkspace();
-            else if(transition==="same-preview invalidation")c.markLivePreviewPending();
-            else manual=c.requestBackendCalculation("auto_resize");
-        });
+        if(transition==="remove/readd")c.disposeWorkspace();
+        else if(transition==="linked/unlinked"){c.node.inputs.push({name:"width",type:"INT",link:2});c.syncNativeWidgetVisibility();}
+        else if(transition==="disable/enable"){c.node.properties.autoDetect=false;c.stopAutoDetect();}
+        else if(transition==="configure")c.prepareAutoDetectWorkflowRestore();
+        else if(transition==="manual")manual=c.requestBackendCalculation("auto_resize");
+        else {source.canvasWidget.canvas.outputAreaBounds.width=800;c.observeImage();}
+        assert.equal(pending[0].options.signal.aborted,true);
         await first;
         assert.deepEqual(commits,[]);
-        assert.equal(c.widthWidget.value,512);
-        if(manual){
-            assert.equal(pending[1].options.signal.aborted,false);
-            reply(1,800,600);
-            const result=await manual;
-            assert.equal(result.width,800);
-            await c.checkForImageDimensions();
-            assert.equal(pending.length,2);
-            assert.deepEqual(commits,[]);
-        }else{
-            if(transition==="remove/readd"){
-                c._disposed=false;c.workspaceSurface.resume();c.syncNativeWidgetVisibility();
-            }
-            const resumed=c.checkForImageDimensions();await Promise.resolve();
-            assert.equal(pending.length,2);
-            reply(1,640,480);await resumed;
-            assert.deepEqual(commits,[640]);
-            assert.equal(c.node.properties.autoDetectSource,"frontend");
-            await c.checkForImageDimensions();
-            assert.equal(pending.length,2);
+        if(transition==="remove/readd")c._disposed=false;
+        if(transition==="linked/unlinked")c.node.inputs.pop();
+        if(transition==="disable/enable")c.node.properties.autoDetect=true;
+        if(manual){reply(1,800);await manual;assert.equal(pending[1].options.signal.aborted,false);}
+        const resumed=c.checkForImageDimensions();
+        if(transition==="manual"||transition==="configure"){
+            await resumed;assert.equal(pending.length,transition==="manual"?2:1);assert.deepEqual(commits,[]);return;
         }
+        assert.equal(pending.length,2);
+        reply(1,transition==="source"?800:640);await resumed;
+        assert.equal(c.node.properties.autoDetectSource,"frontend");
+        await c.checkForImageDimensions();assert.equal(pending.length,2);
     });
 }
 
-test("actual native output and unrelated input notifications preserve accepted image cache",async t=>{
-    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
-    const {c,pending,commits,reply}=detectionLifecycleFixture(t,source);
+test("manual transport owns request while new observation waits",async t=>{
+    const {c,pending,commits,reply}=detectionFixture(t);
+    const manual=c.requestBackendCalculation("auto_resize");
+    await c.checkForImageDimensions();assert.equal(pending.length,1);
+    assert.equal(pending[0].options.signal.aborted,false);
+    reply(0,512);await manual;
+    const detection=c.checkForImageDimensions();assert.equal(pending.length,2);
+    reply(1,640);await detection;assert.deepEqual(commits,[640]);
+});
+
+for(const transition of ["remove/readd","manual","source"]){
+    test("settled transport cannot commit after "+transition,{timeout:2000},async t=>{
+        const {c,source,pending,commits,reply}=detectionFixture(t);
+        const first=c.checkForImageDimensions();reply(0,640);
+        for(let i=0;c._calculationRequest&&i<20;i++)await Promise.resolve();
+        assert.equal(c._calculationRequest,null);
+        assert.ok(c._autoDetectCalculation);
+        let manual;
+        if(transition==="manual")manual=c.requestBackendCalculation("auto_resize");
+        else if(transition==="remove/readd")c.disposeWorkspace();
+        else source.canvasWidget.canvas.outputAreaBounds.width=800;
+        await first;assert.deepEqual(commits,[]);
+        if(manual){reply(1,512);await manual;await c.checkForImageDimensions();assert.equal(pending.length,2);return;}
+        c._disposed=false;
+        const resumed=c.checkForImageDimensions();assert.equal(pending.length,2);
+        reply(1,transition==="source"?800:640);await resumed;
+        assert.deepEqual(commits,[transition==="source"?800:640]);
+    });
+}
+
+test("native connection notifications resample only the effective input",async t=>{
+    const {c,pending,commits,reply}=detectionFixture(t);
     Object.assign(c.node,{widgets:[{name:"width",value:512},{name:"height",value:512},{name:"auto_detect",value:true}],outputs:[{name:"width",links:[]}],size:[600,800],pos:[0,0],flags:{}});
     c.node.inputs.push({name:"input_image",type:"IMAGE",link:null});
-    c.node.getInputLink=index=>c.node.inputs[index]?.link==null?null:{id:c.node.inputs[index].link,origin_id:9,origin_slot:index};
     c.setupNode();
     c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){}};
-    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
-    c.startAutoDetect=()=>c.refreshLivePreviewWatcher();
-    c.autoDetectStartedAtMs=1000;
-    c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:10.1,signature:"cache-a"});
-    const originalNow=Date.now;let now=10200;Date.now=()=>now;
-    try{
-        const first=c.checkForImageDimensions();await Promise.resolve();reply(0,800,600);await first;
-        assert.deepEqual(commits,[800]);assert.equal(c.detectedDimensions.source,"backend");
-        now=12000;c.node.outputs[0].links=[3];
-        c.node.onConnectionsChange(2,0,true,{id:3},c.node.outputs[0]);
-        // A non-effective duplicate input link does not change the selected source.
-        c.node.inputs[1].link=4;c.node.onConnectionsChange(1,1,true,{id:4},c.node.inputs[1]);
-        const unchanged=c.checkForImageDimensions();await Promise.resolve();
-        assert.equal(pending.length,1);await unchanged;
-        assert.equal(c.detectedDimensions.source,"backend");
-        assert.equal(c.lastLivePreviewChangeAtMs??null,null);
-        now=13000;c.node.inputs[0].link=null;c.node.onConnectionsChange(1,0,false,{id:1},c.node.inputs[0]);
-        const changed=c.checkForImageDimensions();await Promise.resolve();
-        assert.equal(pending.length,2);reply(1,640,480);await changed;
-        assert.deepEqual(commits,[800,640]);assert.equal(c.lastLivePreviewChangeAtMs,13000);
-    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+    c.startAutoDetect=()=>c.observeImage();
+    const first=c.checkForImageDimensions();reply(0,640);await first;
+    c.node.outputs[0].links=[3];c.node.onConnectionsChange(2,0,true,{id:3},c.node.outputs[0]);
+    c.node.inputs[1].link=4;c.node.onConnectionsChange(1,1,true,{id:4},c.node.inputs[1]);
+    await c.checkForImageDimensions();assert.equal(pending.length,1);
+    c.node.inputs[0].link=null;c.node.onConnectionsChange(1,0,false,{id:1},c.node.inputs[0]);
+    const changed=c.checkForImageDimensions();assert.equal(pending.length,2);reply(1,640);await changed;
+    assert.deepEqual(commits,[640,640]);
 });

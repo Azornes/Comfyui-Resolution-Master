@@ -58,9 +58,10 @@ test("status is not ready for stale detection or unverified connected model",asy
     assert.equal(referenceStatus(c,1024,768).available,false);
     c.node.inputs=[{name:"model",link:0}];
     assert.equal(referenceStatus(c,1024,768).footer,"Model unchecked");
-    c.node.inputs=[{name:"input_image",link:0}];c.getAutoDetectLiveStatus=()=>({code:"cached",text:"localized label"});
-    assert.equal(referenceStatus(c,1024,768).label,"Cached");
+    c.node.inputs=[{name:"input_image",link:0}];c.getAutoDetectLiveStatus=()=>({code:"waiting",text:"localized label"});
+    assert.equal(referenceStatus(c,1024,768).label,"Waiting for image");
     assert.equal(referenceStatus(c,1024,768).live,false);
+    assert.equal(referenceStatus(c,1024,768).available,false);
 });
 
 test("odd image dimensions keep their output values but report latent flooring",async()=>{

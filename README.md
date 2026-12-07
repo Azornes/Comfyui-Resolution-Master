@@ -135,7 +135,7 @@ If you want to resize an input image using Resolution Master:
 For new image generation:
 1. Connect Resolution Master's `width`/`height` to your sampler/checkpoint nodes.
 2. Use `rescale_factor` with upscaling nodes if needed.
-3. Enable Auto-Detect if using an input image as reference.
+3. Enable Auto-Detect if using an input image as reference. Known, attributable input sizes update the editor before execution; unknown sources are resolved from the actual image tensor during execution. The last detected execution is shown in workspace status details and never overwrites the current editor. No dimension-cache polling is used.
 
 ---
 

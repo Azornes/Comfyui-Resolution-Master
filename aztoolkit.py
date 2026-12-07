@@ -11,7 +11,6 @@ try:
         safe_int,
     )
     from .core.calculation_api import register_calculation_routes
-    from .core.dimension_cache import register_dimension_routes, store_detected_dimensions
     from .core.log_system import create_module_logger
 except ImportError:
     from core.auto_detect import (
@@ -20,7 +19,6 @@ except ImportError:
         safe_int,
     )
     from core.calculation_api import register_calculation_routes
-    from core.dimension_cache import register_dimension_routes, store_detected_dimensions
     from core.log_system import create_module_logger
 
 
@@ -153,23 +151,22 @@ class ResolutionMaster(io.ComfyNode):
     def _is_empty_local_image_gallery_selection(value):
         return str(value or "").strip().lower() in ("", "none", "null", "undefined")
 
-    @classmethod
-    def is_empty_local_image_gallery_input(cls, prompt, unique_id):
+    @staticmethod
+    def image_prompt_source(prompt, unique_id):
         if not isinstance(prompt, dict) or unique_id is None:
-            return False
-
+            return None
         current_node = prompt.get(str(unique_id)) or prompt.get(unique_id)
         input_link = current_node.get("inputs", {}).get("input_image") if isinstance(current_node, dict) else None
         if not isinstance(input_link, (list, tuple)) or not input_link:
-            return False
+            return None
+        source = prompt.get(str(input_link[0])) or prompt.get(input_link[0])
+        return source if isinstance(source, dict) else None
 
-        source_node_id = str(input_link[0])
-        source_node = prompt.get(source_node_id) or prompt.get(input_link[0])
-        if not isinstance(source_node, dict) or source_node.get("class_type") != "LocalImageGallery":
-            return False
-
-        selected_image = source_node.get("inputs", {}).get("selected_image", "")
-        return cls._is_empty_local_image_gallery_selection(selected_image)
+    @classmethod
+    def is_empty_local_image_gallery_input(cls, prompt, unique_id):
+        source = cls.image_prompt_source(prompt, unique_id)
+        return bool(source and source.get("class_type") == "LocalImageGallery" and
+                    cls._is_empty_local_image_gallery_selection(source.get("inputs", {}).get("selected_image", "")))
 
     @staticmethod
     def validate_connected_model(model, latent_type):
@@ -238,7 +235,11 @@ class ResolutionMaster(io.ComfyNode):
             auto_detect,
         )
 
-        frontend_source_empty = auto_detect_source == "frontend-empty"
+        detected_dimensions = None
+        # A queued prompt describes the execution, not the editor's last sample.
+        # Keep the legacy empty marker only when the prompt source is unresolved.
+        frontend_source_empty = (auto_detect_source == "frontend-empty"
+                                 and cls.image_prompt_source(prompt, unique_id) is None)
         local_image_gallery_empty = cls.is_empty_local_image_gallery_input(prompt, unique_id)
 
         if auto_detect and (frontend_source_empty or local_image_gallery_empty):
@@ -253,7 +254,6 @@ class ResolutionMaster(io.ComfyNode):
             detected_dimensions = cls.detect_image_dimensions(input_image)
             if detected_dimensions is not None:
                 detected_width, detected_height = detected_dimensions
-                store_detected_dimensions(unique_id, detected_width, detected_height)
                 log.debug(
                     "Detected input dimensions",
                     detected_width,
@@ -323,8 +323,13 @@ class ResolutionMaster(io.ComfyNode):
             "batch_size=",
             batch_size,
         )
-        return io.NodeOutput(width, height, rescale_factor, batch_size, latent)
+        ui = None
+        if detected_dimensions is not None:
+            ui = {"resolution_master_dimensions": [{
+                "input_width": detected_dimensions[0], "input_height": detected_dimensions[1],
+                "output_width": width, "output_height": height,
+            }]}
+        return io.NodeOutput(width, height, rescale_factor, batch_size, latent, ui=ui)
 
 
-register_dimension_routes()
 register_calculation_routes()
