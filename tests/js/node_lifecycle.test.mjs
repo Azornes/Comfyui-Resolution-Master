@@ -186,7 +186,7 @@ test("restored invalid scaling widget values normalize without overwriting linke
 test("native fallback cannot restart frontend detection from connection or widget events",()=>{
     const c=fixture(),calls=[];
     c.startAutoDetect=()=>calls.push("start");
-    c.refreshLivePreviewWatcher=(schedule,intent)=>calls.push(["refresh",schedule,intent]);
+    c.refreshLivePreviewWatcher=schedule=>calls.push(["refresh",schedule]);
     c.scheduleAutoDetectCheck=()=>calls.push("schedule");
     c.setupNode();
     c.autoDetectWidget.value=true;
@@ -202,10 +202,10 @@ test("native fallback cannot restart frontend detection from connection or widge
     assert.equal(c.widthWidget.hidden,false);
     c.workspaceSurface.available=true;
     c.node.graph={};
-    c.node.onConnectionsChange();
+    c.node.onConnectionsChange(1,0,true,null,{name:"input_image"});
     c.node.onWidgetChanged();
     assert.ok(calls.includes("start"));
-    assert.deepEqual(calls[0],["refresh",false,true]);
+    assert.deepEqual(calls[0],["refresh",false]);
     assert.equal(calls.filter(x=>Array.isArray(x)).length,1);
     assert.equal(c.workspaceSurface.widget.hidden,false);
 });
@@ -281,4 +281,18 @@ test("native property mode notification cancels gesture even after property assi
     assert.deepEqual(calls,[]);
     c.setWorkspaceMode("Manual");
     assert.deepEqual(calls,["cancel"]);
+});
+
+test("output notifications do not announce image intent but retain visibility synchronization",()=>{
+    const c=fixture(),calls=[];
+    c.startAutoDetect=()=>calls.push("start");
+    c.refreshLivePreviewWatcher=(...args)=>calls.push(["refresh",...args]);
+    c.setupNode();
+    c.node.properties.autoDetect=true;c.node.graph={};
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){}};
+    c.node.onConnectionsChange(2,0,true,{id:5},{name:"width"});
+    assert.deepEqual(calls,["start"]);
+    calls.length=0;
+    c.node.onConnectionsChange(1,0,true,{id:6},{name:"input_image"});
+    assert.deepEqual(calls,[["refresh",false],"start"]);
 });
