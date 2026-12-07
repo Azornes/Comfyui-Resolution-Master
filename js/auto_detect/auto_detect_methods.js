@@ -170,7 +170,15 @@ export const autoDetectMethods = {
         // A cache entry from before this detection session cannot supersede a live preview.
         if (Number.isFinite(this.autoDetectStartedAtMs) && backendTimestampMs < this.autoDetectStartedAtMs) return false;
         if (Number.isFinite(previousBackendTimestamp)) {
-            return backendDimensions.timestamp > previousBackendTimestamp;
+            if (backendDimensions.timestamp > previousBackendTimestamp) return true;
+            // Keep a correction for the same preview/cache pair across polls;
+            // a new frontend signature or invalidation revokes that precedence.
+            return backendDimensions.timestamp === previousBackendTimestamp &&
+                this.detectedDimensions?.source === "backend" &&
+                this.detectedDimensions.signature === backendDimensions.signature &&
+                frontendDimensions.signature != null &&
+                this.detectedDimensions.correctedPreviewSignature === frontendDimensions.signature &&
+                this.detectedDimensions.correctionRevision === (this._detectionRevision ?? 0);
         }
         return Number.isFinite(this.autoDetectStartedAtMs);
     },
@@ -521,7 +529,9 @@ export const autoDetectMethods = {
                     backendHeight: backendDimensions.height,
                     backendTimestamp: backendDimensions.timestamp
                 });
-                dimensions = backendDimensions;
+                dimensions = {...backendDimensions,
+                    correctedPreviewSignature: previewDimensions.signature,
+                    correctionRevision: revision};
             }
             if (!dimensions) {
                 if (this.detectedDimensions) {
