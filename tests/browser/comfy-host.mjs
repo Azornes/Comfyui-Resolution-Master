@@ -389,6 +389,41 @@ try {
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
+        // Exercise actual host clone/configure/remove/re-add callbacks in both
+        // renderers, independently of the primary graph and screenshot state.
+        const lifecycle=await page.evaluate(id=>{
+            const graph=window.app.graph,original=graph.getNodeById(id),clone=original.clone();
+            if(!clone||clone===original)throw Error("Native Resolution Master clone failed");
+            graph.add(clone);
+            const c=clone.resolutionMaster;
+            if(!c||c===original.resolutionMaster)throw Error("Clone must own its controller");
+            const begin=()=>{
+                const plot=c.formatGeometry?.plot;
+                return Boolean(plot&&c.beginFormatDrag("x",plot.x+plot.w,plot.y+plot.h/2));
+            };
+            const widgetCount=()=>clone.widgets.filter(w=>w.name==="resolution_master_ui").length;
+            try{
+                if(clone.properties.autoDetect)c.handleToggleClick("autoDetectToggle");
+                const saved=JSON.parse(JSON.stringify(clone.serialize()));
+                const dimensions=[c.widthWidget.value,c.heightWidget.value];
+                const started=begin();
+                c.handleToggleClick("autoDetectToggle");
+                const detecting=c.dimensionCheckInterval!=null;
+                clone.configure(saved);
+                const restored= !c.formatDrag && c.dimensionCheckInterval==null &&
+                    !clone.properties.autoDetect && c.widthWidget.value===dimensions[0] && c.heightWidget.value===dimensions[1];
+                const restarted=begin();
+                graph.remove(clone);
+                const removed=c._disposed&&!c.formatDrag&&c.dimensionCheckInterval==null&&c._canvasUpdateFrame==null;
+                graph.add(clone);
+                const readded=!c._disposed&&clone.resolutionMaster===c&&widgetCount()===1&&c.beginFormatDrag("x",c.formatGeometry.plot.x+c.formatGeometry.plot.w,c.formatGeometry.plot.y+c.formatGeometry.plot.h/2);
+                return {started,detecting,restored,restarted,removed,readded};
+            }finally{
+                if(clone.graph===graph)graph.remove(clone);
+            }
+        },nodeId);
+        assert.deepEqual(lifecycle,{started:true,detecting:true,restored:true,restarted:true,removed:true,readded:true});
+        await writeFile("host-artifacts/lifecycle-"+(mode?"vue":"classic")+".json",JSON.stringify({dpr,renderer:mode?"Vue":"Classic",...lifecycle},null,2));
     }
     // Real workspace input must commit native execution widgets before serialization.
     const scalingState=await page.evaluate(id=>{
