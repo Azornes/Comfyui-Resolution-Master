@@ -282,11 +282,12 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onConnectionsChange",()=>{
-            this.syncNativeWidgetVisibility();
+            // Observe the new connection and its intent together, before
+            // native visibility starts/restarts the scheduled observer.
             if(node.properties.autoDetect&&this.isWorkspaceActive()) {
-                this.markLivePreviewPending?.();
-                this.scheduleAutoDetectCheck?.(0);
+                this.refreshLivePreviewWatcher?.(false,true);
             }
+            this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onWidgetChanged",()=>{
