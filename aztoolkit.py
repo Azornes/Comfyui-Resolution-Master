@@ -323,13 +323,7 @@ class ResolutionMaster(io.ComfyNode):
             "batch_size=",
             batch_size,
         )
-        ui = None
-        if detected_dimensions is not None:
-            ui = {"resolution_master_dimensions": [{
-                "input_width": detected_dimensions[0], "input_height": detected_dimensions[1],
-                "output_width": width, "output_height": height,
-            }]}
-        return io.NodeOutput(width, height, rescale_factor, batch_size, latent, ui=ui)
+        return io.NodeOutput(width, height, rescale_factor, batch_size, latent)
 
 
 register_calculation_routes()

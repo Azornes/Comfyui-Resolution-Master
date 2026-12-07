@@ -7,6 +7,7 @@ except Exception:
 
 from .auto_detect import calculate_resolution, normalize_calculation_dimension, normalize_scaling_setting
 from .log_system import create_module_logger
+from .source_geometry import read_file_geometry
 
 
 log = create_module_logger(__name__)
@@ -61,6 +62,13 @@ def register_calculation_routes():
             if not isinstance(payload, dict):
                 raise ValueError("Request body must be a JSON object.")
 
+            source_size = {}
+            if "file_source" in payload:
+                if payload.get("action") != "auto_detect":
+                    raise ValueError("File sources are only supported for auto-detect.")
+                width, height = await read_file_geometry(payload["file_source"])
+                payload = {**payload, "width": width, "height": height}
+                source_size = {"source_width": width, "source_height": height}
             normalized = _normalize_payload(payload)
             log.debug(
                 "Calculation request",
@@ -71,7 +79,7 @@ def register_calculation_routes():
             )
             result = calculate_resolution(**normalized)
             log.debug("Calculation response", result)
-            return web.json_response({"ok": True, **result})
+            return web.json_response({"ok": True, **result, **source_size})
         except (ValueError, OverflowError) as error:
             log.warning("Invalid calculation request", error)
             return web.json_response({"ok": False, "error": str(error)}, status=400)

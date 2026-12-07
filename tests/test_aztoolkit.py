@@ -187,9 +187,7 @@ class ResolutionMasterTests(unittest.TestCase):
                 **self.execute_kwargs(auto_detect=True, input_image=FakeImage((1, 600, 800, 3)))
             )
 
-        self.assertEqual(result.ui, {"resolution_master_dimensions": [{
-            "input_width": 800, "input_height": 600, "output_width": 640, "output_height": 640,
-        }]})
+        self.assertIsNone(result.ui)
         fallback.assert_called_once()
         self.assertEqual(result.values[:2], (640, 640))
         self.assertEqual(result.values[4]["samples"]["shape"], [2, 4, 80, 80])
@@ -256,7 +254,7 @@ class ResolutionMasterTests(unittest.TestCase):
             auto_detect=True, auto_detect_source="frontend-empty",
             input_image=FakeImage((1, 600, 800, 3))))
         self.assertEqual(result.values[:2], (800, 600))
-        self.assertEqual(result.ui["resolution_master_dimensions"][0]["input_width"], 800)
+        self.assertEqual(result.values[4]["samples"]["shape"], [2, 4, 75, 100])
 
     def test_execute_skips_detection_when_frontend_source_is_explicitly_empty(self):
         with (
