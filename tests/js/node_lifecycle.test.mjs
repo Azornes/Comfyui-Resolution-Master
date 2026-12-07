@@ -186,7 +186,7 @@ test("restored invalid scaling widget values normalize without overwriting linke
 test("native fallback cannot restart frontend detection from connection or widget events",()=>{
     const c=fixture(),calls=[];
     c.startAutoDetect=()=>calls.push("start");
-    c.markLivePreviewPending=()=>calls.push("pending");
+    c.refreshLivePreviewWatcher=(schedule,intent)=>calls.push(["refresh",schedule,intent]);
     c.scheduleAutoDetectCheck=()=>calls.push("schedule");
     c.setupNode();
     c.autoDetectWidget.value=true;
@@ -205,7 +205,8 @@ test("native fallback cannot restart frontend detection from connection or widge
     c.node.onConnectionsChange();
     c.node.onWidgetChanged();
     assert.ok(calls.includes("start"));
-    assert.ok(calls.includes("schedule"));
+    assert.deepEqual(calls[0],["refresh",false,true]);
+    assert.equal(calls.filter(x=>Array.isArray(x)).length,1);
     assert.equal(c.workspaceSurface.widget.hidden,false);
 });
 
