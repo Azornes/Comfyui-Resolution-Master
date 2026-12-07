@@ -768,3 +768,55 @@ test("configure revokes old widget completion and leaves other controllers subsc
     assert.deepEqual(second.schedules,[0,0]);
     first.controller.detachLivePreviewWidgetWatchers();second.controller.detachLivePreviewWidgetWatchers();
 });
+
+test("preview replacement during POST is rejected even before the next watcher poll",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"old.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    let finish,started;
+    const ready=new Promise(resolve=>started=resolve);
+    c.requestBackendCalculation=()=>{started();return new Promise(resolve=>finish=resolve);};
+    const pending=c.checkForImageDimensions();await ready;
+    source.imgs[0]={naturalWidth:1024,naturalHeight:768,src:"new.png"};
+    finish({ok:true,width:640,height:480,rescale_factor:1});await pending;
+    assert.equal(state.appliedResults.length,0);
+    assert.deepEqual(state.schedules,[0]);
+    c.requestBackendCalculation=async(_action,payload)=>({ok:true,...payload,rescale_factor:1});
+    await c.checkForImageDimensions();
+    assert.deepEqual(state.appliedResults.map(x=>[x.width,x.height]),[[1024,768]]);
+    assert.equal(c.autoDetectSourceWidget.value,"frontend");
+});
+
+test("configure cancels queued gallery selection and revokes an old widget animation frame",async()=>{
+    const state=createController(),c=state.controller,frames=[],listeners=new Map();
+    const previous=Object.getOwnPropertyDescriptor(globalThis,"requestAnimationFrame");
+    Object.defineProperty(globalThis,"requestAnimationFrame",{configurable:true,writable:true,value:fn=>{frames.push(fn);return frames.length;}});
+    const viewport={addEventListener(n,fn){listeners.set(n,fn);},removeEventListener(n){listeners.delete(n);}};
+    const widget={name:"image",value:"a",callback:()=>{}};
+    const source={type:"LocalImageGallery",widgets:[widget],_gallery:{elements:{viewport}}};
+    try{
+        c.attachLivePreviewWidgetWatchers(source);
+        localImageGalleryDetector.attachWatcher(c,source);
+        widget.callback();
+        assert.equal(frames.length,1);
+        assert.deepEqual(state.schedules,[0]);
+        listeners.get("click")();
+        c.prepareAutoDetectWorkflowRestore();
+        c.attachLivePreviewWidgetWatchers(source);
+        localImageGalleryDetector.attachWatcher(c,source);
+        const revision=c._detectionRevision;
+        frames.shift()();
+        await new Promise(resolve=>setTimeout(resolve,0));
+        assert.equal(c._detectionRevision,revision);
+        assert.deepEqual(state.schedules,[0]);
+        widget.callback();
+        frames.shift()();
+        assert.deepEqual(state.schedules,[0,0,0]);
+        listeners.get("change")();
+        await new Promise(resolve=>setTimeout(resolve,0));
+        assert.deepEqual(state.schedules,[0,0,0,0]);
+    }finally{
+        c.teardownLivePreviewWatcher();
+        if(previous)Object.defineProperty(globalThis,"requestAnimationFrame",previous);
+        else delete globalThis.requestAnimationFrame;
+    }
+});
