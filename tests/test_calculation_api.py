@@ -143,6 +143,23 @@ class CalculationRouteTests(unittest.TestCase):
                 self.assertEqual(response.status, 400)
                 self.assertFalse(response.payload["ok"])
 
+    def test_file_geometry_precedes_normalization_and_missing_source_never_succeeds(self):
+        descriptor = {"loader": "native", "selection": "file.png"}
+        payload = {"action": "auto_detect", "width": 512, "height": 512, "file_source": descriptor}
+        with patch.object(calculation_api, "read_file_geometry", return_value=(173, 91)) as read:
+            response = asyncio.run(self.handler(FakeRequest(payload)))
+        read.assert_awaited_once_with(descriptor)
+        self.assertEqual(response.status, 200)
+        self.assertEqual((response.payload["source_width"], response.payload["source_height"]), (173, 91))
+        self.assertEqual((response.payload["width"], response.payload["height"]), (173, 91))
+        with patch.object(calculation_api, "read_file_geometry", side_effect=ValueError("Unknown file")):
+            response = asyncio.run(self.handler(FakeRequest(payload)))
+        self.assertEqual(response.status, 400)
+        self.assertFalse(response.payload["ok"])
+        self.assertNotIn("width", response.payload)
+        response = asyncio.run(self.handler(FakeRequest({**payload, "action": "rescale"})))
+        self.assertEqual(response.status, 400)
+
     def test_route_returns_500_for_unexpected_request_failure(self):
         response = asyncio.run(self.handler(FakeRequest(error=RuntimeError("request failed"))))
 

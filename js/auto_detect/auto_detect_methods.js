@@ -16,6 +16,7 @@ export const autoDetectMethods = {
             const current=this._sourceObservation;
             if(current&&(current.state==="failed"||(refresh&&current.descriptor.kind==="file"))){
                 this._sourceObservation={...current,state:"queued",refresh:refresh&&current.state==="settled"};
+                if(refresh&&current.descriptor.kind==="file")this.detectedDimensions=null;
             }
             this.dimensionCheckInterval=setInterval(()=>this.checkForImageDimensions(),POLL_INTERVAL_MS);
         }
@@ -137,7 +138,7 @@ export const autoDetectMethods = {
             this.requestCanvasUpdate(true);
             return;
         }
-        const unchangedRefresh=current.refresh&&sameSize(this.detectedDimensions,size)&&this.matchesAcknowledgment(size);
+        const unchangedRefresh=current.refresh&&this.matchesAcknowledgment(size);
         current.state="settled";
         this.detectedDimensions=size;
         if(!unchangedRefresh&&!this.preserveRestoredGeometry(size,current.initial)){

@@ -403,10 +403,10 @@ test("obsolete resolution dialog operations cannot commit or close a replacement
 });
 
 test("explicit calculation cancellation supersedes a queued auto-detection retry",()=>{
-    const c=Object.assign({},calculationMethods,{detectedDimensions:{width:640,height:480,needsCalculation:true},_calculationRequest:new AbortController()});
+    const c=Object.assign({},calculationMethods,autoDetectMethods,{_sourceObservation:{state:"queued"},_calculationRequest:new AbortController()});
     const pending=c._calculationRequest;
     c.cancelBackendCalculation();
-    assert.equal(c.detectedDimensions.needsCalculation,false);
+    assert.equal(c._sourceObservation.state,"manual");
     assert.equal(c._calculationRequest,null);
     assert.equal(pending.signal.aborted,true);
 });
@@ -419,7 +419,7 @@ function detectionFixture(t) {
     }));
     const source={id:9,type:"LayerForgeNode",canvasWidget:{canvas:{outputAreaBounds:{width:640,height:480}}}};
     const node={id:7,graph:{},properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],
-        getInputNode:()=>source,getInputLink:i=>({id:node.inputs[i].link,origin_id:9,origin_slot:i})};
+        getInputNode:()=>source,getInputLink:i=>({id:node.inputs[i].link,origin_id:9,origin_slot:0})};
     const c=Object.assign({},calculationMethods,autoDetectMethods,nodeLifecycleMethods,{
         node,widthWidget:{value:512},heightWidget:{value:512},
         workspaceSurface:{widget:{hidden:false},dispose(){},resume(){},requestDraw(){},cancelGesture(){}},
@@ -441,7 +441,7 @@ for (const transition of ["remove/readd","linked/unlinked","disable/enable","con
         else if(transition==="disable/enable"){c.node.properties.autoDetect=false;c.stopAutoDetect();}
         else if(transition==="configure")c.prepareAutoDetectWorkflowRestore();
         else if(transition==="manual")manual=c.requestBackendCalculation("auto_resize");
-        else {source.canvasWidget.canvas.outputAreaBounds.width=800;c.observeImage();}
+        else {source.canvasWidget.canvas.outputAreaBounds.width=800;c.observeSource();}
         assert.equal(pending[0].options.signal.aborted,true);
         await first;
         assert.deepEqual(commits,[]);
@@ -492,7 +492,7 @@ for(const transition of ["remove/readd","manual","source"]){
         const first=c.checkForImageDimensions();reply(0,640);
         for(let i=0;c._calculationRequest&&i<20;i++)await Promise.resolve();
         assert.equal(c._calculationRequest,null);
-        assert.ok(c._autoDetectCalculation);
+        assert.equal(c._sourceObservation.state,"pending");
         let manual;
         if(transition==="manual")manual=c.requestBackendCalculation("auto_resize");
         else if(transition==="remove/readd")c.disposeWorkspace();
@@ -512,7 +512,7 @@ test("native connection notifications resample only the effective input",async t
     c.node.inputs.push({name:"input_image",type:"IMAGE",link:null});
     c.setupNode();
     c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){}};
-    c.startAutoDetect=()=>c.observeImage();
+    c.startAutoDetect=()=>c.observeSource();
     const first=c.checkForImageDimensions();reply(0,640);await first;
     c.node.outputs[0].links=[3];c.node.onConnectionsChange(2,0,true,{id:3},c.node.outputs[0]);
     c.node.inputs[1].link=4;c.node.onConnectionsChange(1,1,true,{id:4},c.node.inputs[1]);
