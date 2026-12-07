@@ -47,7 +47,7 @@ export function getPreviewSourceSignatureInfo(sourceNode, preview, width, height
     const readinessSignature = `${previewParts}:${Math.round(width)}x${Math.round(height)}`;
     return {
         signature: `frontend:${nodeId}:${widgetParts}:${readinessSignature}`,
-        readinessSignature,
+        readinessSignature: preview?.complete === false ? null : readinessSignature,
         hasChangeSignal: !!(widgetParts || previewParts)
     };
 }
