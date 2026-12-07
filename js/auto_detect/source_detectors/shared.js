@@ -44,9 +44,10 @@ export function getPreviewSourceSignatureInfo(sourceNode, preview, width, height
         preview?.title
     ].filter(Boolean).join("|");
 
+    const readinessSignature = `${previewParts}:${Math.round(width)}x${Math.round(height)}`;
     return {
-        signature: `frontend:${nodeId}:${widgetParts}:${previewParts}:${Math.round(width)}x${Math.round(height)}`,
-        readinessSignature: `${previewParts}:${Math.round(width)}x${Math.round(height)}`,
+        signature: `frontend:${nodeId}:${widgetParts}:${readinessSignature}`,
+        readinessSignature,
         hasChangeSignal: !!(widgetParts || previewParts)
     };
 }
