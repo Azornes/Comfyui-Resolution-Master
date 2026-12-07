@@ -182,3 +182,29 @@ test("restored invalid scaling widget values normalize without overwriting linke
     c.restoreWidgetState();
     assert.equal(c.backendFallbackWidgets.upscaleValue.value,Infinity);
 });
+
+test("native fallback cannot restart frontend detection from connection or widget events",()=>{
+    const c=fixture(),calls=[];
+    c.startAutoDetect=()=>calls.push("start");
+    c.markLivePreviewPending=()=>calls.push("pending");
+    c.scheduleAutoDetectCheck=()=>calls.push("schedule");
+    c.setupNode();
+    c.autoDetectWidget.value=true;
+    c.node.properties.autoDetect=true;
+    c.node.onConnectionsChange();
+    c.node.onWidgetChanged();
+    assert.deepEqual(calls,[]);
+    c.workspaceSurface={available:false,widget:{hidden:false},requestDraw(){}};
+    c.node.onConnectionsChange();
+    c.node.onWidgetChanged();
+    assert.deepEqual(calls,[]);
+    assert.equal(c.workspaceSurface.widget.hidden,true);
+    assert.equal(c.widthWidget.hidden,false);
+    c.workspaceSurface.available=true;
+    c.node.graph={};
+    c.node.onConnectionsChange();
+    c.node.onWidgetChanged();
+    assert.ok(calls.includes("start"));
+    assert.ok(calls.includes("schedule"));
+    assert.equal(c.workspaceSurface.widget.hidden,false);
+});
