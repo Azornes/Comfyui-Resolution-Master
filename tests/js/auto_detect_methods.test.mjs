@@ -594,3 +594,30 @@ test("missing cache timestamp remains unknown instead of becoming epoch zero",as
     c.lastLivePreviewChangeAtMs=0;
     assert.equal(c.isBackendCacheStaleForLivePreviewChange(result),true);
 });
+
+test("a backend correction stays stable across polls of the same preview and cache",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"preview-a.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:2,signature:"cache-2"});
+    await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"backend");
+    await c.checkForImageDimensions();
+    await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"backend");
+    assert.equal(state.requests.length,1);
+    source.imgs[0]={naturalWidth:640,naturalHeight:480,src:"preview-b.png"};
+    await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"frontend");
+    assert.equal(state.requests.length,2);
+});
+test("source invalidation revokes prior backend correction even for the same preview signature",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"preview.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    const cache={width:800,height:600,source:"backend",timestamp:2,signature:"cache-2"};
+    c.getBackendDetectedDimensions=async()=>cache;
+    await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"backend");
+    c._detectionRevision=(c._detectionRevision??0)+1;
+    await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions.source,"frontend");
+});
