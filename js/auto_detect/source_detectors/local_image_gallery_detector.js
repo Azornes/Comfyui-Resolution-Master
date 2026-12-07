@@ -21,7 +21,7 @@ function hasSelectedLocalImageGalleryImage(sourceNode) {
     return !EMPTY_LOCAL_IMAGE_GALLERY_SELECTIONS.has(normalizedSelection);
 }
 
-function getLocalImageGalleryDimensions(sourceNode) {
+function getLocalImageGalleryDimensions(sourceNode, context = {}) {
     if (!isLocalImageGallerySourceNode(sourceNode)) return null;
 
     const gallery = sourceNode?._gallery;
@@ -32,6 +32,7 @@ function getLocalImageGalleryDimensions(sourceNode) {
         || sourceNode?.properties?.actual_source
         || sourceNode?.properties?.source_folder
         || "";
+    const selection = JSON.stringify([sourceNode?.id ?? null, selectedSource, selectedImage]);
     let width, height;
     if (Array.isArray(gallery?.availableImages)) {
         // Upstream upload/paste/restore can change selection without changing
@@ -40,6 +41,12 @@ function getLocalImageGalleryDimensions(sourceNode) {
         const matches = gallery.availableImages.filter(image =>
             (image.original_name ?? image.name) === selectedImage &&
             (!selectedSource || image.source === selectedSource));
+        if (matches.length === 0) {
+            // Search/pagination can remove an unchanged selection's record.
+            // Reuse only the existing verified observation of that selection.
+            const previous = context.previousObservation;
+            return selectedSource && previous?.gallerySelection === selection ? previous : null;
+        }
         if (matches.length !== 1) return null;
         width = Number(matches[0].width);
         height = Number(matches[0].height);
@@ -66,6 +73,7 @@ function getLocalImageGalleryDimensions(sourceNode) {
             Math.round(width),
             Math.round(height)
         ].join(":"),
+        ...(Array.isArray(gallery?.availableImages) ? {gallerySelection: selection} : {}),
         liveChangeTracking: true
     };
 }
