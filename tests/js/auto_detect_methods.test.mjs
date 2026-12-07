@@ -893,3 +893,46 @@ test("backend-only unavailable cache does not retain observations across a chang
         assert.deepEqual(state.requests.map(x=>x.payload),[{width:800,height:600},{width:900,height:700}]);
     }finally{Date.now=originalNow;}
 });
+
+test("actual preview load confirms pending source change without moving cache freshness cutoff",async()=>{
+    const listeners=new Map();
+    const image={naturalWidth:640,naturalHeight:480,src:"a.png",
+        addEventListener(name,fn){listeners.set(name,fn);},removeEventListener(name){listeners.delete(name);}};
+    const source={id:9,imgs:[image],widgets:[]};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const originalNow=Date.now;let now=10000;Date.now=()=>now;
+    try{
+        await c.checkForImageDimensions();
+        now=11000;c.markLivePreviewPending();
+        c.getBackendDetectedDimensions=async()=>({width:1200,height:800,source:"backend",timestamp:11.5,signature:"cache-b"});
+        now=12000;image.src="b.png";image.naturalWidth=1024;image.naturalHeight=768;
+        listeners.get("load")();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        await c.checkForImageDimensions();
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480},{width:1200,height:800}]);
+        // Duplicate readiness and polling-before-load must not invalidate
+        // the accepted correction or establish a new source event.
+        const revision=c._detectionRevision;
+        now=12500;listeners.get("load")();await c.checkForImageDimensions();
+        assert.equal(c._detectionRevision,revision);
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.equal(state.requests.length,2);
+        now=13000;image.src="c.png";image.naturalWidth=900;image.naturalHeight=700;
+        listeners.get("load")();await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,13000);
+        assert.deepEqual(state.requests.at(-1).payload,{width:900,height:700});
+        // Unannounced source transition with poll before load.
+        now=14000;image.src="d.png";image.naturalWidth=1000;image.naturalHeight=800;
+        c.refreshLivePreviewWatcher();
+        c.getBackendDetectedDimensions=async()=>({width:1100,height:900,source:"backend",timestamp:14.2,signature:"cache-d"});
+        now=14500;await c.checkForImageDimensions();
+        const polledRevision=c._detectionRevision;
+        now=15000;listeners.get("load")();await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,14000);
+        assert.equal(c._detectionRevision,polledRevision);
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.deepEqual(state.requests.at(-1).payload,{width:1100,height:900});
+    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
