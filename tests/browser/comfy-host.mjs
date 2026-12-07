@@ -625,10 +625,9 @@ try {
                 const start=executionFrames.length;
                 try{
                     const [response,queued]=await Promise.all([
-                        page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname.endsWith("/prompt")),
+                        page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname.endsWith("/prompt")).then(response=>{diagnostic.responseAt=Date.now();return response;}),
                         page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),coreFirst)
                     ]);
-                    diagnostic.responseAt=Date.now();
                     diagnostic.submission=await response.json();
                     const body=response.request().postDataJSON();
                     diagnostic.prompt={node:body.prompt?.[String(coreFirst.rm)],sink:body.prompt?.[String(coreFirst.sink)],
@@ -644,8 +643,10 @@ try {
                             autoDetect:c.node.properties.autoDetect,source:c.node.properties.autoDetectSource};
                     },coreFirst);
                     if(id){
-                        const history=await page.request.get("/history/"+encodeURIComponent(id));
-                        diagnostic.history=history.ok()?(await history.json())[id]??null:null;
+                        try{
+                            const history=await page.request.get(new URL("/history/"+encodeURIComponent(id),page.url()).href);
+                            diagnostic.history=history.ok()?(await history.json())[id]??null:null;
+                        }catch(error){diagnostic.historyError=String(error);}
                     }
                     await writeFile("host-artifacts/b01-"+(mode?"vue":"classic")+"-"+phase+".json",JSON.stringify(diagnostic,null,2));
                     console.log("B01 native execution diagnostic",JSON.stringify({phase,dpr,renderer:diagnostic.renderer,submission:diagnostic.submission,
