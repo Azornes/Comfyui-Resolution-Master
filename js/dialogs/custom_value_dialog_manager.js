@@ -264,9 +264,6 @@ export class CustomValueDialogManager {
             this.rm.setBaseTargetMP(value);
         } else if (propertyName === 'upscaleValue') {
             props.upscaleValue = value;
-            if (props.rescaleMode === 'manual') {
-                this.rm.updateRescaleValue();
-            }
         } else if (propertyName === 'targetResolution') {
             if (this.rm.validateWidgets()) {
                 const result = await this.rm.requestBackendCalculation('target_resolution_from_scale', {
@@ -278,16 +275,10 @@ export class CustomValueDialogManager {
                 }
                 if (result?.target_resolution) {
                     props.targetResolution = Math.round(Number(result.target_resolution));
-                    if (props.rescaleMode === 'resolution') {
-                        this.rm.updateRescaleValue();
-                    }
                 }
             }
         } else if (propertyName === 'targetMegapixels') {
             props.targetMegapixels = value;
-            if (props.rescaleMode === 'megapixels') {
-                this.rm.updateRescaleValue();
-            }
         } else if (propertyName === 'snapValue') {
             props.snapValue = Math.round(value);
         } else if (propertyName === 'width') {

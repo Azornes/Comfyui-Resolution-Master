@@ -1,5 +1,5 @@
 import { gcd } from "../canvas/aspect_ratio_math.js";
-import { finiteNumber } from "../calculations/calculation_settings.js";
+import { finiteNumber, normalizeCalculationSettings } from "../calculations/calculation_settings.js";
 
 // Python execution uses ties-to-even when scaling without snap; snap retains half-up.
 function roundUnsnapped(value) {
@@ -11,15 +11,16 @@ export function calculateScaleFactor(width, height, props, mode = props.rescaleM
     const safeWidth = Math.max(1, finiteNumber(width, 1) || 1);
     const safeHeight = Math.max(1, finiteNumber(height, 1) || 1);
     const currentPixels = Math.max(1, safeWidth * safeHeight);
+    const settings = normalizeCalculationSettings(props);
 
     if (mode === 'manual') {
-        return Math.max(0, finiteNumber(props.upscaleValue, 0) || 0);
+        return settings.upscaleValue;
     }
     if (mode === 'megapixels') {
-        return Math.sqrt(Math.max(0, finiteNumber(props.targetMegapixels, 0) || 0) * 1000000 / currentPixels);
+        return Math.sqrt(settings.targetMegapixels * 1000000 / currentPixels);
     }
 
-    const targetResolution = Math.max(1, finiteNumber(props.targetResolution, 1080) || 1080);
+    const targetResolution = settings.targetResolution;
     const targetPixels = (targetResolution * (16 / 9)) * targetResolution;
     return Math.sqrt(targetPixels / currentPixels);
 }

@@ -108,6 +108,9 @@ export const calculationMethods = {
             if (data.width == null || data.height == null || !Number.isFinite(Number(data.width)) || !Number.isFinite(Number(data.height)) || Number(data.width) <= 0 || Number(data.height) <= 0) {
                 throw new Error("Calculation response has invalid dimensions");
             }
+            if (action === "target_resolution_from_scale" && (!Number.isFinite(Number(data.target_resolution)) || Number(data.target_resolution) <= 0)) {
+                throw new Error("Calculation response has invalid target resolution");
+            }
             return data;
         } catch (error) {
             if (!isCurrent()) return STALE_CALCULATION;
@@ -139,7 +142,7 @@ export const calculationMethods = {
 
     calculateScaleFactor(mode = this.node.properties.rescaleMode) {
         const props = this.node.properties;
-        return calculateScaleFactorForDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, normalizeCalculationSettings(props), mode);
+        return calculateScaleFactorForDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, props, mode);
     },
 
     calculateScalingPreview(mode) {
@@ -148,8 +151,7 @@ export const calculationMethods = {
 
     calculateLocalScaledDimensions(scale) {
         const props = this.node.properties;
-        const settings = normalizeCalculationSettings(props);
-        return calculateScaledDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, scale, settings.preserveScalingRatio, settings.preserveScalingSnap, settings.snapValue);
+        return calculateScaledDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, scale, props.preserveScalingRatio, props.preserveScalingSnap, props.snapValue);
     },
 
     reconcileExactPreset(name=this.node.properties.selectedPreset) {

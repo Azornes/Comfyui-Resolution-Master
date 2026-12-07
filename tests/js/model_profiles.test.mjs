@@ -63,7 +63,7 @@ test("model information is plain text, with semantic warning for unavailable pro
 });
 
 test("inherited object keys are not model profiles", () => {
-    for (const name of ["constructor", "__proto__", "toString"]) {
+    for (const name of ["constructor", "__proto__", "toString", ["Standard"], null]) {
         assert.equal(getSerializableModelProfile(name), null);
     }
 });
