@@ -74,7 +74,8 @@ export const calculationMethods = {
     cancelBackendCalculation({preserveDetection = false} = {}) {
         // Explicit user intent supersedes unfinished automation. Lifecycle
         // suspension instead preserves the existing observation disposition.
-        if (!preserveDetection && this.detectedDimensions) this.detectedDimensions.needsCalculation = false;
+        if (preserveDetection) this.deferAutoDetectCalculation?.();
+        else if (this.detectedDimensions) this.detectedDimensions.needsCalculation = false;
         this._calculationRequest?.abort();
         this._calculationRequest = null;
     },
