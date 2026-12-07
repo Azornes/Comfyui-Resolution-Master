@@ -16,10 +16,10 @@ function isIgnoredPreview(sourceNode, preview) {
     return customSourceDetectors.some(detector => detector.isIgnoredPreview?.(sourceNode, preview));
 }
 
-export function getSourceDimensions(sourceNode) {
+export function getSourceDimensions(sourceNode, previousObservation = null) {
     if (!sourceNode) return null;
 
-    const context = { isIgnoredPreview };
+    const context = { isIgnoredPreview, previousObservation };
     for (const detector of sourceDetectors) {
         const dimensions = detector.getDimensions?.(sourceNode, context);
         if (dimensions) return dimensions;
