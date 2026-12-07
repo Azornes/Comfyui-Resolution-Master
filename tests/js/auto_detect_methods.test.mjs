@@ -870,3 +870,26 @@ test("poll confirmation preserves explicit source-change time but invalidates st
         assert.deepEqual(state.requests.at(-1).payload,{width:900,height:700});
     }finally{Date.now=originalNow;}
 });
+
+test("backend-only unavailable cache does not retain observations across a changed source generation",async t=>{
+    let source={id:9,imgs:[],widgets:[]};
+    const state=createController(source),c=state.controller;
+    c.getConnectedSourceNode=()=>source;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    c.getBackendDetectedDimensions=autoDetectMethods.getBackendDetectedDimensions;
+    let offline=false,payload={found:true,width:800,height:600,timestamp:2};
+    t.mock.method(globalThis,"fetch",async()=>{if(offline)throw Error("offline");return {ok:true,json:async()=>payload};});
+    const originalNow=Date.now;let now=10000;Date.now=()=>now;
+    try{
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.width,800);
+        source={id:10,imgs:[],widgets:[]};offline=true;
+        now=11000;c.refreshLivePreviewWatcher();
+        now=12500;await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions,null);
+        assert.deepEqual([c.autoDetectWidthWidget.value,c.autoDetectHeightWidget.value],[0,0]);
+        offline=false;payload={found:true,width:900,height:700,timestamp:12};
+        await c.checkForImageDimensions();
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:800,height:600},{width:900,height:700}]);
+    }finally{Date.now=originalNow;}
+});
