@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { STALE_CALCULATION } from "../../js/calculations/calculation_request.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
+import { localImageGalleryDetector } from "../../js/auto_detect/source_detectors/local_image_gallery_detector.js";
 
 
 function createController(sourceNode = null) {
@@ -468,4 +469,44 @@ test("configure invalidates a pending observation from the previous workflow", a
     await c.checkForImageDimensions();
     assert.equal(c.autoDetectSourceWidget.value,"frontend");
     assert.equal(state.requests.length,0);
+});
+
+test("only a current observation advances the backend timestamp", async t => {
+    const {controller:c}=createController({id:9,imgs:[],widgets:[]});
+    c.getBackendDetectedDimensions=autoDetectMethods.getBackendDetectedDimensions;
+    let finish;
+    t.mock.method(globalThis,"fetch",()=>new Promise(resolve=>{finish=resolve;}));
+    c.lastBackendDimensionsTimestamp=1;
+    const pending=c.checkForImageDimensions();
+    c.prepareAutoDetectWorkflowRestore();
+    finish({ok:true,json:async()=>({found:true,width:640,height:480,timestamp:2})});
+    await pending;
+    assert.equal(c.lastBackendDimensionsTimestamp,1);
+    const current=c.checkForImageDimensions();
+    finish({ok:true,json:async()=>({found:true,width:800,height:600,timestamp:3})});
+    await current;
+    assert.equal(c.lastBackendDimensionsTimestamp,3);
+});
+
+test("gallery selection work is cancelled on watcher detach, including same-element reattach", async () => {
+    const listeners=new Map();
+    const element={
+        addEventListener(name,fn){listeners.set(name,fn);},
+        removeEventListener(name){listeners.delete(name);}
+    };
+    const source={type:"LocalImageGallery",_gallery:{elements:{viewport:element}}};
+    const calls=[];
+    const c={markLivePreviewPending(){calls.push("pending");},scheduleAutoDetectCheck(){calls.push("schedule");}};
+    localImageGalleryDetector.attachWatcher(c,source);
+    listeners.get("click")();
+    localImageGalleryDetector.detachWatcher(c);
+    localImageGalleryDetector.attachWatcher(c,source);
+    await new Promise(resolve=>setTimeout(resolve,0));
+    assert.deepEqual(calls,[]);
+    listeners.get("click")();
+    listeners.get("change")();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    assert.deepEqual(calls,["pending","schedule"]);
+    localImageGalleryDetector.detachWatcher(c);
+    assert.equal(listeners.size,0);
 });
