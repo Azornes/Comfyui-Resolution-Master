@@ -193,11 +193,13 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(result.values[4]["samples"]["shape"], [2, 4, 80, 80])
 
     def test_unacknowledged_frontend_observation_runs_backend_automation(self):
-        result = self.node_class.execute(**self.execute_kwargs(
-            auto_detect=True, auto_detect_source="backend", auto_detect_width=800,
-            auto_detect_height=600, input_image=FakeImage((1,600,800,3)),
-            auto_resize_on_change=True, upscale_value=2))
-        self.assertEqual(result.values[:3], (1600,1200,2))
+        for marker, width, height in (("backend", 800, 600), ("backend", 512, 512), ("frontend", 1600, 1200)):
+            with self.subTest(marker=marker, width=width):
+                result = self.node_class.execute(**self.execute_kwargs(
+                    width=width, height=height, auto_detect=True, auto_detect_source=marker,
+                    auto_detect_width=800, auto_detect_height=600, input_image=FakeImage((1,600,800,3)),
+                    auto_resize_on_change=True, upscale_value=2))
+                self.assertEqual(result.values[:3], (1600,1200,2))
 
     def test_auto_detect_fallback_matches_native_commit_bounds_for_both_latent_formats(self):
         for latent, minimum, channels in (("latent_4x8",8,4),("latent_128x16",16,128)):

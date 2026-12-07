@@ -394,4 +394,9 @@ test("obsolete resolution dialog operations cannot commit or close a replacement
     pending[3](null);await failure;
     assert.deepEqual(writes,[1440]);
     assert.equal(dialog.inputDialogActive,false);
+    open();
+    const stale=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    pending[4](STALE_CALCULATION);await stale;
+    assert.deepEqual(writes,[1440]);
+    assert.equal(dialog.inputDialogActive,false);
 });
