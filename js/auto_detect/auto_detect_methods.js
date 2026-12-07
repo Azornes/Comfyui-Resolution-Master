@@ -20,6 +20,18 @@ const AUTO_DETECT_WIDGET_WATCHERS_PROP = "__resolutionMasterAutoDetectWatchers";
 const AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP = "__resolutionMasterAutoDetectOriginalCallback";
 const AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP = "__resolutionMasterAutoDetectPatchedCallback";
 
+// Undefined readiness denotes a detector whose normal signature is ready.
+// Null readiness denotes dimensions reported before preview completion.
+function previewReadiness(observation) {
+    return observation?.readinessSignature === undefined
+        ? observation?.signature ?? null : observation.readinessSignature;
+}
+
+function samePreviewObservation(first, second) {
+    return (first?.signature ?? null) === (second?.signature ?? null) &&
+        previewReadiness(first) === previewReadiness(second);
+}
+
 export const autoDetectMethods = {
     startAutoDetect() {
         if (this.dimensionCheckInterval) {
@@ -249,14 +261,9 @@ export const autoDetectMethods = {
 
         const dimensions = this.getConnectedPreviewDimensions();
         const previous = this.lastLivePreviewObservation;
-        // A detector may distinguish observed settings from ready geometry.
-        // Undefined means its signature already describes readiness; null
-        // means it can report dimensions but its preview is still loading.
-        const readiness = observation => observation?.readinessSignature === undefined
-            ? observation?.signature ?? null : observation.readinessSignature;
-        const ready = readiness(dimensions);
-        const readinessChanged = ready !== readiness(previous);
-        if ((dimensions?.signature ?? null) !== (previous?.signature ?? null) || readinessChanged) {
+        const ready = previewReadiness(dimensions);
+        const readinessChanged = ready !== previewReadiness(previous);
+        if (!samePreviewObservation(dimensions, previous)) {
             this.lastLivePreviewObservation = dimensions;
             if (!sourceChanged) this.invalidatePreviewChange();
             if (ready != null && (sourceChanged || readinessChanged)) {
@@ -527,9 +534,12 @@ export const autoDetectMethods = {
                 if (isInputConnected(node, findInputIndex(node, "input_image")) &&
                     currentSource === sourceNode &&
                     this.getImageInputConnection() === connection &&
-                    (this.getConnectedPreviewDimensions()?.signature ?? null) === (previewDimensions?.signature ?? null) &&
+                    samePreviewObservation(this.getConnectedPreviewDimensions(), previewDimensions) &&
                     shouldSuppressBackendFallback(currentSource) === suppressBackendFallback) return true;
-                this.invalidatePreviewChange();
+                // Admit the actual transition now, through the same observer
+                // as native callbacks and polling, not as a second intent.
+                this.refreshLivePreviewWatcher(false);
+                if (revision === (this._detectionRevision ?? 0)) this.invalidatePreviewChange();
                 this._pendingDimensionCheck = true;
                 return false;
             };
@@ -720,7 +730,7 @@ export const autoDetectMethods = {
     getConnectedPreviewDimensions() {
         const sourceNode = this.getConnectedSourceNode();
         const watched = this.watchedLivePreviewConnection;
-        const previous = watched?.source === sourceNode && watched.link === this.getImageInputConnection()
+        const previous = watched && watched.source === sourceNode && watched.link === this.getImageInputConnection()
             ? this.lastLivePreviewObservation : null;
         return getSourceDimensions(sourceNode, previous);
     },
