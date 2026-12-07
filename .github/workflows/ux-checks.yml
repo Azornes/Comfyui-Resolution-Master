@@ -191,6 +191,34 @@ jobs:
           for i in {1..120}; do curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster >/dev/null && break; sleep 1; done
           curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster
           node tests/browser/comfy-host.mjs
+      # Temporary RCR-M07 Source-first feasibility probe; normal host suite above is unchanged.
+      - name: Independent Source-first diagnostic (not acceptance)
+        if: ${{ always() && !cancelled() }}
+        run: |
+          set -euo pipefail
+          mkdir -p host-artifacts
+          test -f .host/frontend/index.html
+          test "$(git -C .host/ComfyUI rev-parse HEAD)" = 4ff9e8438fef74e5953a852e9ce22b738f0c837a
+          checkout_probe() {
+            local repo="$1" sha="$2" dest="$3"
+            git init "$dest"
+            git -C "$dest" fetch --depth=1 "https://github.com/$repo.git" "$sha"
+            git -C "$dest" checkout --detach FETCH_HEAD
+            test "$(git -C "$dest" rev-parse HEAD)" = "$sha"
+          }
+          checkout_probe BigStationW/ComfyUi-ImageGalleryLoader 0c8869334c810213d1dd9ef8370befb5f57cc813 .host/ComfyUI/custom_nodes/SourceFirstGallery
+          checkout_probe Azornes/Comfyui-LayerForge 3f533859804219055015be66f5fd46f027419fa3 .host/ComfyUI/custom_nodes/SourceFirstLayerForge
+          python -m pip install -r .host/ComfyUI/custom_nodes/SourceFirstGallery/requirements.txt -r .host/ComfyUI/custom_nodes/SourceFirstLayerForge/requirements.txt
+          python tests/browser/source-first-probe.py prepare
+          (cd .host/ComfyUI && exec python main.py --cpu --front-end-root "$GITHUB_WORKSPACE/.host/frontend" --listen 127.0.0.1 --port 8189) >host-artifacts/source-first-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; tail -80 host-artifacts/source-first-server.log' EXIT
+          for i in {1..120}; do curl --fail --silent http://127.0.0.1:8189/system_stats >/dev/null && break; sleep 1; done
+          curl --fail --silent http://127.0.0.1:8189/system_stats
+          result=0
+          python tests/browser/source-first-probe.py run || result=1
+          node tests/browser/source-first-probe.mjs || result=1
+          exit "$result"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
