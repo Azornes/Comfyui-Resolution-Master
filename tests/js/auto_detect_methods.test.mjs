@@ -1112,3 +1112,45 @@ test("synchronous widget throw retains original error and announces intent exact
     c.detachLivePreviewWidgetWatchers();
     assert.equal(widget.callback,original);
 });
+
+test("requested image URL during loading is not completed preview readiness",async()=>{
+    await withSourceEvents(async({c,state,widget,image,operations,clock,load,cache})=>{
+        image.complete=true;
+        clock(11000);widget.value="b.png";const pending=widget.callback();
+        clock(11100);image.src="b.png";image.complete=false;
+        c.refreshLivePreviewWatcher();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.ok(Number.isFinite(c.awaitingLivePreviewUntilMs));
+        clock(11500);cache(1200,800,11.5);
+        clock(12200);image.complete=true;load("b.png",1024,768);
+        await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.equal(c.detectedDimensions.source,"backend");
+        clock(12500);operations[0].resolve();await pending;await c.checkForImageDimensions();
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480},{width:1200,height:800}]);
+    });
+});
+
+test("LayerForge visibility setting is distinct from output geometry readiness",async()=>{
+    let finish;
+    const widget={name:"show_preview",value:true,callback:()=>new Promise(resolve=>finish=resolve)};
+    const bounds={width:640,height:480,x:0,y:0};
+    const source={id:9,type:"LayerForgeNode",widgets:[widget],canvasWidget:{canvas:{outputAreaBounds:bounds}}};
+    const state=createController(source),c=state.controller;
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const originalNow=Date.now;let now=10000;Date.now=()=>now;
+    try{
+        await c.checkForImageDimensions();
+        now=11000;widget.value=false;const pending=widget.callback();
+        now=11200;c.refreshLivePreviewWatcher();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.ok(Number.isFinite(c.awaitingLivePreviewUntilMs));
+        now=11500;c.getBackendDetectedDimensions=async()=>({width:1200,height:800,source:"backend",timestamp:11.5,signature:"cache-b"});
+        now=12000;Object.assign(bounds,{width:1024,height:768});
+        c.refreshLivePreviewWatcher();await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,11000);
+        assert.equal(c.detectedDimensions.source,"backend");
+        now=12500;finish();await pending;await c.checkForImageDimensions();
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480},{width:1200,height:800}]);
+    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
