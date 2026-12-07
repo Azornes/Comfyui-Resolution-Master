@@ -263,3 +263,21 @@ test("configure and native widget transitions share detection eligibility and mo
     assert.deepEqual(c.node.size,size);
     assert.deepEqual(calls,[]);
 });
+
+test("native property mode notification cancels gesture even after property assignment",()=>{
+    const c=fixture(),calls=[];
+    c.setupNode();
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){calls.push("cancel");}};
+    c.finishFormatDrag=()=>{if(c.formatDrag){calls.push("finish");c.formatDrag=null;}};
+    c.formatDrag={old:true};
+    c.node.properties.mode="Manual Sliders";
+    c.node.onPropertyChanged("mode");
+    assert.deepEqual(calls,["cancel","finish"]);
+    assert.equal(c.formatDrag,null);
+    assert.equal(c.modeWidget.value,"Manual Sliders");
+    calls.length=0;
+    c.node.onPropertyChanged("mode");
+    assert.deepEqual(calls,[]);
+    c.setWorkspaceMode("Manual");
+    assert.deepEqual(calls,["cancel"]);
+});
