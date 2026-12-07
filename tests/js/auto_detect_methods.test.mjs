@@ -621,3 +621,28 @@ test("source invalidation revokes prior backend correction even for the same pre
     await c.checkForImageDimensions();
     assert.equal(c.detectedDimensions.source,"frontend");
 });
+
+test("disposal and configure abort the current backend cache request and release the check",async t=>{
+    const state=createController({id:9,imgs:[],widgets:[]}),c=state.controller;
+    c.getBackendDetectedDimensions=autoDetectMethods.getBackendDetectedDimensions;
+    let signal;
+    t.mock.method(globalThis,"fetch",(_url,options)=>{
+        signal=options.signal;
+        return new Promise((_resolve,reject)=>signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true}));
+    });
+    let pending=c.checkForImageDimensions();
+    assert.equal(signal.aborted,false);
+    c.prepareAutoDetectWorkflowRestore();
+    assert.equal(signal.aborted,true);
+    await pending;
+    assert.equal(c._backendDimensionsRequest,null);
+    assert.equal(c._isCheckingDimensions,false);
+    pending=c.checkForImageDimensions();
+    assert.equal(signal.aborted,false);
+    c.stopAutoDetect();
+    assert.equal(signal.aborted,true);
+    await pending;
+    assert.equal(c._backendDimensionsRequest,null);
+    assert.equal(c._isCheckingDimensions,false);
+    assert.equal(state.requests.length,0);
+});
