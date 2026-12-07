@@ -70,6 +70,33 @@ class InvalidCalculationInputTests(unittest.TestCase):
                 self.assertEqual(calculate_rescale_factor(640, 480, mode, upscale, resolution, mp), result["rescale_factor"])
         self.assertAlmostEqual(calculate_rescale_factor(640, 480, "resolution", 1, -720, 2), math.sqrt((16 / 9) / (640 * 480)))
 
+    def test_zero_and_tiny_scale_are_positive_before_every_model_strategy(self):
+        for scale in (0, 1e-12):
+            for category in LEGACY_MODEL_PROFILES:
+                for snap in (False, True):
+                    with self.subTest(scale=scale, category=category, snap=snap):
+                        result = calculate_resolution("auto_detect", 512, 512,
+                            auto_resize_on_change=True, auto_snap_on_change=snap,
+                            use_custom_calc=True, selected_category=category,
+                            rescale_mode="manual", upscale_value=scale)
+                        self.assertGreaterEqual(result["width"], 1)
+                        self.assertGreaterEqual(result["height"], 1)
+
+    def test_numeric_defaults_bounds_and_unsafe_calculated_dimensions(self):
+        for value in (float("nan"), float("inf"), None, "bad", True, [], "0x10"):
+            self.assertEqual(calculate_rescale_factor(512, 512, "manual", value, 1080, 2), 1)
+            self.assertEqual(calculate_rescale_factor(512, 512, "megapixels", 1, 1080, value), math.sqrt(2e6/(512*512)))
+        self.assertEqual(calculate_rescale_factor(512, 512, "manual", 0, 1080, 2), 0)
+        self.assertEqual(calculate_rescale_factor(512, 512, "manual", 1e308, 1080, 2), 100)
+        self.assertEqual(calculate_rescale_factor(512, 512, "megapixels", 1, 1080, 1e308), math.sqrt(1e9/(512*512)))
+        self.assertEqual(calculate_rescale_factor(512, 512, "resolution", 1, -10**400, 2), math.sqrt((16/9)/(512*512)))
+        with self.assertRaises(ValueError):
+            calculate_scaled_dimensions(512, 512, 1e308, False)
+        with self.assertRaises(ValueError):
+            calculate_resolution("rescale", 10**400, 512)
+        with self.assertRaises(ValueError):
+            calculate_target_resolution_from_scale(512, 512, 10**400)
+
     def test_invalid_profile_keys_do_not_break_calculation(self):
         self.assertEqual(apply_custom_calculation(640, 480, [], {}), {'width': 640, 'height': 480})
         self.assertEqual(apply_custom_calculation(640, 480, 'Standard', {}, {'strategy': ['bad']}), {'width': 640, 'height': 480})

@@ -48,6 +48,19 @@ test("non-finite restored settings cannot produce non-finite scale or hang ratio
         assert.equal(gcd(Infinity, 64), 1);
         assert.deepEqual(calculateScaledDimensions(Infinity, 64, 1, true), {width: 1, height: 64});
     `], {timeout: 5000});
-    assert.deepEqual(calculateScaledDimensions(512, 512, Infinity, false), {width: 1, height: 1});
-    assert.equal(calculateScaleFactor(512, 512, {upscaleValue: Infinity}, "manual"), 0);
+    assert.deepEqual(calculateScaledDimensions(512, 512, Infinity, false), {width: 512, height: 512});
+    assert.equal(calculateScaleFactor(512, 512, {upscaleValue: Infinity}, "manual"), 1);
+});
+
+test("bounded settings and unsafe results have consistent numeric policy", () => {
+    for(const input of [NaN,Infinity,null,"bad",true,[], "0x10"]){
+        assert.equal(calculateScaleFactor(512,512,{upscaleValue:input},"manual"),1);
+        assert.equal(calculateScaleFactor(512,512,{targetMegapixels:input},"megapixels"),Math.sqrt(2e6/(512*512)));
+    }
+    assert.equal(calculateScaleFactor(512,512,{upscaleValue:0},"manual"),0);
+    assert.equal(calculateScaleFactor(512,512,{upscaleValue:1e308},"manual"),100);
+    assert.equal(calculateScaleFactor(512,512,{targetMegapixels:1e308},"megapixels"),Math.sqrt(1e9/(512*512)));
+    assert.equal(calculateScaledDimensions(512,512,1e308,false),null);
+    assert.equal(calculateScaledDimensions(Number.MAX_SAFE_INTEGER,1,1,true,true,64),null);
+    assert.equal(calculateScaleFactor(1e308,512,{},"resolution"),null);
 });

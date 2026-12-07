@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { STALE_CALCULATION } from "../../js/calculations/calculation_request.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 
 
@@ -50,7 +51,7 @@ function createController(sourceNode = null) {
         requests.push({ action, payload });
         return { ok: true, width: payload.width, height: payload.height, rescale_factor: 1 };
     };
-    controller.applyBackendCalculationResult = result => appliedResults.push(result);
+    controller.applyBackendCalculationResult = result => { appliedResults.push(result); return true; };
     controller.setDimensions = (width, height) => dimensionsSetLocally.push({ width, height });
     controller.requestCanvasUpdate = () => {
         canvasUpdates += 1;
@@ -314,4 +315,32 @@ test("source resolution uses the node's graph and native input API", () => {
     c.node.graph={};
     c.node.getInputNode=index=>{assert.equal(index,1);return source;};
     assert.equal(c.getConnectedSourceNode(),source);
+});
+
+test("only committed frontend automation acknowledges matching tensor dimensions", {timeout:2000}, async () => {
+    for (const outcome of [null, STALE_CALCULATION, {ok:true,width:1600,height:1200,rescale_factor:2}]) {
+        const state=createController({id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"source.png"}],widgets:[]});
+        const c=state.controller;
+        let finish, started, count=0;
+        const ready=new Promise(resolve=>{started=resolve;});
+        c.requestBackendCalculation=()=>{count++;started();return new Promise(resolve=>{finish=resolve;});};
+        const pending=c.checkForImageDimensions();
+        await ready;
+        assert.equal(c.autoDetectSourceWidget.value,"backend");
+        assert.deepEqual([c.autoDetectWidthWidget.value,c.autoDetectHeightWidget.value],[800,600]);
+        finish(outcome);await pending;
+        assert.equal(c.autoDetectSourceWidget.value,outcome && outcome!==STALE_CALCULATION?"frontend":"backend");
+        assert.equal(state.appliedResults.length,outcome && outcome!==STALE_CALCULATION?1:0);
+        assert.equal(state.dimensionsSetLocally.length,outcome===null?1:0);
+        await c.checkForImageDimensions();
+        assert.equal(count,1,"unchanged source must not loop or silently acknowledge a failed result");
+        assert.equal(c.autoDetectSourceWidget.value,outcome && outcome!==STALE_CALCULATION?"frontend":"backend");
+    }
+});
+
+test("rejected dimension commit never acknowledges frontend automation", async () => {
+    const c=createController({id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"source.png"}],widgets:[]}).controller;
+    c.applyBackendCalculationResult=()=>false;
+    await c.checkForImageDimensions();
+    assert.equal(c.autoDetectSourceWidget.value,"backend");
 });

@@ -192,6 +192,23 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(result.values[:2], (640, 640))
         self.assertEqual(result.values[4]["samples"]["shape"], [2, 4, 80, 80])
 
+    def test_unacknowledged_frontend_observation_runs_backend_automation(self):
+        result = self.node_class.execute(**self.execute_kwargs(
+            auto_detect=True, auto_detect_source="backend", auto_detect_width=800,
+            auto_detect_height=600, input_image=FakeImage((1,600,800,3)),
+            auto_resize_on_change=True, upscale_value=2))
+        self.assertEqual(result.values[:3], (1600,1200,2))
+
+    def test_auto_detect_fallback_matches_native_commit_bounds_for_both_latent_formats(self):
+        for latent, minimum, channels in (("latent_4x8",8,4),("latent_128x16",16,128)):
+            for scale, expected in ((0,minimum),(100,32768)):
+                with self.subTest(latent=latent,scale=scale):
+                    result = self.node_class.execute(**self.execute_kwargs(
+                        auto_detect=True,input_image=FakeImage((1,512,512,3)),
+                        auto_resize_on_change=True,upscale_value=scale,latent_type=latent,batch_size=1))
+                    self.assertEqual(result.values[:3], (expected,expected,scale))
+                    self.assertEqual(result.values[4]["samples"]["shape"],[1,channels,expected//minimum,expected//minimum])
+
     def test_execute_skips_duplicate_fallback_when_frontend_matches_tensor(self):
         with patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
             result = self.node_class.execute(

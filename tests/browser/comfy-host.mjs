@@ -390,6 +390,15 @@ try {
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
     }
+    // Real workspace input must commit native execution widgets before serialization.
+    const scalingState=await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        const input=(key,value)=>{const el=c.workspaceSurface.root.querySelector('[data-control="'+key+'"]');el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));};
+        c.setFocusMode(false);c.selectWorkspaceTab("scaling");c.handleRadioClick("upscaleRadio");
+        input("scaleSlider",2);input("megapixelsSlider",3);
+        return {scale:c.backendFallbackWidgets.upscaleValue.value,mp:c.backendFallbackWidgets.targetMegapixels.value,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+    },nodeId);
+    assert.deepEqual(scalingState,{scale:2,mp:3,factor:2,mode:"manual"});
     // Real workflow serialization/configuration, including independent format intent.
     await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.properties.megapixelLock=true;c.setBaseTargetMP(2);c.selectFormatRatio(13/19);c.setFocusMode(true);},nodeId);
     const saved=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
@@ -407,6 +416,11 @@ try {
     assert.deepEqual(restored.dims,[saved.width,saved.height]);
     const intent=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
     assert.deepEqual(intent,saved);
+    const restoredScaling=await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        return {scale:c.node.properties.upscaleValue,mp:c.node.properties.targetMegapixels,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+    },nodeId);
+    assert.deepEqual(restoredScaling,scalingState);
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);

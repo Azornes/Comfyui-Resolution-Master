@@ -117,6 +117,18 @@ class CalculationRouteTests(unittest.TestCase):
                 self.assertFalse(response.payload["ok"])
                 self.assertIn("error", response.payload)
 
+    def test_extreme_numeric_requests_have_finite_results_or_clear_client_errors(self):
+        response = asyncio.run(self.handler(FakeRequest({"action":"auto_resize","rescale_mode":"manual","upscale_value":1e308})))
+        self.assertEqual(response.status, 200)
+        self.assertEqual((response.payload["width"],response.payload["height"],response.payload["rescale_factor"]), (51200,51200,100))
+        for payload in ({"action":"rescale","width":10**400},
+                        {"action":"target_resolution_from_scale","scale_value":1e308},
+                        {"action":"target_resolution_from_scale","scale_value":10**400}):
+            with self.subTest(action=payload["action"]):
+                response = asyncio.run(self.handler(FakeRequest(payload)))
+                self.assertEqual(response.status, 400)
+                self.assertFalse(response.payload["ok"])
+
     def test_route_returns_500_for_unexpected_request_failure(self):
         response = asyncio.run(self.handler(FakeRequest(error=RuntimeError("request failed"))))
 
