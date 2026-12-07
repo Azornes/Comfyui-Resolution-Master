@@ -41,39 +41,119 @@ function matchingView(raw,file) {
     }catch{return null;}
 }
 
-function loadedSize(image) {
+export function loadedSize(image) {
     return image?.complete?dimensions(image.naturalWidth,image.naturalHeight):null;
 }
 
-// A read-only native preview is preferred. Vue can expose a downscaled blob;
-// its full-source URL is useful, but its rendered naturalWidth is not.
+// A matching full native element needs no additional read. Vue exposes the
+// rendered element and its full-source URL, not the worker's original size.
 function fileSnapshot(source,file,snapshot,previous,original,api) {
     const image=source.imgs?.[0];
     const native=matchingView(image?.currentSrc||image?.src,file);
-    const sameRead=sameImageSource(original,snapshot);
-    if(!image?.dataset?.fullSrc&&!image?.dataset?.fileUrl&&native&&!native.searchParams.has("res")){
-        const size=loadedSize(image);
-        if(size)return {...snapshot,kind:"known",...size};
-        if(!image.complete)return snapshot;
-    }
-    // HDR previews are not a browser-decodable original image contract.
-    if(image?.dataset?.fileUrl&&matchingView(image.dataset.fileUrl,file))return snapshot;
-    if(source.isLoading&&!native&&!image?.dataset?.fullSrc)return snapshot;
-    if(!api?.apiURL)return snapshot;
     const full=matchingView(image?.dataset?.fullSrc,file)??native;
-    // Give the host the first opportunity to load the selection. A subsequent
-    // normal sample may read an unavailable original (including offscreen nodes).
-    if(!full&&!sameRead&&!sameImageSource(previous,snapshot)&&!source.flags?.collapsed)return snapshot;
+    const sameRead=sameImageSource(original,snapshot);
+    if(image?.dataset?.fileUrl&&matchingView(image.dataset.fileUrl,file))return snapshot;
+    const nativeOriginal=!image?.dataset?.fullSrc&&!image?.dataset?.fileUrl&&native&&!native.searchParams.has("res");
+    const direct=nativeOriginal?loadedSize(image):null;
+    if(!api?.apiURL)return direct?{...snapshot,kind:"known",...direct}:snapshot;
     const fallback=api.apiURL("/view?"+new URLSearchParams(file));
     const host=new URL(fallback,globalThis.location?.href??"http://localhost");
-    let url=sameRead?original.url:fallback;
-    if(full?.origin===host.origin){
-        if(full.searchParams.has("res"))full.searchParams.delete("res");
-        // Preserve the host URL byte-for-byte where possible for browser reuse.
-        url=full.href;
+    if(full?.searchParams.has("res"))full.searchParams.delete("res");
+    const nativeUrl=full?.origin===host.origin?full.href:null;
+    const versionChanged=sameRead&&nativeUrl&&original.version&&original.version!==nativeUrl;
+    const reusable=sameRead&&!versionChanged;
+    if(direct)return {...snapshot,kind:"known",...direct,originalUrl:nativeUrl??fallback,originalVersion:nativeUrl};
+    // A native original that is still loading remains its own read owner.
+    if(nativeOriginal&&!image.complete){
+        if(!reusable)return snapshot;
+        const size=original.size;
+        return {...snapshot,originalUrl:original.url,originalVersion:nativeUrl??original.version,
+            ...(size?{kind:"known",...size}:{})};
     }
-    const size=sameRead&&original.url===url?(original.size??loadedSize(original.image)):null;
-    return {...snapshot,originalUrl:url,...(size?{kind:"known",...size}:{})};
+    if(source.isLoading&&!full&&!reusable)return snapshot;
+    // Keep the existing single native opportunity, not a second readiness timer.
+    if(!full&&!sameRead&&!sameImageSource(previous,snapshot)&&!source.flags?.collapsed)return snapshot;
+    // First publication of a native preview is not a new selected file. Retain
+    // the in-flight/completed fallback; a later native version is different.
+    // A failed fallback may recover on native publication, even at the same URL.
+    const recover=reusable&&!original.cancel&&!original.size&&nativeUrl&&
+        (!original.version||original.url!==nativeUrl);
+    const keep=reusable&&!recover;
+    const url=keep?original.url:nativeUrl??fallback;
+    const size=keep?original.size:null;
+    return {...snapshot,originalUrl:url,originalVersion:nativeUrl??(keep?original.version:null),
+        replaceRead:Boolean(versionChanged||recover),...(size?{kind:"known",...size}:{})};
+}
+
+const GALLERY_THUMB_EDGE=400;
+
+// The pinned Gallery list exposes exact *unoriented* original dimensions and
+// a source/version-bound thumbnail URL. Never take the widget's raw geometry
+// as an orientation-correct output. Reuse that URL (and its native HTTP cache).
+function galleryPreviewUrl(record,selection,folder) {
+    try {
+        const base=new URL(globalThis.location?.href??"http://localhost");
+        const url=new URL(record.preview_url,base.href);
+        const q=url.searchParams;
+        if(url.origin!==base.origin||!url.pathname.endsWith("/imagegallery/thumb")||
+            q.get("filename")!==selection||q.get("source")!==folder||!q.has("t"))return null;
+        // The Gallery route unquotes the already decoded query a second time.
+        // Preserve literal percent escapes rather than reading a different file.
+        if(/%[0-9a-f]{2}/i.test(selection)||/%[0-9a-f]{2}/i.test(folder)){
+            q.set("filename",encodeURIComponent(selection));
+            q.set("source",encodeURIComponent(folder));
+        }
+        return url.href;
+    }catch{return null;}
+}
+
+function galleryGeometry(snapshot,raw,url,original) {
+    if(!raw)return snapshot;
+    // EXIF transforms cannot change a square's exact dimensions.
+    if(raw.width===raw.height)return {...snapshot,kind:"known",...raw};
+    if(!url)return snapshot;
+    const version=JSON.stringify([url,raw.width,raw.height]);
+    const sameRead=sameImageSource(original,snapshot);
+    const changed=sameRead&&original.version!==version;
+    const size=sameRead&&!changed?original.size:null;
+    return {...snapshot,originalUrl:url,originalVersion:version,galleryRaw:raw,
+        replaceRead:Boolean(changed),reloadOriginal:Boolean(changed&&original.url===url),
+        ...(size?{kind:"known",...size}:{})};
+}
+
+// The exact original dimensions come from the list, never from scaling up a
+// thumbnail. A verified EXIF-transposed, aspect-preserving thumbnail witnesses
+// only the order of the two axes. A square rounded thumbnail is ambiguous.
+function orientedGallerySize(raw,thumb) {
+    if(!thumb)return null;
+    const long=Math.max(raw.width,raw.height),short=Math.min(raw.width,raw.height);
+    if(long<=GALLERY_THUMB_EDGE){
+        return (thumb.width===raw.width&&thumb.height===raw.height)||
+            (thumb.width===raw.height&&thumb.height===raw.width)?thumb:null;
+    }
+    const thumbLong=Math.max(thumb.width,thumb.height),thumbShort=Math.min(thumb.width,thumb.height);
+    if(thumbLong!==GALLERY_THUMB_EDGE||thumb.width===thumb.height)return null;
+    // A consistency check for the source-bound resize, not an estimate of size.
+    if(Math.abs(thumbShort-thumbLong*short/long)>1)return null;
+    return thumb.width>thumb.height?{width:long,height:short}:{width:short,height:long};
+}
+
+export async function readGallerySize(url,raw,signal,reload) {
+    if(typeof globalThis.createImageBitmap!=="function")return null;
+    const response=await fetch(url,{signal,redirect:"error",...(reload?{cache:"reload"}:{})});
+    const cache=response.headers.get("cache-control")?.toLowerCase().split(",").map(v=>v.trim())??[];
+    // Upstream generate_thumbnail transposes EXIF before thumbnail/save. Its
+    // successful response explicitly sends WebP and this cache-control value.
+    // On generation failure the same route can serve the *original* instead,
+    // which is not an orientation witness (notably WebP/TIFF).
+    if(!response.ok||response.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="image/webp"||
+        !cache.includes("public")||!cache.includes("max-age=86400")){
+        await response.body?.cancel?.();
+        return null;
+    }
+    const bitmap=await createImageBitmap(await response.blob());
+    try{return orientedGallerySize(raw,dimensions(bitmap.width,bitmap.height));}
+    finally{bitmap.close();}
 }
 
 export function sameImageSource(a,b) {
@@ -101,10 +181,18 @@ export function readImageSnapshot(node,graph,previous,original,api) {
         const records=gallery?.availableImages;
         if(!folder||folder==="__ALL__"||!Array.isArray(records))return make(identity,null);
         const matches=records.filter(record=>(record.original_name??record.name)===selection&&record.source===folder);
-        if(matches.length===1)return make(identity,dimensions(matches[0].width,matches[0].height));
         const unknown=make(identity,null);
-        // Pagination does not change a verified selection.
-        if(!matches.length&&sameImageSource(previous,unknown)&&previous.kind==="known")return previous;
+        if(matches.length===1){
+            const record=matches[0];
+            return galleryGeometry(unknown,dimensions(record.width,record.height),
+                galleryPreviewUrl(record,selection,folder),original);
+        }
+        // Pagination is not a new selected file. Retain the single attributed
+        // observation, including its pending orientation read, not a file cache.
+        if(!matches.length&&sameImageSource(previous,unknown)){
+            if(previous.galleryRaw)return galleryGeometry(unknown,previous.galleryRaw,previous.originalUrl,original);
+            if(previous.kind==="known")return previous;
+        }
         return unknown;
     }
     if(isType(source,"LayerForgeNode")){
