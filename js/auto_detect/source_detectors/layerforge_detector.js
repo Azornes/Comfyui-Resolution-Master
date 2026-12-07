@@ -21,6 +21,10 @@ function getLayerForgeDimensions(sourceNode) {
     }
 
     const showPreview = getWidgetValue(sourceNode, "show_preview");
+    const geometry = [
+        Math.round(width), Math.round(height),
+        Math.round(Number(outputArea?.x) || 0), Math.round(Number(outputArea?.y) || 0)
+    ];
     return {
         width: Math.round(width),
         height: Math.round(height),
@@ -29,11 +33,9 @@ function getLayerForgeDimensions(sourceNode) {
             "frontend:layerforge",
             sourceNode?.id ?? "unknown",
             showPreview === false ? "preview-off" : "preview-on",
-            Math.round(width),
-            Math.round(height),
-            Math.round(Number(outputArea?.x) || 0),
-            Math.round(Number(outputArea?.y) || 0)
+            ...geometry
         ].join(":"),
+        readinessSignature: geometry.join(":"),
         liveChangeTracking: true
     };
 }
