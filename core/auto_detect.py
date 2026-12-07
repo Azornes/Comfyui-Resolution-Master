@@ -56,6 +56,8 @@ LEGACY_MODEL_PROFILES = {
 
 
 def safe_int(value, default=0):
+    if isinstance(value, bool):
+        return default
     try:
         return int(value)
     except (TypeError, ValueError, OverflowError):
@@ -81,18 +83,14 @@ SCALING_LIMITS = {"snap_value": (64, 32768, True), "upscale_value": (1.0, 100, F
 
 def normalize_scaling_setting(key, value):
     default, maximum, integer = SCALING_LIMITS[key]
-    # Compare large Python integers before float conversion can overflow.
-    if isinstance(value, int) and not isinstance(value, bool):
-        number = min(maximum, value)
-    else:
-        number = min(maximum, safe_float(value, default))
+    number = min(maximum, safe_float(value, default))
     if integer:
         return math.floor(max(1, number or default) + 0.5)
     return max(0.0, number)
 
 
 def positive_dimensions(width, height):
-    if any(not isinstance(value, int) or abs(value) > MAX_SAFE_DIMENSION for value in (width, height)):
+    if any(isinstance(value, bool) or not isinstance(value, int) or abs(value) > MAX_SAFE_DIMENSION for value in (width, height)):
         raise ValueError("Calculation dimensions exceed the supported integer range")
     return max(1, width), max(1, height)
 
@@ -337,6 +335,8 @@ def calculate_auto_fit(width, height, smart_fit, presets, preserve_scaling_ratio
 def calculate_scaled_dimensions(width, height, scale, preserve_ratio, preserve_snap=False, snap_value=64):
     width, height = positive_dimensions(width, height)
     snap = normalize_scaling_setting("snap_value", snap_value)
+    if isinstance(scale, int) and not isinstance(scale, bool) and scale > MAX_SAFE_DIMENSION:
+        raise ValueError("Scaled dimensions exceed the supported integer range")
     scale = max(0.0, safe_float(scale, 1.0))
     if max(width, height) * scale > MAX_SAFE_DIMENSION:
         raise ValueError("Scaled dimensions exceed the supported integer range")

@@ -163,7 +163,7 @@ class ResolutionMasterTests(unittest.TestCase):
 
     def test_invalid_or_unaffordable_latent_is_rejected_before_allocation(self):
         with patch.object(self.aztoolkit.torch, "zeros") as zeros:
-            for overrides in ({"width": 0}, {"height": 7}, {"batch_size": 0}, {"width": 32769}):
+            for overrides in ({"width": 0}, {"height": 7}, {"batch_size": 0}, {"width": 32769}, {"width": 1.5}, {"width": 10**400}):
                 with self.subTest(overrides=overrides):
                     with self.assertRaisesRegex(ValueError, "must be an integer"):
                         self.node_class.execute(**self.execute_kwargs(**overrides))

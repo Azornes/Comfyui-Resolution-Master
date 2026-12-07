@@ -63,4 +63,5 @@ test("bounded settings and unsafe results have consistent numeric policy", () =>
     assert.equal(calculateScaledDimensions(512,512,1e308,false),null);
     assert.equal(calculateScaledDimensions(Number.MAX_SAFE_INTEGER,1,1,true,true,64),null);
     assert.equal(calculateScaleFactor(1e308,512,{},"resolution"),null);
+    assert.equal(calculateScaledDimensions(-1e308,512,1,false),null);
 });

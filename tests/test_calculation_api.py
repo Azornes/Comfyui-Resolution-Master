@@ -122,6 +122,7 @@ class CalculationRouteTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertEqual((response.payload["width"],response.payload["height"],response.payload["rescale_factor"]), (51200,51200,100))
         for payload in ({"action":"rescale","width":10**400},
+                        {"action":"rescale","width":-10**400},
                         {"action":"target_resolution_from_scale","scale_value":1e308},
                         {"action":"target_resolution_from_scale","scale_value":10**400}):
             with self.subTest(action=payload["action"]):

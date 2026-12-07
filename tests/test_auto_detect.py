@@ -89,9 +89,13 @@ class InvalidCalculationInputTests(unittest.TestCase):
         self.assertEqual(calculate_rescale_factor(512, 512, "manual", 0, 1080, 2), 0)
         self.assertEqual(calculate_rescale_factor(512, 512, "manual", 1e308, 1080, 2), 100)
         self.assertEqual(calculate_rescale_factor(512, 512, "megapixels", 1, 1080, 1e308), math.sqrt(1e9/(512*512)))
-        self.assertEqual(calculate_rescale_factor(512, 512, "resolution", 1, -10**400, 2), math.sqrt((16/9)/(512*512)))
+        self.assertEqual(calculate_rescale_factor(512, 512, "resolution", 1, -10**400, 2), math.sqrt((1080*(16/9)*1080)/(512*512)))
+        self.assertEqual(calculate_rescale_factor(512, 512, "manual", 10**400, 1080, 2), 1)
+        self.assertEqual(calculate_rescale_factor(512, 512, "manual", 10**300, 1080, 2), 100)
         with self.assertRaises(ValueError):
             calculate_scaled_dimensions(512, 512, 1e308, False)
+        with self.assertRaises(ValueError):
+            calculate_scaled_dimensions(512, 512, 10**400, False)
         with self.assertRaises(ValueError):
             calculate_resolution("rescale", 10**400, 512)
         with self.assertRaises(ValueError):

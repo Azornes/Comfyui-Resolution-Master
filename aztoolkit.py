@@ -301,6 +301,8 @@ class ResolutionMaster(io.ComfyNode):
                         f"{width}x{height}",
                     )
 
+        # Native/linked invalid dimensions retain the allocator's explicit error.
+        latent = allocate_empty_latent(width, height, batch_size, latent_type, device)
         rescale_factor = calculate_rescale_factor(
             width,
             height,
@@ -309,8 +311,6 @@ class ResolutionMaster(io.ComfyNode):
             target_resolution,
             target_megapixels,
         )
-
-        latent = allocate_empty_latent(width, height, batch_size, latent_type, device)
 
         log.debug(
             "Returning result",
