@@ -1248,3 +1248,29 @@ test("gallery filtering and pagination preserve verified dimensions of an unchan
     assert.equal(c.getConnectedPreviewDimensions().width,640);
     c.teardownLivePreviewWatcher();
 });
+
+test("same upstream node with replaced output link rejects in-flight cache read before next poll",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
+    const state=createController(source),c=state.controller;
+    c.node.inputs=[{name:"input_image",type:"IMAGE",link:1}];
+    c.app.graph.links={1:{id:1,origin_id:9,origin_slot:0},2:{id:2,origin_id:9,origin_slot:1}};
+    c.refreshLivePreviewWatcher=autoDetectMethods.refreshLivePreviewWatcher;
+    const originalNow=Date.now;let now=10000;Date.now=()=>now;
+    try{
+        let finish;
+        c.getBackendDetectedDimensions=()=>new Promise(resolve=>finish=resolve);
+        const old=c.checkForImageDimensions();
+        now=11000;c.node.inputs[0].link=2;
+        finish({width:800,height:600,source:"backend",timestamp:10.1,signature:"cache-old"});
+        await old;
+        assert.equal(state.requests.length,0);
+        c.getBackendDetectedDimensions=async()=>null;
+        await c.checkForImageDimensions();
+        assert.deepEqual(state.requests.map(x=>x.payload),[{width:640,height:480}]);
+        now=12000;c.node.inputs[0].link=null;await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions,null);
+        now=13000;c.node.inputs[0].link=2;await c.checkForImageDimensions();
+        assert.equal(c.lastLivePreviewChangeAtMs,13000);
+        assert.equal(state.requests.length,2);
+    }finally{c.teardownLivePreviewWatcher();Date.now=originalNow;}
+});
