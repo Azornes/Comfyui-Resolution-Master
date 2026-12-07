@@ -20,7 +20,7 @@ export function isInputConnected(node, index) {
     return node.inputs?.[index]?.link != null;
 }
 
-function inputLink(node, index, legacyGraph) {
+export function inputLink(node, index, legacyGraph) {
     if (index < 0 || !node) return null;
     if (typeof node.getInputLink === "function") {
         return node.graph ? node.getInputLink(index) : null;
