@@ -75,7 +75,12 @@ export const calculationMethods = {
         // Explicit user intent supersedes unfinished automation. Lifecycle
         // suspension instead preserves the existing observation disposition.
         if (preserveDetection) this.deferAutoDetectCalculation?.();
-        else if (this.detectedDimensions) this.detectedDimensions.needsCalculation = false;
+        else {
+            // Supersede the consumer as well as the transport: its promise
+            // may already have resolved but not yet been applied.
+            this._autoDetectCalculation = null;
+            if (this.detectedDimensions) this.detectedDimensions.needsCalculation = false;
+        }
         this._calculationRequest?.abort();
         this._calculationRequest = null;
     },
