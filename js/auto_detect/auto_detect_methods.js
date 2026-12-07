@@ -39,8 +39,13 @@ export const autoDetectMethods = {
         }, AUTO_DETECT_FALLBACK_POLL_INTERVAL_MS);
     },
 
-    stopAutoDetect() {
+    invalidateDetection() {
         this._detectionRevision = (this._detectionRevision ?? 0) + 1;
+        this._backendDimensionsRequest?.abort();
+    },
+
+    stopAutoDetect() {
+        this.invalidateDetection();
         this._pendingDimensionCheck = false;
         const wasRunning = !!this.dimensionCheckInterval;
         if (this.dimensionCheckInterval) {
@@ -76,7 +81,7 @@ export const autoDetectMethods = {
     },
 
     markLivePreviewPending() {
-        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
+        this.invalidateDetection();
         this.lastLivePreviewChangeAtMs = Date.now();
         this.awaitingLivePreviewUntilMs = this.lastLivePreviewChangeAtMs + AUTO_DETECT_FRONTEND_PREVIEW_WAIT_MS;
     },
@@ -104,7 +109,7 @@ export const autoDetectMethods = {
 
     prepareAutoDetectWorkflowRestore() {
         // A pending observation from before configure cannot certify restored state.
-        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
+        this.invalidateDetection();
         this.restoredAutoDetectDimensions = null;
         this.autoDetectWorkflowRestorePending = !!this.node?.properties?.autoDetect;
         if (this.autoDetectWorkflowRestorePending) {
@@ -191,6 +196,7 @@ export const autoDetectMethods = {
 
         const sourceNode = this.getConnectedSourceNode();
         if (sourceNode !== this.watchedLivePreviewSourceNode) {
+            if (this.watchedLivePreviewSourceNode) this.invalidateDetection();
             this.teardownLivePreviewWatcher();
             this.watchedLivePreviewSourceNode = sourceNode;
             this.lastLivePreviewSignature = null;
@@ -636,9 +642,11 @@ export const autoDetectMethods = {
     async getBackendDetectedDimensions() {
         if (this.node.id == null) return null;
 
+        const request = new AbortController();
+        this._backendDimensionsRequest = request;
         try {
             const response = await fetch(`/resolutionmaster/dimensions/${encodeURIComponent(this.node.id)}`, {
-                cache: 'no-store'
+                cache: 'no-store', signal: request.signal
             });
             if (!response.ok) return null;
 
@@ -660,12 +668,15 @@ export const autoDetectMethods = {
                 signature: `backend:${this.node.id}:${Number.isFinite(timestamp) ? timestamp : "no-ts"}:${Math.round(width)}x${Math.round(height)}`
             };
         } catch (error) {
+            if (request.signal.aborted) return null;
             const message = error?.message || String(error);
             if (this._lastBackendDimensionError !== message) {
                 this._lastBackendDimensionError = message;
                 log.debug('Backend dimensions unavailable:', error);
             }
             return null;
+        } finally {
+            if (this._backendDimensionsRequest === request) this._backendDimensionsRequest = null;
         }
     }
 };
