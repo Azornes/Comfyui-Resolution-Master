@@ -568,3 +568,29 @@ test("foreign callback wrapping preserves both controllers and notifies each onl
     first.controller.detachLivePreviewWidgetWatchers();
     assert.equal(widget.callback,foreign);
 });
+
+test("backend corrections require a real timestamp from the current detection session",async()=>{
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"preview.png"}],widgets:[]};
+    for(const previous of [null,1]){
+        const state=createController(source),c=state.controller;
+        c.autoDetectStartedAtMs=5000;
+        c.lastBackendDimensionsTimestamp=previous;
+        c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:2,signature:"old"});
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"frontend");
+        assert.deepEqual(state.requests[0].payload,{width:640,height:480});
+        c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:6,signature:"fresh"});
+        await c.checkForImageDimensions();
+        assert.equal(c.detectedDimensions.source,"backend");
+        assert.deepEqual(state.requests.at(-1).payload,{width:800,height:600});
+    }
+});
+test("missing cache timestamp remains unknown instead of becoming epoch zero",async t=>{
+    const {controller:c}=createController();
+    t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>({found:true,width:640,height:480,timestamp:null})}));
+    const result=await autoDetectMethods.getBackendDetectedDimensions.call(c);
+    assert.equal(result.timestamp,null);
+    assert.match(result.signature,/no-ts/);
+    c.lastLivePreviewChangeAtMs=0;
+    assert.equal(c.isBackendCacheStaleForLivePreviewChange(result),true);
+});
