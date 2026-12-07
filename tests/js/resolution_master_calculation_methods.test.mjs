@@ -409,3 +409,40 @@ test("explicit calculation cancellation supersedes a queued auto-detection retry
     assert.equal(c._calculationRequest,null);
     assert.equal(pending.signal.aborted,true);
 });
+
+test("real calculation request ownership releases an invalidated detection without aborting user work",{timeout:2000},async t=>{
+    const pending=[],commits=[];
+    t.mock.method(globalThis,"fetch",(_url,options)=>new Promise((resolve,reject)=>{
+        pending.push({resolve,options});
+        options.signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});
+    }));
+    const source={id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]};
+    const c=Object.assign({},calculationMethods,autoDetectMethods,{
+        node:{id:7,properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],getInputNode:()=>source},
+        widthWidget:{value:512},heightWidget:{value:512},
+        getBackendDetectedDimensions:async()=>null,refreshLivePreviewWatcher(){},scheduleAutoDetectCheck(){},
+        applyBackendCalculationResult(result){commits.push(result.width);this.widthWidget.value=result.width;this.heightWidget.value=result.height;return true;},
+        requestCanvasUpdate(){}
+    });
+    const first=c.checkForImageDimensions();await Promise.resolve();
+    assert.equal(pending.length,1);
+    c.markLivePreviewPending();
+    assert.equal(pending[0].options.signal.aborted,true);
+    await first;
+    assert.equal(c._isCheckingDimensions,false);
+    assert.deepEqual(commits,[]);
+    const second=c.checkForImageDimensions();await Promise.resolve();
+    assert.equal(pending.length,2);
+    pending[1].resolve({ok:true,json:async()=>({ok:true,width:640,height:480,rescale_factor:1})});
+    await second;
+    assert.deepEqual(commits,[640]);
+    await c.checkForImageDimensions();
+    assert.equal(pending.length,2);
+    const manual=c.requestBackendCalculation("auto_resize");
+    c.markLivePreviewPending();
+    assert.equal(pending[2].options.signal.aborted,false);
+    await c.checkForImageDimensions();
+    assert.equal(pending.length,3);
+    pending[2].resolve({ok:true,json:async()=>({ok:true,width:800,height:600,rescale_factor:1})});
+    assert.equal((await manual).width,800);
+});
