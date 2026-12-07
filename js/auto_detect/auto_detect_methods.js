@@ -43,10 +43,14 @@ export const autoDetectMethods = {
     invalidateDetection() {
         this._detectionRevision = (this._detectionRevision ?? 0) + 1;
         this._backendDimensionsRequest?.abort();
+        this.deferAutoDetectCalculation()?.abort();
+    },
+
+    deferAutoDetectCalculation() {
         const operation = this._autoDetectCalculation;
         if (operation && (!operation.request || this._calculationRequest === operation.request)) {
             operation.dimensions.needsCalculation = true;
-            operation.request?.abort();
+            return operation.request;
         }
     },
 
