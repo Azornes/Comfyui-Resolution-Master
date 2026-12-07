@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M07 Source-first Auto-Detect replacement READY; implementation is the next task in existing PR #22.
+Status: ACTIVE — RCR-M07 Source-first replacement implemented; T08/T09 acceptance remains open in existing draft PR #22.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: implement RCR-M07-T04 through T09 in existing [PR #22](https://github.com/Justify87/Comfyui-Resolution-Master/pull/22), beginning with T04 (clean replacement, not another correction of the discarded detector). Read this plan on the current PR HEAD, not the older main copy. RCR-M08 and M09 remain blocked by M07 integration. See [M06 integration](https://github.com/Justify87/Comfyui-Resolution-Master/pull/21) and the existing PR records for verified inherited contracts.
+Current step: complete T08 native and full regression evidence and T09 independent acceptance in existing [PR #22](https://github.com/Justify87/Comfyui-Resolution-Master/pull/22). T04–T07 replacement code and regression test changes are committed, not yet VERIFIED; B01 remains open. Read this plan on the current PR HEAD, not the older main copy. RCR-M08 and M09 remain blocked by M07 integration. See [M06 integration](https://github.com/Justify87/Comfyui-Resolution-Master/pull/21) and the existing PR records for verified inherited contracts.
 
 ## RCR-G01 — Goal
 
@@ -61,7 +61,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 All refactors require a concrete current redundancy/complexity/defect, a simpler equivalent target, actual callers and observable acceptance. Preserve distinct semantics where they matter. Start with clean code, not a mandatory rewrite of every module. If a candidate proves necessary, retain with reason and close it. Prefer direct code and existing owners; no new class/service/framework just to make a chart look cleaner.
 
-### RCR-M07 — Controller, host integration, interaction and lifecycle (READY — Source-first replacement)
+### RCR-M07 — Controller, host integration, interaction and lifecycle (IN PROGRESS — Source-first acceptance pending)
 
 IST: T01–T03 implemented and reviewed in existing PR #22; remaining acceptance blocked by the Auto-Detect design. M06 cache/polling and the M07 preview/readiness/version/callback design both introduce unnecessary coupling. The native backend still computes actual tensor geometry correctly; the current G01 failure concerns the newly introduced last-execution UI callback, not a demonstrated arithmetic defect. The active M07 working tree is the implementation baseline; integrated M06 is the preservation reference, not a rollback target.
 
@@ -85,7 +85,7 @@ Owner decision: the additional isolated Gallery UI feasibility diagnostic is wai
 
 **WP1 — Replace the obsolete detection responsibility**
 
-- RCR-M07-T04 (READY; next task): confirm exact PR head/base, active plan, README development rules and previous review contracts. Inventory existing Auto-Detect vertical chain and actual consumers (js/auto_detect/auto_detect_methods.js, source_snapshot.js, controller fields, graph_inputs.js, lifecycle, calculations, reference_status.js, aztoolkit.py, core/calculation_api.py, tests and README). Preserve necessary schema, empty/linked/manual/restore/acknowledgment and other reviewed M07 owners; explicitly discard old detection algorithm and exclusive helpers/state/tests, not add a competing implementation. Work in existing draft PR. No new standalone feasibility phase. Record deletions and retained consumers in PR, not another plan.
+- RCR-M07-T04 (implementation performed; acceptance pending): confirm exact PR head/base, active plan, README development rules and previous review contracts. Inventory existing Auto-Detect vertical chain and actual consumers (js/auto_detect/auto_detect_methods.js, source_snapshot.js, controller fields, graph_inputs.js, lifecycle, calculations, reference_status.js, aztoolkit.py, core/calculation_api.py, tests and README). Preserve necessary schema, empty/linked/manual/restore/acknowledgment and other reviewed M07 owners; explicitly discard old detection algorithm and exclusive helpers/state/tests, not add a competing implementation. Work in existing draft PR. No new standalone feasibility phase. Record deletions and retained consumers in PR, not another plan.
 - RCR-M07-T05: build the pure descriptor and one active sampling lifecycle anew. Prove deterministic direct LayerForge geometry and unlinked EmptyImage, native file selection and actual Gallery serializer identity, empty/disconnected/unknown distinctions, selection/root and link changes, graph/subgraph, restore, clone/re-add, multiple instances and disposal. Reuse shared request invalidation; no preview inspection. Negative controls: linked width, unknown source, invalid geometry, x/y-only changes, unchanged source, detached node. One coherent replacement, no legacy fallback chain.
 
 **WP2 — Resolve geometry and preserve computation**

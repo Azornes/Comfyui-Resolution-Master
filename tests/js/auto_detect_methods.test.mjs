@@ -193,3 +193,13 @@ test("independent nodes and detached workspaces do not share observations or mut
     assert.equal(first.requests.length,1);assert.equal(second.requests.length,2);
     assert.equal(first.source.widgets[0].callback,callback);
 });
+
+
+test("raw geometry beyond serialized schema remains backend-authoritative",async()=>{
+    const {c}=fixture(layer(40000,8));
+    await c.checkForImageDimensions();
+    assert.deepEqual(c.detectedDimensions,{width:40000,height:8});
+    assert.equal(c.node.properties.autoDetectWidth,0);
+    assert.equal(c.node.properties.autoDetectHeight,0);
+    assert.equal(c.node.properties.autoDetectSource,"backend");
+});

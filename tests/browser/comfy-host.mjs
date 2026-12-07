@@ -513,13 +513,18 @@ try {
             }
         };
         page.on("request",recordMetadata);
-        const queueLatent=async (fixture,expected,marker,raw)=>{
+        const queueLatent=async (fixture,expected,marker,raw,sourceInput)=>{
             const responsePromise=page.waitForResponse(response=>response.request().method()==="POST"&&
                 new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
             assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),fixture),true);
             const response=await responsePromise;
             assert.ok(response.ok());
-            const inputs=response.request().postDataJSON().prompt[String(fixture.rm)].inputs;
+            const prompt=response.request().postDataJSON().prompt;
+            const inputs=prompt[String(fixture.rm)].inputs;
+            if(sourceInput){
+                assert.equal(String(inputs.input_image[0]),String(sourceInput.id));
+                for(const [key,value] of Object.entries(sourceInput.values))assert.equal(prompt[String(sourceInput.id)].inputs[key],value);
+            }
             assert.equal(inputs.auto_detect_source,marker);
             if(raw)assert.deepEqual([inputs.auto_detect_width,inputs.auto_detect_height],raw);
             const {prompt_id}=await response.json();
@@ -599,12 +604,16 @@ try {
             },coreFirst,{timeout:30000});
             // Block the host preview for this large selection. The editor must
             // still obtain its dimensions through the stateless calculation.
+            let blockedPreviewRequests=0;
+            const viewRoute=url=>url.pathname.endsWith("/view");
             const blockedPreview=route=>{
                 const url=new URL(route.request().url());
-                return url.searchParams.get("filename")===coreFirst.names[2]
-                    ?route.abort():route.continue();
+                if(url.searchParams.get("filename")===coreFirst.names[2]){
+                    blockedPreviewRequests++;return route.abort();
+                }
+                return route.continue();
             };
-            await page.route("**/view?**",blockedPreview);
+            await page.route(viewRoute,blockedPreview);
             let largePreview;
             try{
                 await page.evaluate(({source,names})=>{
@@ -634,8 +643,8 @@ try {
                     return c.getAutoDetectLiveStatus().code==="live"&&c.node.properties.autoDetectSource==="frontend";
                 },coreFirst,{timeout:30000});
                 assert.equal(count(),2,"explicit refresh must reread the same selected file");
-                largePreview={before,previewBlocked:true,initialRequests:1,refreshRequests:1};
-            }finally{await page.unroute("**/view?**",blockedPreview);}
+                largePreview={before,blockedPreviewRequests,initialRequests:1,refreshRequests:1};
+            }finally{await page.unroute(viewRoute,blockedPreview);}
             // The core output loader preserves annotated output paths, including subfolders.
             await page.evaluate(({outputSource,rm,outputName})=>{
                 const graph=window.app.graph,n=graph.getNodeById(outputSource),target=graph.getNodeById(rm);
@@ -732,13 +741,13 @@ try {
                 },{gallery,selection,root});
                 assert.deepEqual(await select("same.jpg",rootA),{selected_image:"same.jpg",source_folder:rootA});
                 await waitSize(96,176);
-                const galleryA=await queueLatent(coreFirst,[96,176],"frontend",[96,176]);
+                const galleryA=await queueLatent(coreFirst,[96,176],"frontend",[96,176],{id:gallery,values:{selected_image:"same.jpg",source_folder:rootA}});
                 assert.deepEqual(await select("same.jpg",rootB),{selected_image:"same.jpg",source_folder:rootB});
                 await waitSize(176,96);
-                const galleryB=await queueLatent(coreFirst,[176,96],"frontend",[176,96]);
+                const galleryB=await queueLatent(coreFirst,[176,96],"frontend",[176,96],{id:gallery,values:{selected_image:"same.jpg",source_folder:rootB}});
                 assert.deepEqual(await select("",rootB),{selected_image:"",source_folder:rootB});
                 await page.waitForFunction(({rm})=>window.app.graph.getNodeById(rm).properties.autoDetectSource==="frontend-empty",coreFirst,{timeout:30000});
-                const galleryEmpty=await queueLatent(coreFirst,[176,96],"frontend-empty",[0,0]);
+                const galleryEmpty=await queueLatent(coreFirst,[176,96],"frontend-empty",[0,0],{id:gallery,values:{selected_image:"",source_folder:rootB}});
                 await select("same.jpg","__ALL__");await waitUnknown();
                 // LayerForge's real canvas export is the geometry oracle.
                 const layer=await add("LayerForgeNode");

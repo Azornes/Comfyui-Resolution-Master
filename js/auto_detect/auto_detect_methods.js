@@ -3,6 +3,7 @@ import { normalizeCalculationSettings } from "../calculations/calculation_settin
 import { readSourceDescriptor, sameSource } from "./source_descriptor.js";
 
 const POLL_INTERVAL_MS=250;
+const MAX_ACK_DIMENSION=32768; // Existing serialized input schema.
 const sameSize=(a,b)=>!!a&&!!b&&a.width===b.width&&a.height===b.height;
 
 export const autoDetectMethods = {
@@ -66,9 +67,9 @@ export const autoDetectMethods = {
             this.autoDetectRestore=null;
             return false;
         }
-        const acknowledged=matches||Boolean(restored?.acknowledged);
+        const serializable=this.setRawAutoDetectDimensions(size);
+        const acknowledged=serializable&&(matches||Boolean(restored?.acknowledged));
         this.autoDetectRestore={...size,acknowledged};
-        this.setRawAutoDetectDimensions(size);
         this.setAutoDetectSource(acknowledged?"frontend":"backend");
         return true;
     },
@@ -142,9 +143,9 @@ export const autoDetectMethods = {
         current.state="settled";
         this.detectedDimensions=size;
         if(!unchangedRefresh&&!this.preserveRestoredGeometry(size,current.initial)){
-            this.setRawAutoDetectDimensions(size);
+            const serializable=this.setRawAutoDetectDimensions(size);
             this.setAutoDetectSource("backend");
-            if(this.applyBackendCalculationResult(result)===true)this.setAutoDetectSource("frontend");
+            if(this.applyBackendCalculationResult(result)===true&&serializable)this.setAutoDetectSource("frontend");
         }
         this.requestCanvasUpdate(true);
     },
@@ -164,8 +165,9 @@ export const autoDetectMethods = {
     },
 
     setRawAutoDetectDimensions(dimensions) {
-        const width = dimensions ? Math.round(Number(dimensions.width) || 0) : 0;
-        const height = dimensions ? Math.round(Number(dimensions.height) || 0) : 0;
+        const valid=!!dimensions&&[dimensions.width,dimensions.height].every(v=>Number.isSafeInteger(v)&&v>0&&v<=MAX_ACK_DIMENSION);
+        const width=valid?dimensions.width:0;
+        const height=valid?dimensions.height:0;
         this.node.properties.autoDetectWidth = width;
         this.node.properties.autoDetectHeight = height;
         if (this.autoDetectWidthWidget) {
@@ -174,6 +176,7 @@ export const autoDetectMethods = {
         if (this.autoDetectHeightWidget) {
             this.autoDetectHeightWidget.value = height;
         }
+        return valid;
     },
 
     setBackendFallbackWidgetValue(propertyName, value) {

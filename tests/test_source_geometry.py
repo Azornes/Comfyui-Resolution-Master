@@ -1,8 +1,6 @@
 import asyncio
-from pathlib import Path
 import sys
 import types
-from unittest.mock import patch
 
 import pytest
 from PIL import Image
