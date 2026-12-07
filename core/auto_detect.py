@@ -57,14 +57,15 @@ LEGACY_MODEL_PROFILES = {
 def safe_int(value, default=0):
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
 def safe_float(value, default=0.0):
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        number = float(value)
+        return number if math.isfinite(number) else default
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -268,12 +269,12 @@ CALCULATION_STRATEGIES = {
 def apply_custom_calculation(width, height, category, presets, profile=None):
     resolved_profile = profile if isinstance(profile, dict) and profile.get("strategy") else None
     if resolved_profile is None:
-        resolved_profile = LEGACY_MODEL_PROFILES.get(category)
+        resolved_profile = LEGACY_MODEL_PROFILES.get(category) if isinstance(category, str) else None
     if not resolved_profile:
         return _unchanged_dimensions(width, height)
 
     strategy_name = resolved_profile.get("strategy")
-    strategy = CALCULATION_STRATEGIES.get(strategy_name)
+    strategy = CALCULATION_STRATEGIES.get(strategy_name) if isinstance(strategy_name, str) else None
     if strategy is None:
         log.warning("Unknown calculation strategy", strategy_name, "for category", category)
         return _unchanged_dimensions(width, height)
