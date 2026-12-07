@@ -15,6 +15,7 @@ const AUTO_DETECT_FALLBACK_POLL_INTERVAL_MS = 1000;
 const AUTO_DETECT_DEBOUNCE_MS = 30;
 const AUTO_DETECT_FRONTEND_PREVIEW_WAIT_MS = 1000;
 const AUTO_DETECT_FRONTEND_PREVIEW_RETRY_MS = 150;
+const BACKEND_CACHE_UNAVAILABLE = Symbol('backend cache unavailable');
 const AUTO_DETECT_WIDGET_WATCHERS_PROP = "__resolutionMasterAutoDetectWatchers";
 const AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP = "__resolutionMasterAutoDetectOriginalCallback";
 const AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP = "__resolutionMasterAutoDetectPatchedCallback";
@@ -42,6 +43,11 @@ export const autoDetectMethods = {
     invalidateDetection() {
         this._detectionRevision = (this._detectionRevision ?? 0) + 1;
         this._backendDimensionsRequest?.abort();
+        const operation = this._autoDetectCalculation;
+        if (operation && (!operation.request || this._calculationRequest === operation.request)) {
+            this._retryDetection = operation.dimensions;
+            operation.request?.abort();
+        }
     },
 
     stopAutoDetect() {
@@ -110,6 +116,10 @@ export const autoDetectMethods = {
     prepareAutoDetectWorkflowRestore() {
         // A pending observation from before configure cannot certify restored state.
         this.invalidateDetection();
+        this.clearScheduledAutoDetectCheck();
+        this.teardownLivePreviewWatcher();
+        this._retryDetection = null;
+        this.lastLivePreviewChangeAtMs = null;
         this.restoredAutoDetectDimensions = null;
         this.autoDetectWorkflowRestorePending = !!this.node?.properties?.autoDetect;
         if (this.autoDetectWorkflowRestorePending) {
@@ -195,9 +205,11 @@ export const autoDetectMethods = {
         }
 
         const sourceNode = this.getConnectedSourceNode();
-        if (sourceNode !== this.watchedLivePreviewSourceNode) {
-            if (this.watchedLivePreviewSourceNode) this.invalidateDetection();
+        const sourceChanged = sourceNode !== this.watchedLivePreviewSourceNode;
+        if (sourceChanged) {
+            const previousSource = this.watchedLivePreviewSourceNode;
             this.teardownLivePreviewWatcher();
+            if (previousSource) this.markLivePreviewPending();
             this.watchedLivePreviewSourceNode = sourceNode;
             this.lastLivePreviewSignature = null;
         }
@@ -218,6 +230,7 @@ export const autoDetectMethods = {
         if (nextSignature !== this.lastLivePreviewSignature) {
             this.lastLivePreviewSignature = nextSignature;
             if (nextSignature) {
+                if (!sourceChanged) this.markLivePreviewPending();
                 this.clearLivePreviewPending();
             } else {
                 this.markLivePreviewPending();
@@ -243,6 +256,7 @@ export const autoDetectMethods = {
             this.watchedLivePreviewElement.removeEventListener?.('error', this.livePreviewElementChangeHandler);
         }
         this.watchedLivePreviewElement = null;
+        this.livePreviewElementChangeHandler = null;
     },
 
     attachLivePreviewElementWatcher(preview) {
@@ -253,12 +267,12 @@ export const autoDetectMethods = {
 
         if (!preview?.addEventListener) return;
 
-        if (!this.livePreviewElementChangeHandler) {
-            this.livePreviewElementChangeHandler = () => {
-                this.markLivePreviewPending();
-                this.scheduleAutoDetectCheck(0);
-            };
-        }
+        const handler = () => {
+            if (this.livePreviewElementChangeHandler !== handler) return;
+            this.markLivePreviewPending();
+            this.scheduleAutoDetectCheck(0);
+        };
+        this.livePreviewElementChangeHandler = handler;
 
         preview.addEventListener('load', this.livePreviewElementChangeHandler);
         preview.addEventListener('error', this.livePreviewElementChangeHandler);
@@ -471,6 +485,7 @@ export const autoDetectMethods = {
                     });
                 }
                 this.detectedDimensions = null;
+                this._retryDetection = null;
                 this.autoDetectWorkflowRestorePending = false;
                 this.restoredAutoDetectDimensions = null;
                 this.setAutoDetectSource('backend');
@@ -480,12 +495,20 @@ export const autoDetectMethods = {
 
             const sourceNode = this.getConnectedSourceNode();
             const revision = this._detectionRevision ?? 0;
-            const isCurrent = () => !this._disposed && node.properties.autoDetect &&
-                revision === (this._detectionRevision ?? 0) &&
-                isInputConnected(node, findInputIndex(node, "input_image")) &&
-                this.getConnectedSourceNode() === sourceNode;
             const previewDimensions = getSourceDimensions(sourceNode);
             const suppressBackendFallback = shouldSuppressBackendFallback(sourceNode);
+            const isCurrent = () => {
+                if (this._disposed || !node.properties.autoDetect ||
+                    revision !== (this._detectionRevision ?? 0)) return false;
+                const currentSource = this.getConnectedSourceNode();
+                if (isInputConnected(node, findInputIndex(node, "input_image")) &&
+                    currentSource === sourceNode &&
+                    (getSourceDimensions(currentSource)?.signature ?? null) === (previewDimensions?.signature ?? null) &&
+                    shouldSuppressBackendFallback(currentSource) === suppressBackendFallback) return true;
+                this.markLivePreviewPending();
+                this._pendingDimensionCheck = true;
+                return false;
+            };
             if (previewDimensions) {
                 this.clearLivePreviewPending();
             } else if (suppressBackendFallback) {
@@ -496,6 +519,7 @@ export const autoDetectMethods = {
                 }
                 this.clearLivePreviewPending();
                 this.detectedDimensions = null;
+                this._retryDetection = null;
                 this.autoDetectWorkflowRestorePending = false;
                 this.restoredAutoDetectDimensions = null;
                 this.setAutoDetectSource('frontend-empty');
@@ -507,8 +531,11 @@ export const autoDetectMethods = {
             }
 
             const previousBackendTimestamp = this.lastBackendDimensionsTimestamp;
-            const backendDimensions = await this.getBackendDetectedDimensions();
+            const backendRead = await this.getBackendDetectedDimensions();
             if (!isCurrent()) return;
+            const backendUnavailable = backendRead === BACKEND_CACHE_UNAVAILABLE;
+            const backendDimensions = backendUnavailable ? null : backendRead;
+            if (!backendUnavailable && !backendDimensions) this.lastBackendDimensionsTimestamp = null;
             if (Number.isFinite(backendDimensions?.timestamp)) {
                 this.lastBackendDimensionsTimestamp = backendDimensions.timestamp;
             }
@@ -526,6 +553,13 @@ export const autoDetectMethods = {
             }
 
             let dimensions = previewDimensions || backendDimensions;
+            // A transport failure is not an authoritative cache miss.
+            const correction = this.detectedDimensions;
+            if (backendUnavailable && previewDimensions && correction?.source === "backend" &&
+                correction.correctedPreviewSignature === previewDimensions.signature &&
+                correction.correctionRevision === revision) {
+                dimensions = correction;
+            }
             if (this.shouldPreferBackendDimensions(previewDimensions, backendDimensions, previousBackendTimestamp)) {
                 log.debug('Backend dimensions corrected frontend auto-detect result', {
                     nodeId: node.id ?? null,
@@ -552,6 +586,7 @@ export const autoDetectMethods = {
                     p.autoDetectWidth > 0 && p.autoDetectHeight > 0 &&
                     (this.autoDetectWorkflowRestorePending || this.restoredAutoDetectDimensions || !this.detectedDimensions);
                 this.detectedDimensions = null;
+                this._retryDetection = null;
                 if (!preserveAcknowledgment) {
                     this.setAutoDetectSource('backend');
                     this.setRawAutoDetectDimensions(null);
@@ -569,6 +604,7 @@ export const autoDetectMethods = {
                     height: dimensions.height
                 });
                 this.detectedDimensions = dimensions;
+                this._retryDetection = null;
                 // Observation source and execution acknowledgment are distinct.
                 // Keep a confirmed saved result even when only a matching backend
                 // cache is available; saving again must not erase that confirmation.
@@ -584,6 +620,7 @@ export const autoDetectMethods = {
             const previousSignature = this.detectedDimensions?.signature || null;
             const nextSignature = dimensions.signature || null;
             const hasNewDimensions =
+                (this._retryDetection != null && this._retryDetection === this.detectedDimensions) ||
                 !this.detectedDimensions ||
                 this.detectedDimensions.width !== dimensions.width ||
                 this.detectedDimensions.height !== dimensions.height ||
@@ -591,6 +628,9 @@ export const autoDetectMethods = {
                 (nextSignature && previousSignature !== nextSignature);
 
             if (hasNewDimensions) {
+                // Explicit user calculations have priority over polling.
+                if (this._calculationRequest) return;
+                this._retryDetection = null;
                 // Observation alone does not establish that automation was applied.
                 this.setAutoDetectSource('backend');
                 this.setRawAutoDetectDimensions(dimensions);
@@ -604,11 +644,19 @@ export const autoDetectMethods = {
                 });
 
                 const props = node.properties;
-                const result = await this.requestBackendCalculation('auto_detect', {
-                    width: this.detectedDimensions.width,
-                    height: this.detectedDimensions.height
+                const pending = this.requestBackendCalculation('auto_detect', {
+                    width: dimensions.width,
+                    height: dimensions.height
                 });
-                if (!isCurrent() || result === STALE_CALCULATION) return;
+                const operation = {dimensions, request: this._calculationRequest};
+                this._autoDetectCalculation = operation;
+                let result;
+                try {
+                    result = await pending;
+                    if (!isCurrent() || result === STALE_CALCULATION) return;
+                } finally {
+                    if (this._autoDetectCalculation === operation) this._autoDetectCalculation = null;
+                }
                 if (result) {
                     if (this.applyBackendCalculationResult(result) === true && dimensions.source === 'frontend') {
                         this.setAutoDetectSource('frontend');
@@ -648,16 +696,17 @@ export const autoDetectMethods = {
             const response = await fetch(`/resolutionmaster/dimensions/${encodeURIComponent(this.node.id)}`, {
                 cache: 'no-store', signal: request.signal
             });
-            if (!response.ok) return null;
+            if (!response.ok) return BACKEND_CACHE_UNAVAILABLE;
 
             const data = await response.json();
-            if (!data?.found) return null;
+            if (data?.found === false) return null;
+            if (data?.found !== true) return BACKEND_CACHE_UNAVAILABLE;
 
             const width = Number(data.width);
             const height = Number(data.height);
             const timestamp = data.timestamp == null ? NaN : Number(data.timestamp);
             if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-                return null;
+                return BACKEND_CACHE_UNAVAILABLE;
             }
 
             return {
@@ -668,13 +717,13 @@ export const autoDetectMethods = {
                 signature: `backend:${this.node.id}:${Number.isFinite(timestamp) ? timestamp : "no-ts"}:${Math.round(width)}x${Math.round(height)}`
             };
         } catch (error) {
-            if (request.signal.aborted) return null;
+            if (request.signal.aborted) return BACKEND_CACHE_UNAVAILABLE;
             const message = error?.message || String(error);
             if (this._lastBackendDimensionError !== message) {
                 this._lastBackendDimensionError = message;
                 log.debug('Backend dimensions unavailable:', error);
             }
-            return null;
+            return BACKEND_CACHE_UNAVAILABLE;
         } finally {
             if (this._backendDimensionsRequest === request) this._backendDimensionsRequest = null;
         }
