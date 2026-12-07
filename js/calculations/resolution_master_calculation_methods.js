@@ -72,6 +72,8 @@ export const calculationMethods = {
     },
 
     cancelBackendCalculation() {
+        // Explicit calculation/mutation supersedes any queued detection retry.
+        this._retryDetection = null;
         this._calculationRequest?.abort();
         this._calculationRequest = null;
     },
