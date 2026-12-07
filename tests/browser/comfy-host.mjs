@@ -389,41 +389,120 @@ try {
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
-        // Exercise actual host clone/configure/remove/re-add callbacks in both
-        // renderers, independently of the primary graph and screenshot state.
-        const lifecycle=await page.evaluate(id=>{
-            const graph=window.app.graph,original=graph.getNodeById(id),clone=original.clone();
-            if(!clone||clone===original)throw Error("Native Resolution Master clone failed");
-            graph.add(clone);
-            const c=clone.resolutionMaster;
+        // Exercise the actual DOM and native graph callbacks in both renderers.
+        // Mark only the test-owned clone root to distinguish it from the original.
+        const originalState=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+        const clone=await page.evaluateHandle(id=>{
+            const app=window.app,original=app.graph.getNodeById(id),copy=original.clone();
+            if(!copy||copy===original)throw Error("Native Resolution Master clone failed");
+            copy.pos=[1800,100];app.graph.add(copy);
+            const c=copy.resolutionMaster;
             if(!c||c===original.resolutionMaster)throw Error("Clone must own its controller");
-            const begin=()=>{
-                const plot=c.formatGeometry?.plot;
-                return Boolean(plot&&c.beginFormatDrag("x",plot.x+plot.w,plot.y+plot.h/2));
-            };
-            const widgetCount=()=>clone.widgets.filter(w=>w.name==="resolution_master_ui").length;
-            try{
-                if(clone.properties.autoDetect)c.handleToggleClick("autoDetectToggle");
-                const saved=JSON.parse(JSON.stringify(clone.serialize()));
-                const dimensions=[c.widthWidget.value,c.heightWidget.value];
-                const started=begin();
-                c.handleToggleClick("autoDetectToggle");
-                const detecting=c.dimensionCheckInterval!=null;
-                clone.configure(saved);
-                const restored= !c.formatDrag && c.dimensionCheckInterval==null &&
-                    !clone.properties.autoDetect && c.widthWidget.value===dimensions[0] && c.heightWidget.value===dimensions[1];
-                const restarted=begin();
-                graph.remove(clone);
-                const removed=c._disposed&&!c.formatDrag&&c.dimensionCheckInterval==null&&c._canvasUpdateFrame==null;
-                graph.add(clone);
-                const readded=!c._disposed&&clone.resolutionMaster===c&&widgetCount()===1&&c.beginFormatDrag("x",c.formatGeometry.plot.x+c.formatGeometry.plot.w,c.formatGeometry.plot.y+c.formatGeometry.plot.h/2);
-                return {started,detecting,restored,restarted,removed,readded};
-            }finally{
-                if(clone.graph===graph)graph.remove(clone);
-            }
+            c.workspaceSurface.root.dataset.rcrLifecycleClone="true";
+            c.setWorkspaceMode("Manual");c.setFocusMode(true);
+            if(copy.properties.autoDetect)c.handleToggleClick("autoDetectToggle");
+            app.canvas.ds.scale=.85;app.canvas.ds.offset=[-copy.pos[0]+100,0];
+            app.graph.setDirtyCanvas(true,true);
+            return copy;
         },nodeId);
-        assert.deepEqual(lifecycle,{started:true,detecting:true,restored:true,restarted:true,removed:true,readded:true});
-        await writeFile("host-artifacts/lifecycle-"+(mode?"vue":"classic")+".json",JSON.stringify({dpr,renderer:mode?"Vue":"Classic",...lifecycle},null,2));
+        const cloneRoot=page.locator('[data-rcr-lifecycle-clone="true"]');
+        const cloneHandle=cloneRoot.locator('[data-handle="formatHandleX"]');
+        const waitVisible=async()=>{
+            await cloneRoot.waitFor({state:"visible",timeout:30000});
+            await cloneHandle.waitFor({state:"visible",timeout:30000});
+            assert.equal(await cloneRoot.count(),1);
+            assert.equal(await clone.evaluate(n=>n.widgets.filter(w=>w.name==="resolution_master_ui").length),1);
+        };
+        let held=false;
+        const beginPointer=async()=>{
+            const el=await cloneHandle.elementHandle();
+            assert.ok(el);
+            await el.evaluate(node=>node.addEventListener("pointerdown",e=>{
+                node.dataset.rcrPointerId=String(e.pointerId);
+            },{once:true,capture:true}));
+            const b=await el.boundingBox();
+            assert.ok(b&&b.width>0&&b.height>0);
+            await page.mouse.move(b.x+b.width/2,b.y+b.height/2);
+            await page.mouse.down();held=true;
+            await page.mouse.move(b.x+b.width/2+12,b.y+b.height/2,{steps:2});
+            assert.ok(await clone.evaluate(n=>Boolean(n.resolutionMaster.formatDrag)));
+            assert.equal(await el.evaluate(node=>node.hasPointerCapture(Number(node.dataset.rcrPointerId))),true);
+            return {el,x:b.x+b.width/2,y:b.y+b.height/2};
+        };
+        const releaseInterrupted=async({el,x,y})=>{
+            assert.equal(await clone.evaluate(n=>Boolean(n.resolutionMaster.formatDrag)),false);
+            assert.equal(await el.evaluate(node=>node.hasPointerCapture(Number(node.dataset.rcrPointerId))),false);
+            const before=await clone.evaluate(n=>n.resolutionMaster.getFormatState());
+            await page.mouse.move(x+35,y,{steps:2});await page.mouse.up();held=false;
+            assert.deepEqual(await clone.evaluate(n=>n.resolutionMaster.getFormatState()),before);
+            await el.dispose();
+        };
+        try{
+            await waitVisible();
+            const saved=await clone.evaluate(n=>JSON.parse(JSON.stringify(n.serialize())));
+            const savedState=await clone.evaluate(n=>n.resolutionMaster.getFormatState());
+            let gesture=await beginPointer();
+            await clone.evaluate(n=>n.resolutionMaster.handleToggleClick("autoDetectToggle"));
+            assert.ok(await clone.evaluate(n=>n.resolutionMaster.dimensionCheckInterval!=null));
+            await clone.evaluate((n,data)=>n.configure(data),saved);
+            await releaseInterrupted(gesture);
+            assert.deepEqual(await clone.evaluate(n=>n.resolutionMaster.getFormatState()),savedState);
+            assert.equal(await clone.evaluate(n=>!n.properties.autoDetect&&n.resolutionMaster.dimensionCheckInterval==null),true);
+            await waitVisible();
+
+            // Native property assignment is performed before the notification.
+            gesture=await beginPointer();
+            await clone.evaluate(n=>{n.properties.mode="Manual Sliders";n.onPropertyChanged("mode");});
+            await releaseInterrupted(gesture);
+            await clone.evaluate(n=>n.resolutionMaster.setWorkspaceMode("Manual"));
+            await waitVisible();
+
+            // A linked width must expose native controls and release capture.
+            gesture=await beginPointer();
+            await clone.evaluate((n,id)=>{
+                const source=window.app.graph.getNodeById(id);
+                if(n.inputs.findIndex(s=>s.name==="width")<0)n.addInput("width","INT",{widget:{name:"width"}});
+                source.connect(0,n,n.inputs.findIndex(s=>s.name==="width"));
+            },nodeId);
+            await releaseInterrupted(gesture);
+            assert.equal(await clone.evaluate(n=>n.resolutionMaster.hasLinkedParameter()&&n.resolutionMaster.workspaceSurface.widget.hidden),true);
+            await clone.evaluate(n=>n.disconnectInput(n.inputs.findIndex(s=>s.name==="width")));
+            await waitVisible();
+
+            gesture=await beginPointer();
+            await clone.evaluate(n=>window.app.graph.remove(n));
+            await releaseInterrupted(gesture);
+            await cloneRoot.waitFor({state:"hidden",timeout:30000});
+            assert.equal(await clone.evaluate(n=>{
+                const c=n.resolutionMaster;
+                return c._disposed&&c.dimensionCheckInterval==null&&c._canvasUpdateFrame==null;
+            }),true);
+            await clone.evaluate(n=>{window.app.graph.add(n);window.app.graph.setDirtyCanvas(true,true);});
+            await waitVisible();
+            assert.equal(await clone.evaluate(n=>!n.resolutionMaster._disposed),true);
+            // Real post-readd pointer gesture must actually change dimensions/intent.
+            const before=await clone.evaluate(n=>n.resolutionMaster.getFormatState().ratio);
+            gesture=await beginPointer();
+            await page.mouse.move(gesture.x+35,gesture.y,{steps:3});await page.mouse.up();held=false;
+            assert.equal(await gesture.el.evaluate(node=>node.hasPointerCapture(Number(node.dataset.rcrPointerId))),false);
+            await gesture.el.dispose();
+            assert.equal(await clone.evaluate(n=>Boolean(n.resolutionMaster.formatDrag)),false);
+            assert.notEqual(await clone.evaluate(n=>n.resolutionMaster.getFormatState().ratio),before);
+            assert.deepEqual(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId),originalState);
+            await writeFile("host-artifacts/lifecycle-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                dpr,renderer:mode?"Vue":"Classic",cloneVisible:true,configure:true,nativeMode:true,linkedFallback:true,
+                removal:true,readdedVisible:true,pointerCapture:true,originalIsolated:true
+            },null,2));
+        }finally{
+            if(held)await page.mouse.up();
+            await clone.evaluate(n=>{
+                const app=window.app;
+                if(n.graph===app.graph)app.graph.remove(n);
+                app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];app.graph.setDirtyCanvas(true,true);
+            });
+            await clone.dispose();
+            await cloneRoot.waitFor({state:"hidden",timeout:30000});
+        }
     }
     // Real workspace input must commit native execution widgets before serialization.
     const scalingState=await page.evaluate(id=>{
