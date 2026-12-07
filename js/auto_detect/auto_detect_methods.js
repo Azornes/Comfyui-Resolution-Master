@@ -92,10 +92,8 @@ export const autoDetectMethods = {
     isBackendCacheStaleForLivePreviewChange(dimensions) {
         if (!dimensions || !Number.isFinite(this.lastLivePreviewChangeAtMs)) return false;
 
-        const backendTimestampMs = Number(dimensions.timestamp) * 1000;
-        if (!Number.isFinite(backendTimestampMs)) return true;
-
-        return backendTimestampMs < this.lastLivePreviewChangeAtMs;
+        if (!Number.isFinite(dimensions.timestamp)) return true;
+        return dimensions.timestamp * 1000 < this.lastLivePreviewChangeAtMs;
     },
 
     haveDifferentDimensions(first, second) {
@@ -167,16 +165,14 @@ export const autoDetectMethods = {
         if (!this.haveDifferentDimensions(frontendDimensions, backendDimensions)) return false;
         if (this.isBackendCacheStaleForLivePreviewChange(backendDimensions)) return false;
 
-        const backendTimestampMs = Number(backendDimensions.timestamp) * 1000;
-        if (!Number.isFinite(backendTimestampMs)) return false;
-
-        const previousBackendTimestampMs = Number(previousBackendTimestamp) * 1000;
-        if (Number.isFinite(previousBackendTimestampMs)) {
-            return backendTimestampMs > previousBackendTimestampMs;
+        if (!Number.isFinite(backendDimensions.timestamp)) return false;
+        const backendTimestampMs = backendDimensions.timestamp * 1000;
+        // A cache entry from before this detection session cannot supersede a live preview.
+        if (Number.isFinite(this.autoDetectStartedAtMs) && backendTimestampMs < this.autoDetectStartedAtMs) return false;
+        if (Number.isFinite(previousBackendTimestamp)) {
+            return backendDimensions.timestamp > previousBackendTimestamp;
         }
-
-        return Number.isFinite(this.autoDetectStartedAtMs)
-            && backendTimestampMs >= this.autoDetectStartedAtMs;
+        return Number.isFinite(this.autoDetectStartedAtMs);
     },
 
     refreshLivePreviewWatcher(scheduleOnChange = true) {
@@ -641,7 +637,7 @@ export const autoDetectMethods = {
 
             const width = Number(data.width);
             const height = Number(data.height);
-            const timestamp = Number(data.timestamp);
+            const timestamp = data.timestamp == null ? NaN : Number(data.timestamp);
             if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
                 return null;
             }
