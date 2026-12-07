@@ -48,10 +48,12 @@ export const autoDetectMethods = {
 
     deferAutoDetectCalculation() {
         const operation = this._autoDetectCalculation;
-        if (operation && (!operation.request || this._calculationRequest === operation.request)) {
-            operation.dimensions.needsCalculation = true;
-            return operation.request;
-        }
+        if (!operation) return;
+        // The observer owns the operation until consumption, even after the
+        // transport has settled. Revoke that ownership before any abort.
+        this._autoDetectCalculation = null;
+        operation.dimensions.needsCalculation = true;
+        if (this._calculationRequest === operation.request) return operation.request;
     },
 
     stopAutoDetect() {
@@ -281,7 +283,10 @@ export const autoDetectMethods = {
 
         const handler = () => {
             if (this.livePreviewElementChangeHandler !== handler) return;
-            this.markLivePreviewPending();
+            // Load/error is a readiness notification, not a new source intent.
+            // Use the same signature transition as polling, including when
+            // polling already observed this image before its load event.
+            this.refreshLivePreviewWatcher(false);
             this.scheduleAutoDetectCheck(0);
         };
         this.livePreviewElementChangeHandler = handler;
@@ -661,7 +666,8 @@ export const autoDetectMethods = {
                 let result;
                 try {
                     result = await pending;
-                    if (!isCurrent() || result === STALE_CALCULATION) return;
+                    if (this._autoDetectCalculation !== operation ||
+                        !isCurrent() || result === STALE_CALCULATION) return;
                 } finally {
                     if (this._autoDetectCalculation === operation) this._autoDetectCalculation = null;
                 }
