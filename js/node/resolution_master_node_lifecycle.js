@@ -129,6 +129,8 @@ export const nodeLifecycleMethods = {
             this.presetManagerDialog?.hide?.();
         } else if(this.node.properties.autoDetect && this.node.graph) {
             this.startAutoDetect?.();
+        } else {
+            this.stopAutoDetect?.();
         }
         if(changed&&!linked)this.resizeWorkspace(true,true);
     },
@@ -163,7 +165,7 @@ export const nodeLifecycleMethods = {
     },
     resizeWorkspace(fit = false, restoreExpanded = false) {
         if(!this.workspaceSurface||this._disposed)return;
-        if (fit && !this.hasLinkedParameter()) {
+        if (fit && this.isWorkspaceActive()) {
             const node=this.node;
             const width=Math.max(REFERENCE_MIN_WIDTH,Number(node.size?.[0])||REFERENCE_WIDTH);
             const measured=node.computeSize?.();
@@ -178,6 +180,10 @@ export const nodeLifecycleMethods = {
     setWorkspaceMode(mode) {
         const modes=["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"];
         if(!modes.includes(mode))return;
+        if(mode!==this.node.properties.mode){
+            this.workspaceSurface?.cancelGesture?.();
+            this.finishFormatDrag?.();
+        }
         this.node.properties.mode=mode;
         if(this.modeWidget)this.modeWidget.value=mode;
         this.resizeWorkspace(true);
@@ -283,12 +289,14 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onWidgetChanged",()=>{
+            const previousMode=node.properties.mode;
             this.restoreWidgetState();
-            if(this.isWorkspaceActive()) {
-                this.updateRescaleValue?.();
-                if(node.properties.autoDetect)this.startAutoDetect?.();
-                else this.stopAutoDetect?.();
+            if(previousMode!==node.properties.mode){
+                this.workspaceSurface?.cancelGesture?.();
+                this.finishFormatDrag?.();
             }
+            if(this.isWorkspaceActive())this.updateRescaleValue?.();
+            this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onPropertyChanged",property=>this.handleNativePropertyChange(property));
