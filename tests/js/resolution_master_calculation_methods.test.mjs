@@ -402,10 +402,10 @@ test("obsolete resolution dialog operations cannot commit or close a replacement
 });
 
 test("explicit calculation cancellation supersedes a queued auto-detection retry",()=>{
-    const c=Object.assign({},calculationMethods,{_retryDetection:{width:640,height:480},_calculationRequest:new AbortController()});
+    const c=Object.assign({},calculationMethods,{detectedDimensions:{width:640,height:480,needsCalculation:true},_calculationRequest:new AbortController()});
     const pending=c._calculationRequest;
     c.cancelBackendCalculation();
-    assert.equal(c._retryDetection,null);
+    assert.equal(c.detectedDimensions.needsCalculation,false);
     assert.equal(c._calculationRequest,null);
     assert.equal(pending.signal.aborted,true);
 });
@@ -445,4 +445,82 @@ test("real calculation request ownership releases an invalidated detection witho
     assert.equal(pending.length,3);
     pending[2].resolve({ok:true,json:async()=>({ok:true,width:800,height:600,rescale_factor:1})});
     assert.equal((await manual).width,800);
+});
+
+function detectionLifecycleFixture(t,source){
+    const pending=[],commits=[];
+    t.mock.method(globalThis,"fetch",(_url,options)=>new Promise((resolve,reject)=>{
+        pending.push({resolve,options});
+        options.signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});
+    }));
+    const c=Object.assign({},calculationMethods,autoDetectMethods,nodeLifecycleMethods,{
+        node:{id:7,graph:{},properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],getInputNode:()=>source},
+        widthWidget:{value:512},heightWidget:{value:512},
+        workspaceSurface:{widget:{hidden:false},dispose(){},resume(){},requestDraw(){},cancelGesture(){}},
+        getBackendDetectedDimensions:async()=>null,refreshLivePreviewWatcher(){},scheduleAutoDetectCheck(){},startAutoDetect(){},resizeWorkspace(){},
+        applyBackendCalculationResult(result){commits.push(result.width);this.widthWidget.value=result.width;this.heightWidget.value=result.height;return true;},
+        requestCanvasUpdate(){}
+    });
+    const reply=(index,width,height)=>pending[index].resolve({ok:true,json:async()=>({ok:true,width,height,rescale_factor:1})});
+    return {c,pending,commits,reply};
+}
+
+for(const transition of ["remove/readd","linked/unlinked"]){
+    test("unfinished observation resumes exactly once after "+transition,{timeout:2000},async t=>{
+        const {c,pending,commits,reply}=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"same.png"}],widgets:[]});
+        const first=c.checkForImageDimensions();await Promise.resolve();
+        assert.equal(pending.length,1);
+        if(transition==="remove/readd")c.disposeWorkspace();
+        else{c.node.inputs.push({name:"width",type:"INT",link:2});c.syncNativeWidgetVisibility();}
+        await first;
+        assert.equal(pending[0].options.signal.aborted,true);
+        assert.deepEqual(commits,[]);
+        if(transition==="remove/readd"){c._disposed=false;c.workspaceSurface.resume();c.syncNativeWidgetVisibility();}
+        else{c.node.inputs.pop();c.syncNativeWidgetVisibility();}
+        const resumed=c.checkForImageDimensions();await Promise.resolve();
+        assert.equal(pending.length,2);
+        reply(1,640,480);await resumed;
+        assert.deepEqual(commits,[640]);
+        assert.equal(c.node.properties.autoDetectSource,"frontend");
+        await c.checkForImageDimensions();
+        assert.equal(pending.length,2);
+    });
+}
+
+test("deferred backend correction remains eligible after an actual manual request",{timeout:2000},async t=>{
+    const {c,pending,commits,reply}=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]});
+    c.autoDetectStartedAtMs=1000;
+    c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:2,signature:"cache-2"});
+    const manual=c.requestBackendCalculation("auto_resize");
+    await c.checkForImageDimensions();
+    assert.equal(pending.length,1);
+    assert.equal(pending[0].options.signal.aborted,false);
+    assert.equal(c.lastBackendDimensionsTimestamp??null,null);
+    reply(0,512,512);await manual;
+    const detection=c.checkForImageDimensions();await Promise.resolve();
+    assert.equal(pending.length,2);
+    assert.equal(JSON.parse(pending[1].options.body).width,800);
+    reply(1,800,600);await detection;
+    assert.deepEqual(commits,[800]);
+    await c.checkForImageDimensions();
+    assert.equal(pending.length,2);
+});
+
+test("manual request starting during cache read cannot consume deferred correction",{timeout:2000},async t=>{
+    const {c,pending,commits,reply}=detectionLifecycleFixture(t,{id:9,imgs:[{naturalWidth:640,naturalHeight:480,src:"a.png"}],widgets:[]});
+    c.autoDetectStartedAtMs=1000;
+    const cache={width:800,height:600,source:"backend",timestamp:2,signature:"cache-2"};
+    let finish;
+    c.getBackendDetectedDimensions=()=>new Promise(resolve=>finish=resolve);
+    const read=c.checkForImageDimensions();
+    const manual=c.requestBackendCalculation("auto_resize");
+    finish(cache);await read;
+    assert.equal(c.lastBackendDimensionsTimestamp??null,null);
+    assert.equal(pending[0].options.signal.aborted,false);
+    reply(0,512,512);await manual;
+    c.getBackendDetectedDimensions=async()=>cache;
+    const detection=c.checkForImageDimensions();await Promise.resolve();
+    assert.equal(JSON.parse(pending[1].options.body).width,800);
+    reply(1,800,600);await detection;
+    assert.deepEqual(commits,[800]);
 });
