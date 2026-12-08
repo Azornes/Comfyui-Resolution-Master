@@ -1225,13 +1225,41 @@ try {
         assert.equal(await m08Parent.locator("#edit-json-btn").isEnabled(),true);
         assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager.getCustomPresets()["RCR M08"].Imported.width,nodeId),1024);
 
-        const name=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Imported"] .resolution-master-preset-list-name');
+        // Both the list renderer and Escape restoration expose a strong name
+        // inside the same preset row, but use different styling classes.
+        const row=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Imported"]');
+        const name=row.locator("strong").filter({hasText:/^Imported$/});
+        const rename=row.locator('input[type="text"]');
+        const renameState=()=>page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            return {raw:c.node.properties.customPresetsJSON,exported:c.customPresetsManager.exportToJSON()};
+        },nodeId);
+        const beforeRename=await renameState();
+        assert.deepEqual(JSON.parse(beforeRename.raw),JSON.parse(beforeRename.exported));
         await name.dblclick();
-        const rename=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Imported"] input[type="text"]');
         await rename.fill("Discarded");await rename.press("Escape");
-        await name.dblclick();await rename.fill("Renamed");await rename.press("Enter");
-        assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Renamed"]').count(),1);
+        await name.waitFor({state:"visible"});
+        assert.equal(await name.count(),1);
+        assert.equal(await rename.count(),0);
+        const afterEscape=await renameState();
+        assert.deepEqual(afterEscape,beforeRename,"Escape must preserve the exact stored and exported document");
         assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Discarded"]').count(),0);
+
+        await name.dblclick();await rename.fill("Renamed");await rename.press("Enter");
+        const renamedRow=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Renamed"]');
+        await renamedRow.locator("strong").filter({hasText:/^Renamed$/}).waitFor({state:"visible"});
+        assert.equal(await renamedRow.count(),1);
+        assert.equal(await row.count(),0);
+        assert.equal(await renamedRow.locator('input[type="text"]').count(),0);
+        assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Discarded"]').count(),0);
+        const expectedRename=JSON.parse(beforeRename.raw);
+        expectedRename.customPresets["RCR M08"]=Object.fromEntries(
+            Object.entries(expectedRename.customPresets["RCR M08"]).map(([key,value])=>[key==="Imported"?"Renamed":key,value]));
+        const afterEnter=await renameState();
+        assert.notEqual(afterEnter.raw,beforeRename.raw);
+        assert.deepEqual(JSON.parse(afterEnter.raw),expectedRename);
+        assert.deepEqual(JSON.parse(afterEnter.exported),expectedRename);
+        const keyboardEvidence={escapePreservedBytes:afterEscape.raw===beforeRename.raw,escapePreservedExport:afterEscape.exported===beforeRename.exported,enterPersisted:true,enterExported:true};
 
         await m08Parent.locator("#edit-json-btn").click();
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
@@ -1294,7 +1322,7 @@ try {
             } finally {other.hide();}
         },{id:nodeId,secondId,fixture:m08File});
         assert.deepEqual(lifecycle,{closed:true,other:true,bytes:true});
-        await writeFile("host-artifacts/m08-preset-lifecycle.json",JSON.stringify({dpr,ownership,replacementBoundary:{importedDraft:true,importBlocked:replacementBoundary.importBlocked,parentInert:replacementBoundary.parentInert},keyboard:true,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
+        await writeFile("host-artifacts/m08-preset-lifecycle.json",JSON.stringify({dpr,ownership,replacementBoundary:{importedDraft:true,importBlocked:replacementBoundary.importBlocked,parentInert:replacementBoundary.parentInert},keyboard:true,keyboardEvidence,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
     } finally {
         await page.evaluate(({id,backup})=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
