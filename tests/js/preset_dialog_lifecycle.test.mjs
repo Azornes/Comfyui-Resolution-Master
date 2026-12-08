@@ -292,7 +292,7 @@ test("dialog reopening retries failed first-party and editor CSS", async t=>{
     assert.ok(links.findIndex(e=>e.href.endsWith("jsoneditor.min.css"))<links.findIndex(e=>e.href.endsWith("jsoneditor.theme_native.css")));
 });
 
-test("configure cancels a real preset import and old editor without touching another node",async t=>{
+test("configure cancels a real preset import and separately an old editor without touching another node",async t=>{
     const {doc,inputs,readers,restore}=environment();
     const make=()=>{
         const node={properties:{customPresetsJSON:'{"C":{"Old":{"width":640,"height":480}}}'},widgets:[],inputs:[],outputs:[],size:[600,800]};
@@ -310,23 +310,92 @@ test("configure cancels a real preset import and old editor without touching ano
     p.importPresets();
     inputs.at(-1).dispatch("change",{target:{files:[{name:"old.json"}]}});
     const oldRead=readers.at(-1);
-    window.JSONEditor=class{set(value){this.value=value;}get(){return this.value;}destroy(){this.destroyed=true;}};
-    const opening=p.jsonEditor.show();completeStyles(doc);await opening;
-    const editor=p.jsonEditor.editor;
-    const oldApply=doc.body.querySelector("#json-editor-apply-btn");
     const restored=' { "C": { "Restored": {"width":1536,"height":864} } } ';
-    a.node.properties.customPresetsJSON=restored;
     const otherRaw=b.node.properties.customPresetsJSON;
+    a.node.properties.customPresetsJSON=restored;
     a.node.onConfigure({properties:{...a.node.properties}});
     assert.equal(p.isActive,false);
-    assert.equal(editor.destroyed,true);
     assert.equal(oldRead.aborted,true);
     assert.equal(other.isActive,true);
     oldRead.complete({C:{Stale:{width:960,height:480}}});
-    oldApply.dispatch("click");
     assert.equal(a.node.properties.customPresetsJSON,restored);
+
+    p.show();
+    window.JSONEditor=class{set(value){this.value=value;}get(){return this.value;}destroy(){this.destroyed=true;}};
+    const opening=p.showJSONEditor();completeStyles(doc);await opening;
+    const editor=p.jsonEditor.editor;
+    const oldApply=doc.body.querySelector("#json-editor-apply-btn");
+    const secondRestore=' { "C": { "Restored": {"width":2048,"height":1024} } } ';
+    a.node.properties.customPresetsJSON=secondRestore;
+    a.node.onConfigure({properties:{...a.node.properties}});
+    assert.equal(p.isActive,false);
+    assert.equal(editor.destroyed,true);
+    assert.equal(other.isActive,true);
+    oldApply.dispatch("click");
+    assert.equal(a.node.properties.customPresetsJSON,secondRestore);
     assert.equal(a.customPresetsManager.presetExists("C","Restored"),true);
     assert.equal(a.customPresetsManager.presetExists("C","Old"),false);
     assert.equal(a.customPresetsManager.presetExists("C","Stale"),false);
     assert.equal(b.node.properties.customPresetsJSON,otherRaw);
+});
+
+test("parent import and replacement editor are mutually exclusive per document", async t=>{
+    const {doc,inputs,readers,restore}=environment();
+    const make=()=>{
+        const rm={node:{properties:{customPresetsJSON:'{"C":{"Old":{"width":640,"height":480}}}'}}};
+        const parent=new PresetManagerDialog(new CustomPresetsManager(rm));
+        // Retain actual entrypoints and readiness updates; only render the two
+        // controls relevant to this race in the simulated document.
+        parent.renderDialog=()=>{
+            parent.container.innerHTML="";
+            for(const id of ["import-btn","edit-json-btn"]){
+                const button=doc.createElement("button");button.id=id;parent.container.appendChild(button);
+            }
+            parent.syncDocumentActions();
+        };
+        return parent;
+    };
+    const parent=make(),other=make();
+    t.after(()=>{try{parent.hide();other.hide();}finally{restore();}});
+    parent.show();other.show();completeStyles(doc);
+    window.JSONEditor=class{set(value){this.value=value;}get(){return this.value;}destroy(){}};
+    const edit=()=>parent.container.querySelector("#edit-json-btn");
+    const select=()=>inputs.at(-1).dispatch("change",{target:{files:[{name:"new.json"}]}});
+    const original=parent.manager.exportToJSON();
+
+    parent.importPresets();
+    assert.equal(edit().disabled,true);
+    await parent.showJSONEditor();
+    assert.equal(parent.jsonEditor.closeSession,null);
+    inputs.at(-1).dispatch("cancel");
+    assert.equal(edit().disabled,false);
+    parent.importPresets();select();
+    const reader=readers.at(-1);
+    await parent.jsonEditor.show();
+    assert.equal(parent.jsonEditor.closeSession,null);
+    assert.equal(reader.aborted,undefined);
+    assert.equal(parent.manager.exportToJSON(),original);
+    const otherOpening=other.showJSONEditor();completeStyles(doc);await otherOpening;
+    assert.ok(other.jsonEditor.editor);
+    other.jsonEditor.hide();
+    reader.complete({C:{New:{width:1536,height:864}}});
+    assert.equal(edit().disabled,false);
+    assert.equal(parent.manager.presetExists("C","New"),true);
+
+    await parent.showJSONEditor();
+    assert.equal(parent.container.inert,true);
+    assert.equal(parent.container.querySelector("#import-btn").disabled,true);
+    assert.deepEqual(parent.jsonEditor.editor.get(),JSON.parse(parent.manager.exportToJSON()));
+    const count=inputs.length;
+    parent.importPresets();
+    assert.equal(inputs.length,count);
+    assert.equal(parent.importOperation,null);
+    doc.body.querySelector("#json-editor-apply-btn").dispatch("click");
+    assert.equal(parent.manager.presetExists("C","New"),true);
+    assert.equal(parent.container.inert,false);
+    assert.equal(parent.container.querySelector("#import-btn").disabled,false);
+    parent.importPresets();select();readers.at(-1).onerror();
+    assert.equal(edit().disabled,false);
+    assert.equal(parent.manager.presetExists("C","New"),true);
+    assert.equal(other.manager.exportToJSON(),original);
 });
