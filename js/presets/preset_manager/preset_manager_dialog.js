@@ -248,6 +248,7 @@ export class PresetManagerDialog {
 
         footer.appendChild(leftButtons);
         this.container.appendChild(footer);
+        this.syncDocumentActions();
     }
 
     editPreset(category, name, dims) {
@@ -270,17 +271,31 @@ export class PresetManagerDialog {
         }
     }
 
+    // Import merges into the persisted document; the editor replaces it from
+    // a snapshot. They must not overlap on the same node.
+    syncDocumentActions() {
+        if (!this.container) return;
+        const editing = Boolean(this.jsonEditor.closeSession);
+        this.container.inert = editing;
+        const edit = this.container.querySelector('#edit-json-btn');
+        if (edit) edit.disabled = Boolean(this.importOperation);
+        const importButton = this.container.querySelector('#import-btn');
+        if (importButton) importButton.disabled = editing;
+    }
+
     cancelImport() {
         const operation = this.importOperation;
         this.importOperation = null;
         operation?.reader?.abort();
+        this.syncDocumentActions();
     }
 
     importPresets() {
-        if (!this.isActive) return;
+        if (!this.isActive || this.jsonEditor.closeSession) return;
         this.cancelImport();
         const operation = { reader: null };
         this.importOperation = operation;
+        this.syncDocumentActions();
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.json';
@@ -298,6 +313,7 @@ export class PresetManagerDialog {
             const finish = () => {
                 if (this.importOperation !== operation) return false;
                 this.importOperation = null;
+                this.syncDocumentActions();
                 return true;
             };
             reader.onload = (event) => {
@@ -324,7 +340,11 @@ export class PresetManagerDialog {
             catch (error) { if (finish()) alert('Error reading preset file.'); }
         }, { once: true });
 
-        input.click();
+        try { input.click(); }
+        catch (error) {
+            this.cancelImport();
+            alert('Could not open preset file chooser.');
+        }
     }
 
     exportPresets() {
@@ -650,7 +670,7 @@ export class PresetManagerDialog {
     }
 
     showJSONEditor() {
-        this.jsonEditor.show();
+        return this.jsonEditor.show();
     }
 
     hide() {

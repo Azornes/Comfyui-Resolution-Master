@@ -22,7 +22,7 @@ export class JSONEditorDialog {
     }
 
     async show() {
-        if (this.closeSession) return;
+        if (this.closeSession || !this.parentDialog.isActive || this.parentDialog.importOperation) return;
         const currentJSON = this.parentDialog.manager.exportToJSON();
         let stopEditorTooltips = () => {};
         let stopFileRead = () => {};
@@ -56,9 +56,11 @@ export class JSONEditorDialog {
             } finally {
                 tooltipManager.destroy();
                 wrapper.close();
+                this.parentDialog.syncDocumentActions();
             }
         };
         this.closeSession = close;
+        this.parentDialog.syncDocumentActions();
         try {
             const header = this.createHeader(close);
             dialog.appendChild(header);

@@ -596,7 +596,7 @@ function profileProperty(target, key, operationName, profiles, restore) {
     const wrapped = function(...args) {
         // A later extension may retain this function in its own wrapper.
         // Once ownership ends, it must stay inert even after re-enable.
-        if (profiles.get(key)?.wrapped !== wrapped) return original.apply(this, args);
+        if (profiles.get(key)?.wrapped !== wrapped || target[key] !== wrapped) return original.apply(this, args);
         const token = start(operationName);
         try {
             return original.apply(this, args);
