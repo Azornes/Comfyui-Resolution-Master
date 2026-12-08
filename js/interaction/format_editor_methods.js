@@ -62,8 +62,9 @@ export const formatEditorMethods = {
     },
     showBaseAlignment(e){
         const p=this.node.properties;
-        const items=["Auto (latent)",...Array.from(new Set([8,16,32,64,128,256,512,1024,p.baseAlignment].filter(x=>x>0))).sort((a,b)=>a-b).map(String)];
-        this.searchableDropdown.show(items,{event:e,title:"Base pixel alignment",callback:v=>this.setBaseAlignment(v==="Auto (latent)"?0:Number(v))});
+        const autoLabel=this.latentTypeWidget?.value==="latent_auto"?"Auto (provisional 8px)":"Auto (latent)";
+        const items=[autoLabel,...Array.from(new Set([8,16,32,64,128,256,512,1024,p.baseAlignment].filter(x=>x>0))).sort((a,b)=>a-b).map(String)];
+        this.searchableDropdown.show(items,{event:e,title:"Base pixel alignment",callback:v=>this.setBaseAlignment(v===autoLabel?0:Number(v))});
     },
     showCustomRatio(e){
         this.searchableDropdown.show(FORMAT_PRESETS.map(String),{

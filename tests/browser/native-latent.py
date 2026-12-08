@@ -1,0 +1,347 @@
+"""Pinned-host MODEL/LATENT regression fixture and headless API driver.
+
+Installed only by the existing real-host CI suite. No checkpoint weights or
+production auto-resolution implementation are duplicated here.
+"""
+import json
+import math
+import time
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+if __name__ != "__main__":
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import torch
+    import nodes
+    from comfy import latent_formats as lf, model_base as mb, supported_models as sm
+    from comfy import model_management as mm, sample
+    from comfy.model_patcher import ModelPatcher
+    from comfy_extras.nodes_custom_sampler import SamplerCustom, SamplerCustomAdvanced, Noise_EmptyNoise
+
+    # Native model/config instances, deliberately without diffusion weights.
+    FIXTURES = {
+        "sd15": (sm.SD15, mb.BaseModel), "sd20": (sm.SD20, mb.BaseModel),
+        "sdxl": (sm.SDXL, mb.SDXL), "refiner": (sm.SDXLRefiner, mb.SDXLRefiner),
+        "playground": (sm.SDXL, mb.SDXL), "sd3": (sm.SD3, mb.SD3),
+        "flux": (sm.Flux, mb.Flux), "flux2": (sm.Flux2, mb.Flux2),
+        "hidream": (sm.HiDream, mb.HiDream), "zimage": (sm.ZImage, mb.Lumina2),
+        "qwen": (sm.QwenImage, mb.QwenImage), "krea": (sm.Krea2, mb.Krea2),
+        "qwen21": (sm.QwenImage21, mb.QwenImage21), "wan": (sm.WAN21_T2V, mb.WAN21),
+        "svd": (sm.SVD_img2vid, mb.SVD_img2vid), "sv3d": (sm.SV3D_u, mb.SV3D_u),
+    }
+
+    class MLIContractModel:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"family": (list(FIXTURES) + ["audio", "unknown"],)}}
+        RETURN_TYPES = ("MODEL",)
+        FUNCTION = "run"
+        CATEGORY = "testing"
+
+        def run(self, family):
+            cpu = torch.device("cpu")
+            if family in FIXTURES:
+                config_type, model_type = FIXTURES[family]
+                params = dict(config_type.unet_config, disable_unet_model_creation=True)
+                if family == "flux2":
+                    params["hidden_size"] = 3072
+                config = config_type(params)
+                if family == "playground":
+                    sampling = config.model_type({"edm_mean": torch.zeros(1), "edm_std": torch.ones(1)})
+                    obj = model_type(config, model_type=sampling, device=cpu)
+                else:
+                    obj = model_type(config, device=cpu)
+            else:
+                obj = torch.nn.Module()
+                obj.latent_format = lf.StableAudio1() if family == "audio" else lf.LatentFormat()
+            return (ModelPatcher(obj, cpu, cpu),)
+
+    class MLIContractPatch:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"model": ("MODEL",),
+                "kind": (["none", "flux", "flux2", "missing", "invalid", "throw", "unknown-format"],)}}
+        RETURN_TYPES = ("MODEL",)
+        FUNCTION = "run"
+        CATEGORY = "testing"
+
+        def run(self, model, kind):
+            model = model.clone()
+            if kind == "throw":
+                def fail(name):
+                    raise AttributeError("fixture getter failure")
+                model.get_model_object = fail
+            elif kind != "none":
+                formats = {"flux": lf.Flux, "flux2": lf.Flux2, "missing": lambda: None,
+                    "invalid": lambda: SimpleNamespace(latent_channels=True, spacial_downscale_ratio=0,
+                                                       latent_dimensions=2, temporal_downscale_ratio=1),
+                    "unknown-format": lf.LatentFormat}
+                model.add_object_patch("latent_format", formats[kind]())
+            return (model,)
+
+    class MLIContractDimensions:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"width": ("INT", {"default": 1048, "min": 1, "max": 32768}),
+                                 "height": ("INT", {"default": 792, "min": 1, "max": 32768})}}
+        RETURN_TYPES = ("INT", "INT", "IMAGE")
+        FUNCTION = "run"
+        CATEGORY = "testing"
+
+        def run(self, width, height):
+            return (width, height, torch.zeros((1, height, width, 3)))
+
+    def check_native_sampler_paths(model, latent):
+        expected = list(latent["samples"].shape)
+        # Native sampler preparation, noise and metadata handling run normally;
+        # only denoising is replaced because the fixture has no model weights.
+        def capture_ksampler(model, noise, steps, cfg, sampler_name, scheduler, positive, negative, latent_image, **kw):
+            assert list(noise.shape) == expected
+            assert list(latent_image.shape) == expected
+            return latent_image
+
+        def capture_custom(model, noise, cfg, sampler, sigmas, positive, negative, latent_image, **kw):
+            assert list(noise.shape) == expected
+            assert list(latent_image.shape) == expected
+            return latent_image
+
+        with patch.object(sample, "sample", side_effect=capture_ksampler) as denoise:
+            output = nodes.KSampler().sample(model, 1, 1, 1.0, "euler", "normal", [], [], latent)[0]
+            assert denoise.call_count == 1
+            assert list(output["samples"].shape) == expected
+            assert "downscale_ratio_spacial" not in output
+            assert "downscale_ratio_temporal" not in output
+        with patch.object(sample, "sample_custom", side_effect=capture_custom) as denoise:
+            output = SamplerCustom.execute(model, False, 1, 1.0, [], [], None, torch.tensor([1., 0.]), latent)[0]
+            assert denoise.call_count == 1
+            assert list(output["samples"].shape) == expected
+            assert "downscale_ratio_spacial" not in output
+            assert "downscale_ratio_temporal" not in output
+
+    def check_allocator(model):
+        # Actual production allocator, actual native object and torch tensor.
+        # Distinguish the dtype policies; memory/device controls are scoped.
+        module = sys.modules[nodes.NODE_CLASS_MAPPINGS["ResolutionMaster"].__module__]
+        spec = module.resolve_auto_latent(model)
+        fmt = model.get_model_object("latent_format")
+        expected_dtype = torch.float64 if type(fmt) in (lf.Flux2, lf.QwenImage21) else torch.float16
+        shape = [2, fmt.latent_channels] + ([1] if fmt.latent_dimensions == 3 else []) + [
+            48 // fmt.spacial_downscale_ratio, 64 // fmt.spacial_downscale_ratio]
+        required = math.prod(shape) * (torch.finfo(expected_dtype).bits // 8)
+        with patch.object(mm, "intermediate_dtype", return_value=torch.float16), \
+             patch.object(torch, "get_default_dtype", return_value=torch.float64), \
+             patch.object(mm, "get_free_memory", return_value=required) as free:
+            result = module.allocate_empty_latent(64, 48, 2, spec, torch.device("cpu"))
+            tensor = result["samples"]
+            assert list(tensor.shape) == shape and tensor.dtype == expected_dtype
+            assert tensor.numel() * tensor.element_size() == required
+            assert tensor.device.type == "cpu"
+            free.assert_called_once_with(torch.device("cpu"))
+            free.return_value = required - 1
+            with patch.object(torch, "zeros") as zeros:
+                try:
+                    module.allocate_empty_latent(64, 48, 2, spec, torch.device("cpu"))
+                except ValueError as error:
+                    assert "empty latent requires" in str(error)
+                else:
+                    raise AssertionError("allocation guard did not reject")
+                zeros.assert_not_called()
+        return {"dtype": str(expected_dtype), "bytes": required, "guard": True}
+
+    class MLIContractSink:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"width": ("INT",), "height": ("INT",), "factor": ("FLOAT",),
+                                 "batch": ("INT",), "latent": ("LATENT",)},
+                    "optional": {"model": ("MODEL",), "allocator_checks": ("BOOLEAN", {"default": False})}}
+        RETURN_TYPES = ()
+        FUNCTION = "run"
+        CATEGORY = "testing"
+        OUTPUT_NODE = True
+
+        def run(self, width, height, factor, batch, latent, model=None, allocator_checks=False):
+            tensor = latent["samples"]
+            evidence = dict(width=width, height=height, factor=factor, batch=batch,
+                shape=list(tensor.shape), spatial=latent.get("downscale_ratio_spacial"),
+                temporal=latent.get("downscale_ratio_temporal"), dtype=str(tensor.dtype),
+                device=str(tensor.device), empty=bool(torch.count_nonzero(tensor) == 0))
+            if model is not None:
+                prepared = sample.fix_empty_latent_channels(model, tensor, evidence["spatial"], evidence["temporal"])
+                assert list(prepared.shape) == list(tensor.shape)
+                check_native_sampler_paths(model, latent)
+                evidence["native_sampler_preparation"] = True
+                if allocator_checks:
+                    evidence["allocator"] = check_allocator(model)
+            return {"ui": {"mli": [json.dumps(evidence)]}}
+
+    class MLIContractLatentSink:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"samples": ("LATENT",)}}
+        RETURN_TYPES = ()
+        FUNCTION = "run"
+        CATEGORY = "testing"
+        OUTPUT_NODE = True
+
+        def run(self, samples):
+            tensor = samples["samples"]
+            return {"ui": {"mli": [json.dumps(dict(shape=list(tensor.shape), total=float(tensor.sum()),
+                spatial=samples.get("downscale_ratio_spacial"), temporal=samples.get("downscale_ratio_temporal")))]}}
+
+    class MLIContractFill:
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"rank": ("INT", {"default": 4, "min": 4, "max": 5}),
+                                 "value": ("INT", {"default": 0, "min": 0, "max": 1})}}
+        RETURN_TYPES = ("LATENT",)
+        FUNCTION = "run"
+        CATEGORY = "testing"
+
+        def run(self, rank, value):
+            latent = {"samples": torch.full([1, 16] + ([1] if rank == 5 else []) + [16, 16], float(value)),
+                      "downscale_ratio_spacial": 8}
+            if rank == 5:
+                latent["downscale_ratio_temporal"] = 4
+            return (latent,)
+
+    NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (
+        MLIContractModel, MLIContractPatch, MLIContractDimensions, MLIContractSink,
+        MLIContractLatentSink, MLIContractFill)}
+else:
+    root = Path("host-artifacts/mli-native")
+    root.mkdir(parents=True, exist_ok=True)
+
+    def request(path, payload=None):
+        data = None if payload is None else json.dumps(payload).encode()
+        with urlopen(Request("http://127.0.0.1:8188" + path, data=data,
+                             headers={"Content-Type": "application/json"}), timeout=15) as response:
+            return json.load(response)
+
+    def graph(family=None, kind="none", latent_type="latent_auto", width=1048, height=792, **overrides):
+        inputs = dict(mode="Manual", latent_type=latent_type, width=width, height=height,
+            auto_detect=False, auto_detect_source="backend", auto_detect_width=0, auto_detect_height=0,
+            auto_fit_on_change=False, auto_resize_on_change=False, auto_snap_on_change=False,
+            smart_fit=False, use_custom_calc=False, preserve_scaling_ratio=False, selected_category="",
+            snap_value=64, upscale_value=1.0, target_resolution=1080, target_megapixels=2.0,
+            auto_detect_presets_json="{}", rescale_mode="megapixels", rescale_value=1.0, batch_size=2)
+        inputs.update(overrides)
+        result = {"2": {"class_type": "ResolutionMaster", "inputs": inputs},
+                  "3": {"class_type": "MLIContractSink", "inputs": {
+                      key: ["2", i] for i, key in enumerate(("width", "height", "factor", "batch", "latent"))}}}
+        if family is not None:
+            result["1"] = {"class_type": "MLIContractModel", "inputs": {"family": family}}
+            result["4"] = {"class_type": "MLIContractPatch", "inputs": {"model": ["1", 0], "kind": kind}}
+            inputs["model"] = ["4", 0]
+        return result
+
+    def submit(name, prompt, error=None):
+        body = request("/prompt", {"prompt": prompt})
+        pid = body["prompt_id"]
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            history = request("/history/" + pid)
+            if pid in history:
+                break
+            time.sleep(.2)
+        else:
+            raise AssertionError("prompt timeout " + name)
+        entry = history[pid]
+        (root / (name + ".json")).write_text(json.dumps(entry, indent=2))
+        if error is not None:
+            assert entry["status"]["status_str"] == "error", (name, entry["status"])
+            failures = [v for k, v in entry["status"]["messages"] if k == "execution_error"]
+            assert any(str(v["node_id"]) == "2" and error in v["exception_message"] for v in failures), failures
+            return None, entry
+        assert entry["status"]["status_str"] == "success", (name, entry["status"])
+        result = json.loads(entry["outputs"]["3"]["mli"][0])
+        print("MLI_NATIVE", name, json.dumps(result), flush=True)
+        return result, entry
+
+    def positive(name, family, channels, divisor, rank=2, kind="none", allocator=False, **kwargs):
+        prompt = graph(family, kind, **kwargs)
+        if family is not None and kwargs.get("latent_type", "latent_auto") == "latent_auto":
+            prompt["3"]["inputs"].update(model=["4", 0], allocator_checks=allocator)
+        if rank == 3:
+            prompt["5"] = {"class_type": "RepeatLatentBatch", "inputs": {"samples": ["2", 4], "amount": 2}}
+            prompt["6"] = {"class_type": "LatentUpscaleBy", "inputs": {
+                "samples": ["5", 0], "upscale_method": "nearest-exact", "scale_by": 2.0}}
+            prompt["7"] = {"class_type": "MLIContractLatentSink", "inputs": {"samples": ["6", 0]}}
+        result, entry = submit(name, prompt)
+        w, h = kwargs.get("width", 1048), kwargs.get("height", 792)
+        assert [result[k] for k in ("width", "height", "batch")] == [w, h, 2], result
+        assert math.isclose(result["factor"], math.sqrt(2_000_000 / (w*h))), result
+        assert result["shape"] == [2, channels] + ([1] if rank == 3 else []) + [h//divisor, w//divisor]
+        assert result["spatial"] == divisor and result["temporal"] == (4 if rank == 3 else None)
+        assert result["device"] == "cpu" and result["empty"]
+        if rank == 3:
+            consumer = json.loads(entry["outputs"]["7"]["mli"][0])
+            assert consumer == {"shape": [4, channels, 1, 2*(h//divisor), 2*(w//divisor)],
+                                "total": 0.0, "spatial": divisor, "temporal": 4}
+        return entry
+
+    for family, channels, divisor, rank in (
+        ("sd15", 4, 8, 2), ("sd20", 4, 8, 2), ("sdxl", 4, 8, 2), ("refiner", 4, 8, 2),
+        ("playground", 4, 8, 2), ("sd3", 16, 8, 2), ("flux", 16, 8, 2), ("flux2", 128, 16, 2),
+        ("hidream", 16, 8, 2), ("zimage", 16, 8, 2), ("qwen", 16, 8, 3), ("krea", 16, 8, 3),
+        ("qwen21", 64, 16, 2)):
+        positive(family, family, channels, divisor, rank, allocator=family in ("sd15", "flux2", "qwen", "qwen21"))
+    repeated = positive("repeat-qwen21", "qwen21", 64, 16, allocator=True)
+    def cached(entry):
+        return {str(n) for k, v in entry["status"]["messages"] if k == "execution_cached" for n in v["nodes"]}
+    assert "2" in cached(repeated)
+    assert "2" not in cached(positive("patched-flux2", "sd15", 128, 16, kind="flux2"))
+    assert "2" not in cached(positive("patched-flux", "sd15", 16, 8, kind="flux"))
+    positive("no-model", None, 4, 8)
+    positive("manual-standard", "sd15", 4, 8, latent_type="latent_4x8")
+    positive("manual-flux2", "flux2", 128, 16, latent_type="latent_128x16")
+    for name, family, kind, error in (
+        ("wan", "wan", "none", "model role"), ("audio", "audio", "none", "model role"),
+        ("svd", "svd", "none", "model role"), ("sv3d", "sv3d", "none", "model role"),
+        ("video-patched", "svd", "flux2", "model role"), ("unknown-patched", "unknown", "flux", "model role"),
+        ("rank3-patched", "qwen", "flux", "role/rank"), ("rank2-patched-unknown", "sd15", "unknown-format", "format"),
+        ("missing", "sd15", "missing", "could not read"), ("invalid", "sd15", "invalid", "positive integer"),
+        ("throw", "sd15", "throw", "could not read")):
+        submit(name, graph(family, kind), error)
+    submit("minimum", graph("flux2", width=7), "width must be an integer")
+    submit("manual-mismatch", graph("flux2", latent_type="latent_4x8"), "128 latent channels")
+    for name, value in (("omitted", None), ("invalid-selector", "invalid")):
+        prompt = graph()
+        if value is None:
+            del prompt["2"]["inputs"]["latent_type"]
+        else:
+            prompt["2"]["inputs"]["latent_type"] = value
+        try:
+            request("/prompt", {"prompt": prompt})
+        except HTTPError as error:
+            body = json.load(error)
+            assert error.code == 400 and "2" in body["node_errors"], body
+            (root / (name + ".json")).write_text(json.dumps(body, indent=2))
+        else:
+            raise AssertionError("invalid native prompt accepted: " + name)
+
+    for name in ("linked", "detected"):
+        prompt = graph("flux2")
+        prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 1048, "height": 792}}
+        if name == "linked":
+            prompt["2"]["inputs"].update(width=["8", 0], height=["8", 1])
+        else:
+            prompt["2"]["inputs"].update(width=512, height=512, auto_detect=True, input_image=["8", 2])
+        result, _ = submit(name, prompt)
+        assert (result["width"], result["height"]) == (1048, 792) and result["shape"] == [2, 128, 49, 65]
+        assert math.isclose(result["factor"], math.sqrt(2_000_000 / (1048*792)))
+
+    # Actual native nonzero-offset composite, positive 4D control and 5D limitation.
+    for rank, expected in ((4, 3840.0), (5, 0.0)):
+        prompt = {"1": {"class_type": "MLIContractFill", "inputs": {"rank": rank, "value": 0}},
+                  "2": {"class_type": "MLIContractFill", "inputs": {"rank": rank, "value": 1}},
+                  "4": {"class_type": "LatentComposite", "inputs": {
+                      "samples_to": ["1", 0], "samples_from": ["2", 0], "x": 0, "y": 8, "feather": 0}},
+                  "3": {"class_type": "MLIContractLatentSink", "inputs": {"samples": ["4", 0]}}}
+        result, _ = submit("composite-rank" + str(rank), prompt)
+        assert result["total"] == expected
+    print("MLI_NATIVE_CONTRACT_PASS", flush=True)

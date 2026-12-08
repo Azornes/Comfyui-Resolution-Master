@@ -119,6 +119,19 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(result.values[-1]["downscale_ratio_spacial"], 8)
         self.assertNotIn("downscale_ratio_temporal", result.values[-1])
 
+    def test_auto_warning_and_factor_use_requested_vs_represented_geometry(self):
+        spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
+        with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
+            with patch.object(self.aztoolkit.log, "warning") as warning:
+                result = self.node_class.execute(**self.execute_kwargs(
+                    latent_type="latent_auto", width=1048, height=792,
+                    rescale_mode="megapixels", target_megapixels=2.0))
+        self.assertEqual(result.values[:2], (1048, 792))
+        self.assertAlmostEqual(result.values[2], (2_000_000 / (1048 * 792)) ** 0.5)
+        self.assertEqual(result.values[-1]["samples"]["shape"], [2, 128, 49, 65])
+        warning.assert_called_once_with("Latent dimensions are rounded down:",
+            "requested 1048x792, represented 1040x784, divisor 16")
+
     def test_shared_allocator_single_frame_and_actual_dtype_guard(self):
         spec = self.aztoolkit.LatentSpec(16, 8, 3, 4, False)
         result = self.aztoolkit.allocate_empty_latent(1048, 792, 2, spec, "test-device")

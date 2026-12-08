@@ -213,11 +213,14 @@ jobs:
           config.write_text(json.dumps({"folders": folders}), encoding="utf-8")
           PY
           ln -s "$GITHUB_WORKSPACE" .host/ComfyUI/custom_nodes/ResolutionMaster
+          mkdir -p .host/ComfyUI/custom_nodes/MLIContractFixture
+          cp tests/browser/native-latent.py .host/ComfyUI/custom_nodes/MLIContractFixture/__init__.py
           (cd .host/ComfyUI && exec python main.py --cpu --front-end-root "$GITHUB_WORKSPACE/.host/frontend" --listen 127.0.0.1 --port 8188) > /tmp/comfy-host.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; tail -100 /tmp/comfy-host.log' EXIT
           for i in {1..120}; do curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster >/dev/null && break; sleep 1; done
           curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster
+          if [[ "$NMR_DPR" == 1 ]]; then python tests/browser/native-latent.py; fi
           node tests/browser/comfy-host.mjs
       - uses: actions/upload-artifact@v4
         if: always()

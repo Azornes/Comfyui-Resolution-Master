@@ -134,6 +134,26 @@ try {
         await surface.waitFor({state:"visible",timeout:30000});
         await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="menuBtn"]')?.getClientRects().length,nodeId,{timeout:30000});
         await dismissTemplates();
+        // The real selector, historical default and native node serialization
+        // must agree in both host renderers. Restore the original mode before
+        // the unchanged layout/automation regression checks.
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.latentTypeWidget.value,nodeId),"latent_4x8");
+        const chooseLatent=async text=>{
+            await surface.getByRole("button",{name:"Select latent format",exact:true}).click();
+            await page.locator(".resolution-master-searchable-dropdown-item").filter({hasText:text}).click();
+        };
+        await chooseLatent("Auto (MODEL at execution)");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.latentTypeWidget.value,nodeId),"latent_auto");
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root.querySelector('[data-control="headerLatValueArea"]').textContent.includes("LAT Auto"),nodeId);
+        const autoRestored=await page.evaluate(id=>{
+            const n=window.app.graph.getNodeById(id);
+            const saved=JSON.parse(JSON.stringify(n.serialize()));
+            n.configure(saved);
+            return {latent:n.resolutionMaster.latentTypeWidget.value,model:n.isInputConnected(n.inputs.findIndex(s=>s.name==="model"))};
+        },nodeId);
+        assert.deepEqual(autoRestored,{latent:"latent_auto",model:true});
+        await chooseLatent("4x8 (Standard SD/SDXL)");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.latentTypeWidget.value,nodeId),"latent_4x8");
         // Use the real host palette setting, not injected extension colors.
         // Sample an empty part of the metric widget; compare with host's actual
         // CSS/LiteGraph widget fill, and require repaint after each switch.
