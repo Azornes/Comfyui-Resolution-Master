@@ -57,6 +57,24 @@ test("diagnostic enable/disable restores owned host methods and leaves external 
         diagnostics.reset();
         assert.equal(diagnostics.report().state.liteGraphProfilerActive,false);
 
+        const replacement={onpointermove(){return 9;}};
+        const replacementOriginal=replacement.onpointermove;
+        let target=canvas;
+        globalThis.document={getElementById:()=>target};
+        diagnostics.enable({persist:false});
+        target=replacement;
+        assert.equal(diagnostics.report().state.graphCanvasHandlerProfilerActive,true);
+        assert.equal(canvas.onpointermove,originalHandler);
+        assert.notEqual(replacement.onpointermove,replacementOriginal);
+        diagnostics.reset();
+        assert.equal(replacement.onpointermove(),9);
+        assert.equal(diagnostics.snapshot().find(e=>e.operation==="dom.graphCanvas.onpointermove").count,1);
+        const foreign=()=>12;
+        replacement.onpointermove=foreign;
+        assert.equal(diagnostics.report().state.graphCanvasHandlerProfilerActive,false);
+        diagnostics.disable({persist:false,report:false});
+        assert.equal(replacement.onpointermove,foreign);
+
         globalThis.document = {getElementById:()=>null};
         diagnostics.enable({persist:false});
         assert.equal(frames.size,2); // frame monitor and delayed canvas installation

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { CustomPresetsManager } from "../../js/presets/custom_presets_manager.js";
 import { PresetManagerDialog } from "../../js/presets/preset_manager/preset_manager_dialog.js";
 import { loadStylesWhenNeeded } from "../../js/styles/stylesheet_loader.js";
 
@@ -45,6 +46,7 @@ class Element {
     }
     querySelector(selector) { return this.querySelectorAll(selector)[0]??null; }
     contains(child) { return this.children.includes(child)||this.children.some(item=>item.contains(child)); }
+    click() { this.dispatch('click'); }
     focus() {}
     select() {}
 }
@@ -58,7 +60,9 @@ function createDocument() {
 function environment() {
     const keys=["document","window","FileReader","MutationObserver","alert","cancelAnimationFrame"];
     const previous=new Map(keys.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
-    const doc=createDocument(), alerts=[], readers=[], cancelledFrames=[], removedResize=[];
+    const doc=createDocument(), alerts=[], readers=[], cancelledFrames=[], removedResize=[], inputs=[];
+    const create=doc.createElement;
+    doc.createElement=tag=>{const el=create(tag);if(tag==='input')inputs.push(el);return el;};
     globalThis.document=doc;
     globalThis.window={removeEventListener:(name,fn)=>removedResize.push([name,fn])};
     globalThis.MutationObserver=undefined;
@@ -76,12 +80,19 @@ function environment() {
             else delete globalThis[key];
         }
     };
-    return {doc,alerts,readers,cancelledFrames,removedResize,restore};
+    return {doc,alerts,readers,cancelledFrames,removedResize,restore,inputs};
+}
+
+function completeStyles(doc) {
+    for (const link of doc.head.children.filter(e=>e.tagName==="link"&&!e.sheet)) {
+        link.sheet={};link.dispatch("load");
+    }
 }
 
 test("preset dialogs own tooltips, child modals, deferred preview and JSON editor sessions", async t=>{
     const {doc,alerts,readers,cancelledFrames,removedResize,restore}=environment();
-    const manager={exportToJSON:()=>"{}",getCustomPresets:()=>({A:{}}),getMergedPresets:()=>({}),rm:{presetCategories:{}}};
+    const writes=[];
+    const manager={exportToJSON:()=>"{}",getCustomPresets:()=>({A:{}}),getMergedPresets:()=>({}),rm:{presetCategories:{}},importFromJSON:raw=>{writes.push(raw);return true;}};
     const parent=new PresetManagerDialog(manager);
     const other=new PresetManagerDialog(manager);
     parent.renderDialog=other.renderDialog=()=>{};
@@ -90,6 +101,7 @@ test("preset dialogs own tooltips, child modals, deferred preview and JSON edito
     parent.hide();
     assert.equal(doc.body.children.length,0);
     parent.show();
+    completeStyles(doc);
     assert.equal(doc.body.children.length,3);
 
     const previousResize=()=>{};
@@ -103,6 +115,7 @@ test("preset dialogs own tooltips, child modals, deferred preview and JSON edito
     assert.equal(parent.presetPreviewResizeHandler,null);
 
     const failed=parent.jsonEditor.show();
+    completeStyles(doc);
     doc.head.children.find(e=>e.tagName==="script").onerror();
     await failed;
     assert.equal(alerts.length,1);
@@ -120,6 +133,7 @@ test("preset dialogs own tooltips, child modals, deferred preview and JSON edito
     window.JSONEditor=class {
         constructor(container,options){this.container=container;this.options=options;editors++;}
         set(value){this.value=value;}
+        get(){return this.value;}
         destroy(){this.destroyed=true;}
     };
     scripts[0].onload();
@@ -130,16 +144,27 @@ test("preset dialogs own tooltips, child modals, deferred preview and JSON edito
     assert.deepEqual(editor.options.modes,["code","tree","form","text","view","preview"]);
 
     const drop=name=>editor.container.dispatch("drop",{dataTransfer:{files:[{name}]}});
+    const apply=doc.body.querySelector("#json-editor-apply-btn");
     drop("old.json"); drop("new.json");
+    assert.equal(apply.disabled,true);
+    apply.dispatch("click");
+    assert.deepEqual(writes,[]);
     assert.equal(readers[0].aborted,true);
     readers[0].complete({old:true});
     assert.deepEqual(editor.value,{});
     readers[1].complete({new:true});
     assert.deepEqual(editor.value,{new:true});
+    assert.equal(apply.disabled,false);
+    drop("failed.json");
+    readers[2].onerror();
+    assert.equal(apply.disabled,false);
+    assert.deepEqual(editor.value,{new:true});
     drop("pending.json");
     other.hide();
-    assert.equal(readers[2].aborted,true);
-    readers[2].complete({stale:true});
+    assert.equal(readers[3].aborted,true);
+    readers[3].complete({stale:true});
+    apply.dispatch('click');
+    assert.deepEqual(writes,[]);
     assert.deepEqual(editor.value,{new:true});
     assert.equal(editor.destroyed,true);
     assert.equal(doc.body.children.length,0);
@@ -181,4 +206,60 @@ test("stylesheet readiness is shared per document and failed links can be retrie
     await retry;
     assert.equal(loadStylesWhenNeeded(doc),retry);
     assert.equal(doc.head.children.length,10);
+});
+
+test("latest parent import owns persistence; close and late chooser callbacks cannot mutate", async t=>{
+    const {doc,inputs,readers,restore}=environment();
+    const rm={node:{properties:{customPresetsJSON:'{"C":{"P":{"width":640,"height":480}}}'}}};
+    const manager=new CustomPresetsManager(rm), parent=new PresetManagerDialog(manager);
+    parent.renderDialog=()=>{};
+    t.after(()=>{try{parent.hide();}finally{restore();}});
+    parent.show();completeStyles(doc);
+    const select=input=>input.dispatch("change",{target:{files:[{name:"preset.json"}]}});
+    const payload=width=>({C:{P:{width,height:480}}});
+    const width=()=>manager.getCustomPresets().C.P.width;
+    parent.importPresets();select(inputs.at(-1));
+    parent.importPresets();select(inputs.at(-1));
+    assert.equal(readers[0].aborted,true);
+    readers[1].complete(payload(1024));readers[0].complete(payload(800));
+    assert.equal(width(),1024);
+    parent.importPresets();const stale=inputs.at(-1);
+    parent.importPresets();select(stale);
+    assert.equal(readers.length,2);
+    select(inputs.at(-1));readers[2].onerror();
+    assert.equal(width(),1024);
+    parent.importPresets();select(inputs.at(-1));
+    parent.hide();parent.show();
+    assert.equal(readers[3].aborted,true);
+    readers[3].complete(payload(1280));
+    assert.equal(width(),1024);
+    assert.equal(parent.importOperation,null);
+});
+
+test("dialog reopening retries failed first-party and editor CSS", async t=>{
+    const {doc,alerts,restore}=environment();
+    const parent=new PresetManagerDialog({exportToJSON:()=>"{}"});
+    parent.renderDialog=()=>{};
+    t.after(()=>{try{parent.hide();}finally{restore();}});
+    parent.show();
+    const pending=loadStylesWhenNeeded(doc);
+    doc.head.children[0].dispatch("error");completeStyles(doc);
+    await assert.rejects(pending,/Could not load stylesheet/);
+    await Promise.resolve();
+    assert.equal(parent.isActive,false);
+    assert.equal(alerts.length,1);
+    parent.show();completeStyles(doc);await loadStylesWhenNeeded(doc);
+    assert.equal(parent.isActive,true);
+    window.JSONEditor=class{set(){}destroy(){}};
+    const failed=parent.jsonEditor.show();
+    const vendor=doc.head.children.find(e=>e.href?.endsWith("jsoneditor.min.css"));
+    vendor.dispatch("error");completeStyles(doc);
+    await failed;
+    assert.equal(parent.jsonEditor.closeSession,null);
+    assert.equal(alerts.length,2);
+    const retry=parent.jsonEditor.show();completeStyles(doc);await retry;
+    assert.ok(parent.jsonEditor.editor);
+    const links=doc.head.children.filter(e=>e.tagName==="link");
+    assert.equal(links.length,12);
+    assert.ok(links.findIndex(e=>e.href.endsWith("jsoneditor.min.css"))<links.findIndex(e=>e.href.endsWith("jsoneditor.theme_native.css")));
 });
