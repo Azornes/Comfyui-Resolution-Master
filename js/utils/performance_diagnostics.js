@@ -605,7 +605,12 @@ function profileProperty(target, key, operationName, profiles, restore) {
         }
     };
     tagProfilerWrapper(wrapped, original, operationName);
-    target[key] = wrapped;
+    try {
+        target[key] = wrapped;
+    } catch (error) {
+        log.warn("Could not profile property", key, error);
+        return false;
+    }
     if (target[key] !== wrapped) return false;
     profiles.set(key, { target, wrapped, restore: () => restore(original) });
     return true;
@@ -639,8 +644,8 @@ function installLiteGraphProfiler() {
     for (const [methodName, operationName] of LITEGRAPH_CANVAS_METHODS) {
         const descriptor = Object.getOwnPropertyDescriptor(prototype, methodName);
         profileProperty(prototype, methodName, operationName, liteGraphProfilers, original => {
-            if (!descriptor) delete prototype[methodName];
-            else if ("value" in descriptor) Object.defineProperty(prototype, methodName, descriptor);
+            if (!descriptor && Object.hasOwn(prototype, methodName)) delete prototype[methodName];
+            else if (descriptor && "value" in descriptor) Object.defineProperty(prototype, methodName, descriptor);
             else prototype[methodName] = original;
         });
     }
