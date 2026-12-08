@@ -4,6 +4,7 @@ import { TooltipManager } from './tooltip_manager.js';
 import { presetManagerTooltips } from '../../config/resolution_master_tooltips.js';
 import { createModuleLogger } from "../../log_system/log_funcs.js";
 import { createModalWrapper } from "../../utils/dialog_helper.js";
+import { loadEditorStyles } from "../../styles/stylesheet_loader.js";
 
 const log = createModuleLogger('json_editor_dialog');
 
@@ -68,24 +69,7 @@ export class JSONEditorDialog {
             const content = document.createElement('div');
             content.className = 'resolution-master-json-editor-content';
 
-            if (!document.getElementById('jsoneditor-css-link')) {
-                const jsoneditorCSS = document.createElement('link');
-                jsoneditorCSS.id = 'jsoneditor-css-link';
-                jsoneditorCSS.rel = 'stylesheet';
-                jsoneditorCSS.href = new URL('../../lib/jsoneditor.min.css', import.meta.url).href;
-                document.head.appendChild(jsoneditorCSS);
-            }
-
-            // Load the scoped native host theme adapter
-            if (!document.getElementById('rm-jsoneditor-native-theme-link')) {
-                const jsoneditorDarkTheme = document.createElement('link');
-                jsoneditorDarkTheme.id = 'rm-jsoneditor-native-theme-link';
-                jsoneditorDarkTheme.rel = 'stylesheet';
-                jsoneditorDarkTheme.href = new URL('../../lib/jsoneditor.theme_native.css', import.meta.url).href;
-                document.head.appendChild(jsoneditorDarkTheme);
-            }
-
-            if (!window.JSONEditor) await this.loadJSONEditorScript();
+            await Promise.all([loadEditorStyles(dialog.ownerDocument ?? document), this.loadJSONEditorScript()]);
             if (this.closeSession !== close) return;
 
             const editorContainer = document.createElement('div');
@@ -128,7 +112,6 @@ export class JSONEditorDialog {
                 this.editor.setText(currentJSON);
             }
 
-            stopFileRead = this.setupDragAndDrop(editorContainer, validationMsg);
             stopEditorTooltips = this.replaceNativeEditorTooltips(editorContainer, tooltipManager);
 
             content.appendChild(editorContainer);
@@ -145,6 +128,7 @@ export class JSONEditorDialog {
             if (closeBtn) tooltipManager.attach(closeBtn);
             if (cancelBtn) tooltipManager.attach(cancelBtn);
             if (applyBtn) tooltipManager.attach(applyBtn);
+            stopFileRead = this.setupDragAndDrop(editorContainer, validationMsg, applyBtn);
         } catch (error) {
             if (this.closeSession !== close) return;
             close();
@@ -240,11 +224,18 @@ export class JSONEditorDialog {
      * @param {HTMLElement} container - Container element to attach drag-and-drop
      * @param {HTMLElement} validationMsg - Validation message element
      */
-    setupDragAndDrop(container, validationMsg) {
+    setupDragAndDrop(container, validationMsg, applyBtn) {
         let activeReader = null;
+        const finishRead = reader => {
+            if (activeReader !== reader) return false;
+            activeReader = null;
+            applyBtn.disabled = false;
+            return true;
+        };
         const stopRead = () => {
             const reader = activeReader;
             activeReader = null;
+            applyBtn.disabled = false;
             reader?.abort();
         };
         ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
@@ -287,10 +278,11 @@ export class JSONEditorDialog {
 
             const reader = new FileReader();
             activeReader = reader;
-            
+            applyBtn.disabled = true;
+            setGlyphLabel(validationMsg, "tip", `Reading: ${file.name}`, {after:3});
+
             reader.onload = (event) => {
-                if (activeReader !== reader) return;
-                activeReader = null;
+                if (!finishRead(reader)) return;
                 try {
                     const jsonText = event.target.result;
                     const jsonObject = JSON.parse(jsonText);
@@ -314,8 +306,7 @@ export class JSONEditorDialog {
             };
             
             reader.onerror = () => {
-                if (activeReader !== reader) return;
-                activeReader = null;
+                if (!finishRead(reader)) return;
                 validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                 log.error('Failed to read dropped JSON file', {
                     fileName: file.name
@@ -323,7 +314,9 @@ export class JSONEditorDialog {
                 setGlyphLabel(validationMsg, "error", `Error reading file: ${file.name}`, {after:3});
             };
             
-            reader.readAsText(file);
+            reader.onabort = () => finishRead(reader);
+            try { reader.readAsText(file); }
+            catch (error) { reader.onerror(); }
         }, false);
         return stopRead;
     }
@@ -404,6 +397,7 @@ export class JSONEditorDialog {
         applyBtn.className = 'resolution-master-json-editor-apply-btn';
         applyBtn.textContent = 'Apply Changes';
         applyBtn.addEventListener('click', () => {
+            if (applyBtn.disabled || this.closeSession !== onClose) return;
             try {
                 const jsonObject = this.editor.get();
                 const jsonString = JSON.stringify(jsonObject, null, 2);

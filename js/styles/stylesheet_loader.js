@@ -2,6 +2,7 @@ import { createModuleLogger } from "../log_system/log_funcs.js";
 
 const log = createModuleLogger('stylesheet_loader');
 const loads = new WeakMap();
+const editorLoads = new WeakMap();
 const cssFiles = [
     './design-tokens.css',
     './shared-components.css',
@@ -15,7 +16,9 @@ const cssFiles = [
     './preset-drag-drop.css'
 ];
 
-function loadStyle(doc, file, index) {
+const editorFiles = ['../lib/jsoneditor.min.css', '../lib/jsoneditor.theme_native.css'];
+
+function loadStyle(doc, files, file, index) {
     const href = new URL(file, import.meta.url).href;
     const existing = Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'))
         .find(link => link.href === href);
@@ -38,7 +41,7 @@ function loadStyle(doc, file, index) {
         if (!existing) {
             link.rel = 'stylesheet';
             link.href = href;
-            const later = cssFiles.slice(index + 1).map(path => new URL(path, import.meta.url).href);
+            const later = files.slice(index + 1).map(path => new URL(path, import.meta.url).href);
             const next = Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'))
                 .find(candidate => later.includes(candidate.href));
             doc.head.insertBefore(link, next ?? null);
@@ -47,16 +50,24 @@ function loadStyle(doc, file, index) {
 }
 
 // One readiness promise per document; retain successful links on a retry.
-export function loadStylesWhenNeeded(doc = document) {
-    if (loads.has(doc)) return loads.get(doc);
-    const ready = Promise.allSettled(cssFiles.map((file, index) => loadStyle(doc, file, index))).then(results => {
+function loadGroup(doc, files, cache) {
+    if (cache.has(doc)) return cache.get(doc);
+    const ready = Promise.allSettled(files.map((file, index) => loadStyle(doc, files, file, index))).then(results => {
         const failure = results.find(result => result.status === 'rejected');
         if (failure) {
-            loads.delete(doc);
+            cache.delete(doc);
             throw failure.reason;
         }
         log.info('All CSS files loaded successfully');
     });
-    loads.set(doc, ready);
+    cache.set(doc, ready);
     return ready;
+}
+
+export function loadStylesWhenNeeded(doc = document) {
+    return loadGroup(doc, cssFiles, loads);
+}
+
+export function loadEditorStyles(doc = document) {
+    return loadGroup(doc, editorFiles, editorLoads);
 }

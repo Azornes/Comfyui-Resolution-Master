@@ -662,9 +662,13 @@ function getGraphCanvasElement() {
 }
 
 function installGraphCanvasHandlerProfiler() {
-    if (graphCanvasProfilers.size || !enabled) return;
+    if (!enabled) return;
 
     const canvas = getGraphCanvasElement();
+    if ([...graphCanvasProfilers.values()].some(entry => entry.target !== canvas)) {
+        restoreProfiledProperties(graphCanvasProfilers);
+    }
+    if (graphCanvasProfilers.size) return;
     if (!canvas) {
         if (!graphCanvasHandlerProfilerUnavailableLogged) {
             graphCanvasHandlerProfilerUnavailableLogged = true;
@@ -684,6 +688,8 @@ function installGraphCanvasHandlerProfiler() {
 }
 
 function diagnosticsState() {
+    const active = profiles => [...profiles].filter(([key, entry]) => entry.target[key] === entry.wrapped).map(([key]) => key);
+    const methods = active(liteGraphProfilers), handlers = active(graphCanvasProfilers);
     return {
         enabled,
         autoReport,
@@ -695,10 +701,10 @@ function diagnosticsState() {
         eventTimingObserverActive: !!eventTimingObserver,
         frameGapMonitorActive: frameGapMonitorId !== null,
         eventLoopMonitorActive: eventLoopMonitorId !== null,
-        liteGraphProfilerActive: liteGraphProfilers.size > 0,
-        liteGraphProfiledMethods: [...liteGraphProfilers.keys()],
-        graphCanvasHandlerProfilerActive: graphCanvasProfilers.size > 0,
-        graphCanvasProfiledHandlers: [...graphCanvasProfilers.keys()],
+        liteGraphProfilerActive: methods.length > 0,
+        liteGraphProfiledMethods: methods,
+        graphCanvasHandlerProfilerActive: handlers.length > 0,
+        graphCanvasProfiledHandlers: handlers,
         ...getRuntimeState()
     };
 }

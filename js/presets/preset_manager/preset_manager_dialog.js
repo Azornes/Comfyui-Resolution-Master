@@ -11,6 +11,7 @@ import { PresetListRenderer } from './preset_list_renderer.js';
 import { PresetAddViewRenderer } from './preset_add_view_renderer.js';
 import { TooltipManager } from './tooltip_manager.js';
 import { createModalWrapper } from "../../utils/dialog_helper.js";
+import { loadStylesWhenNeeded } from "../../styles/stylesheet_loader.js";
 
 const log = createModuleLogger('preset_manager_dialog');
 
@@ -44,6 +45,7 @@ export class PresetManagerDialog {
         this.addViewRenderer = new PresetAddViewRenderer(this);
         
         this.tooltipManager = null;
+        this.importOperation = null;
     }
 
     attachTooltips() {
@@ -97,6 +99,13 @@ export class PresetManagerDialog {
         });
 
         this.renderDialog();
+        const container = this.container;
+        loadStylesWhenNeeded(container.ownerDocument ?? document).catch(error => {
+            if (this.container !== container) return;
+            this.hide();
+            log.error('Could not load preset styles:', error);
+            alert('Could not load preset manager styles. Reopen to retry.');
+        });
     }
 
     renderDialog() {
@@ -258,40 +267,59 @@ export class PresetManagerDialog {
         }
     }
 
+    cancelImport() {
+        const operation = this.importOperation;
+        this.importOperation = null;
+        operation?.reader?.abort();
+    }
+
     importPresets() {
-        const container = this.container;
+        if (!this.isActive) return;
+        this.cancelImport();
+        const operation = { reader: null };
+        this.importOperation = operation;
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.json';
 
+        input.addEventListener('cancel', () => {
+            if (this.importOperation === operation) this.cancelImport();
+        });
         input.addEventListener('change', (e) => {
+            if (this.importOperation !== operation) return;
             const file = e.target.files[0];
-            if (!file) return;
+            if (!file) { this.cancelImport(); return; }
 
             const reader = new FileReader();
+            operation.reader = reader;
+            const finish = () => {
+                if (this.importOperation !== operation) return false;
+                this.importOperation = null;
+                return true;
+            };
             reader.onload = (event) => {
-                if (this.container !== container) return;
+                if (!finish()) return;
                 try {
-                    const recovering=this.manager.needsRecovery;
-                    if(recovering&&!confirm('Replace the damaged preset document with this file? Export the original first if needed.'))return;
-                    const success = this.manager.importFromJSON(event.target.result, !recovering);
-                    if (success) {
-                        this.renderDialog();
-                        log.debug('Presets imported successfully');
-                        alert('Presets imported successfully!');
-                    } else {
+                    const recovering = this.manager.needsRecovery;
+                    if (recovering && !confirm('Replace the damaged preset document with this file? Export the original first if needed.')) return;
+                    if (!this.manager.importFromJSON(event.target.result, !recovering)) {
                         throw new Error(this.manager.lastError || 'Import failed');
                     }
+                    this.renderDialog();
+                    log.debug('Presets imported successfully');
+                    alert('Presets imported successfully!');
                 } catch (error) {
                     alert('Error importing presets: ' + error.message);
                     log.error('Import error:', error);
                 }
             };
             reader.onerror = () => {
-                if (this.container === container) alert('Error reading preset file.');
+                if (finish()) alert('Error reading preset file.');
             };
-            reader.readAsText(file);
-        });
+            reader.onabort = finish;
+            try { reader.readAsText(file); }
+            catch (error) { if (finish()) alert('Error reading preset file.'); }
+        }, { once: true });
 
         input.click();
     }
@@ -623,6 +651,7 @@ export class PresetManagerDialog {
     }
 
     hide() {
+        this.cancelImport();
         this.listRenderer.resetPresetDrag();
         this.draggedCategoryName = null;
         this.cancelPreviewUpdate();

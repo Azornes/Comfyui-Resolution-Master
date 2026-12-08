@@ -261,6 +261,7 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onConfigure",data=>{
+            this.presetManagerDialog?.hide();
             this.workspaceSurface?.cancelGesture?.();
             this.finishFormatDrag?.();
             const legacyMode=!data?.properties?.resolutionMasterWorkspaceVersion && data?.properties?.mode;
