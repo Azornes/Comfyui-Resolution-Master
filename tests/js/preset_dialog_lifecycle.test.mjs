@@ -14,6 +14,10 @@ class Element {
         this.classList = {add(){},remove(){}};
     }
     appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
+    insertBefore(child,next) {
+        if (!next) return this.appendChild(child);
+        child.parentNode=this; this.children.splice(this.children.indexOf(next),0,child); return child;
+    }
     removeChild(child) { this.children.splice(this.children.indexOf(child),1); child.parentNode = null; }
     remove() { this.parentNode?.removeChild(this); }
     set innerHTML(markup) {
@@ -51,7 +55,7 @@ function createDocument() {
         getElementById:id=>head.querySelector("#"+id)??body.querySelector("#"+id)};
 }
 
-function environment(t) {
+function environment() {
     const keys=["document","window","FileReader","MutationObserver","alert","cancelAnimationFrame"];
     const previous=new Map(keys.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
     const doc=createDocument(), alerts=[], readers=[], cancelledFrames=[], removedResize=[];
@@ -66,22 +70,22 @@ function environment(t) {
         abort(){this.aborted=true;}
         complete(value){this.onload?.({target:{result:JSON.stringify(value)}});}
     };
-    t.after(()=>{
+    const restore=()=>{
         for (const [key,descriptor] of previous) {
             if (descriptor) Object.defineProperty(globalThis,key,descriptor);
             else delete globalThis[key];
         }
-    });
-    return {doc,alerts,readers,cancelledFrames,removedResize};
+    };
+    return {doc,alerts,readers,cancelledFrames,removedResize,restore};
 }
 
 test("preset dialogs own tooltips, child modals, deferred preview and JSON editor sessions", async t=>{
-    const {doc,alerts,readers,cancelledFrames,removedResize}=environment(t);
+    const {doc,alerts,readers,cancelledFrames,removedResize,restore}=environment();
     const manager={exportToJSON:()=>"{}",getCustomPresets:()=>({A:{}}),getMergedPresets:()=>({}),rm:{presetCategories:{}}};
     const parent=new PresetManagerDialog(manager);
     const other=new PresetManagerDialog(manager);
     parent.renderDialog=other.renderDialog=()=>{};
-    t.after(()=>{parent.hide();other.hide();});
+    t.after(()=>{try {parent.hide();other.hide();} finally {restore();}});
     assert.equal(doc.body.children.length,0);
     parent.hide();
     assert.equal(doc.body.children.length,0);
@@ -156,6 +160,7 @@ test("stylesheet readiness is shared per document and failed links can be retrie
     const separate=loadStylesWhenNeeded(other);
     assert.notEqual(separate,first);
     assert.equal(other.head.children.length,10);
+    const order=doc.head.children.map(link=>link.href);
     const failed=doc.head.children[2];
     const failUrl=failed.href;
     const complete=link=>{link.sheet={};link.dispatch("load");};
@@ -169,6 +174,7 @@ test("stylesheet readiness is shared per document and failed links can be retrie
     const retry=loadStylesWhenNeeded(doc);
     assert.notEqual(retry,first);
     assert.equal(doc.head.children.length,10);
+    assert.deepEqual(doc.head.children.map(link=>link.href),order);
     const replacement=doc.head.children.find(link=>link.href===failUrl);
     assert.notEqual(replacement,failed);
     complete(replacement);
