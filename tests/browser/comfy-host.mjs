@@ -1237,7 +1237,35 @@ try {
         const beforeRename=await renameState();
         assert.deepEqual(JSON.parse(beforeRename.raw),JSON.parse(beforeRename.exported));
         await name.dblclick();
-        await rename.fill("Discarded");await rename.press("Escape");
+        await rename.fill("Discarded");
+        // Capture the actual cancellation state before any visibility wait or
+        // fixture cleanup can obscure a failed keyboard interaction.
+        const inspectRename=()=>page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            const container=c.presetManagerDialog.container;
+            return {raw:c.node.properties.customPresetsJSON,exported:c.customPresetsManager.exportToJSON(),
+                active:c.presetManagerDialog.isActive,focused:document.activeElement?.outerHTML??null,
+                rows:[...(container?.querySelectorAll('[data-category="RCR M08"][data-preset-name]')??[])].map(row=>({
+                    name:row.dataset.presetName,html:row.outerHTML
+                }))};
+        },nodeId);
+        const escapeTrace=await rename.evaluateHandle(input=>{
+            const events=[];
+            for(const type of ["keydown","blur"])input.addEventListener(type,event=>{
+                events.push({type,key:event.key??null,value:input.value,connected:input.isConnected,focused:document.activeElement===input});
+            },{capture:true});
+            return events;
+        });
+        try {
+            const before=await inspectRename();
+            await rename.press("Escape");
+            const after=await inspectRename();
+            const evidence={dpr,before,after,events:await escapeTrace.jsonValue()};
+            await writeFile("host-artifacts/m08-rename-escape.json",JSON.stringify(evidence,null,2));
+            console.log("M08 rename Escape",JSON.stringify(evidence));
+            assert.equal(after.raw,beforeRename.raw,"Escape must not save the discarded name");
+            assert.equal(after.exported,beforeRename.exported,"Escape must not change the exported document");
+        } finally {await escapeTrace.dispose();}
         await name.waitFor({state:"visible"});
         assert.equal(await name.count(),1);
         assert.equal(await rename.count(),0);

@@ -170,6 +170,8 @@ export class RenameDialogManager {
         };
 
         const handleCancel = () => {
+            // Removing a focused input can synchronously trigger its blur handler.
+            isSaving = true;
             input.replaceWith(onRestore());
         };
 

@@ -4,6 +4,7 @@ import test from "node:test";
 import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
 import { CustomPresetsManager } from "../../js/presets/custom_presets_manager.js";
 import { PresetManagerDialog } from "../../js/presets/preset_manager/preset_manager_dialog.js";
+import { RenameDialogManager } from "../../js/presets/preset_manager/rename_dialog_manager.js";
 import { loadStylesWhenNeeded, loadEditorStyles } from "../../js/styles/stylesheet_loader.js";
 
 class Element {
@@ -22,6 +23,15 @@ class Element {
     }
     removeChild(child) { this.children.splice(this.children.indexOf(child),1); child.parentNode = null; }
     remove() { this.parentNode?.removeChild(this); }
+    replaceWith(child) {
+        const parent=this.parentNode;
+        if(!parent)return;
+        // Model Chromium's synchronous blur before removal of a focused input.
+        if(this.tagName==="input")this.dispatch("blur");
+        if(this.parentNode!==parent)return;
+        parent.children[parent.children.indexOf(this)]=child;
+        child.parentNode=parent;this.parentNode=null;
+    }
     set innerHTML(markup) {
         for (const child of [...this.children]) this.removeChild(child);
         for (const [,tag,id] of markup.matchAll(/<(\w+)[^>]*\bid="([^"]+)"/g)) {
@@ -398,4 +408,61 @@ test("parent import and replacement editor are mutually exclusive per document",
     assert.equal(edit().disabled,false);
     assert.equal(parent.manager.presetExists("C","New"),true);
     assert.equal(other.manager.exportToJSON(),original);
+});
+
+test("inline rename Escape is terminal before removal-induced blur; Enter and blur still commit", t=>{
+    const {doc,alerts,restore}=environment();
+    t.after(restore);
+    for(const kind of ["preset","category"]){
+        for(const action of ["escapeThenEnter","blur","invalidThenEnter","invalidThenEscape"]){
+            const initial={customPresets:{A:{P:{width:1024,height:768},Keep:{width:640,height:480}},B:{Other:{width:800,height:600}}},
+                hiddenBuiltInPresets:{Standard:["Hidden"]}};
+            let raw=JSON.stringify(initial),writes=0,renders=0;
+            const rm={node:{properties:{get customPresetsJSON(){return raw;},set customPresetsJSON(value){writes++;raw=value;}}}};
+            const manager=new CustomPresetsManager(rm),host=doc.createElement("div");
+            const parent={manager,renderDialog(){
+                renders++;
+                host.children[0]?.dispatch("blur");
+                host.innerHTML="";
+            }};
+            const rename=new RenameDialogManager(parent);
+            const original=kind==="preset"?"P":"A";
+            const name=doc.createElement("strong");name.textContent=original;host.appendChild(name);
+            const start=()=>kind==="preset"?rename.startRenamingPreset(name,"A","P",initial.customPresets.A.P):rename.startRenamingCategory(name,"A");
+            const before=raw,exported=manager.exportToJSON(),alertCount=alerts.length;
+            start();
+            let input=host.children[0],removalBlur=0;
+            input.addEventListener("blur",()=>removalBlur++);
+            const cancel=()=>{
+                input.value="Discarded";input.dispatch("keydown",{key:"Escape"});
+                assert.equal(removalBlur,1);
+                assert.equal(writes,0);assert.equal(renders,0);
+                assert.equal(raw,before);assert.equal(manager.exportToJSON(),exported);
+                assert.equal(host.children[0].textContent,original);
+                assert.notEqual(host.children[0].tagName,"input");
+            };
+            if(action==="escapeThenEnter"){
+                cancel();
+                host.children[0].dispatch("dblclick");
+                input=host.children[0];
+            }
+            if(action.startsWith("invalid")){
+                input.value="prototype";input.dispatch("keydown",{key:"Enter"});
+                assert.equal(alerts.length,alertCount+1);
+                assert.equal(writes,0);assert.equal(raw,before);assert.equal(host.children[0],input);
+                if(action==="invalidThenEscape"){cancel();continue;}
+            }
+            input.value="Renamed";
+            if(action==="blur")input.dispatch("blur");
+            else input.dispatch("keydown",{key:"Enter"});
+            assert.equal(writes,1);assert.equal(renders,1);
+            const expected=JSON.parse(before);
+            if(kind==="preset")expected.customPresets.A=Object.fromEntries(
+                Object.entries(expected.customPresets.A).map(([key,value])=>[key==="P"?"Renamed":key,value]));
+            else expected.customPresets=Object.fromEntries(
+                Object.entries(expected.customPresets).map(([key,value])=>[key==="A"?"Renamed":key,value]));
+            assert.deepEqual(JSON.parse(raw),expected);
+            assert.deepEqual(JSON.parse(manager.exportToJSON()),expected);
+        }
+    }
 });
