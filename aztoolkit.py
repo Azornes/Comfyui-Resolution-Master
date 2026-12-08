@@ -1,5 +1,8 @@
 # ComfyUI - azToolkit - Azornes 2025
 
+from math import prod
+from typing import NamedTuple
+
 import torch
 import comfy.model_management
 from comfy_api.latest import io
@@ -41,8 +44,53 @@ def latent_spec(latent_type):
         raise ValueError(f"Resolution Master: unknown latent format {latent_type!r}.") from None
 
 
-def allocate_empty_latent(width, height, batch_size, latent_type, device):
-    channels, downscale = latent_spec(latent_type)
+class LatentSpec(NamedTuple):
+    channels: int
+    downscale: int
+    rank: int
+    temporal: int
+    default_dtype: bool
+
+
+def resolve_auto_latent(model):
+    if model is None:
+        return LatentSpec(*latent_spec("latent_4x8"), 2, 1, False)
+
+    # Role comes from the underlying native model, not its patchable format.
+    from comfy import latent_formats as lf, model_base as mb, supported_models as sm
+
+    native = getattr(model, "model", None)
+    if type(native) in (mb.QwenImage, mb.Krea2):
+        rank = 3
+    elif (type(native) in (mb.SDXL, mb.SDXLRefiner, mb.SD3, mb.Flux, mb.Flux2,
+                           mb.HiDream, mb.Lumina2, mb.QwenImage21)
+          or (type(native) is mb.BaseModel
+              and type(getattr(native, "model_config", None)) in (sm.SD15, sm.SD20))):
+        rank = 2
+    else:
+        raise ValueError("Resolution Master: Auto latent does not support this native model role. "
+                         "Select a compatible manual format or disconnect model.")
+
+    try:
+        fmt = model.get_model_object("latent_format")
+        channels, downscale, dimensions, temporal = (
+            getattr(fmt, key) for key in ("latent_channels", "spacial_downscale_ratio",
+                                          "latent_dimensions", "temporal_downscale_ratio")
+        )
+    except Exception as error:
+        raise ValueError("Resolution Master: Auto latent could not read the connected model's native latent format.") from error
+    if any(type(value) is not int or value <= 0
+           for value in (channels, downscale, dimensions, temporal)):
+        raise ValueError("Resolution Master: Auto latent requires positive integer native format attributes.")
+    image_formats = (lf.SD15, lf.SDXL, lf.SDXL_Playground_2_5, lf.SD3, lf.Flux, lf.Flux2, lf.QwenImage21)
+    if not ((rank == dimensions == 2 and temporal == 1 and type(fmt) in image_formats)
+            or (rank == dimensions == 3 and type(fmt) is lf.Wan21)):
+        raise ValueError("Resolution Master: Auto latent received an unsupported native format or model role/rank combination.")
+    return LatentSpec(channels, downscale, rank, temporal, type(fmt) in (lf.Flux2, lf.QwenImage21))
+
+
+def allocate_empty_latent(width, height, batch_size, spec, device):
+    channels, downscale, rank, temporal, default_dtype = spec
     for name, value, minimum, maximum in (
         ("width", width, downscale, MAX_DIMENSION),
         ("height", height, downscale, MAX_DIMENSION),
@@ -51,15 +99,15 @@ def allocate_empty_latent(width, height, batch_size, latent_type, device):
         if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
             raise ValueError(f"Resolution Master: {name} must be an integer from {minimum} to {maximum}; got {value!r}.")
 
-    shape = [batch_size, channels, height // downscale, width // downscale]
+    shape = [batch_size, channels] + ([1] if rank == 3 else []) + [height // downscale, width // downscale]
     # The standard native node honors ComfyUI's intermediate dtype; native
     # Flux 2 uses the default torch dtype.
     dtype = (
         comfy.model_management.intermediate_dtype()
-        if latent_type == "latent_4x8" and hasattr(comfy.model_management, "intermediate_dtype")
+        if not default_dtype and hasattr(comfy.model_management, "intermediate_dtype")
         else torch.get_default_dtype()
     )
-    required = shape[0] * shape[1] * shape[2] * shape[3] * (torch.finfo(dtype).bits // 8)
+    required = prod(shape) * (torch.finfo(dtype).bits // 8)
     available = None
     get_free_memory = getattr(comfy.model_management, "get_free_memory", None)
     if callable(get_free_memory):
@@ -75,12 +123,15 @@ def allocate_empty_latent(width, height, batch_size, latent_type, device):
         )
 
     if width % downscale or height % downscale:
-        log.warning("Latent dimensions are rounded down by the selected format",
-                    width, height, downscale)
-    return {
+        log.warning("Latent dimensions are rounded down:",
+                    f"requested {width}x{height}, represented {width // downscale * downscale}x{height // downscale * downscale}, divisor {downscale}")
+    latent = {
         "samples": torch.zeros(shape, device=device, dtype=dtype),
         "downscale_ratio_spacial": downscale,
     }
+    if rank == 3:
+        latent["downscale_ratio_temporal"] = temporal
+    return latent
 
 
 class ResolutionMaster(io.ComfyNode):
@@ -99,9 +150,9 @@ class ResolutionMaster(io.ComfyNode):
                 ),
                 io.Combo.Input(
                     "latent_type",
-                    options=["latent_4x8", "latent_128x16"],
+                    options=["latent_4x8", "latent_128x16", "latent_auto"],
                     default="latent_4x8",
-                    tooltip="Choose the latent type. Use 4x8 for most models, or 128x16 for Flux.2.",
+                    tooltip="Auto resolves the actual connected MODEL at execution (4x8 without MODEL). Manual formats retain their fixed geometry.",
                 ),
                 io.Int.Input("width", default=512, min=0, max=32768, step=64, tooltip="Final output width in pixels."),
                 io.Int.Input("height", default=512, min=0, max=32768, step=64, tooltip="Final output height in pixels."),
@@ -126,7 +177,7 @@ class ResolutionMaster(io.ComfyNode):
                 io.Int.Input("batch_size", default=1, min=1, max=4096, tooltip="How many latent images to create in one batch."),
                 io.Image.Input("input_image", optional=True, tooltip="Optional image used for auto-detecting width and height."),
                 io.Boolean.Input("preserve_scaling_snap", default=False, optional=True, tooltip="Keep scaled dimensions divisible by the selected snap step. With Prioritize ratio, preserve exact proportions too."),
-                io.Model.Input("model", optional=True, tooltip="Optional model for checking that the selected latent format matches its declared channels and spatial downscale ratio."),
+                io.Model.Input("model", optional=True, tooltip="Optional model: Auto resolves the effective native latent format at execution; manual modes check compatibility."),
             ],
             outputs=[
                 io.Int.Output("width", tooltip="Final output width in pixels."),
@@ -216,7 +267,12 @@ class ResolutionMaster(io.ComfyNode):
     ) -> io.NodeOutput:
         unique_id = cls.hidden.unique_id
         prompt = cls.hidden.prompt
-        cls.validate_connected_model(model, latent_type)
+        if latent_type == "latent_auto":
+            spec = resolve_auto_latent(model)
+        else:
+            channels, downscale = latent_spec(latent_type)
+            cls.validate_connected_model(model, latent_type)
+            spec = LatentSpec(channels, downscale, 2, 1, latent_type == "latent_128x16")
         device = comfy.model_management.intermediate_device()
 
         log.debug(
@@ -291,7 +347,7 @@ class ResolutionMaster(io.ComfyNode):
                     )
                     # Match the frontend dimension commit; direct native/linked
                     # dimensions still use the allocator's explicit validation.
-                    _, downscale = latent_spec(latent_type)
+                    downscale = spec.downscale
                     width = max(downscale, min(MAX_DIMENSION, width))
                     height = max(downscale, min(MAX_DIMENSION, height))
                     log.info(
@@ -302,7 +358,7 @@ class ResolutionMaster(io.ComfyNode):
                     )
 
         # Native/linked invalid dimensions retain the allocator's explicit error.
-        latent = allocate_empty_latent(width, height, batch_size, latent_type, device)
+        latent = allocate_empty_latent(width, height, batch_size, spec, device)
         rescale_factor = calculate_rescale_factor(
             width,
             height,

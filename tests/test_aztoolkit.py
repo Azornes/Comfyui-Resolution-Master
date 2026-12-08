@@ -110,6 +110,29 @@ class ResolutionMasterTests(unittest.TestCase):
         result = self.node_class.execute(**self.execute_kwargs(model=incompatible, latent_type="latent_128x16"))
         self.assertEqual(result.values[-1]["samples"]["shape"], [2, 128, 48, 64])
 
+    def test_auto_without_model_preserves_requested_dimensions_and_manual_default(self):
+        result = self.node_class.execute(**self.execute_kwargs(
+            latent_type="latent_auto", width=1025, height=769))
+        self.assertEqual(result.values[:2], (1025, 769))
+        self.assertEqual(result.values[-1]["samples"]["shape"], [2, 4, 96, 128])
+        self.assertEqual(result.values[-1]["samples"]["dtype"], "float16")
+        self.assertEqual(result.values[-1]["downscale_ratio_spacial"], 8)
+        self.assertNotIn("downscale_ratio_temporal", result.values[-1])
+
+    def test_shared_allocator_single_frame_and_actual_dtype_guard(self):
+        spec = self.aztoolkit.LatentSpec(16, 8, 3, 4, False)
+        result = self.aztoolkit.allocate_empty_latent(1048, 792, 2, spec, "test-device")
+        self.assertEqual(result["samples"]["shape"], [2, 16, 1, 99, 131])
+        self.assertEqual(result["samples"]["dtype"], "float16")
+        self.assertEqual(result["downscale_ratio_spacial"], 8)
+        self.assertEqual(result["downscale_ratio_temporal"], 4)
+        required = 2 * 16 * 99 * 131 * 2
+        with patch.object(self.aztoolkit.comfy.model_management, "get_free_memory", return_value=required - 1):
+            with patch.object(self.aztoolkit.torch, "zeros") as zeros:
+                with self.assertRaisesRegex(ValueError, "empty latent requires"):
+                    self.aztoolkit.allocate_empty_latent(1048, 792, 2, spec, "test-device")
+                zeros.assert_not_called()
+
     def test_detect_image_dimensions_supports_hwc_and_bhwc(self):
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((600, 800, 3))), (800, 600))
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((2, 600, 800, 3))), (800, 600))

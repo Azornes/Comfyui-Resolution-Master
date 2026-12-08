@@ -155,7 +155,7 @@ New nodes open in **Compact** mode by default. Use **Compact** above the aspect 
 
 ### Resolution
 - Base target: 0.1–30 MP, slider, numeric field and common quick values. Half the slider is reserved for 0.1–4 MP. The solver allows at most a 1.05× ratio and 1.10× pixel-count deviation in either multiplicative direction; incompatible requests leave the previous dimensions unchanged.
-- Choose model profile, exact-size preset and base alignment (Auto uses the latent divisor: 8 or 16 pixels). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the metrics; latent type remains editable above the aspect editor.
+- Choose model profile, exact-size preset and base alignment (Auto base alignment uses the manual latent divisor or provisional 8px in Auto latent mode). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the metrics; latent type remains editable above the aspect editor.
 - Ratio lock for numeric width/height edits is separate from MP lock; the menu retains snap, preset manager and help.
 
 ### Scaling and output factor
@@ -386,6 +386,8 @@ Advanced users can directly edit the preset configuration as JSON:
   - `latent_4x8`: `[batch_size, 4, floor(height/8), floor(width/8)]` for SD/SDXL-style latents
   - `latent_128x16`: `[batch_size, 128, floor(height/16), floor(width/16)]` for Flux.2-style latents
   - Connect directly to KSampler or other sampling nodes
+  - `latent_auto`: resolves the connected native MODEL's effective latent format at execution, including active format patches. Without MODEL it produces standard 4x8 (downstream compatibility is unverified). Unknown or unsupported connected model roles/formats are rejected; the historical manual default is unchanged.
+  - Auto supports the approved native image formats and Qwen-Image/Krea 2 single-frame latents (`[B,C,1,H//D,W//D]`); rank-aware consumers are required, and native LatentComposite is not compatible with nonzero spatial offsets for this rank. Full video/audio/3D generation is not supported. Width/height and scale factor remain requested-pixel values; actual latent geometry floors to the effective divisor and warns when different.
   - Eliminates the need for a separate "Empty Latent Image" node
 
 Width, height, output multiplier and batch size are shown in the workspace metrics.
@@ -398,7 +400,7 @@ For mode selection, previews, constraints and examples of downstream scaling int
 
 ### Example 1: Base alignment vs scaling snap
 
-Choose Auto base alignment for latent-compatible dimensions (8 or 16 px), or choose a stricter alignment if supported by the target. An incompatible request is rejected. Scaling/automation Snap remains independent; e.g., applying a 64-px snap to 520×380 yields 512×384.
+Choose Auto base alignment for the known manual divisor (8 or 16 px), or provisional 8 px requested-pixel alignment in Auto latent mode. Choose a stricter alignment if supported by the target. An incompatible request is rejected. Scaling/automation Snap remains independent; e.g., applying a 64-px snap to 520×380 yields 512×384.
 
 ### Example 2: SDXL Portrait Generation
 1. Select "SDXL" category

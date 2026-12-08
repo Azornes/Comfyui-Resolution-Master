@@ -211,7 +211,7 @@ export function createWorkspaceView(controller,root){
         }
         set("baseMPValueArea",Number(state.targetMP.toFixed(2))+" MP");
         set("categoryDropdown",p.selectedCategory||"Choose profile");set("presetDropdown",p.selectedPreset||"Choose exact size");
-        set("baseAlignmentDropdown",p.baseAlignment?p.baseAlignment+" px":"Auto · "+alignmentFor(p,controller.latentTypeWidget?.value)+" px");
+        set("baseAlignmentDropdown",p.baseAlignment?p.baseAlignment+" px":(controller.latentTypeWidget?.value==="latent_auto"?"Provisional · ":"Auto · ")+alignmentFor(p,controller.latentTypeWidget?.value)+" px");
         set("resolutionDropdown",p.targetResolution+"p");set("scaleValueArea",Number(p.upscaleValue||0).toFixed(2)+"×");set("resolutionValueArea","× "+Number(controller.calculateScaleFactor("resolution")).toFixed(2));set("megapixelsValueArea",Number(p.targetMegapixels||0).toFixed(2)+" MP");set("snapStepDropdown","Snap: "+p.snapValue+" px");
         for(const [,,,,,mode] of scaling){const d=controller.calculateScalingPreview(mode);set("preview-"+mode,d?Math.round(d.width)+" × "+Math.round(d.height):"—");}
         set("manualWidth",width);set("manualHeight",height);
