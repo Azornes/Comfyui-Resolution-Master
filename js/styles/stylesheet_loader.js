@@ -15,7 +15,7 @@ const cssFiles = [
     './preset-drag-drop.css'
 ];
 
-function loadStyle(doc, file) {
+function loadStyle(doc, file, index) {
     const href = new URL(file, import.meta.url).href;
     const existing = Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'))
         .find(link => link.href === href);
@@ -38,7 +38,10 @@ function loadStyle(doc, file) {
         if (!existing) {
             link.rel = 'stylesheet';
             link.href = href;
-            doc.head.appendChild(link);
+            const later = cssFiles.slice(index + 1).map(path => new URL(path, import.meta.url).href);
+            const next = Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'))
+                .find(candidate => later.includes(candidate.href));
+            doc.head.insertBefore(link, next ?? null);
         }
     });
 }
@@ -46,7 +49,7 @@ function loadStyle(doc, file) {
 // One readiness promise per document; retain successful links on a retry.
 export function loadStylesWhenNeeded(doc = document) {
     if (loads.has(doc)) return loads.get(doc);
-    const ready = Promise.allSettled(cssFiles.map(file => loadStyle(doc, file))).then(results => {
+    const ready = Promise.allSettled(cssFiles.map((file, index) => loadStyle(doc, file, index))).then(results => {
         const failure = results.find(result => result.status === 'rejected');
         if (failure) {
             loads.delete(doc);
