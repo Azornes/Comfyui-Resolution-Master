@@ -66,12 +66,25 @@ export class PresetListRenderer {
             const draggedCategory = this.parentDialog.draggedCategoryName;
             
             if (draggedCategory) {
-                this.parentDialog.manager.reorderCategories(draggedCategory, 0);
-                this.parentDialog.renderDialog();
+                this.dropCategoryAt(0);
             }
         });
         
         return statsDiv;
+    }
+
+    // Drop targets describe insertion slots before removal of the dragged entry.
+    dropCategoryAt(slot) {
+        const dialog = this.parentDialog;
+        const manager = dialog.manager;
+        const category = dialog.draggedCategoryName;
+        const source = Object.keys(manager.getCustomPresets()).indexOf(category);
+        dialog.draggedCategoryName = null;
+        if (source < 0) return;
+        const index = slot - (source < slot ? 1 : 0);
+        if (index === source) return;
+        if (manager.reorderCategories(category, index)) dialog.renderDialog();
+        else if (manager.lastError) alert(manager.lastError);
     }
 
     createEmptyState() {
@@ -156,9 +169,7 @@ export class PresetListRenderer {
             e.stopPropagation();
             
             if (this.parentDialog.draggedCategoryName && this.parentDialog.draggedCategoryName !== category) {
-                const targetIndex = categoryIndex;
-                this.parentDialog.manager.reorderCategories(this.parentDialog.draggedCategoryName, targetIndex);
-                this.parentDialog.renderDialog();
+                this.dropCategoryAt(categoryIndex);
             }
             
             DragDropHandler.clearDropIndicator(categoryHeader);
@@ -221,9 +232,7 @@ export class PresetListRenderer {
                     e.preventDefault();
                     e.stopPropagation();
                     
-                    const targetIndex = categoryIndex + 1;
-                    this.parentDialog.manager.reorderCategories(draggedCategory, targetIndex);
-                    this.parentDialog.renderDialog();
+                    this.dropCategoryAt(categoryIndex + 1);
                 }
             }
         });
