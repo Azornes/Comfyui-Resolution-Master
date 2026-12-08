@@ -132,6 +132,15 @@ class ResolutionMasterTests(unittest.TestCase):
         warning.assert_called_once_with("Latent dimensions are rounded down:",
             "requested 1048x792, represented 1040x784, divisor 16")
 
+    def test_auto_fallback_automation_uses_actual_divisor(self):
+        spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
+        with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
+            result = self.node_class.execute(**self.execute_kwargs(
+                latent_type="latent_auto", auto_detect=True, input_image=FakeImage((1,512,512,3)),
+                auto_resize_on_change=True, upscale_value=0, batch_size=1))
+        self.assertEqual(result.values[:2], (16,16))
+        self.assertEqual(result.values[-1]["samples"]["shape"], [1,128,1,1])
+
     def test_shared_allocator_single_frame_and_actual_dtype_guard(self):
         spec = self.aztoolkit.LatentSpec(16, 8, 3, 4, False)
         result = self.aztoolkit.allocate_empty_latent(1048, 792, 2, spec, "test-device")

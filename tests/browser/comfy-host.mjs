@@ -588,7 +588,7 @@ try {
             }
         };
         page.on("request",recordMetadata);
-        const queueLatent=async (fixture,expected,marker,raw,sourceInput)=>{
+        const queueLatent=async (fixture,expected,marker,raw,sourceInput,autoModel)=>{
             const responsePromise=page.waitForResponse(response=>response.request().method()==="POST"&&
                 new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
             assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),fixture),true);
@@ -596,6 +596,11 @@ try {
             assert.ok(response.ok());
             const prompt=response.request().postDataJSON().prompt;
             const inputs=prompt[String(fixture.rm)].inputs;
+            if(autoModel){
+                assert.equal(inputs.latent_type,"latent_auto");
+                assert.equal(String(inputs.model[0]),String(autoModel.id));
+                assert.equal(prompt[String(autoModel.id)].inputs.family,"flux2");
+            }
             if(sourceInput){
                 assert.equal(String(inputs.input_image[0]),String(sourceInput.id));
                 for(const [key,value] of Object.entries(sourceInput.values))assert.equal(prompt[String(sourceInput.id)].inputs[key],value);
@@ -620,7 +625,8 @@ try {
             assert.ok(headerLength>0&&headerLength<=bytes.length-8);
             const header=JSON.parse(bytes.subarray(8,8+headerLength).toString("utf8"));
             const shape=header.latent_tensor.shape;
-            assert.deepEqual(shape,[1,4,Math.floor(expected[1]/8),Math.floor(expected[0]/8)]);
+            const divisor=autoModel?16:8,channels=autoModel?128:4;
+            assert.deepEqual(shape,[1,channels,Math.floor(expected[1]/divisor),Math.floor(expected[0]/divisor)]);
             const cached=history.status.messages.filter(m=>m[0]==="execution_cached").flatMap(m=>m[1].nodes??[]).map(String);
             return {promptId:prompt_id,shape,acknowledgment:marker,raw:[inputs.auto_detect_width,inputs.auto_detect_height],cached};
         };
@@ -669,6 +675,38 @@ try {
                 return n.widgets.find(w=>w.name==="image").value===names[0]&&
                     c.detectedDimensions?.width===80&&c.node.properties.autoDetectSource==="frontend";
             },coreFirst,{timeout:30000});
+            const modelId=await page.evaluate(({rm})=>{
+                const app=window.app,n=app.graph.getNodeById(rm),c=n.resolutionMaster;
+                if(c.latentTypeWidget.value!=="latent_4x8")throw Error("New native node lost historical latent default");
+                const model=window.LiteGraph.createNode("MLIContractModel");
+                if(!model)throw Error("Missing native MODEL fixture");
+                app.graph.add(model);
+                const widget=model.widgets.find(w=>w.name==="family");
+                widget.value="flux2";widget.callback?.("flux2");
+                model.connect(0,n,n.inputs.findIndex(s=>s.name==="model"));
+                if(!c.changeLatentFormat("latent_auto"))throw Error("Auto selection rejected for detected exact size");
+                n.configure(JSON.parse(JSON.stringify(n.serialize())));
+                if(n.resolutionMaster.latentTypeWidget.value!=="latent_auto")throw Error("Auto workflow restore failed");
+                return model.id;
+            },coreFirst);
+            try{
+                await page.waitForFunction(({rm})=>{
+                    const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                    return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
+                },coreFirst,{timeout:30000});
+                const autoExecution=await queueLatent(coreFirst,[80,48],"frontend",[80,48],undefined,{id:modelId});
+                await writeFile("host-artifacts/mli-auto-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                    renderer:mode?"Vue":"Classic",dpr,model:"Flux2 native ModelPatcher fixture",
+                    latentType:"latent_auto",execution:autoExecution
+                },null,2));
+            }finally{
+                await page.evaluate(({rm,modelId})=>{
+                    const app=window.app,n=app.graph.getNodeById(rm);
+                    n.disconnectInput(n.inputs.findIndex(s=>s.name==="model"));
+                    n.resolutionMaster.changeLatentFormat("latent_4x8");
+                    const model=app.graph.getNodeById(modelId);if(model)app.graph.remove(model);
+                },{rm:coreFirst.rm,modelId});
+            }
             await page.evaluate(({source,names})=>{
                 const n=window.app.graph.getNodeById(source),w=n.widgets.find(w=>w.name==="image");
                 w.value=names[1];w.callback?.(names[1]);window.app.graph.setDirtyCanvas(true,true);
@@ -1448,6 +1486,51 @@ try {
         c.handleToggleClick("autoDetectToggle");
     },nodeId);
     console.log("Compact regression: native rendered bounds, pointer actions, independent nodes, linked widget fallback and active auto detection passed.");
+    // Actual MODEL forwarding through a native subgraph. Queue its external
+    // output sink using the real frontend, not a manually assembled prompt.
+    const autoSubgraph=await page.evaluate(()=>{
+        const app=window.app,graph=app.graph,lg=window.LiteGraph;
+        const model=lg.createNode("MLIContractModel"),rm=lg.createNode("ResolutionMaster"),sink=lg.createNode("MLIContractSink");
+        for(const node of [model,rm,sink]){if(!node)throw Error("Missing MLI subgraph fixture");graph.add(node);}
+        const family=model.widgets.find(w=>w.name==="family");
+        family.value="flux2";family.callback?.("flux2");
+        rm.resolutionMaster.setDimensions(1048,792);
+        if(!rm.resolutionMaster.changeLatentFormat("latent_auto"))throw Error("Auto selection failed");
+        model.connect(0,rm,rm.inputs.findIndex(s=>s.name==="model"));
+        for(const [index,name] of ["width","height","factor","batch","latent"].entries()){
+            rm.connect(index,sink,sink.inputs.findIndex(s=>s.name===name));
+        }
+        const result=graph.convertToSubgraph(new Set([rm]));
+        const inner=result.subgraph.nodes.find(n=>n.type==="ResolutionMaster");
+        if(!inner||inner.resolutionMaster.latentTypeWidget.value!=="latent_auto")throw Error("Native subgraph lost Auto");
+        return {model:model.id,sink:sink.id,host:result.node.id};
+    });
+    try{
+        const pending=page.waitForResponse(response=>response.request().method()==="POST"&&
+            new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
+        assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),autoSubgraph),true);
+        const response=await pending;assert.ok(response.ok());
+        const prompt=response.request().postDataJSON().prompt;
+        const auto=Object.values(prompt).find(n=>n.class_type==="ResolutionMaster"&&n.inputs.latent_type==="latent_auto");
+        assert.ok(auto&&String(auto.inputs.model[0])===String(autoSubgraph.model),"Native subgraph must forward the actual external MODEL");
+        const {prompt_id}=await response.json();
+        let entry;const deadline=Date.now()+120000;
+        do{
+            const reply=await page.request.get("http://127.0.0.1:8188/history/"+prompt_id);
+            assert.ok(reply.ok());entry=(await reply.json())[prompt_id];
+            if(!entry)await page.waitForTimeout(100);
+        }while(!entry&&Date.now()<deadline);
+        assert.equal(entry?.status?.status_str,"success",JSON.stringify(entry?.status));
+        const result=JSON.parse(entry.outputs[String(autoSubgraph.sink)].mli[0]);
+        assert.deepEqual([result.width,result.height,result.batch],[1048,792,1]);
+        assert.deepEqual(result.shape,[1,128,49,65]);assert.equal(result.spatial,16);
+        await writeFile("host-artifacts/mli-auto-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,result},null,2));
+    }finally{
+        await page.evaluate(({host,model,sink})=>{
+            const graph=window.app.graph;
+            for(const id of [sink,host,model]){const n=graph.getNodeById(id);if(n)graph.remove(n);}
+        },autoSubgraph);
+    }
     // Real subgraph conversion uses the host's own public graph/canvas API.
     // Use a separate unconnected node so the primary regression graph stays intact.
     const nested=await page.evaluate(()=>{

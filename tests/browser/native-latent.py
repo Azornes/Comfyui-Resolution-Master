@@ -19,7 +19,7 @@ if __name__ != "__main__":
     import torch
     import nodes
     from comfy import latent_formats as lf, model_base as mb, supported_models as sm
-    from comfy import model_management as mm, sample
+    from comfy import model_management as mm, sample, samplers
     from comfy.model_patcher import ModelPatcher
     from comfy_extras.nodes_custom_sampler import SamplerCustom, SamplerCustomAdvanced, Noise_EmptyNoise
 
@@ -118,6 +118,21 @@ if __name__ != "__main__":
             assert "downscale_ratio_temporal" not in output
         with patch.object(sample, "sample_custom", side_effect=capture_custom) as denoise:
             output = SamplerCustom.execute(model, False, 1, 1.0, [], [], None, torch.tensor([1., 0.]), latent)[0]
+            assert denoise.call_count == 1
+            assert list(output["samples"].shape) == expected
+            assert "downscale_ratio_spacial" not in output
+            assert "downscale_ratio_temporal" not in output
+
+        guider = samplers.CFGGuider(model)
+
+        def capture_advanced(noise, latent_image, sampler, sigmas, **kw):
+            assert list(noise.shape) == expected
+            assert list(latent_image.shape) == expected
+            return latent_image
+
+        with patch.object(guider, "sample", side_effect=capture_advanced) as denoise:
+            output = SamplerCustomAdvanced.execute(Noise_EmptyNoise(), guider, None,
+                torch.tensor([1., 0.]), latent)[0]
             assert denoise.call_count == 1
             assert list(output["samples"].shape) == expected
             assert "downscale_ratio_spacial" not in output
@@ -278,6 +293,10 @@ else:
         assert result["shape"] == [2, channels] + ([1] if rank == 3 else []) + [h//divisor, w//divisor]
         assert result["spatial"] == divisor and result["temporal"] == (4 if rank == 3 else None)
         assert result["device"] == "cpu" and result["empty"]
+        if family is not None and kwargs.get("latent_type", "latent_auto") == "latent_auto":
+            assert result["native_sampler_preparation"] is True
+            if allocator:
+                assert result["allocator"]["guard"] is True
         if rank == 3:
             consumer = json.loads(entry["outputs"]["7"]["mli"][0])
             assert consumer == {"shape": [4, channels, 1, 2*(h//divisor), 2*(w//divisor)],
