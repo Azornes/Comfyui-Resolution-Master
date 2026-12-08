@@ -5,6 +5,7 @@ import { STALE_CALCULATION } from "../../js/calculations/calculation_request.js"
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 import { formatEditorMethods } from "../../js/interaction/format_editor_methods.js";
+import { interactionMethods } from "../../js/interaction/resolution_master_interaction_methods.js";
 import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
 import { canvasMethods } from "../../js/canvas/resolution_master_canvas_methods.js";
 import { CustomValueDialogManager } from "../../js/dialogs/custom_value_dialog_manager.js";
@@ -399,4 +400,124 @@ test("obsolete resolution dialog operations cannot commit or close a replacement
     pending[4](STALE_CALCULATION);await stale;
     assert.deepEqual(writes,[1440]);
     assert.equal(dialog.inputDialogActive,false);
+});
+
+test("explicit calculation cancellation supersedes a queued auto-detection retry",()=>{
+    const c=Object.assign({},calculationMethods,autoDetectMethods,{_sourceObservation:{state:"queued"},_calculationRequest:new AbortController()});
+    const pending=c._calculationRequest;
+    c.cancelBackendCalculation();
+    assert.equal(c._sourceObservation.state,"manual");
+    assert.equal(c._calculationRequest,null);
+    assert.equal(pending.signal.aborted,true);
+});
+
+function detectionFixture(t) {
+    const pending=[],commits=[];
+    t.mock.method(globalThis,"fetch",(_url,options)=>new Promise((resolve,reject)=>{
+        pending.push({resolve,options});
+        options.signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});
+    }));
+    const source={id:9,type:"LayerForgeNode",canvasWidget:{canvas:{outputAreaBounds:{width:640,height:480}}}};
+    const node={id:7,graph:{},properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],
+        getInputNode:()=>source,getInputLink:i=>({id:node.inputs[i].link,origin_id:9,origin_slot:0})};
+    const c=Object.assign({},calculationMethods,autoDetectMethods,nodeLifecycleMethods,{
+        node,widthWidget:{value:512},heightWidget:{value:512},
+        workspaceSurface:{widget:{hidden:false},dispose(){},resume(){},requestDraw(){},cancelGesture(){}},
+        startAutoDetect(){},resizeWorkspace(){},requestCanvasUpdate(){},
+        applyBackendCalculationResult(result){commits.push(result.width);this.widthWidget.value=result.width;this.heightWidget.value=result.height;return true;}
+    });
+    const reply=(i,width,height=480)=>pending[i].resolve({ok:true,json:async()=>({ok:true,width,height,rescale_factor:1})});
+    return {c,source,pending,commits,reply};
+}
+
+for (const transition of ["remove/readd","linked/unlinked","disable/enable","configure","manual","source"]) {
+    test("actual calculation ownership survives "+transition,{timeout:2000},async t=>{
+        const {c,source,pending,commits,reply}=detectionFixture(t);
+        const first=c.checkForImageDimensions();
+        assert.equal(pending.length,1);
+        let manual;
+        if(transition==="remove/readd")c.disposeWorkspace();
+        else if(transition==="linked/unlinked"){c.node.inputs.push({name:"width",type:"INT",link:2});c.syncNativeWidgetVisibility();}
+        else if(transition==="disable/enable"){c.node.properties.autoDetect=false;c.stopAutoDetect();}
+        else if(transition==="configure")c.prepareAutoDetectWorkflowRestore();
+        else if(transition==="manual")manual=c.requestBackendCalculation("auto_resize");
+        else {source.canvasWidget.canvas.outputAreaBounds.width=800;c.observeSource();}
+        assert.equal(pending[0].options.signal.aborted,true);
+        await first;
+        assert.deepEqual(commits,[]);
+        if(transition==="remove/readd")c._disposed=false;
+        if(transition==="linked/unlinked")c.node.inputs.pop();
+        if(transition==="disable/enable")c.node.properties.autoDetect=true;
+        if(manual){reply(1,800);await manual;assert.equal(pending[1].options.signal.aborted,false);}
+        const resumed=c.checkForImageDimensions();
+        if(transition==="manual"||transition==="configure"){
+            await resumed;assert.equal(pending.length,transition==="manual"?2:1);assert.deepEqual(commits,[]);return;
+        }
+        assert.equal(pending.length,2);
+        reply(1,transition==="source"?800:640);await resumed;
+        assert.equal(c.node.properties.autoDetectSource,"frontend");
+        await c.checkForImageDimensions();assert.equal(pending.length,2);
+    });
+}
+
+test("toggle suspension preserves acknowledgment and observes a changed source",async t=>{
+    const {c,source,pending,commits,reply}=detectionFixture(t);
+    const toggle=()=>interactionMethods.handleToggleClick.call(c,"autoDetectToggle");
+    const first=c.checkForImageDimensions();reply(0,640);await first;
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    toggle();assert.equal(c.node.properties.autoDetect,false);
+    toggle();assert.equal(c.node.properties.autoDetect,true);
+    await c.checkForImageDimensions();assert.equal(pending.length,1);
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    toggle();
+    source.canvasWidget.canvas.outputAreaBounds.width=800;
+    toggle();const changed=c.checkForImageDimensions();
+    assert.equal(pending.length,2);reply(1,800);await changed;
+    assert.deepEqual(commits,[640,800]);assert.equal(c.node.properties.autoDetectSource,"frontend");
+});
+
+test("manual transport owns request while new observation waits",async t=>{
+    const {c,pending,commits,reply}=detectionFixture(t);
+    const manual=c.requestBackendCalculation("auto_resize");
+    await c.checkForImageDimensions();assert.equal(pending.length,1);
+    assert.equal(pending[0].options.signal.aborted,false);
+    reply(0,512);await manual;
+    const detection=c.checkForImageDimensions();assert.equal(pending.length,2);
+    reply(1,640);await detection;assert.deepEqual(commits,[640]);
+});
+
+for(const transition of ["remove/readd","manual","source"]){
+    test("settled transport cannot commit after "+transition,{timeout:2000},async t=>{
+        const {c,source,pending,commits,reply}=detectionFixture(t);
+        const first=c.checkForImageDimensions();reply(0,640);
+        for(let i=0;c._calculationRequest&&i<20;i++)await Promise.resolve();
+        assert.equal(c._calculationRequest,null);
+        assert.equal(c._sourceObservation.state,"pending");
+        let manual;
+        if(transition==="manual")manual=c.requestBackendCalculation("auto_resize");
+        else if(transition==="remove/readd")c.disposeWorkspace();
+        else source.canvasWidget.canvas.outputAreaBounds.width=800;
+        await first;assert.deepEqual(commits,[]);
+        if(manual){reply(1,512);await manual;await c.checkForImageDimensions();assert.equal(pending.length,2);return;}
+        c._disposed=false;
+        const resumed=c.checkForImageDimensions();assert.equal(pending.length,2);
+        reply(1,transition==="source"?800:640);await resumed;
+        assert.deepEqual(commits,[transition==="source"?800:640]);
+    });
+}
+
+test("native connection notifications resample only the effective input",async t=>{
+    const {c,pending,commits,reply}=detectionFixture(t);
+    Object.assign(c.node,{widgets:[{name:"width",value:512},{name:"height",value:512},{name:"auto_detect",value:true}],outputs:[{name:"width",links:[]}],size:[600,800],pos:[0,0],flags:{}});
+    c.node.inputs.push({name:"input_image",type:"IMAGE",link:null});
+    c.setupNode();
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){}};
+    c.startAutoDetect=()=>c.observeSource();
+    const first=c.checkForImageDimensions();reply(0,640);await first;
+    c.node.outputs[0].links=[3];c.node.onConnectionsChange(2,0,true,{id:3},c.node.outputs[0]);
+    c.node.inputs[1].link=4;c.node.onConnectionsChange(1,1,true,{id:4},c.node.inputs[1]);
+    await c.checkForImageDimensions();assert.equal(pending.length,1);
+    c.node.inputs[0].link=null;c.node.onConnectionsChange(1,0,false,{id:1},c.node.inputs[0]);
+    const changed=c.checkForImageDimensions();assert.equal(pending.length,2);reply(1,640);await changed;
+    assert.deepEqual(commits,[640,640]);
 });

@@ -24,15 +24,13 @@ export const canvasMethods = {
                 return;
             }
 
-            if (!this._canvasUpdateScheduled) {
+            if (this._canvasUpdateFrame == null) {
                 const scheduledAt = performanceDiagnostics.isEnabled() ? performanceDiagnostics.now() : null;
-                this._canvasUpdateScheduled = true;
                 this._canvasUpdateFrame = requestAnimationFrame(() => {
                     this._canvasUpdateFrame = null;
                     performanceDiagnostics.recordSince("requestCanvasUpdate.frameDelay", scheduledAt);
                     const dirtyToken = performanceDiagnostics.start("requestCanvasUpdate.setDirtyCanvas");
                     try {
-                        this._canvasUpdateScheduled = false;
                         this._pendingCanvasUpdate = false;
                         if (this._disposed) return;
                         this.workspaceSurface?.requestDraw();

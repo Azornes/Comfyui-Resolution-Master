@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
+import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 
 function fixture(overrides={}) {
     const node={id:5,size:[600,800],pos:[0,0],properties:{},flags:{},inputs:[],outputs:[],
@@ -58,7 +59,7 @@ test("native fallback does not hide schema widgets or replace existing callbacks
 
 test("linked schema parameters use native controls and preserve unrelated extension widgets",()=>{
     const unrelated={name:"third_party",hidden:false};
-    const c=fixture({inputs:[{name:"input_image",type:"IMAGE",link:1},{name:"model",type:"MODEL",link:2},{name:"width",link:null}]});
+    const c=Object.assign(fixture({inputs:[{name:"input_image",type:"IMAGE",link:1},{name:"model",type:"MODEL",link:2},{name:"width",link:null}]}),autoDetectMethods);
     c.node.widgets.push(unrelated);
     c.bindBackendWidgets();
     const custom={name:"resolution_master_ui",hidden:false};
@@ -105,12 +106,12 @@ test("mode and focus controls request native sizing only on explicit changes",()
 test("cleanup is idempotent and stops async work before releasing the DOM surface",()=>{
     const calls=[];
     const c=fixture();
-    c.stopAutoDetect=()=>calls.push("stop");
-    c.cancelBackendCalculation=()=>calls.push("cancel");
+    c.stopAutoDetect=options=>calls.push(["stop",options]);
+    c.cancelBackendCalculation=()=>calls.push("unexpected second cancel");
     c.workspaceSurface={dispose:()=>calls.push("dispose")};
     c.disposeWorkspace();
     c.disposeWorkspace();
-    assert.deepEqual(calls,["stop","cancel","dispose"]);
+    assert.deepEqual(calls,[["stop",{cancelAll:true}],"dispose"]);
 });
 
 test("view transition has one persisted state, preserves requested expanded size and brackets history",()=>{
@@ -181,4 +182,114 @@ test("restored invalid scaling widget values normalize without overwriting linke
     c.backendFallbackWidgets.upscaleValue.value=Infinity;
     c.restoreWidgetState();
     assert.equal(c.backendFallbackWidgets.upscaleValue.value,Infinity);
+});
+
+test("native fallback cannot restart frontend detection from connection or widget events",()=>{
+    const c=fixture(),calls=[];
+    c.startAutoDetect=()=>calls.push("start");
+    c.setupNode();
+    c.autoDetectWidget.value=true;
+    c.node.properties.autoDetect=true;
+    c.node.onConnectionsChange();
+    c.node.onWidgetChanged();
+    assert.deepEqual(calls,[]);
+    c.workspaceSurface={available:false,widget:{hidden:false},requestDraw(){}};
+    c.node.onConnectionsChange();
+    c.node.onWidgetChanged();
+    assert.deepEqual(calls,[]);
+    assert.equal(c.workspaceSurface.widget.hidden,true);
+    assert.equal(c.widthWidget.hidden,false);
+    c.workspaceSurface.available=true;
+    c.node.graph={};
+    c.node.onConnectionsChange(1,0,true,null,{name:"input_image"});
+    c.node.onWidgetChanged();
+    assert.ok(calls.includes("start"));
+    assert.equal(calls[0],"start");
+    assert.equal(c.workspaceSurface.widget.hidden,false);
+});
+
+test("restore, native fallback and removal terminate gestures before stale input can commit",()=>{
+    const c=fixture(),calls=[];
+    c.setupNode();
+    c.finishFormatDrag=()=>{if(c.formatDrag){calls.push("finish");c.formatDrag=null;}};
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){calls.push("cancel");},dispose(){calls.push("dispose");},resume(){calls.push("resume");}};
+    c.formatDrag={old:true};
+    c.node.onConfigure({});
+    assert.equal(c.formatDrag,null);
+    assert.deepEqual(calls.slice(0,2),["cancel","finish"]);
+    calls.length=0;c.formatDrag={old:true};
+    c.node.inputs=[{name:"width",type:"INT",link:7}];
+    c.node.onConnectionsChange();
+    assert.equal(c.formatDrag,null);
+    assert.deepEqual(calls,["cancel","finish"]);
+    calls.length=0;c.formatDrag={old:true};c._pendingCanvasUpdate=true;
+    c.node.onRemoved();
+    assert.equal(c.formatDrag,null);
+    assert.equal(c._pendingCanvasUpdate,false);
+    c.node.onRemoved();
+    assert.deepEqual(calls,["dispose","finish"]);
+    c.node.inputs=[];c.node.onAdded();
+    assert.equal(c._disposed,false);
+    assert.equal(c.workspaceSurface.widget.hidden,false);
+    assert.equal(calls.filter(x=>x==="resume").length,1);
+});
+
+test("configure and native widget transitions share detection eligibility and mode teardown",()=>{
+    const c=fixture(),calls=[];
+    c.startAutoDetect=()=>calls.push("start");
+    c.stopAutoDetect=()=>calls.push("stop");
+    c.setupNode();
+    c.node.graph={};
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){calls.push("gesture");}};
+    c.autoDetectWidget.value=true;
+    c.node.onWidgetChanged();
+    assert.ok(calls.includes("start"));
+    calls.length=0;
+    c.autoDetectWidget.value=false;
+    c.node.onConfigure({});
+    assert.deepEqual(calls,["gesture","stop"]);
+    calls.length=0;
+    c.modeWidget.value="Manual Sliders";
+    c.node.onWidgetChanged();
+    assert.deepEqual(calls,["gesture","stop"]);
+    calls.length=0;
+    c.setWorkspaceMode("Manual");
+    assert.deepEqual(calls,["gesture"]);
+    calls.length=0;
+    c.workspaceSurface.available=false;
+    const size=[...c.node.size];
+    c.resizeWorkspace(true);
+    assert.deepEqual(c.node.size,size);
+    assert.deepEqual(calls,[]);
+});
+
+test("native property mode notification cancels gesture even after property assignment",()=>{
+    const c=fixture(),calls=[];
+    c.setupNode();
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){},cancelGesture(){calls.push("cancel");}};
+    c.finishFormatDrag=()=>{if(c.formatDrag){calls.push("finish");c.formatDrag=null;}};
+    c.formatDrag={old:true};
+    c.node.properties.mode="Manual Sliders";
+    c.node.onPropertyChanged("mode");
+    assert.deepEqual(calls,["cancel","finish"]);
+    assert.equal(c.formatDrag,null);
+    assert.equal(c.modeWidget.value,"Manual Sliders");
+    calls.length=0;
+    c.node.onPropertyChanged("mode");
+    assert.deepEqual(calls,[]);
+    c.setWorkspaceMode("Manual");
+    assert.deepEqual(calls,["cancel"]);
+});
+
+test("output notifications do not announce image intent but retain visibility synchronization",()=>{
+    const c=fixture(),calls=[];
+    c.startAutoDetect=()=>calls.push("start");
+    c.setupNode();
+    c.node.properties.autoDetect=true;c.node.graph={};
+    c.workspaceSurface={widget:{hidden:false},requestDraw(){}};
+    c.node.onConnectionsChange(2,0,true,{id:5},{name:"width"});
+    assert.deepEqual(calls,["start"]);
+    calls.length=0;
+    c.node.onConnectionsChange(1,0,true,{id:6},{name:"input_image"});
+    assert.deepEqual(calls,["start"]);
 });

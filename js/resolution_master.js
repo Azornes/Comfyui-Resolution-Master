@@ -20,7 +20,6 @@ class ResolutionMasterCanvas {
         this.app = app;
         this.node.properties = this.node.properties || {};
         this.initializeProperties();
-        this.activeDrag = null;
         this.node.configured = false;
         this._isInitializing = true; // Flag to prevent setDirtyCanvas during init
         this._pendingCanvasUpdate = false;
@@ -29,20 +28,9 @@ class ResolutionMasterCanvas {
         this.customPresetsManager = new CustomPresetsManager(this);
         this.presetManagerDialog = new PresetManagerDialog(this.customPresetsManager);
         this.detectedDimensions = null;
-        this.restoredAutoDetectDimensions = null;
-        this.autoDetectWorkflowRestorePending = false;
-        this.lastBackendDimensionsTimestamp = null;
-        this.autoDetectStartedAtMs = null;
+        this.autoDetectRestore = null;
         this.dimensionCheckInterval = null;
-        this.autoDetectCheckTimeout = null;
-        this.watchedLivePreviewSourceNode = null;
-        this.watchedLivePreviewElement = null;
-        this.watchedLivePreviewWidgets = new Set();
-        this.watchedLocalImageGalleryElement = null;
-        this.localImageGalleryChangeHandler = null;
-        this.lastLivePreviewSignature = null;
-        this.lastLivePreviewChangeAtMs = null;
-        this.awaitingLivePreviewUntilMs = null;
+        this._sourceObservation = null;
         this.resolutions = [...RESOLUTION_OPTIONS];
 
         this.tooltips = tooltips;

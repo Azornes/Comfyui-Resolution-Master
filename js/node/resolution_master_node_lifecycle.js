@@ -98,12 +98,16 @@ export const nodeLifecycleMethods = {
             slot.name!=="input_image" && slot.name!=="model" &&
             slot.type!=="IMAGE" && isInputConnected(this.node,index));
     },
+    isWorkspaceActive() {
+        return !this._disposed && Boolean(this.workspaceSurface) &&
+            this.workspaceSurface.available !== false && !this.hasLinkedParameter();
+    },
     syncNativeWidgetVisibility() {
         if (!this.workspaceSurface) return;
         // A linked schema parameter is resolved by the backend, not by this
         // preview. Fall back to native schema widgets rather than showing or
         // editing values that might not match the execution graph.
-        const linked=this.hasLinkedParameter()||this.workspaceSurface.available===false;
+        const linked=!this.isWorkspaceActive();
         const custom=this.workspaceSurface.widget;
         const changed=Boolean(custom.hidden)!==linked;
         if (changed) custom.hidden=linked;
@@ -114,8 +118,9 @@ export const nodeLifecycleMethods = {
             if(widget && widget.hidden!==!linked)widget.hidden=!linked;
         }
         if(linked) {
-            this.cancelBackendCalculation?.();
-            this.stopAutoDetect?.();
+            this.workspaceSurface.cancelGesture?.();
+            this.finishFormatDrag?.();
+            this.stopAutoDetect?.({cancelAll:true});
             this.closeHelpDialog?.();
             this.closeWorkspaceStatus?.();
             this.searchableDropdown?.hide?.();
@@ -123,12 +128,15 @@ export const nodeLifecycleMethods = {
             this.presetManagerDialog?.hide?.();
         } else if(this.node.properties.autoDetect && this.node.graph) {
             this.startAutoDetect?.();
+        } else {
+            this.stopAutoDetect?.();
         }
         if(changed&&!linked)this.resizeWorkspace(true,true);
     },
     restoreWidgetState() {
-        this.cancelBackendCalculation?.();
         const p=this.node.properties;
+        const detectionToggled=this.autoDetectWidget && Boolean(this.autoDetectWidget.value)!==Boolean(p.autoDetect);
+        this.cancelBackendCalculation?.({preserveDetection:Boolean(detectionToggled)});
         const linked = this.hasLinkedParameter?.();
         for(const [key,widget] of Object.entries(this.backendFallbackWidgets??{})){
             if (!widget) continue;
@@ -157,7 +165,7 @@ export const nodeLifecycleMethods = {
     },
     resizeWorkspace(fit = false, restoreExpanded = false) {
         if(!this.workspaceSurface||this._disposed)return;
-        if (fit && !this.hasLinkedParameter()) {
+        if (fit && this.isWorkspaceActive()) {
             const node=this.node;
             const width=Math.max(REFERENCE_MIN_WIDTH,Number(node.size?.[0])||REFERENCE_WIDTH);
             const measured=node.computeSize?.();
@@ -172,6 +180,10 @@ export const nodeLifecycleMethods = {
     setWorkspaceMode(mode) {
         const modes=["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"];
         if(!modes.includes(mode))return;
+        if(mode!==this.node.properties.mode || (this.modeWidget && mode!==this.modeWidget.value)){
+            this.workspaceSurface?.cancelGesture?.();
+            this.finishFormatDrag?.();
+        }
         this.node.properties.mode=mode;
         if(this.modeWidget)this.modeWidget.value=mode;
         this.resizeWorkspace(true);
@@ -193,7 +205,7 @@ export const nodeLifecycleMethods = {
     },
     refreshWorkspaceView({restoreExpanded=false}={}) {
         this.workspaceSurface?.cancelGesture?.();
-        this.activeDrag=false;this.formatDrag=null;
+        this.finishFormatDrag?.();
         this.closeWorkspaceStatus?.();
         this.searchableDropdown?.hide?.();
         this.customValueDialogManager?.closeCustomInputDialog?.();
@@ -249,6 +261,8 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onConfigure",data=>{
+            this.workspaceSurface?.cancelGesture?.();
+            this.finishFormatDrag?.();
             const legacyMode=!data?.properties?.resolutionMasterWorkspaceVersion && data?.properties?.mode;
             this.initializeProperties();
             this.bindBackendWidgets();
@@ -268,19 +282,17 @@ export const nodeLifecycleMethods = {
         });
         chain(node,"onConnectionsChange",()=>{
             this.syncNativeWidgetVisibility();
-            if(node.properties.autoDetect&&!this.hasLinkedParameter()) {
-                this.markLivePreviewPending?.();
-                this.scheduleAutoDetectCheck?.(0);
-            }
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onWidgetChanged",()=>{
+            const previousMode=node.properties.mode;
             this.restoreWidgetState();
-            if(this.workspaceSurface&&!this.hasLinkedParameter()) {
-                this.updateRescaleValue?.();
-                if(node.properties.autoDetect)this.startAutoDetect?.();
-                else this.stopAutoDetect?.();
+            if(previousMode!==node.properties.mode){
+                this.workspaceSurface?.cancelGesture?.();
+                this.finishFormatDrag?.();
             }
+            if(this.isWorkspaceActive())this.updateRescaleValue?.();
+            this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onPropertyChanged",property=>this.handleNativePropertyChange(property));
@@ -301,12 +313,12 @@ export const nodeLifecycleMethods = {
     disposeWorkspace() {
         if(this._disposed)return;
         this._disposed=true;
-        this.stopAutoDetect?.();
-        this.cancelBackendCalculation?.();
+        this.stopAutoDetect?.({cancelAll:true});
         if(this._canvasUpdateFrame!=null)globalThis.cancelAnimationFrame?.(this._canvasUpdateFrame);
         this._canvasUpdateFrame=null;
-        this._canvasUpdateScheduled=false;
+        this._pendingCanvasUpdate=false;
         this.workspaceSurface?.dispose();
+        this.finishFormatDrag?.();
         this.closeHelpDialog?.();
         this.closeWorkspaceStatus?.();
         this.searchableDropdown?.hide?.();

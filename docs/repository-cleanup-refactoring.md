@@ -1,14 +1,14 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M07 planned; owner authorization required.
+Status: ACTIVE — RCR-M08 is the next milestone; owner authorization required.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: await owner authorization for RCR-M07 on the integrated RCR-M06 baseline. Consult [PR #15](https://github.com/Justify87/Comfyui-Resolution-Master/pull/15) for inventory and preservation matrix, [PR #17](https://github.com/Justify87/Comfyui-Resolution-Master/pull/17) for frontend handoff, [PR #18](https://github.com/Justify87/Comfyui-Resolution-Master/pull/18) for backend and cross-runtime evidence, [PR #19](https://github.com/Justify87/Comfyui-Resolution-Master/pull/19) for test cleanup and [PR #20](https://github.com/Justify87/Comfyui-Resolution-Master/pull/20) for tooling, documentation, provenance and cumulative cleanup evidence, and [PR #21](https://github.com/Justify87/Comfyui-Resolution-Master/pull/21) for resolution-domain refactoring and G01 evidence.
+Current step: begin RCR-M08 only on owner authorization, from integrated main. Verify the [M07 integration and G01 evidence](https://github.com/Justify87/Comfyui-Resolution-Master/pull/22) before starting. M09 remains blocked by M08 integration.
 
 ## RCR-G01 — Goal
 
 Make Resolution Master repository-wide as small, understandable, robust and maintainable as its actual product and ComfyUI contracts allow. Remove obsolete code, comments, assets, tests, wrappers, configuration and documentation first; only then simplify the surviving active architecture and fix demonstrated defects at their root. Prefer deletion and direct coherent replacement over additive patches. Preserve existing functionality, workflow compatibility, host integration and visual design. Neither line-count reduction nor zero warnings, zero SVG, fewer files or maximum abstraction is an independent success criterion.
 
-The remaining Phase B milestones are M07–M08, semantic refactoring on the verified cleanup and resolution-domain baseline. M09 closes the whole program; RCR-G03 is final acceptance. A blocking correctness/security issue must not be hidden or left knowingly in a merged change: isolate a minimal causal fix in a separately authorized scope, or block the milestone. If necessary rebaseline.
+The remaining Phase B milestone is M08, semantic refactoring on the verified cleanup, resolution-domain and host/controller baseline. M09 closes the whole program; RCR-G03 is final acceptance. A blocking correctness/security issue must not be hidden or left knowingly in a merged change: isolate a minimal causal fix in a separately authorized scope, or block the milestone. If necessary rebaseline.
 
 ## Reference and adaptation
 
@@ -18,7 +18,7 @@ Primary sources from Ladies Explorer Android:
 
 | Reference obligation | Resolution Master adaptation |
 | --- | --- |
-| M13.3 active redundancy | M07–M08, after verified cleanup and resolution-domain refactoring; host/lifecycle and presets/support owners |
+| M13.3 active redundancy | M08, after verified cleanup, resolution-domain and host/controller refactoring; presets/support owners |
 | M13.4 fixtures and tests | Recheck affected Node test, pytest, browser fixture and real ComfyUI host contracts in every remaining milestone |
 | M13.6 cumulative closure | M09: inventory/diagnostic reconciliation, exact-head verification, no endless re-audit |
 | AGENTS ongoing hygiene and PR protocol | Apply the rules below on every change; one active plan, Git/PR evidence, no redundant tracking systems; delete completed internal work documents |
@@ -49,11 +49,11 @@ Comments explain non-obvious why, invariants, units, lifecycle/concurrency, secu
 ## Planning anchors in Resolution Master
 
 Source inventory from the recursive main tree includes Python entrypoint/aztoolkit/core/log_system; first-party JS root plus auto_detect, calculations, canvas, components, config, dialogs, drawing, interaction, log_system, node, presets, scaling, styles and utils; vendor JSONEditor JS/CSS/icon asset and first-party native theme; Python/JS/browser tests and fixtures; workflows, metadata, docs and license. These are starting points, not proof of deadness.
-- [js/resolution_master.js](../js/resolution_master.js): controller still named ResolutionMasterCanvas, composition via Object.assign of five method groups, numerous initialized state fields, async style loading and frame callback. Review surviving active ownership in M07; obsolete-field decisions are recorded in the cleanup PRs. Names with canvas do not prove dead code: requestCanvasUpdate actually coordinates DOM redraw and host dirty canvas.
+- [js/resolution_master.js](../js/resolution_master.js): controller still named ResolutionMasterCanvas, composition via Object.assign of five method groups, numerous initialized state fields, async style loading and frame callback. Names with canvas do not prove dead code: requestCanvasUpdate actually coordinates DOM redraw and host dirty canvas.
 - [js/canvas/resolution_master_canvas_methods.js](../js/canvas/resolution_master_canvas_methods.js): setDimensions/updateCanvasFromWidgets and requestCanvasUpdate are active paths; inspect state synchronization/guards without discarding either semantic direction.
 - [js/node/workspace_widget.js](../js/node/workspace_widget.js), [stylesheet loader](../js/styles/stylesheet_loader.js), [resource manager](../js/utils/resource_manager.js): separate active style-loading boundaries; preserve document ownership, async readiness and failure behavior in later lifecycle/support review. [reference_layout.js](../js/drawing/reference_layout.js) contains host width constants and latent label, not a legacy renderer by itself.
 - [calculation_request.js](../js/calculations/calculation_request.js) is a tiny module with a meaningful shared stale-request sentinel; size alone does not justify removal. [core/auto_detect.py](../core/auto_detect.py), [core/calculation_api.py](../core/calculation_api.py), [aztoolkit.py](../aztoolkit.py), [JS calculation methods](../js/calculations/resolution_master_calculation_methods.js) and [scaling_math.js](../js/scaling/scaling_math.js) are cross-runtime contract anchors, not assumed duplicates.
-- [auto-detection methods](../js/auto_detect/auto_detect_methods.js), source detectors, graph_inputs, dimension cache, lifecycle and [performance diagnostics](../js/utils/performance_diagnostics.js) need semantic ownership/teardown checks; optional diagnostics may be intentionally called externally.
+- [Performance diagnostics](../js/utils/performance_diagnostics.js) remains an M08 ownership/teardown candidate; optional diagnostics may be intentionally called externally. Preserve the verified source-first detector, graph input and lifecycle contracts.
 - [custom presets manager](../js/presets/custom_presets_manager.js), preset dialog/renderers and JSONEditor wrappers: current storage safeguards are binding; do not recreate or undo them under simplification.
 - Preserve upstream attribution and serialized IDs as documented in [README](../README.md). [ux-checks](../.github/workflows/ux-checks.yml) actually runs Node 22, Python 3.12, browser Linux/Windows and CPU ComfyUI Linux DPR1/2, exact backend and frontend v1.62.0 archive/checksum. This is the regression foundation; the owner-authorized ready-only, path-selective workflow preserves all existing suites and uses the exact merge candidate as test input. Publishing and release workflows have separate purposes and triggers.
 
@@ -61,16 +61,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 All refactors require a concrete current redundancy/complexity/defect, a simpler equivalent target, actual callers and observable acceptance. Preserve distinct semantics where they matter. Start with clean code, not a mandatory rewrite of every module. If a candidate proves necessary, retain with reason and close it. Prefer direct code and existing owners; no new class/service/framework just to make a chart look cleaner.
 
-### RCR-M07 — Controller, host integration, interaction and lifecycle (PLANNED)
-
-IST: surviving controller mixins, DOM workspace, host redraw/geometry, input detection watchers, scheduling and state synchronization cross responsibilities.
-DANN: smallest coherent ownership for UI/host state, events and lifecycle, no redundant dispatch, redraw or stale work, robust create/configure/remove/restore and host-native rendering.
-- RCR-M07-T01: trace Object.assign groups, semantic dispatch, workspace/widget lifecycle, property synchronization, input and Auto-Detect watchers/timers/backend cache, linked fallback, undo/redo and graph/subgraph. Map actual ownership and concurrency guards; distinguish independent sources and native/DOM state. Trace dimension-cache timestamps, source watcher invalidation and linked widget synchronization; stylesheet loader, workspace widget and resource manager have distinct active readiness/ownership paths, not proven dead code.
-- RCR-M07-T02: remove proven redundant active adapters and competing owners; replace coherent obsolete responsibilities in place with direct paths, cancel/dispose exactly once, preserve async generation/invalidations and host geometry. Evaluate style loading and redraw responsibilities only if equivalent; preserve meaningful CSS document readiness and native graph scheduling. Naming/folder changes only where materially clarifying after structure is settled.
-- RCR-M07-T03: address evidenced lifecycle/interaction defects at cause; preserve pointer/keyboard, focus, native widgets, compact/expanded geometry, no additional renderer or host-private mutation. Regress multiple instances, remove/re-add/clone, restore, connected parameters, source switching, late callbacks and disposal, both renderers.
-- RCR-M07-R01/G01: fresh ownership and host compatibility review; gate actual real-host functionality and matched screenshot checks, inherited visual/zoom/theme invariants, no speculative performance claim, full applicable CI.
-
-### RCR-M08 — Preset architecture, dialogs and shared support (PLANNED; after M07)
+### RCR-M08 — Preset architecture, dialogs and shared support (PLANNED; owner authorization required)
 
 IST: surviving preset management, UI renderers, editor/rename/drag handlers, tooltips, errors, resource/log/diagnostic helpers may contain active equivalent paths.
 DANN: each state mutation/validation and reusable UI/support responsibility has clear owner, no redundant equivalent flows, robust transaction/recovery/cleanup, unchanged user features.

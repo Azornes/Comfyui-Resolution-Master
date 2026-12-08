@@ -7,8 +7,9 @@ from unittest.mock import patch
 
 
 class FakeNodeOutput:
-    def __init__(self, *values):
+    def __init__(self, *values, ui=None):
         self.values = values
+        self.ui = ui
 
 
 class FakeComfyNode:
@@ -176,7 +177,6 @@ class ResolutionMasterTests(unittest.TestCase):
 
     def test_execute_applies_backend_fallback_to_new_tensor_dimensions(self):
         with (
-            patch.object(self.aztoolkit, "store_detected_dimensions") as store,
             patch.object(
                 self.aztoolkit,
                 "apply_backend_auto_detect_fallback",
@@ -187,7 +187,7 @@ class ResolutionMasterTests(unittest.TestCase):
                 **self.execute_kwargs(auto_detect=True, input_image=FakeImage((1, 600, 800, 3)))
             )
 
-        store.assert_called_once_with("node-1", 800, 600)
+        self.assertIsNone(result.ui)
         fallback.assert_called_once()
         self.assertEqual(result.values[:2], (640, 640))
         self.assertEqual(result.values[4]["samples"]["shape"], [2, 4, 80, 80])
@@ -245,9 +245,19 @@ class ResolutionMasterTests(unittest.TestCase):
         fallback.assert_not_called()
         self.assertEqual(result.values[:2], (800, 600))
 
+    def test_stale_empty_marker_cannot_suppress_a_nonempty_queued_gallery(self):
+        self.node_class.hidden = SimpleNamespace(unique_id="node-1", prompt={
+            "node-1": {"inputs": {"input_image": ["gallery", 0]}},
+            "gallery": {"class_type": "LocalImageGallery", "inputs": {"selected_image": "new.png"}},
+        })
+        result = self.node_class.execute(**self.execute_kwargs(
+            auto_detect=True, auto_detect_source="frontend-empty",
+            input_image=FakeImage((1, 600, 800, 3))))
+        self.assertEqual(result.values[:2], (800, 600))
+        self.assertEqual(result.values[4]["samples"]["shape"], [2, 4, 75, 100])
+
     def test_execute_skips_detection_when_frontend_source_is_explicitly_empty(self):
         with (
-            patch.object(self.aztoolkit, "store_detected_dimensions") as store,
             patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback,
         ):
             result = self.node_class.execute(
@@ -260,7 +270,7 @@ class ResolutionMasterTests(unittest.TestCase):
                 )
             )
 
-        store.assert_not_called()
+        self.assertIsNone(result.ui)
         fallback.assert_not_called()
         self.assertEqual(result.values[:2], (512, 384))
 

@@ -19,7 +19,15 @@ const owned=paths.filter(path=>path.startsWith("js/")&&!vendor.has(path)&&/\.(js
 // This is a deliberately small source guard, not a JavaScript parser.
 function violations(path,source){
     const result=[];
-    const code=source.replace(/^\s*\/\/[^\n]*$/gm,"").replace(/\/\*[\s\S]*?\*\//g,"");
+    let code=source.replace(/^\s*\/\/[^\n]*$/gm,"").replace(/\/\*[\s\S]*?\*\//g,"");
+    // Auto-Detect owns one detached native image for geometry, not rendering.
+    // Exempt only that allocation; every other image constructor remains banned.
+    if(path==="js/auto_detect/auto_detect_methods.js"){
+        code=code.replace(/^    beginOriginalImage\(next\) \{[\s\S]*?^    \},$/m,
+            method=>method.replace(/^        const image=new Image\(\);$/m,""));
+        if(/\b(?:appendChild|append|prepend|insertBefore|replaceChild|replaceChildren|insertAdjacentElement|drawImage)\s*\(/.test(code))
+            result.push("image rendering");
+    }
     const check=(regex,message)=>{if(regex.test(code))result.push(message);};
     check(/(?:\bnew\s+Image\s*\(|\bcreateElement\s*\(\s*["']img["']|(?:innerHTML|outerHTML)\s*=\s*["'\x60]\s*<img\b)/i,"image rendering");
     check(/data:image\/svg|(?:\bmask(?:-image)?|\bmaskImage)\s*[:=]\s*["'\x60]?\s*(?:url|image-set)\s*\(/i,"image mask/data SVG");
@@ -40,6 +48,13 @@ test("owned rendering sources cannot reintroduce deleted image paths",()=>{
 });
 test("source guard distinguishes native geometry, labels and forbidden sinks",()=>{
     assert.deepEqual(violations("js/example.js",'// new Image()\nlabel.textContent="SVGA 🔒";'),[]);
+    const reader="js/auto_detect/auto_detect_methods.js";
+    const detached="    beginOriginalImage(next) {\n        const image=new Image();\n    },";
+    assert.deepEqual(violations(reader,detached),[]);
+    assert.ok(violations("js/example.js",detached).includes("image rendering"));
+    assert.ok(violations(reader,detached+"\nconst icon=new Image();").includes("image rendering"));
+    assert.ok(violations(reader,detached.replace("    },","        parent.appendChild(image);\n    },")).includes("image rendering"));
+    assert.ok(violations(reader,detached.replace("    },","        ctx.drawImage(image,0,0);\n    },")).includes("image rendering"));
     for(const [source,expected] of [
         ['const icon = new Image()',"image rendering"],
         ['document.createElementNS("http://www.w3.org/2000/svg","svg")',"parallel SVG"],

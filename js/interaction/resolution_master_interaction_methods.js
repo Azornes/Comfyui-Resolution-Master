@@ -11,20 +11,6 @@ const HELP_DIALOG_SCALE = 0.7;
 
 export const interactionMethods = {
     ...formatEditorMethods,
-    finishFormatDrag() {
-
-        if (!this.activeDrag) return false;
-
-        this.activeDrag = false;
-        this.formatDrag = null;
-        
-
-        this.updateRescaleValue();
-        this.requestCanvasUpdate();
-
-        return true;
-    },
-
     handlePropertyChange(property) {
         this.handleNativePropertyChange?.(property);
     },
@@ -147,11 +133,11 @@ export const interactionMethods = {
         const props = this.node.properties;
         if (isManualControlDisabled(toggleName, props)) return;
         if (toggleName === 'autoDetectToggle') {
-            this.cancelBackendCalculation?.();
             props.autoDetect = !props.autoDetect;
-            this.setAutoDetectSource('backend');
-            if (props.autoDetect) this.startAutoDetect();
-            else this.stopAutoDetect();
+            if (props.autoDetect) {
+                this.cancelBackendCalculation?.({preserveDetection:true});
+                this.startAutoDetect({refresh:true});
+            } else this.stopAutoDetect({cancelAll:true});
             const widget = this.node.widgets?.find(w => w.name === 'auto_detect');
             if (widget) widget.value = props.autoDetect;
             this.syncBackendFallbackWidgets();
@@ -382,7 +368,7 @@ export const interactionMethods = {
     },
 
     handleDetectedClick() {
-        if (!this.detectedDimensions) {
+        if (!this.detectedDimensions || ["waiting","empty","disconnected"].includes(this.getAutoDetectLiveStatus?.()?.code)) {
             log.debug("Detected click: No detected dimensions available");
             return;
         }

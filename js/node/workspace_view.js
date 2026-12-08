@@ -1,7 +1,7 @@
 import { glyphMarkup, setGlyph } from "../utils/semantic_glyphs.js";
 import { FORMAT_GROUPS, TABS, parseRatio, ratioLabel, formatFrame, ratioFromGesture, alignmentFor, mpPosition } from "../canvas/format_model.js";
 import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/reference_controls.js";
-import { referenceStatus, workspaceFeedback } from "../drawing/reference_status.js";
+import { workspaceFeedback } from "../drawing/reference_status.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
 import { latentLabel } from "../drawing/reference_layout.js";
@@ -65,7 +65,7 @@ export function createWorkspaceView(controller,root){
     const set=(key,text)=>{const el=control(key)||values.get(key);if(el&&el.textContent!==String(text))el.textContent=String(text);};
     const pressed=(key,on)=>control(key).setAttribute("aria-pressed",String(on));
     const show=(el,on)=>{el.hidden=!on;};
-    const blocked=()=>controller._disposed||controller.hasLinkedParameter?.();
+    const blocked=()=>controller._disposed||controller.workspaceSurface?.available===false||controller.hasLinkedParameter?.();
     const action=(key,el)=>{
         if(blocked()||isManualControlDisabled(key,controller.node.properties))return;
         const rect=el.getBoundingClientRect();
@@ -113,17 +113,26 @@ export function createWorkspaceView(controller,root){
     const finish=(e,apply=false)=>{
         if(!gesture||(e&&gesture.id!==e.pointerId))return;
         const current=gesture;
-        if(apply){const p=point(e);if(p)controller.moveFormatDrag(p.x,p.y,e.shiftKey);}
-        gesture=null;
-        controller.finishFormatDrag();
-        if(current.el.hasPointerCapture?.(current.id))current.el.releasePointerCapture(current.id);
+        try {
+            if(apply){const p=point(e);if(p)controller.moveFormatDrag(p.x,p.y,e.shiftKey);}
+        } finally {
+            gesture=null;
+            controller.finishFormatDrag();
+            if(current.el.hasPointerCapture?.(current.id))current.el.releasePointerCapture(current.id);
+        }
     };
     for(const [key,axis,side] of handles){
         const el=handleElements.get(key);
         el.addEventListener("pointerdown",e=>{
             if(e.button!==0||gesture||blocked())return;
             const p=point(e);if(!p||!controller.beginFormatDrag(axis,p.x,p.y))return;
-            e.preventDefault();e.stopPropagation();el.focus({preventScroll:true});gesture={id:e.pointerId,el,plot:plotSize()};el.setPointerCapture(e.pointerId);
+            gesture={id:e.pointerId,el,plot:plotSize()};
+            try {
+                e.preventDefault();e.stopPropagation();el.focus({preventScroll:true});el.setPointerCapture(e.pointerId);
+            } catch(error) {
+                finish(null);
+                throw error;
+            }
         });
         el.addEventListener("pointermove",e=>{
             if(gesture?.id!==e.pointerId||blocked())return;
@@ -172,7 +181,8 @@ export function createWorkspaceView(controller,root){
             }
         }
         set("compactToggleBtn",compact?"Expand":"Compact");control("compactToggleBtn").setAttribute("aria-label",compact?"Expand workspace":"Compact workspace");control("compactToggleBtn").setAttribute("aria-expanded",String(!compact));
-        const status=referenceStatus(controller,width,height),detected=controller.detectedDimensions;
+        const feedback=workspaceFeedback(controller,width,height,state);
+        const status=feedback.host,detected=controller.detectedDimensions;
         const detection=status.available?status.label+": "+detected.width+" × "+detected.height:status.label;
         for(const key of ["liveHeaderBtn","detectedInfo"]){set(key,detection);control(key).disabled=!status.available;}
         set("headerLatValueArea",latentLabel(controller.latentTypeWidget?.value));
@@ -205,7 +215,7 @@ export function createWorkspaceView(controller,root){
         set("resolutionDropdown",p.targetResolution+"p");set("scaleValueArea",Number(p.upscaleValue||0).toFixed(2)+"×");set("resolutionValueArea","× "+Number(controller.calculateScaleFactor("resolution")).toFixed(2));set("megapixelsValueArea",Number(p.targetMegapixels||0).toFixed(2)+" MP");set("snapStepDropdown","Snap: "+p.snapValue+" px");
         for(const [,,,,,mode] of scaling){const d=controller.calculateScalingPreview(mode);set("preview-"+mode,d?Math.round(d.width)+" × "+Math.round(d.height):"—");}
         set("manualWidth",width);set("manualHeight",height);
-        const feedback=workspaceFeedback(controller,width,height,state);controller.workspaceFeedback=feedback;
+        controller.workspaceFeedback=feedback;
         show(control("compactAutoToggle").parentElement,compact);control("compactAutoToggle").checked=Boolean(p.autoDetect);set("auto",compact?feedback.auto.split(" · ").slice(1).join(" · "):feedback.auto);set("workspaceStatusBtn",feedback.short);control("workspaceStatusBtn").title=feedback.details;control("workspaceStatusBtn").setAttribute("aria-label","Workspace status details: "+feedback.short);control("workspaceStatusBtn").dataset.warning=String(feedback.warning);
         const info=values.get("modelInfo");
         show(info,!manual&&!compact&&p.showCalcInfo&&p.selectedCategory);

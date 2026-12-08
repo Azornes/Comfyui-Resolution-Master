@@ -51,6 +51,7 @@ export const calculationMethods = {
 
         return {
             action,
+            ...(overrides.file_source?{file_source:overrides.file_source}:{}),
             width: normalizeCalculationDimension(get('width', 'width', this.widthWidget?.value ?? props.valueX ?? 512)),
             height: normalizeCalculationDimension(get('height', 'height', this.heightWidget?.value ?? props.valueY ?? 512)),
             auto_fit_on_change: settings.autoFitOnChange,
@@ -71,14 +72,17 @@ export const calculationMethods = {
         };
     },
 
-    cancelBackendCalculation() {
+    cancelBackendCalculation({preserveDetection = false} = {}) {
+        // Explicit user intent supersedes unfinished automation. Lifecycle
+        // suspension instead preserves the existing observation disposition.
+        this.invalidateSourceCalculation?.(preserveDetection);
         this._calculationRequest?.abort();
         this._calculationRequest = null;
     },
 
     async requestBackendCalculation(action, overrides = {}, options = {}) {
         if(this._disposed||this.hasLinkedParameter?.())return STALE_CALCULATION;
-        this.cancelBackendCalculation();
+        if(!options.autoDetection)this.cancelBackendCalculation();
         const request = new AbortController();
         this._calculationRequest = request;
         let baseline;
@@ -116,6 +120,9 @@ export const calculationMethods = {
             }
             if (!validCalculationResult(data)) {
                 throw new Error("Calculation response violates the result contract");
+            }
+            if (overrides.file_source && (!positiveInteger(data.source_width) || !positiveInteger(data.source_height))) {
+                throw new Error("Calculation response has invalid source dimensions");
             }
             if (action === "target_resolution_from_scale" && (!positiveInteger(data.target_resolution) || data.target_resolution > 32768)) {
                 throw new Error("Calculation response has invalid target resolution");

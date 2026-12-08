@@ -24,3 +24,33 @@ test("dimension commits invalidate exact presets and preserve explicit format in
     assert.equal(c.node.properties.formatSizing,"exact");
     assert.equal(c.node.properties.baseTargetMegapixels,.262144);
 });
+
+test("redraw coalesces by frame handle including zero and uses the node's owning graph",t=>{
+    const frames=new Map(),calls=[];
+    let next=0;
+    for(const [name,value] of Object.entries({
+        requestAnimationFrame:fn=>{const id=next++;frames.set(id,fn);return id;},
+        cancelAnimationFrame:id=>frames.delete(id)
+    })){
+        const previous=Object.getOwnPropertyDescriptor(globalThis,name);
+        Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});
+        t.after(()=>previous?Object.defineProperty(globalThis,name,previous):delete globalThis[name]);
+    }
+    const c=Object.assign({},canvasMethods,{
+        node:{graph:{setDirtyCanvas(){calls.push("owner");}}},
+        app:{graph:{setDirtyCanvas(){calls.push("app");}}},
+        workspaceSurface:{requestDraw(){calls.push("draw");}}
+    });
+    c.requestCanvasUpdate();c.requestCanvasUpdate(true);
+    assert.equal(frames.size,1);
+    assert.equal(c._canvasUpdateFrame,0);
+    assert.equal(Object.hasOwn(c,"_canvasUpdateScheduled"),false);
+    const callback=frames.get(0);frames.delete(0);callback();
+    assert.deepEqual(calls,["draw","owner"]);
+    assert.equal(c._canvasUpdateFrame,null);
+    c.requestCanvasUpdate();
+    c._disposed=true;
+    const pending=frames.get(1);frames.delete(1);pending();
+    assert.deepEqual(calls,["draw","owner"]);
+    assert.equal(c._canvasUpdateFrame,null);
+});

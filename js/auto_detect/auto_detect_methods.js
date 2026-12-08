@@ -1,349 +1,159 @@
 import { STALE_CALCULATION } from "../calculations/calculation_request.js";
-import { findInputIndex, isInputConnected, inputSource } from "../node/graph_inputs.js";
-import { createModuleLogger } from "../log_system/log_funcs.js";
 import { normalizeCalculationSettings } from "../calculations/calculation_settings.js";
-import { isLivePreviewWidget } from "./source_detectors/shared.js";
-import {
-    attachSourceDetectorWatchers,
-    detachSourceDetectorWatchers,
-    getSourceDimensions,
-    shouldSuppressBackendFallback
-} from "./source_detectors/detector_registry.js";
+import { readSourceDescriptor, sameSource } from "./source_descriptor.js";
 
-const log = createModuleLogger('auto_detect_methods');
-const AUTO_DETECT_FALLBACK_POLL_INTERVAL_MS = 1000;
-const AUTO_DETECT_DEBOUNCE_MS = 30;
-const AUTO_DETECT_FRONTEND_PREVIEW_WAIT_MS = 1000;
-const AUTO_DETECT_FRONTEND_PREVIEW_RETRY_MS = 150;
-const AUTO_DETECT_WIDGET_WATCHERS_PROP = "__resolutionMasterAutoDetectWatchers";
-const AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP = "__resolutionMasterAutoDetectOriginalCallback";
-const AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP = "__resolutionMasterAutoDetectPatchedCallback";
+const POLL_INTERVAL_MS=250;
+const MAX_ACK_DIMENSION=32768; // Existing serialized input schema.
+const sameSize=(a,b)=>!!a&&!!b&&a.width===b.width&&a.height===b.height;
 
 export const autoDetectMethods = {
-    startAutoDetect() {
-        if (this.dimensionCheckInterval) {
-            this.refreshLivePreviewWatcher();
-            this.scheduleAutoDetectCheck(0);
-            return;
-        }
-        log.info('Auto-detect started', {
-            nodeId: this.node?.id ?? null,
-            source: this.node?.properties?.autoDetectSource || 'backend'
-        });
-        this.autoDetectStartedAtMs = Date.now();
-        this.refreshLivePreviewWatcher();
-        this.scheduleAutoDetectCheck(0);
-        this.dimensionCheckInterval = setInterval(() => {
-            this.refreshLivePreviewWatcher();
-            this.scheduleAutoDetectCheck(0);
-        }, AUTO_DETECT_FALLBACK_POLL_INTERVAL_MS);
+    canAutoDetect() {
+        return !this._disposed&&!!this.node?.graph&&!!this.node.properties?.autoDetect&&
+            (this.isWorkspaceActive?.()??!this.hasLinkedParameter?.());
     },
-
-    stopAutoDetect() {
-        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
-        this._pendingDimensionCheck = false;
-        const wasRunning = !!this.dimensionCheckInterval;
-        if (this.dimensionCheckInterval) {
-            clearInterval(this.dimensionCheckInterval);
-            this.dimensionCheckInterval = null;
+    startAutoDetect({refresh=false}={}) {
+        if(!this.canAutoDetect())return;
+        if(this.dimensionCheckInterval==null){
+            const current=this._sourceObservation;
+            if(current&&(current.state==="failed"||(refresh&&current.descriptor.kind==="file"))){
+                this._sourceObservation={...current,state:"queued",refresh:refresh&&current.state==="settled"};
+                if(refresh&&current.descriptor.kind==="file")this.detectedDimensions=null;
+            }
+            this.dimensionCheckInterval=setInterval(()=>this.checkForImageDimensions(),POLL_INTERVAL_MS);
         }
-        this.clearScheduledAutoDetectCheck();
-        this.teardownLivePreviewWatcher();
-        this.autoDetectStartedAtMs = null;
-        if (wasRunning) {
-            log.info('Auto-detect stopped', {
-                nodeId: this.node?.id ?? null
-            });
+        this.checkForImageDimensions();
+    },
+    // The observation object is also the consumer lease. Replacing it revokes
+    // even a response whose shared transport has already settled.
+    invalidateSourceCalculation(preserve=false) {
+        const current=this._sourceObservation;
+        if(!current||!["queued","pending"].includes(current.state))return false;
+        this._sourceObservation={...current,state:preserve?"queued":"manual"};
+        return current.state==="pending";
+    },
+    abortSourceCalculation(preserve=false) {
+        if(this.invalidateSourceCalculation(preserve)){
+            this._calculationRequest?.abort();
+            this._calculationRequest=null;
         }
     },
-
-    clearScheduledAutoDetectCheck() {
-        if (this.autoDetectCheckTimeout) {
-            clearTimeout(this.autoDetectCheckTimeout);
-            this.autoDetectCheckTimeout = null;
-        }
+    stopAutoDetect({cancelAll=false}={}) {
+        if(this.dimensionCheckInterval!=null)clearInterval(this.dimensionCheckInterval);
+        this.dimensionCheckInterval=null;
+        if(cancelAll)this.cancelBackendCalculation?.({preserveDetection:true});
+        else this.abortSourceCalculation(true);
     },
-
-    scheduleAutoDetectCheck(delay = AUTO_DETECT_DEBOUNCE_MS) {
-        if (this._disposed || !this.node?.properties?.autoDetect) return;
-
-        this.clearScheduledAutoDetectCheck();
-        this.autoDetectCheckTimeout = setTimeout(() => {
-            this.autoDetectCheckTimeout = null;
-            this.refreshLivePreviewWatcher(false);
-            this.checkForImageDimensions();
-        }, Math.max(0, delay));
-    },
-
-    markLivePreviewPending() {
-        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
-        this.lastLivePreviewChangeAtMs = Date.now();
-        this.awaitingLivePreviewUntilMs = this.lastLivePreviewChangeAtMs + AUTO_DETECT_FRONTEND_PREVIEW_WAIT_MS;
-    },
-
-    clearLivePreviewPending() {
-        this.awaitingLivePreviewUntilMs = null;
-    },
-
-    isAwaitingLivePreview() {
-        return Number.isFinite(this.awaitingLivePreviewUntilMs) && Date.now() < this.awaitingLivePreviewUntilMs;
-    },
-
-    isBackendCacheStaleForLivePreviewChange(dimensions) {
-        if (!dimensions || !Number.isFinite(this.lastLivePreviewChangeAtMs)) return false;
-
-        const backendTimestampMs = Number(dimensions.timestamp) * 1000;
-        if (!Number.isFinite(backendTimestampMs)) return true;
-
-        return backendTimestampMs < this.lastLivePreviewChangeAtMs;
-    },
-
-    haveDifferentDimensions(first, second) {
-        if (!first || !second) return false;
-        return Math.round(Number(first.width) || 0) !== Math.round(Number(second.width) || 0)
-            || Math.round(Number(first.height) || 0) !== Math.round(Number(second.height) || 0);
-    },
-
     prepareAutoDetectWorkflowRestore() {
-        // A pending observation from before configure cannot certify restored state.
-        this._detectionRevision = (this._detectionRevision ?? 0) + 1;
-        this.restoredAutoDetectDimensions = null;
-        this.autoDetectWorkflowRestorePending = !!this.node?.properties?.autoDetect;
-        if (this.autoDetectWorkflowRestorePending) {
-            log.debug('Prepared auto-detect workflow restore without recalculation', {
-                nodeId: this.node?.id ?? null,
-                savedWidth: this.widthWidget?.value ?? this.node?.properties?.valueX ?? null,
-                savedHeight: this.heightWidget?.value ?? this.node?.properties?.valueY ?? null
-            });
-        }
+        this.abortSourceCalculation();
+        this._sourceObservation=null;
+        this.detectedDimensions=null;
+        this.autoDetectRestore=this.node.properties.autoDetect?true:null;
     },
-
-    shouldPreserveRestoredAutoDetectSettings(dimensions) {
-        if (!dimensions) return false;
-
-        const detectedWidth = Math.round(Number(dimensions.width) || 0);
-        const detectedHeight = Math.round(Number(dimensions.height) || 0);
-
-        if (this.autoDetectWorkflowRestorePending) {
-            this.autoDetectWorkflowRestorePending = false;
-            this.restoredAutoDetectDimensions = {
-                width: detectedWidth,
-                height: detectedHeight
-            };
-            return true;
+    clearSourceAcknowledgment(source="backend") {
+        this.setAutoDetectSource(source);
+        this.setRawAutoDetectDimensions(null);
+    },
+    matchesAcknowledgment(size) {
+        const p=this.node.properties;
+        return p.autoDetectSource==="frontend"&&p.autoDetectWidth===size.width&&p.autoDetectHeight===size.height;
+    },
+    // Restored editor dimensions remain intentional until the observed raw
+    // geometry changes. An ordinary new source with equal size still runs automation.
+    preserveRestoredGeometry(size,initial=false) {
+        const restored=this.autoDetectRestore;
+        const matches=this.matchesAcknowledgment(size);
+        const preserve=restored===true||(restored&&sameSize(restored,size))||(initial&&matches);
+        if(!preserve){
+            this.autoDetectRestore=null;
+            return false;
         }
-
-        const restored = this.restoredAutoDetectDimensions;
-
-        if (restored) {
-            const matchesRestoredSource = restored.width === detectedWidth
-                && restored.height === detectedHeight;
-            if (!matchesRestoredSource) {
-                this.restoredAutoDetectDimensions = null;
+        const serializable=this.setRawAutoDetectDimensions(size);
+        const acknowledged=serializable&&(matches||Boolean(restored?.acknowledged));
+        this.autoDetectRestore={...size,acknowledged};
+        this.setAutoDetectSource(acknowledged?"frontend":"backend");
+        return true;
+    },
+    observeSource() {
+        const descriptor=readSourceDescriptor(this.node),previous=this._sourceObservation;
+        if(sameSource(previous?.descriptor,descriptor))return previous;
+        this.abortSourceCalculation();
+        if(previous&&this.autoDetectRestore===true)this.autoDetectRestore=null;
+        const initial=!previous;
+        const current={descriptor,state:"settled",initial};
+        this._sourceObservation=current;
+        this.detectedDimensions=null;
+        if(descriptor.kind==="known"){
+            this.detectedDimensions=descriptor.value;
+            if(!this.preserveRestoredGeometry(descriptor.value,initial)){
+                this.setAutoDetectSource("backend");
+                this.setRawAutoDetectDimensions(descriptor.value);
+                current.state="queued";
             }
-            return matchesRestoredSource;
+        }else if(descriptor.kind==="file"){
+            if(!initial)this.clearSourceAcknowledgment();
+            current.state="queued";
+        }else{
+            if(descriptor.kind!=="unknown"||!initial||this.autoDetectRestore!==true){
+                this.autoDetectRestore=null;
+                this.clearSourceAcknowledgment(descriptor.kind==="empty"?"frontend-empty":"backend");
+            }
         }
-
-        const props = this.node?.properties;
-        const savedWidth = Math.round(Number(props?.autoDetectWidth) || 0);
-        const savedHeight = Math.round(Number(props?.autoDetectHeight) || 0);
-        const matchesSavedSource = !this.detectedDimensions
-            && savedWidth > 0
-            && savedHeight > 0
-            && savedWidth === detectedWidth
-            && savedHeight === detectedHeight;
-
-        if (matchesSavedSource) {
-            this.restoredAutoDetectDimensions = {
-                width: savedWidth,
-                height: savedHeight
-            };
-        }
-        return matchesSavedSource;
+        this.requestCanvasUpdate(true);
+        return current;
     },
-
-    shouldPreferBackendDimensions(frontendDimensions, backendDimensions, previousBackendTimestamp) {
-        if (!frontendDimensions || !backendDimensions) return false;
-        if (!this.haveDifferentDimensions(frontendDimensions, backendDimensions)) return false;
-        if (this.isBackendCacheStaleForLivePreviewChange(backendDimensions)) return false;
-
-        const backendTimestampMs = Number(backendDimensions.timestamp) * 1000;
-        if (!Number.isFinite(backendTimestampMs)) return false;
-
-        const previousBackendTimestampMs = Number(previousBackendTimestamp) * 1000;
-        if (Number.isFinite(previousBackendTimestampMs)) {
-            return backendTimestampMs > previousBackendTimestampMs;
-        }
-
-        return Number.isFinite(this.autoDetectStartedAtMs)
-            && backendTimestampMs >= this.autoDetectStartedAtMs;
-    },
-
-    refreshLivePreviewWatcher(scheduleOnChange = true) {
-        if (!this.node?.properties?.autoDetect) {
-            this.teardownLivePreviewWatcher();
+    async checkForImageDimensions() {
+        if(!this.canAutoDetect()){
+            if(this.dimensionCheckInterval!=null)this.stopAutoDetect();
             return;
         }
-
-        const sourceNode = this.getConnectedSourceNode();
-        if (sourceNode !== this.watchedLivePreviewSourceNode) {
-            this.teardownLivePreviewWatcher();
-            this.watchedLivePreviewSourceNode = sourceNode;
-            this.lastLivePreviewSignature = null;
-        }
-
-        if (!sourceNode) {
-            this.detachLivePreviewElementWatcher();
-            this.detachLivePreviewWidgetWatchers();
-            detachSourceDetectorWatchers(this);
+        const current=this.observeSource();
+        if(current.state!=="queued"||this._calculationRequest)return;
+        const {descriptor}=current;
+        current.state="pending";
+        const overrides=descriptor.kind==="known"?descriptor.value:{file_source:descriptor.value};
+        const result=await this.requestBackendCalculation("auto_detect",overrides,{autoDetection:true});
+        if(this._sourceObservation!==current||!this.canAutoDetect())return;
+        if(!sameSource(descriptor,readSourceDescriptor(this.node))){
+            this.observeSource();
             return;
         }
-
-        this.attachLivePreviewWidgetWatchers(sourceNode);
-        this.attachLivePreviewElementWatcher(sourceNode?.imgs?.[0]);
-        attachSourceDetectorWatchers(this, sourceNode);
-
-        const dimensions = this.getConnectedPreviewDimensions();
-        const nextSignature = dimensions?.signature || null;
-        if (nextSignature !== this.lastLivePreviewSignature) {
-            this.lastLivePreviewSignature = nextSignature;
-            if (nextSignature) {
-                this.clearLivePreviewPending();
-            } else {
-                this.markLivePreviewPending();
+        if(result===STALE_CALCULATION){current.state="manual";return;}
+        if(!result){
+            current.state="failed";
+            this.autoDetectRestore=null;
+            this.setAutoDetectSource("backend");
+            if(descriptor.kind==="known"){
+                this.setDimensions?.(descriptor.value.width,descriptor.value.height);
+            }else{
+                this.detectedDimensions=null;
+                this.setRawAutoDetectDimensions(null);
             }
-            if (scheduleOnChange) {
-                this.scheduleAutoDetectCheck(0);
-            }
-        }
-    },
-
-    teardownLivePreviewWatcher() {
-        this.detachLivePreviewElementWatcher();
-        this.detachLivePreviewWidgetWatchers();
-        detachSourceDetectorWatchers(this);
-        this.watchedLivePreviewSourceNode = null;
-        this.lastLivePreviewSignature = null;
-        this.clearLivePreviewPending();
-    },
-
-    detachLivePreviewElementWatcher() {
-        if (this.watchedLivePreviewElement && this.livePreviewElementChangeHandler) {
-            this.watchedLivePreviewElement.removeEventListener?.('load', this.livePreviewElementChangeHandler);
-            this.watchedLivePreviewElement.removeEventListener?.('error', this.livePreviewElementChangeHandler);
-        }
-        this.watchedLivePreviewElement = null;
-    },
-
-    attachLivePreviewElementWatcher(preview) {
-        if (preview === this.watchedLivePreviewElement) return;
-
-        this.detachLivePreviewElementWatcher();
-        this.watchedLivePreviewElement = preview || null;
-
-        if (!preview?.addEventListener) return;
-
-        if (!this.livePreviewElementChangeHandler) {
-            this.livePreviewElementChangeHandler = () => {
-                this.markLivePreviewPending();
-                this.scheduleAutoDetectCheck(0);
-            };
-        }
-
-        preview.addEventListener('load', this.livePreviewElementChangeHandler);
-        preview.addEventListener('error', this.livePreviewElementChangeHandler);
-    },
-
-    detachLivePreviewWidgetWatchers() {
-        if (!this.watchedLivePreviewWidgets?.size || !this.livePreviewWidgetChangeHandler) {
-            this.watchedLivePreviewWidgets = new Set();
+            this.requestCanvasUpdate(true);
             return;
         }
-
-        for (const widget of this.watchedLivePreviewWidgets) {
-            widget?.[AUTO_DETECT_WIDGET_WATCHERS_PROP]?.delete(this.livePreviewWidgetChangeHandler);
-            if (
-                widget?.[AUTO_DETECT_WIDGET_WATCHERS_PROP]?.size === 0 &&
-                widget.callback === widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP]
-            ) {
-                widget.callback = widget[AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP];
-                delete widget[AUTO_DETECT_WIDGET_WATCHERS_PROP];
-                delete widget[AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP];
-                delete widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP];
-            }
+        const size=descriptor.kind==="known"?descriptor.value:{width:result.source_width,height:result.source_height};
+        if(![size.width,size.height].every(v=>Number.isSafeInteger(v)&&v>0)){
+            current.state="failed";
+            this.detectedDimensions=null;
+            this.clearSourceAcknowledgment();
+            this.requestCanvasUpdate(true);
+            return;
         }
-
-        this.watchedLivePreviewWidgets = new Set();
+        const unchangedRefresh=current.refresh&&this.matchesAcknowledgment(size);
+        current.state="settled";
+        this.detectedDimensions=size;
+        if(!unchangedRefresh&&!this.preserveRestoredGeometry(size,current.initial)){
+            const serializable=this.setRawAutoDetectDimensions(size);
+            this.setAutoDetectSource("backend");
+            if(this.applyBackendCalculationResult(result)===true&&serializable)this.setAutoDetectSource("frontend");
+        }
+        this.requestCanvasUpdate(true);
     },
-
-    attachLivePreviewWidgetWatchers(sourceNode) {
-        const nextWidgets = new Set((sourceNode?.widgets || []).filter(isLivePreviewWidget));
-        const currentWidgets = this.watchedLivePreviewWidgets || new Set();
-        let changed = currentWidgets.size !== nextWidgets.size;
-        if (!changed) {
-            for (const widget of nextWidgets) {
-                if (
-                    !currentWidgets.has(widget) ||
-                    widget.callback !== widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP]
-                ) {
-                    changed = true;
-                    break;
-                }
-            }
-        }
-        if (!changed) return;
-
-        this.detachLivePreviewWidgetWatchers();
-        this.watchedLivePreviewWidgets = nextWidgets;
-
-        if (!this.livePreviewWidgetChangeHandler) {
-            this.livePreviewWidgetChangeHandler = () => {
-                this.markLivePreviewPending();
-                this.scheduleAutoDetectCheck(0);
-                globalThis.requestAnimationFrame?.(() => this.scheduleAutoDetectCheck(0));
-            };
-        }
-
-        for (const widget of nextWidgets) {
-            if (
-                !widget[AUTO_DETECT_WIDGET_WATCHERS_PROP] ||
-                widget.callback !== widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP]
-            ) {
-                const originalCallback = widget.callback;
-                const watchers = widget[AUTO_DETECT_WIDGET_WATCHERS_PROP] || new Set();
-                const patchedCallback = function(...args) {
-                    const notifyWatchers = () => {
-                        try {
-                            widget[AUTO_DETECT_WIDGET_WATCHERS_PROP]?.forEach(watcher => watcher());
-                        } catch (error) {
-                            log.debug('Live preview widget watcher failed:', error);
-                        }
-                    };
-
-                    let result;
-                    try {
-                        result = originalCallback?.apply(this, args);
-                    } catch (error) {
-                        notifyWatchers();
-                        throw error;
-                    }
-
-                    if (typeof result?.then === "function") {
-                        result.then(notifyWatchers, notifyWatchers);
-                    } else {
-                        notifyWatchers();
-                    }
-                    return result;
-                };
-
-                widget[AUTO_DETECT_WIDGET_WATCHERS_PROP] = watchers;
-                widget[AUTO_DETECT_WIDGET_ORIGINAL_CALLBACK_PROP] = originalCallback;
-                widget[AUTO_DETECT_WIDGET_PATCHED_CALLBACK_PROP] = patchedCallback;
-                widget.callback = patchedCallback;
-            }
-
-            widget[AUTO_DETECT_WIDGET_WATCHERS_PROP].add(this.livePreviewWidgetChangeHandler);
-        }
+    getAutoDetectLiveStatus() {
+        const descriptor=readSourceDescriptor(this.node);
+        if(descriptor.kind==="empty"||descriptor.kind==="disconnected")return {code:descriptor.kind};
+        const current=this._sourceObservation;
+        return {code:sameSource(current?.descriptor,descriptor)&&this.detectedDimensions?"live":"waiting"};
     },
 
     setAutoDetectSource(source) {
@@ -355,8 +165,9 @@ export const autoDetectMethods = {
     },
 
     setRawAutoDetectDimensions(dimensions) {
-        const width = dimensions ? Math.round(Number(dimensions.width) || 0) : 0;
-        const height = dimensions ? Math.round(Number(dimensions.height) || 0) : 0;
+        const valid=!!dimensions&&[dimensions.width,dimensions.height].every(v=>Number.isSafeInteger(v)&&v>0&&v<=MAX_ACK_DIMENSION);
+        const width=valid?dimensions.width:0;
+        const height=valid?dimensions.height:0;
         this.node.properties.autoDetectWidth = width;
         this.node.properties.autoDetectHeight = height;
         if (this.autoDetectWidthWidget) {
@@ -365,6 +176,7 @@ export const autoDetectMethods = {
         if (this.autoDetectHeightWidget) {
             this.autoDetectHeightWidget.value = height;
         }
+        return valid;
     },
 
     setBackendFallbackWidgetValue(propertyName, value) {
@@ -398,259 +210,4 @@ export const autoDetectMethods = {
         this.setBackendFallbackWidgetValue('targetMegapixels', settings.targetMegapixels);
         this.setBackendFallbackWidgetValue('autoDetectPresetsJSON', settings.presetsJson);
     },
-
-    getAutoDetectLiveStatus() {
-        if (!isInputConnected(this.node, findInputIndex(this.node, "input_image"))) {
-            return {
-                code: "disconnected"
-            };
-        }
-
-        const sourceNode = this.getConnectedSourceNode();
-        const previewDimensions = getSourceDimensions(sourceNode);
-        if (shouldSuppressBackendFallback(sourceNode)) {
-            return {
-                code: "empty"
-            };
-        }
-        if (previewDimensions?.liveChangeTracking) {
-            return {
-                code: "live"
-            };
-        }
-        if (previewDimensions) {
-            return {
-                code: "size"
-            };
-        }
-        if (this.detectedDimensions?.source === "backend") {
-            return {
-                code: "cached"
-            };
-        }
-        return {
-            code: "waiting"
-        };
-    },
-
-    async checkForImageDimensions() {
-        if (this._isCheckingDimensions) {
-            this._pendingDimensionCheck = true;
-            return;
-        }
-
-        const node = this.node;
-        if (this._disposed || !node.properties?.autoDetect) return;
-        this._isCheckingDimensions = true;
-        try {
-            this.refreshLivePreviewWatcher(false);
-            if (!isInputConnected(node, findInputIndex(node, "input_image"))) {
-                if (this.detectedDimensions) {
-                    log.debug('Auto-detect dimensions cleared because input is disconnected', {
-                        nodeId: node.id ?? null
-                    });
-                }
-                this.detectedDimensions = null;
-                this.autoDetectWorkflowRestorePending = false;
-                this.restoredAutoDetectDimensions = null;
-                this.setAutoDetectSource('backend');
-                this.setRawAutoDetectDimensions(null);
-                return;
-            }
-
-            const sourceNode = this.getConnectedSourceNode();
-            const revision = this._detectionRevision ?? 0;
-            const isCurrent = () => !this._disposed && node.properties.autoDetect &&
-                revision === (this._detectionRevision ?? 0) &&
-                isInputConnected(node, findInputIndex(node, "input_image")) &&
-                this.getConnectedSourceNode() === sourceNode;
-            const previewDimensions = getSourceDimensions(sourceNode);
-            const suppressBackendFallback = shouldSuppressBackendFallback(sourceNode);
-            if (previewDimensions) {
-                this.clearLivePreviewPending();
-            } else if (suppressBackendFallback) {
-                if (this.detectedDimensions) {
-                    log.debug('Auto-detect dimensions cleared because frontend source has no active selection', {
-                        nodeId: node.id ?? null
-                    });
-                }
-                this.clearLivePreviewPending();
-                this.detectedDimensions = null;
-                this.autoDetectWorkflowRestorePending = false;
-                this.restoredAutoDetectDimensions = null;
-                this.setAutoDetectSource('frontend-empty');
-                this.setRawAutoDetectDimensions(null);
-                return;
-            } else if (this.isAwaitingLivePreview()) {
-                this.scheduleAutoDetectCheck(AUTO_DETECT_FRONTEND_PREVIEW_RETRY_MS);
-                return;
-            }
-
-            const previousBackendTimestamp = this.lastBackendDimensionsTimestamp;
-            const backendDimensions = await this.getBackendDetectedDimensions();
-            if (!isCurrent()) return;
-            const backendCacheIsStale = this.isBackendCacheStaleForLivePreviewChange(backendDimensions);
-            if (!previewDimensions && backendCacheIsStale) {
-                log.debug('Ignoring stale backend dimensions after frontend source change', {
-                    nodeId: node.id ?? null,
-                    width: backendDimensions.width,
-                    height: backendDimensions.height,
-                    backendTimestamp: backendDimensions.timestamp,
-                    livePreviewChangeAt: this.lastLivePreviewChangeAtMs
-                });
-                this.scheduleAutoDetectCheck(AUTO_DETECT_FALLBACK_POLL_INTERVAL_MS);
-                return;
-            }
-
-            let dimensions = previewDimensions || backendDimensions;
-            if (this.shouldPreferBackendDimensions(previewDimensions, backendDimensions, previousBackendTimestamp)) {
-                log.debug('Backend dimensions corrected frontend auto-detect result', {
-                    nodeId: node.id ?? null,
-                    frontendWidth: previewDimensions.width,
-                    frontendHeight: previewDimensions.height,
-                    backendWidth: backendDimensions.width,
-                    backendHeight: backendDimensions.height,
-                    backendTimestamp: backendDimensions.timestamp
-                });
-                dimensions = backendDimensions;
-            }
-            if (!dimensions) {
-                if (this.detectedDimensions) {
-                    log.debug('Auto-detect dimensions cleared', {
-                        nodeId: node.id ?? null
-                    });
-                }
-                // A missing preview is not a changed source. Retain the serialized
-                // acknowledgment during restore; Python still checks the actual tensor.
-                const p = node.properties;
-                const preserveAcknowledgment = p.autoDetectSource === 'frontend' &&
-                    p.autoDetectWidth > 0 && p.autoDetectHeight > 0 &&
-                    (this.autoDetectWorkflowRestorePending || this.restoredAutoDetectDimensions || !this.detectedDimensions);
-                this.detectedDimensions = null;
-                if (!preserveAcknowledgment) {
-                    this.setAutoDetectSource('backend');
-                    this.setRawAutoDetectDimensions(null);
-                }
-                return;
-            }
-
-            // Keep saved output settings while the restored source dimensions stay the same.
-            // Preview URLs and frontend/backend signatures can change during workflow loading
-            // without the source image itself changing size.
-            if (this.shouldPreserveRestoredAutoDetectSettings(dimensions)) {
-                log.debug('Keeping saved output settings for restored auto-detect dimensions', {
-                    nodeId: node.id ?? null,
-                    width: dimensions.width,
-                    height: dimensions.height
-                });
-                this.detectedDimensions = dimensions;
-                // Observation source and execution acknowledgment are distinct.
-                // Keep a confirmed saved result even when only a matching backend
-                // cache is available; saving again must not erase that confirmation.
-                const p = node.properties;
-                const acknowledged = p.autoDetectSource === 'frontend' &&
-                    p.autoDetectWidth === dimensions.width && p.autoDetectHeight === dimensions.height;
-                this.setAutoDetectSource(acknowledged ? 'frontend' : 'backend');
-                this.setRawAutoDetectDimensions(dimensions);
-                this.requestCanvasUpdate(true);
-                return;
-            }
-
-            const previousSignature = this.detectedDimensions?.signature || null;
-            const nextSignature = dimensions.signature || null;
-            const hasNewDimensions =
-                !this.detectedDimensions ||
-                this.detectedDimensions.width !== dimensions.width ||
-                this.detectedDimensions.height !== dimensions.height ||
-                this.detectedDimensions.source !== dimensions.source ||
-                (nextSignature && previousSignature !== nextSignature);
-
-            if (hasNewDimensions) {
-                // Observation alone does not establish that automation was applied.
-                this.setAutoDetectSource('backend');
-                this.setRawAutoDetectDimensions(dimensions);
-                this.detectedDimensions = dimensions;
-                log.info('Auto-detected image dimensions changed', {
-                    nodeId: node.id ?? null,
-                    source: dimensions.source,
-                    width: dimensions.width,
-                    height: dimensions.height,
-                    liveChangeTracking: !!dimensions.liveChangeTracking
-                });
-
-                const props = node.properties;
-                const result = await this.requestBackendCalculation('auto_detect', {
-                    width: this.detectedDimensions.width,
-                    height: this.detectedDimensions.height
-                });
-                if (!isCurrent() || result === STALE_CALCULATION) return;
-                if (result) {
-                    if (this.applyBackendCalculationResult(result) === true && dimensions.source === 'frontend') {
-                        this.setAutoDetectSource('frontend');
-                    }
-                } else if (props.autoDetect && this.widthWidget && this.heightWidget) {
-                    this.setDimensions(this.detectedDimensions.width, this.detectedDimensions.height);
-                }
-
-                this.requestCanvasUpdate(true);
-            }
-        } catch (error) {
-            log.error('Error checking for image dimensions:', error);
-        } finally {
-            this._isCheckingDimensions = false;
-            if (this._pendingDimensionCheck) {
-                this._pendingDimensionCheck = false;
-                this.scheduleAutoDetectCheck(0);
-            }
-        }
-    },
-
-    getConnectedSourceNode() {
-        return inputSource(this.node, findInputIndex(this.node, "input_image"), this.app?.graph);
-    },
-
-    getConnectedPreviewDimensions() {
-        const sourceNode = this.getConnectedSourceNode();
-        return getSourceDimensions(sourceNode);
-    },
-
-    async getBackendDetectedDimensions() {
-        if (this.node.id == null) return null;
-
-        try {
-            const response = await fetch(`/resolutionmaster/dimensions/${encodeURIComponent(this.node.id)}`, {
-                cache: 'no-store'
-            });
-            if (!response.ok) return null;
-
-            const data = await response.json();
-            if (!data?.found) return null;
-
-            const width = Number(data.width);
-            const height = Number(data.height);
-            const timestamp = Number(data.timestamp);
-            if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-                return null;
-            }
-
-            if (Number.isFinite(timestamp)) {
-                this.lastBackendDimensionsTimestamp = timestamp;
-            }
-
-            return {
-                width: Math.round(width),
-                height: Math.round(height),
-                source: "backend",
-                timestamp: Number.isFinite(timestamp) ? timestamp : null,
-                signature: `backend:${this.node.id}:${Number.isFinite(timestamp) ? timestamp : "no-ts"}:${Math.round(width)}x${Math.round(height)}`
-            };
-        } catch (error) {
-            const message = error?.message || String(error);
-            if (this._lastBackendDimensionError !== message) {
-                this._lastBackendDimensionError = message;
-                log.debug('Backend dimensions unavailable:', error);
-            }
-            return null;
-        }
-    }
 };

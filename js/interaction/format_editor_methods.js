@@ -78,16 +78,20 @@ export const formatEditorMethods = {
         this.requestCanvasUpdate(true);
     },
     beginFormatDrag(axis,x,y){
-        if(!this.formatGeometry)return false;
-        this.activeDrag="format";
+        if(this._disposed||this.hasLinkedParameter?.()||!this.formatGeometry||this.formatDrag)return false;
         const {plot}=this.formatGeometry;
         const cx=plot.x+plot.w/2,cy=plot.y+plot.h/2;
         this.formatDrag={axis,plot:{...plot},sizing:this.node.properties.formatSizing,state:this.getFormatState(),edge:this.node.properties.formatLongEdge||Math.max(this.getFormatState().width,this.getFormatState().height),x,y,side:axis==="x"?(x>=cx?1:-1):(y>=cy?1:-1),moved:false};
         return true;
     },
+    finishFormatDrag(){
+        if(!this.formatDrag)return false;
+        this.formatDrag=null;
+        return true;
+    },
     moveFormatDrag(x,y,snap=false){
         const drag=this.formatDrag;
-        if(!drag)return;
+        if(!drag||this._disposed||this.hasLinkedParameter?.())return;
         const delta=drag.axis==="x"?x-drag.x:y-drag.y;
         if(!drag.moved&&Math.abs(delta)<2)return;
         drag.moved=true;

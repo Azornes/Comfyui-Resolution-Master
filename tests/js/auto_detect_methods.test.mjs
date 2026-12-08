@@ -1,471 +1,205 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
-import { STALE_CALCULATION } from "../../js/calculations/calculation_request.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
+import { readSourceDescriptor, sameSource } from "../../js/auto_detect/source_descriptor.js";
 
-
-function createController(sourceNode = null) {
-    const schedules = [];
-    const requests = [];
-    const appliedResults = [];
-    const dimensionsSetLocally = [];
-    let canvasUpdates = 0;
-
-    const node = {
-        id: 7,
-        inputs: [{ link: sourceNode ? 1 : null }],
-        properties: {
-            autoDetect: true,
-            autoDetectSource: "backend",
-            autoDetectWidth: 0,
-            autoDetectHeight: 0
-        }
-    };
-    const controller = {
-        node,
-        app: {
-            graph: {
-                links: sourceNode ? { 1: { origin_id: 9 } } : {},
-                getNodeById: id => id === 9 ? sourceNode : null
-            }
+const loader=(selection="a.png",type="LoadImage")=>({id:9,type,widgets:[{name:"image",value:selection}]});
+const layer=(width=640,height=480)=>({id:9,type:"LayerForgeNode",canvasWidget:{canvas:{outputAreaBounds:{width,height,x:0,y:0}}}});
+function gallery(selection="same.jpg",root="/gallery/A"){
+    const node={id:9,type:"LocalImageGallery",properties:{selected_image:selection,source_folder:root,actual_source:"/gallery/other"}};
+    node.widgets=["selected_image","source_folder"].map(name=>({name,value:"wrong",serializeValue:()=>node.properties[name]||""}));
+    return node;
+}
+function fixture(source=loader()){
+    const requests=[],commits=[];
+    const node={id:7,graph:{},properties:{autoDetect:true,autoDetectSource:"backend",autoDetectWidth:0,autoDetectHeight:0},
+        inputs:[{name:"input_image",type:"IMAGE",link:1}],getInputNode:()=>source,
+        getInputLink:i=>({id:node.inputs[i].link,origin_id:9,origin_slot:0})};
+    const c=Object.assign({},autoDetectMethods,{
+        node,widthWidget:{value:512},heightWidget:{value:512},
+        requestBackendCalculation:async(_action,overrides)=>{
+            requests.push(overrides);
+            const size=overrides.file_source?{width:640,height:480}:overrides;
+            return {...size,source_width:size.width,source_height:size.height,ok:true,rescale_factor:1};
         },
-        detectedDimensions: null,
-        lastBackendDimensionsTimestamp: null,
-        lastLivePreviewChangeAtMs: null,
-        awaitingLivePreviewUntilMs: null,
-        autoDetectStartedAtMs: 1_000,
-        watchedLivePreviewWidgets: new Set(),
-        widthWidget: { value: 512 },
-        heightWidget: { value: 512 },
-        autoDetectSourceWidget: { value: "backend" },
-        autoDetectWidthWidget: { value: 0 },
-        autoDetectHeightWidget: { value: 0 }
-    };
-    Object.assign(controller, autoDetectMethods);
-
-    controller.refreshLivePreviewWatcher = () => {};
-    controller.scheduleAutoDetectCheck = delay => schedules.push(delay);
-    controller.getBackendDetectedDimensions = async () => null;
-    controller.requestBackendCalculation = async (action, payload) => {
-        requests.push({ action, payload });
-        return { ok: true, width: payload.width, height: payload.height, rescale_factor: 1 };
-    };
-    controller.applyBackendCalculationResult = result => { appliedResults.push(result); return true; };
-    controller.setDimensions = (width, height) => dimensionsSetLocally.push({ width, height });
-    controller.requestCanvasUpdate = () => {
-        canvasUpdates += 1;
-    };
-
-    return {
-        controller,
-        schedules,
-        requests,
-        appliedResults,
-        dimensionsSetLocally,
-        get canvasUpdates() {
-            return canvasUpdates;
-        }
-    };
+        applyBackendCalculationResult(result){commits.push([result.width,result.height]);return true;},requestCanvasUpdate(){}
+    });
+    return {c,source,requests,commits};
 }
 
-
-test("fresh backend dimensions correct a different frontend preview", async () => {
-    const sourceNode = {
-        id: 9,
-        imgs: [{ naturalWidth: 640, naturalHeight: 480, src: "preview-a.png" }],
-        widgets: []
-    };
-    const state = createController(sourceNode);
-    state.controller.getBackendDetectedDimensions = async () => ({
-        width: 800,
-        height: 600,
-        source: "backend",
-        timestamp: 2,
-        signature: "backend:7:2:800x600"
-    });
-
-    await state.controller.checkForImageDimensions();
-
-    assert.deepEqual(state.requests, [{
-        action: "auto_detect",
-        payload: { width: 800, height: 600 }
-    }]);
-    assert.equal(state.controller.node.properties.autoDetectSource, "backend");
-    assert.equal(state.controller.node.properties.autoDetectWidth, 800);
-    assert.equal(state.controller.node.properties.autoDetectHeight, 600);
-    assert.equal(state.appliedResults.length, 1);
-});
-
-
-test("stale backend cache is ignored after a frontend source change", async () => {
-    const sourceNode = { id: 9, imgs: [], widgets: [] };
-    const state = createController(sourceNode);
-    state.controller.lastLivePreviewChangeAtMs = 5_000;
-    state.controller.getBackendDetectedDimensions = async () => ({
-        width: 320,
-        height: 240,
-        source: "backend",
-        timestamp: 4,
-        signature: "backend:7:4:320x240"
-    });
-
-    await state.controller.checkForImageDimensions();
-
-    assert.equal(state.requests.length, 0);
-    assert.equal(state.controller.detectedDimensions, null);
-    assert.deepEqual(state.schedules, [1_000]);
-});
-
-
-test("overlapping dimension checks are serialized and schedule one follow-up", {timeout: 2000}, async () => {
-    const sourceNode = { id: 9, imgs: [], widgets: [] };
-    const state = createController(sourceNode);
-    let resolveBackend;
-    let backendCalls = 0;
-    state.controller.getBackendDetectedDimensions = () => {
-        backendCalls += 1;
-        return new Promise(resolve => {
-            resolveBackend = resolve;
-        });
-    };
-
-    const firstCheck = state.controller.checkForImageDimensions();
-    await Promise.resolve();
-    await state.controller.checkForImageDimensions();
-
-    assert.equal(backendCalls, 1);
-    assert.equal(state.controller._pendingDimensionCheck, true);
-
-    resolveBackend(null);
-    await firstCheck;
-
-    assert.equal(state.controller._isCheckingDimensions, false);
-    assert.equal(state.controller._pendingDimensionCheck, false);
-    assert.deepEqual(state.schedules, [0]);
-});
-
-
-test("empty Local Image Gallery selection suppresses backend fallback", async () => {
-    const sourceNode = {
-        id: 9,
-        type: "LocalImageGallery",
-        properties: { selected_image: "none" },
-        widgets: []
-    };
-    const state = createController(sourceNode);
-    let backendCalls = 0;
-    state.controller.getBackendDetectedDimensions = async () => {
-        backendCalls += 1;
-        return null;
-    };
-
-    await state.controller.checkForImageDimensions();
-
-    assert.equal(backendCalls, 0);
-    assert.equal(state.controller.node.properties.autoDetectSource, "frontend-empty");
-    assert.equal(state.controller.node.properties.autoDetectWidth, 0);
-    assert.equal(state.controller.node.properties.autoDetectHeight, 0);
-    assert.equal(state.requests.length, 0);
-});
-
-
-test("saved detected dimensions are restored without recalculating the workflow", async () => {
-    const sourceNode = {
-        id: 9,
-        imgs: [{ naturalWidth: 640, naturalHeight: 480, src: "saved-preview.png" }],
-        widgets: []
-    };
-    const state = createController(sourceNode);
-    state.controller.node.properties.autoDetectSource = "frontend";
-    state.controller.node.properties.autoDetectWidth = 640;
-    state.controller.node.properties.autoDetectHeight = 480;
-
-    await state.controller.checkForImageDimensions();
-
-    assert.equal(state.requests.length, 0);
-    assert.equal(state.controller.detectedDimensions.width, 640);
-    assert.equal(state.controller.detectedDimensions.height, 480);
-    assert.equal(state.controller.node.properties.autoDetectSource, "frontend");
-    assert.equal(state.canvasUpdates, 1);
-});
-
-
-test("loading a workflow preserves saved output even when technical detected dimensions are stale", async () => {
-    const sourceNode = {
-        id: 9,
-        imgs: [{ naturalWidth: 640, naturalHeight: 480, src: "workflow-preview.png" }],
-        widgets: []
-    };
-    const state = createController(sourceNode);
-    state.controller.node.properties.autoDetectWidth = 320;
-    state.controller.node.properties.autoDetectHeight = 240;
-    state.controller.widthWidget.value = 1024;
-    state.controller.heightWidget.value = 768;
-    state.controller.prepareAutoDetectWorkflowRestore();
-
-    await state.controller.checkForImageDimensions();
-
-    assert.equal(state.requests.length, 0);
-    assert.equal(state.controller.widthWidget.value, 1024);
-    assert.equal(state.controller.heightWidget.value, 768);
-    assert.equal(state.controller.node.properties.autoDetectWidth, 640);
-    assert.equal(state.controller.node.properties.autoDetectHeight, 480);
-    assert.equal(state.controller.autoDetectWorkflowRestorePending, false);
-    assert.deepEqual(state.controller.restoredAutoDetectDimensions, {
-        width: 640,
-        height: 480
-    });
-});
-
-
-test("restored output settings survive same-size signature and source changes", async () => {
-    const preview = {
-        naturalWidth: 640,
-        naturalHeight: 480,
-        src: "saved-preview.png"
-    };
-    const sourceNode = {
-        id: 9,
-        imgs: [preview],
-        widgets: []
-    };
-    const state = createController(sourceNode);
-    state.controller.node.properties.autoDetectWidth = 640;
-    state.controller.node.properties.autoDetectHeight = 480;
-
-    await state.controller.checkForImageDimensions();
-    preview.src = "reloaded-preview.png";
-    await state.controller.checkForImageDimensions();
-
-    assert.equal(state.requests.length, 0);
-    assert.equal(state.controller.detectedDimensions.width, 640);
-    assert.equal(state.controller.detectedDimensions.height, 480);
-    assert.match(state.controller.detectedDimensions.signature, /reloaded-preview\.png/);
-
-    sourceNode.imgs = [];
-    state.controller.getBackendDetectedDimensions = async () => ({
-        width: 640,
-        height: 480,
-        source: "backend",
-        timestamp: 2,
-        signature: "backend:7:2:640x480"
-    });
-    await state.controller.checkForImageDimensions();
-
-    assert.equal(state.requests.length, 0);
-    assert.equal(state.controller.node.properties.autoDetectSource, "backend");
-
-    state.controller.getBackendDetectedDimensions = async () => ({
-        width: 800,
-        height: 600,
-        source: "backend",
-        timestamp: 3,
-        signature: "backend:7:3:800x600"
-    });
-    await state.controller.checkForImageDimensions();
-
-    assert.deepEqual(state.requests, [{
-        action: "auto_detect",
-        payload: { width: 800, height: 600 }
-    }]);
-    assert.equal(state.controller.restoredAutoDetectDimensions, null);
-});
-
-
-test("async source widget callbacks notify watchers and are restored on teardown", async () => {
-    const state = createController();
-    const originalCallback = async value => `loaded:${value}`;
-    const widget = { name: "image", value: "a.png", callback: originalCallback };
-
-    state.controller.attachLivePreviewWidgetWatchers({ widgets: [widget] });
-    const result = await widget.callback("b.png");
-
-    assert.equal(result, "loaded:b.png");
-    assert.equal(state.schedules[0], 0);
-    assert.equal(state.controller._detectionRevision, 1);
-    assert.ok(state.controller.isAwaitingLivePreview());
-    assert.notEqual(widget.callback, originalCallback);
-
-    state.controller.detachLivePreviewWidgetWatchers();
-
-    assert.equal(widget.callback, originalCallback);
-    assert.equal(state.controller.watchedLivePreviewWidgets.size, 0);
-});
-
-test("disabling auto detect while a calculation is in flight discards its result", {timeout: 2000}, async () => {
-    const state = createController({id:9, imgs:[{naturalWidth:640,naturalHeight:480,src:"image.png"}],widgets:[]});
-    const c=state.controller;
-    let finish, started;
-    const ready=new Promise(resolve=>{started=resolve;});
-    c.requestBackendCalculation=()=>{started(); return new Promise(resolve=>{finish=resolve;});};
-    const pending=c.checkForImageDimensions();
-    await ready;
-    c.node.properties.autoDetect=false;
-    c.stopAutoDetect();
-    finish({ok:true,width:640,height:480,rescale_factor:1});
-    await pending;
-    assert.equal(state.appliedResults.length,0);
-    assert.equal(state.dimensionsSetLocally.length,0);
-});
-
-test("source resolution uses the node's graph and native input API", () => {
-    const c=createController().controller;
-    const source={id:99};
-    c.node.inputs=[{name:"model",type:"MODEL",link:44},{name:"input_image",type:"IMAGE",link:null}];
-    c.node.graph={};
-    c.node.getInputNode=index=>{assert.equal(index,1);return source;};
-    assert.equal(c.getConnectedSourceNode(),source);
-});
-
-test("only committed frontend automation acknowledges matching tensor dimensions", {timeout:2000}, async () => {
-    for (const outcome of [null, STALE_CALCULATION, {ok:true,width:1600,height:1200,rescale_factor:2}]) {
-        const state=createController({id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"source.png"}],widgets:[]});
-        const c=state.controller;
-        let finish, started, count=0;
-        const ready=new Promise(resolve=>{started=resolve;});
-        c.requestBackendCalculation=()=>{count++;started();return new Promise(resolve=>{finish=resolve;});};
-        const pending=c.checkForImageDimensions();
-        await ready;
-        assert.equal(c.autoDetectSourceWidget.value,"backend");
-        assert.deepEqual([c.autoDetectWidthWidget.value,c.autoDetectHeightWidget.value],[800,600]);
-        finish(outcome);await pending;
-        assert.equal(c.autoDetectSourceWidget.value,outcome && outcome!==STALE_CALCULATION?"frontend":"backend");
-        assert.equal(state.appliedResults.length,outcome && outcome!==STALE_CALCULATION?1:0);
-        assert.equal(state.dimensionsSetLocally.length,outcome===null?1:0);
-        await c.checkForImageDimensions();
-        assert.equal(count,1,"unchanged source must not loop or silently acknowledge a failed result");
-        assert.equal(c.autoDetectSourceWidget.value,outcome && outcome!==STALE_CALCULATION?"frontend":"backend");
-    }
-});
-
-test("rejected dimension commit never acknowledges frontend automation", async () => {
-    const c=createController({id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"source.png"}],widgets:[]}).controller;
-    c.applyBackendCalculationResult=()=>false;
+test("native selection is independent of preview availability, dimensions, and versions",async()=>{
+    const {c,source,requests}=fixture(loader("sub/a.png [output]","LoadImageOutput"));
+    Object.defineProperty(source,"imgs",{get(){throw Error("preview must not be read");}});
+    Object.defineProperty(source,"isLoading",{get(){throw Error("readiness must not be read");}});
     await c.checkForImageDimensions();
-    assert.equal(c.autoDetectSourceWidget.value,"backend");
+    for(let i=0;i<1000;i++)await c.checkForImageDimensions();
+    assert.deepEqual(requests,[{file_source:{loader:"native",selection:"sub/a.png [output]"}}]);
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    assert.equal(c.getAutoDetectLiveStatus().code,"live");
+    source.widgets[0].value="sub/b.png [temp]";
+    assert.equal(c.getAutoDetectLiveStatus().code,"waiting");
+    await c.checkForImageDimensions();
+    assert.equal(requests.length,2);
+    assert.equal(requests[1].file_source.selection,"sub/b.png [temp]");
+    source.inputs=[{name:"image",link:6}];
+    await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions,null);
+    assert.equal(c.node.properties.autoDetectSource,"backend");
 });
 
-test("restoring output cannot promote an unacknowledged frontend observation", async () => {
-    const source={id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"source.png"}],widgets:[]};
-    for (const [marker,width,height] of [["backend",800,600],["backend",512,512],[undefined,512,512],["frontend",1600,1200]]) {
-        for (const configure of [false,true]) {
-            const state=createController(source), c=state.controller;
-            Object.assign(c.node.properties,{autoDetectSource:marker,autoDetectWidth:800,autoDetectHeight:600});
-            c.widthWidget.value=width;c.heightWidget.value=height;
-            if(configure)c.prepareAutoDetectWorkflowRestore();
-            await c.checkForImageDimensions();
-            await c.checkForImageDimensions();
-            assert.equal(c.autoDetectSourceWidget.value,marker==="frontend"?"frontend":"backend");
-            assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[width,height]);
-            assert.equal(state.requests.length,0);
-        }
-    }
+test("LayerForge output geometry truncates as canvas export and ignores position",async()=>{
+    const {c,source,requests}=fixture(layer(123.9,91.9));
+    const area=source.canvasWidget.canvas.outputAreaBounds;
+    await c.checkForImageDimensions();
+    assert.deepEqual(requests,[{width:123,height:91}]);
+    area.x=90;area.y=-7;
+    await c.checkForImageDimensions();assert.equal(requests.length,1);
+    area.width=124.1;await c.checkForImageDimensions();
+    assert.deepEqual(requests[1],{width:124,height:91});
+    area.width=NaN;await c.checkForImageDimensions();
+    assert.equal(c.detectedDimensions,null);
+    source.canvasWidget.canvas={width:512,height:512};
+    await c.checkForImageDimensions();assert.equal(requests.length,2);
 });
 
-test("saved frontend acknowledgment is not transferred to different raw dimensions", async () => {
-    const state=createController({id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"changed.png"}],widgets:[]});
-    const c=state.controller;
+test("EmptyImage is known only for positive literal unlinked dimensions",async()=>{
+    const source={id:9,type:"EmptyImage",widgets:[{name:"width",value:112},{name:"height",value:72}]};
+    const {c,requests}=fixture(source);
+    await c.checkForImageDimensions();assert.deepEqual(requests,[{width:112,height:72}]);
+    source.inputs=[{name:"width",link:8}];
+    await c.checkForImageDimensions();assert.equal(c.detectedDimensions,null);
+    source.inputs[0].link=null;source.widgets[0].value=0;
+    await c.checkForImageDimensions();assert.equal(requests.length,1);
+    source.widgets[0].value=144;await c.checkForImageDimensions();
+    assert.deepEqual(requests[1],{width:144,height:72});
+});
+
+test("Gallery uses actual serialized selection and root, not browsing or thumbnail state",async()=>{
+    const {c,source,requests,commits}=fixture(gallery());
+    Object.defineProperty(source,"_gallery",{get(){throw Error("thumbnail state must not be read");}});
+    const original=source.widgets[0].serializeValue;
+    await c.checkForImageDimensions();
+    assert.deepEqual(requests[0],{file_source:{loader:"gallery",selection:"same.jpg",root:"/gallery/A"}});
+    source.properties.actual_source="/gallery/B";
+    source.widgets[1].value="/gallery/B";
+    await c.checkForImageDimensions();assert.equal(requests.length,1);
+    source.properties.source_folder="/gallery/B";
+    await c.checkForImageDimensions();assert.equal(requests.length,2);
+    assert.equal(commits.length,2); // same geometry, distinct source
+    assert.equal(requests[1].file_source.root,"/gallery/B");
+    assert.equal(source.widgets[0].serializeValue,original);
+    source.properties.source_folder="__ALL__";
+    await c.checkForImageDimensions();assert.equal(c.detectedDimensions,null);
+    source.properties.source_folder="";
+    await c.checkForImageDimensions();assert.equal(requests.length,2);
+    source.properties.selected_image="";
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-empty");
+    assert.equal(c.node.properties.autoDetectWidth,0);
+    source.inputs=[{name:"selected_image",link:8}];
+    await c.checkForImageDimensions();assert.equal(c.node.properties.autoDetectSource,"backend");
+});
+
+test("graph, effective input and output identity are preserved without arbitrary graph inference",async()=>{
+    const {c,source,requests}=fixture(layer());
+    const first=readSourceDescriptor(c.node);
+    c.node.graph={};assert.equal(sameSource(first,readSourceDescriptor(c.node)),false);
+    await c.checkForImageDimensions();
+    c.node.inputs.push({name:"input_image",link:2});
+    await c.checkForImageDimensions();assert.equal(requests.length,1);
+    c.node.inputs[0].link=null;
+    await c.checkForImageDimensions();assert.equal(requests.length,2);
+    c.node.inputs[1].link=null;
+    await c.checkForImageDimensions();assert.equal(c.getAutoDetectLiveStatus().code,"disconnected");
+    c.node.inputs[1].link=3;source.type="ArbitraryNode";
+    await c.checkForImageDimensions();assert.equal(requests.length,2);
+    assert.equal(c.detectedDimensions,null);
+    source.type="LayerForgeNode";
+    c.node.getInputLink=()=>({id:3,origin_id:9,origin_slot:1});
+    await c.checkForImageDimensions();assert.equal(requests.length,2);
+});
+
+test("a response for a previous file cannot commit even before the next timer sample",async()=>{
+    const {c,source,commits}=fixture();
+    const original=c.requestBackendCalculation;
+    let resolve;
+    c.requestBackendCalculation=()=>new Promise(r=>resolve=r);
+    const old=c.checkForImageDimensions();
+    source.widgets[0].value="b.png";
+    resolve({width:800,height:600,source_width:800,source_height:600});
+    await old;assert.deepEqual(commits,[]);
+    c.requestBackendCalculation=original;
+    await c.checkForImageDimensions();assert.deepEqual(commits,[[640,480]]);
+});
+
+test("restored output and acknowledgment survive equal observed geometry, not a different size",async()=>{
+    const {c,source,requests,commits}=fixture(gallery());
     Object.assign(c.node.properties,{autoDetectSource:"frontend",autoDetectWidth:640,autoDetectHeight:480});
     c.prepareAutoDetectWorkflowRestore();
+    await c.checkForImageDimensions();assert.equal(requests.length,1);
+    assert.deepEqual(commits,[]);assert.equal(c.node.properties.autoDetectSource,"frontend");
+    source.properties.selected_image="b.png";await c.checkForImageDimensions();
+    assert.equal(requests.length,2);assert.deepEqual(commits,[]);
+    source.properties.selected_image="c.png";
+    c.requestBackendCalculation=async()=>({width:800,height:600,source_width:800,source_height:600});
     await c.checkForImageDimensions();
-    assert.equal(c.autoDetectSourceWidget.value,"backend");
-    assert.equal(state.requests.length,0);
+    assert.deepEqual(commits,[[800,600]]);assert.equal(c.node.properties.autoDetectWidth,800);
 });
 
-test("restored acknowledgment survives missing previews, matching cache and another save/reload", async () => {
-    const preview={naturalWidth:800,naturalHeight:600,src:"saved.png"};
-    const cache={width:800,height:600,source:"backend",timestamp:2,signature:"backend:7:2:800x600"};
-    for (const marker of ["frontend","backend",undefined]) {
-        for (const configure of [false,true]) {
-            const source={id:9,imgs:[],widgets:[]};
-            const state=createController(source), c=state.controller;
-            Object.assign(c.node.properties,{autoDetectSource:marker,autoDetectWidth:800,autoDetectHeight:600});
-            c.autoDetectSourceWidget.value=marker;
-            c.autoDetectWidthWidget.value=800;c.autoDetectHeightWidget.value=600;
-            c.widthWidget.value=1024;c.heightWidget.value=768;
-            if(configure)c.prepareAutoDetectWorkflowRestore();
-            const expected=marker==="frontend"?"frontend":"backend";
-            // During an actual reload, the confirmed preview may not exist yet.
-            await c.checkForImageDimensions();
-            assert.equal(c.autoDetectSourceWidget.value,expected);
-            if(marker==="frontend"){
-                assert.deepEqual([c.autoDetectWidthWidget.value,c.autoDetectHeightWidget.value],[800,600]);
-            }
-            // Backend/legacy without a configure boundary need not preserve an
-            // unavailable source; establish the ordinary restore context here.
-            if(!configure && marker!=="frontend")c.prepareAutoDetectWorkflowRestore();
-            c.getBackendDetectedDimensions=async()=>cache;
-            await c.checkForImageDimensions();
-            assert.equal(c.detectedDimensions.source,"backend");
-            assert.equal(c.autoDetectSourceWidget.value,expected);
-            assert.equal(state.requests.length,0);
-            // Serialize while no preview is available and restore the actual widget values.
-            const loaded=createController(source), next=loaded.controller;
-            Object.assign(next.node.properties,{autoDetectSource:c.autoDetectSourceWidget.value,
-                autoDetectWidth:c.autoDetectWidthWidget.value,autoDetectHeight:c.autoDetectHeightWidget.value});
-            next.widthWidget.value=c.widthWidget.value;next.heightWidget.value=c.heightWidget.value;
-            next.prepareAutoDetectWorkflowRestore();
-            next.getBackendDetectedDimensions=async()=>cache;
-            await next.checkForImageDimensions();
-            assert.equal(next.autoDetectSourceWidget.value,expected);
-            source.imgs=[preview];next.getBackendDetectedDimensions=async()=>null;
-            await next.checkForImageDimensions();
-            assert.equal(next.autoDetectSourceWidget.value,expected);
-            assert.equal(next.detectedDimensions.source,"frontend");
-            source.imgs=[];
-            await next.checkForImageDimensions();
-            assert.equal(next.autoDetectSourceWidget.value,expected);
-            source.imgs=[{...preview,src:"returned.png"}];
-            await next.checkForImageDimensions();
-            assert.equal(next.autoDetectSourceWidget.value,expected);
-            assert.deepEqual([next.widthWidget.value,next.heightWidget.value],[1024,768]);
-            assert.equal(loaded.requests.length,0);
-        }
-    }
+test("failed file and malformed geometry never commit defaults or retry on unchanged samples",async()=>{
+    const {c,source,commits}=fixture();let calls=0;
+    c.requestBackendCalculation=async()=>{calls++;return null;};
+    await c.checkForImageDimensions();await c.checkForImageDimensions();
+    assert.equal(calls,1);assert.deepEqual(commits,[]);
+    assert.equal(c.detectedDimensions,null);assert.equal(c.node.properties.autoDetectSource,"backend");
+    source.widgets[0].value="b.png";
+    c.requestBackendCalculation=async()=>({width:512,height:512});
+    await c.checkForImageDimensions();assert.deepEqual(commits,[]);
+    assert.equal(c.node.properties.autoDetectWidth,0);
 });
 
-test("restored acknowledgment is invalidated on changed dimensions, disconnect, empty source or new configure", async () => {
-    for(const transition of ["different","disconnect","empty","configure"]){
-        const source={id:9,imgs:[{naturalWidth:800,naturalHeight:600,src:"saved.png"}],widgets:[]};
-        const state=createController(source),c=state.controller;
-        Object.assign(c.node.properties,{autoDetectSource:"frontend",autoDetectWidth:800,autoDetectHeight:600});
-        c.prepareAutoDetectWorkflowRestore();
-        await c.checkForImageDimensions();
-        assert.equal(c.autoDetectSourceWidget.value,"frontend");
-        if(transition==="different"){
-            source.imgs=[{naturalWidth:640,naturalHeight:480,src:"different.png"}];
-            c.requestBackendCalculation=async()=>null;
-        }else if(transition==="disconnect"){
-            c.node.inputs[0].link=null;
-        }else if(transition==="empty"){
-            source.type="LocalImageGallery";source.properties={selected_image:"none"};source.imgs=[];
-        }else{
-            Object.assign(c.node.properties,{autoDetectSource:"backend",autoDetectWidth:800,autoDetectHeight:600});
-            c.prepareAutoDetectWorkflowRestore();
-        }
-        await c.checkForImageDimensions();
-        assert.equal(c.autoDetectSourceWidget.value,transition==="empty"?"frontend-empty":"backend");
-        if(transition!=="configure")assert.equal(c.restoredAutoDetectDimensions,null);
-        assert.equal(c.node.properties.autoDetectSource,c.autoDetectSourceWidget.value);
-    }
+test("direct known geometry remains usable on failed automation but is not acknowledged",async()=>{
+    const {c}=fixture(layer());let fallback=0;
+    c.requestBackendCalculation=async()=>null;
+    c.setDimensions=(w,h)=>{assert.deepEqual([w,h],[640,480]);fallback++;};
+    await c.checkForImageDimensions();await c.checkForImageDimensions();
+    assert.equal(fallback,1);assert.equal(c.node.properties.autoDetectSource,"backend");
 });
 
-test("configure invalidates a pending observation from the previous workflow", async () => {
-    const state=createController({id:9,imgs:[],widgets:[]}),c=state.controller;
-    let finish;
-    c.getBackendDetectedDimensions=()=>new Promise(resolve=>{finish=resolve;});
-    const old=c.checkForImageDimensions();
-    await Promise.resolve();
-    Object.assign(c.node.properties,{autoDetectSource:"frontend",autoDetectWidth:800,autoDetectHeight:600});
-    c.prepareAutoDetectWorkflowRestore();
-    finish({width:640,height:480,source:"backend",timestamp:2,signature:"old"});
-    await old;
-    assert.equal(c.node.properties.autoDetectSource,"frontend");
-    assert.equal(c.autoDetectWorkflowRestorePending,true);
-    assert.equal(state.requests.length,0);
-    c.getBackendDetectedDimensions=async()=>({width:800,height:600,source:"backend",timestamp:3,signature:"new"});
+test("explicit refresh rereads a replaced filename; renderer suspension alone does not",async()=>{
+    const {c,requests,commits}=fixture();
     await c.checkForImageDimensions();
-    assert.equal(c.autoDetectSourceWidget.value,"frontend");
-    assert.equal(state.requests.length,0);
+    c.startAutoDetect();const timer=c.dimensionCheckInterval;c.startAutoDetect();
+    try{assert.ok(timer!=null);assert.equal(c.dimensionCheckInterval,timer);assert.equal(requests.length,1);}
+    finally{c.stopAutoDetect();}
+    c.startAutoDetect();
+    try{assert.equal(requests.length,1);}
+    finally{c.stopAutoDetect();}
+    c.requestBackendCalculation=async()=>({width:800,height:600,source_width:800,source_height:600});
+    c.startAutoDetect({refresh:true});
+    try{
+        for(let i=0;i<10;i++)await Promise.resolve();
+        assert.deepEqual(commits,[[640,480],[800,600]]);
+    }finally{c.stopAutoDetect();}
+    c.isWorkspaceActive=()=>false;c.startAutoDetect();assert.equal(c.dimensionCheckInterval,null);
+});
+
+test("independent nodes and detached workspaces do not share observations or mutate source callbacks",async()=>{
+    const first=fixture(),second=fixture(first.source);
+    const callback=()=>{};first.source.widgets[0].callback=callback;
+    await first.c.checkForImageDimensions();await second.c.checkForImageDimensions();
+    first.c.node.graph=null;first.source.widgets[0].value="c.png";
+    await first.c.checkForImageDimensions();await second.c.checkForImageDimensions();
+    assert.equal(first.requests.length,1);assert.equal(second.requests.length,2);
+    assert.equal(first.source.widgets[0].callback,callback);
+});
+
+
+test("raw geometry beyond serialized schema remains backend-authoritative",async()=>{
+    const {c}=fixture(layer(40000,8));
+    await c.checkForImageDimensions();
+    assert.deepEqual(c.detectedDimensions,{width:40000,height:8});
+    assert.equal(c.node.properties.autoDetectWidth,0);
+    assert.equal(c.node.properties.autoDetectHeight,0);
+    assert.equal(c.node.properties.autoDetectSource,"backend");
 });
