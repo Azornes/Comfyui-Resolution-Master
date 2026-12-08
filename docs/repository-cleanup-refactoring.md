@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M09 PLANNED; owner implementation approval pending.
+Status: ACTIVE — RCR-M09 IN_PROGRESS; owner implementation approved.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: after owner approval, reconcile the integrated repository under RCR-M09. Detailed evidence belongs in its PR.
+Current step: reconcile the integrated repository under RCR-M09. Detailed evidence belongs in its PR.
 
 ## RCR-G01 — Goal
 
@@ -56,7 +56,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 - [custom presets manager](../js/presets/custom_presets_manager.js), preset dialog/renderers and JSONEditor wrappers: current storage safeguards are binding; do not recreate or undo them under simplification.
 - Preserve upstream attribution and serialized IDs as documented in [README](../README.md). [ux-checks](../.github/workflows/ux-checks.yml) actually runs Node 22, Python 3.12, browser Linux/Windows and CPU ComfyUI Linux DPR1/2, exact backend and frontend v1.62.0 archive/checksum. This is the regression foundation; the owner-authorized ready-only, path-selective workflow preserves all existing suites and uses the exact merge candidate as test input. Publishing and release workflows have separate purposes and triggers.
 
-## RCR-M09 — Integrated reconciliation and final review (PLANNED)
+## RCR-M09 — Integrated reconciliation and final review (IN_PROGRESS)
 
 IST: cleaned and refactored milestones individually verified, cumulative scope and final exact-head evidence still need reconciliation.
 DANN: all RCR files, findings, decisions and preservation contracts reconciled; no open confirmed in-scope defects or unsupported acceptance claims.
