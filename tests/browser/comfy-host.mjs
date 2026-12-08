@@ -392,7 +392,8 @@ try {
         // before NMR opens the editor; both renderer baselines then use the
         // successfully loaded vendor CSS (in each DPR job).
         if(!mode){
-            const vendorCss="**/js/lib/jsoneditor.min.css";
+            // ComfyUI mounts WEB_DIRECTORY ("./js") at the extension root.
+            const vendorCss=new URL("/extensions/ResolutionMaster/lib/jsoneditor.min.css",page.url()).href;
             const vendorLinks=()=>page.evaluate(()=>[...document.head.querySelectorAll('link[rel="stylesheet"]')]
                 .filter(l=>/jsoneditor\.(min|theme_native)\.css$/.test(l.href))
                 .map(l=>({file:l.href.split("/").at(-1),loaded:!!l.sheet})));
@@ -400,28 +401,43 @@ try {
             await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.show(),nodeId);
             const parent=page.locator(".resolution-master-preset-manager-dialog");
             const editor=page.locator(".resolution-master-json-editor-dialog");
-            let requests=0;
-            const intercept=route=>++requests===1?route.abort():route.continue();
+            const intercepted=[];
+            const intercept=route=>{
+                const request=route.request();
+                const action=intercepted.length===0?"abort":"continue";
+                const evidence={url:request.url(),resourceType:request.resourceType(),action};
+                intercepted.push(evidence);
+                console.log("M08 CSS interception",JSON.stringify(evidence));
+                return action==="abort"?route.abort():route.continue();
+            };
             await page.route(vendorCss,intercept);
             try {
-                const failure=page.waitForEvent("dialog").then(async dialog=>{
-                    assert.match(dialog.message(),/Could not open JSON editor/);await dialog.accept();
-                });
-                await parent.locator("#edit-json-btn").click();await failure;
+                const [failedRequest]=await Promise.all([
+                    page.waitForEvent("requestfailed",{predicate:request=>request.url()===vendorCss}),
+                    page.waitForEvent("dialog").then(async dialog=>{
+                        const message=dialog.message();await dialog.accept();
+                        assert.match(message,/Could not open JSON editor/);
+                    }),
+                    parent.locator("#edit-json-btn").click()
+                ]);
+                assert.deepEqual(intercepted,[{url:vendorCss,resourceType:"stylesheet",action:"abort"}]);
+                assert.ok(failedRequest.failure()?.errorText,"aborted stylesheet must fail in the browser");
                 await editor.waitFor({state:"hidden"});
-                assert.equal(requests,1);
                 assert.deepEqual(await vendorLinks(),[{file:"jsoneditor.theme_native.css",loaded:true}]);
                 await parent.locator("#edit-json-btn").click();
                 await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
-                assert.equal(requests,2);
+                assert.deepEqual(intercepted,[
+                    {url:vendorCss,resourceType:"stylesheet",action:"abort"},
+                    {url:vendorCss,resourceType:"stylesheet",action:"continue"}
+                ]);
                 const loaded=await vendorLinks();
                 assert.deepEqual(loaded,[{file:"jsoneditor.min.css",loaded:true},{file:"jsoneditor.theme_native.css",loaded:true}]);
                 await editor.locator("#json-editor-cancel-btn").click();
                 await parent.locator("#edit-json-btn").click();
                 await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
-                assert.equal(requests,2,"successful readiness must be reused");
+                assert.equal(intercepted.length,2,"successful readiness must be reused");
                 assert.deepEqual(await vendorLinks(),loaded);
-                await writeFile("host-artifacts/m08-css-retry.json",JSON.stringify({dpr,renderer:"classic",scope:"one cold document; subsequent classic and Vue NMR baselines reuse CSS",requests,loaded,failedThenReopened:true},null,2));
+                await writeFile("host-artifacts/m08-css-retry.json",JSON.stringify({dpr,renderer:"classic",scope:"one cold document; subsequent classic and Vue NMR baselines reuse CSS",requests:intercepted.length,intercepted,failedRequest:{url:failedRequest.url(),errorText:failedRequest.failure().errorText},loaded,failedThenReopened:true},null,2));
             } finally {
                 await page.unroute(vendorCss,intercept);
                 await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.hide(),nodeId);
