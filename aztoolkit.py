@@ -1,5 +1,6 @@
 # ComfyUI - azToolkit - Azornes 2025
 
+import logging
 from math import prod
 from typing import NamedTuple
 
@@ -123,8 +124,11 @@ def allocate_empty_latent(width, height, batch_size, spec, device):
         )
 
     if width % downscale or height % downscale:
-        log.warning("Latent dimensions are rounded down:",
-                    f"requested {width}x{height}, represented {width // downscale * downscale}x{height // downscale * downscale}, divisor {downscale}")
+        # This is a user-facing execution warning, not optional development logging.
+        logging.getLogger(__name__).warning(
+            "Resolution Master: latent dimensions are rounded down: requested %sx%s, represented %sx%s, divisor %s",
+            width, height, width // downscale * downscale, height // downscale * downscale, downscale,
+        )
     latent = {
         "samples": torch.zeros(shape, device=device, dtype=dtype),
         "downscale_ratio_spacial": downscale,

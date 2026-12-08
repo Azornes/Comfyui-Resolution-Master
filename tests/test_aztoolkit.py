@@ -122,15 +122,16 @@ class ResolutionMasterTests(unittest.TestCase):
     def test_auto_warning_and_factor_use_requested_vs_represented_geometry(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
         with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
-            with patch.object(self.aztoolkit.log, "warning") as warning:
+            with self.assertLogs(self.aztoolkit.__name__, level="WARNING") as warning:
                 result = self.node_class.execute(**self.execute_kwargs(
                     latent_type="latent_auto", width=1048, height=792,
                     rescale_mode="megapixels", target_megapixels=2.0))
         self.assertEqual(result.values[:2], (1048, 792))
         self.assertAlmostEqual(result.values[2], (2_000_000 / (1048 * 792)) ** 0.5)
         self.assertEqual(result.values[-1]["samples"]["shape"], [2, 128, 49, 65])
-        warning.assert_called_once_with("Latent dimensions are rounded down:",
-            "requested 1048x792, represented 1040x784, divisor 16")
+        self.assertEqual(len(warning.records), 1)
+        self.assertEqual(warning.records[0].getMessage(),
+            "Resolution Master: latent dimensions are rounded down: requested 1048x792, represented 1040x784, divisor 16")
 
     def test_auto_detection_without_size_change_rejects_below_actual_divisor(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
