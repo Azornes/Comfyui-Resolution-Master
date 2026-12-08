@@ -7,15 +7,24 @@ import { createModalWrapper } from "../../utils/dialog_helper.js";
 
 const log = createModuleLogger('json_editor_dialog');
 
+let scriptLoad = null;
+
 export class JSONEditorDialog {
     constructor(parentDialog) {
         this.parentDialog = parentDialog;
         this.editor = null;
+        this.closeSession = null;
+    }
+
+    hide() {
+        this.closeSession?.();
     }
 
     async show() {
+        if (this.closeSession) return;
         const currentJSON = this.parentDialog.manager.exportToJSON();
         let stopEditorTooltips = () => {};
+        let stopFileRead = () => {};
         log.debug('Opening JSON editor dialog', {
             jsonLength: currentJSON.length
         });
@@ -25,7 +34,6 @@ export class JSONEditorDialog {
             overlayClassName: 'resolution-master-json-editor-overlay',
             clickAwayToClose: false
         });
-        const overlay = wrapper.overlay;
         const dialog = wrapper.dialog;
         
         const tooltipManager = new TooltipManager({
@@ -35,114 +43,114 @@ export class JSONEditorDialog {
         
         tooltipManager.registerTooltips(presetManagerTooltips);
         
-        const header = this.createHeader(() => {
-            if (this.editor) {
-                this.editor.destroy();
-                this.editor = null;
-            }
-            stopEditorTooltips();
-            tooltipManager.destroy();
-            wrapper.close();
-        });
-        dialog.appendChild(header);
-        
-        const infoDiv = this.createInfoMessage();
-        dialog.appendChild(infoDiv);
-        
-        const content = document.createElement('div');
-        content.className = 'resolution-master-json-editor-content';
-        
-        if (!document.getElementById('jsoneditor-css-link')) {
-            const jsoneditorCSS = document.createElement('link');
-            jsoneditorCSS.id = 'jsoneditor-css-link';
-            jsoneditorCSS.rel = 'stylesheet';
-            jsoneditorCSS.href = new URL('../../lib/jsoneditor.min.css', import.meta.url).href;
-            document.head.appendChild(jsoneditorCSS);
-        }
-        
-        // Load the scoped native host theme adapter
-        if (!document.getElementById('rm-jsoneditor-native-theme-link')) {
-            const jsoneditorDarkTheme = document.createElement('link');
-            jsoneditorDarkTheme.id = 'rm-jsoneditor-native-theme-link';
-            jsoneditorDarkTheme.rel = 'stylesheet';
-            jsoneditorDarkTheme.href = new URL('../../lib/jsoneditor.theme_native.css', import.meta.url).href;
-            document.head.appendChild(jsoneditorDarkTheme);
-        }
-        
-        if (!window.JSONEditor) {
+        const close = () => {
+            if (this.closeSession !== close) return;
+            this.closeSession = null;
+            const editor = this.editor;
+            this.editor = null;
             try {
-                await this.loadJSONEditorScript();
-            } catch (error) {
-                log.error('Failed to load JSONEditor script:', error);
-                throw error;
-            }
-        }
-        
-        const editorContainer = document.createElement('div');
-        editorContainer.id = 'json-editor-container';
-        editorContainer.className = 'resolution-master-json-editor-container';
-        
-        const validationMsg = document.createElement('div');
-        validationMsg.className = 'resolution-master-json-editor-validation';
-        validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
-        setGlyphLabel(validationMsg, "success", 'Valid JSON', {after:3});
-        
-        const options = {
-            mode: 'code',
-            modalAnchor: dialog,
-            modes: ['code', 'tree', 'form', 'text', 'view', 'preview'],
-            enableSort: true,
-            enableTransform: true,
-            onError: (err) => {
-                validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
-                setGlyphLabel(validationMsg, "error", `${err.toString()}`, {after:3});
-            },
-            onChangeText: (jsonText) => {
-                try {
-                    JSON.parse(jsonText);
-                    validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
-                    setGlyphLabel(validationMsg, "success", 'Valid JSON', {after:3});
-                } catch (e) {
-                    validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
-                    setGlyphLabel(validationMsg, "error", `${e.message}`, {after:3});
-                }
+                stopFileRead();
+                stopEditorTooltips();
+                editor?.destroy();
+            } finally {
+                tooltipManager.destroy();
+                wrapper.close();
             }
         };
-        
-        this.editor = new JSONEditor(editorContainer, options);
-        
+        this.closeSession = close;
         try {
-            this.editor.set(JSON.parse(currentJSON));
-        } catch (e) {
-            log.warn('Stored preset JSON could not be parsed; opening as raw text', e);
-            this.editor.setText(currentJSON);
-        }
-        
-        this.setupDragAndDrop(editorContainer, validationMsg);
-        stopEditorTooltips = this.replaceNativeEditorTooltips(editorContainer, tooltipManager);
-        
-        content.appendChild(editorContainer);
-        dialog.appendChild(content);
-        dialog.appendChild(validationMsg);
-        
-        const footer = this.createFooter(validationMsg, () => {
-            if (this.editor) {
-                this.editor.destroy();
-                this.editor = null;
+            const header = this.createHeader(close);
+            dialog.appendChild(header);
+
+            const infoDiv = this.createInfoMessage();
+            dialog.appendChild(infoDiv);
+
+            const content = document.createElement('div');
+            content.className = 'resolution-master-json-editor-content';
+
+            if (!document.getElementById('jsoneditor-css-link')) {
+                const jsoneditorCSS = document.createElement('link');
+                jsoneditorCSS.id = 'jsoneditor-css-link';
+                jsoneditorCSS.rel = 'stylesheet';
+                jsoneditorCSS.href = new URL('../../lib/jsoneditor.min.css', import.meta.url).href;
+                document.head.appendChild(jsoneditorCSS);
             }
-            stopEditorTooltips();
-            tooltipManager.destroy();
-            wrapper.close();
-        });
-        dialog.appendChild(footer);
-        
-        const closeBtn = dialog.querySelector('#json-editor-close-btn');
-        const cancelBtn = dialog.querySelector('#json-editor-cancel-btn');
-        const applyBtn = dialog.querySelector('#json-editor-apply-btn');
-        
-        if (closeBtn) tooltipManager.attach(closeBtn);
-        if (cancelBtn) tooltipManager.attach(cancelBtn);
-        if (applyBtn) tooltipManager.attach(applyBtn);
+
+            // Load the scoped native host theme adapter
+            if (!document.getElementById('rm-jsoneditor-native-theme-link')) {
+                const jsoneditorDarkTheme = document.createElement('link');
+                jsoneditorDarkTheme.id = 'rm-jsoneditor-native-theme-link';
+                jsoneditorDarkTheme.rel = 'stylesheet';
+                jsoneditorDarkTheme.href = new URL('../../lib/jsoneditor.theme_native.css', import.meta.url).href;
+                document.head.appendChild(jsoneditorDarkTheme);
+            }
+
+            if (!window.JSONEditor) await this.loadJSONEditorScript();
+            if (this.closeSession !== close) return;
+
+            const editorContainer = document.createElement('div');
+            editorContainer.id = 'json-editor-container';
+            editorContainer.className = 'resolution-master-json-editor-container';
+
+            const validationMsg = document.createElement('div');
+            validationMsg.className = 'resolution-master-json-editor-validation';
+            validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
+            setGlyphLabel(validationMsg, "success", 'Valid JSON', {after:3});
+
+            const options = {
+                mode: 'code',
+                modalAnchor: dialog,
+                modes: ['code', 'tree', 'form', 'text', 'view', 'preview'],
+                enableSort: true,
+                enableTransform: true,
+                onError: (err) => {
+                    validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
+                    setGlyphLabel(validationMsg, "error", `${err.toString()}`, {after:3});
+                },
+                onChangeText: (jsonText) => {
+                    try {
+                        JSON.parse(jsonText);
+                        validationMsg.style.color = 'var(--success, var(--input-text, #ddd))';
+                        setGlyphLabel(validationMsg, "success", 'Valid JSON', {after:3});
+                    } catch (e) {
+                        validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
+                        setGlyphLabel(validationMsg, "error", `${e.message}`, {after:3});
+                    }
+                }
+            };
+
+            this.editor = new window.JSONEditor(editorContainer, options);
+
+            try {
+                this.editor.set(JSON.parse(currentJSON));
+            } catch (e) {
+                log.warn('Stored preset JSON could not be parsed; opening as raw text', e);
+                this.editor.setText(currentJSON);
+            }
+
+            stopFileRead = this.setupDragAndDrop(editorContainer, validationMsg);
+            stopEditorTooltips = this.replaceNativeEditorTooltips(editorContainer, tooltipManager);
+
+            content.appendChild(editorContainer);
+            dialog.appendChild(content);
+            dialog.appendChild(validationMsg);
+
+            const footer = this.createFooter(validationMsg, close);
+            dialog.appendChild(footer);
+
+            const closeBtn = dialog.querySelector('#json-editor-close-btn');
+            const cancelBtn = dialog.querySelector('#json-editor-cancel-btn');
+            const applyBtn = dialog.querySelector('#json-editor-apply-btn');
+
+            if (closeBtn) tooltipManager.attach(closeBtn);
+            if (cancelBtn) tooltipManager.attach(cancelBtn);
+            if (applyBtn) tooltipManager.attach(applyBtn);
+        } catch (error) {
+            if (this.closeSession !== close) return;
+            close();
+            log.error('Failed to open JSON editor:', error);
+            alert('Could not open JSON editor.');
+        }
     }
 
     /**
@@ -150,13 +158,24 @@ export class JSONEditorDialog {
      * @returns {Promise} Promise that resolves when script is loaded
      */
     loadJSONEditorScript() {
-        return new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = new URL('../../lib/jsoneditor.min.js', import.meta.url).href;
-            script.onload = resolve;
-            script.onerror = reject;
-            document.head.appendChild(script);
-        });
+        if (window.JSONEditor) return Promise.resolve();
+        if (!scriptLoad) {
+            scriptLoad = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = new URL('../../lib/jsoneditor.min.js', import.meta.url).href;
+                const fail = () => {
+                    script.remove();
+                    reject(new Error('JSONEditor script did not load'));
+                };
+                script.onload = () => typeof window.JSONEditor === 'function' ? resolve() : fail();
+                script.onerror = fail;
+                document.head.appendChild(script);
+            }).catch(error => {
+                scriptLoad = null;
+                throw error;
+            });
+        }
+        return scriptLoad;
     }
 
     /**
@@ -222,6 +241,12 @@ export class JSONEditorDialog {
      * @param {HTMLElement} validationMsg - Validation message element
      */
     setupDragAndDrop(container, validationMsg) {
+        let activeReader = null;
+        const stopRead = () => {
+            const reader = activeReader;
+            activeReader = null;
+            reader?.abort();
+        };
         ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
             container.addEventListener(eventName, (e) => {
                 e.preventDefault();
@@ -249,6 +274,7 @@ export class JSONEditorDialog {
             }
 
             const file = files[0];
+            stopRead();
             
             if (!file.name.endsWith('.json')) {
                 log.warn('Rejected non-JSON file in JSON editor drop zone', {
@@ -260,8 +286,11 @@ export class JSONEditorDialog {
             }
 
             const reader = new FileReader();
+            activeReader = reader;
             
             reader.onload = (event) => {
+                if (activeReader !== reader) return;
+                activeReader = null;
                 try {
                     const jsonText = event.target.result;
                     const jsonObject = JSON.parse(jsonText);
@@ -285,6 +314,8 @@ export class JSONEditorDialog {
             };
             
             reader.onerror = () => {
+                if (activeReader !== reader) return;
+                activeReader = null;
                 validationMsg.style.color = 'var(--destructive, var(--error-text, #f55))';
                 log.error('Failed to read dropped JSON file', {
                     fileName: file.name
@@ -294,6 +325,7 @@ export class JSONEditorDialog {
             
             reader.readAsText(file);
         }, false);
+        return stopRead;
     }
 
     createHeader(onClose) {
