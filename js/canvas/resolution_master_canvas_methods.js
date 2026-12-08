@@ -69,7 +69,10 @@ export const canvasMethods = {
             }
             const values=[Number(width),Number(height)];
             if(!values.every(Number.isFinite))return false;
-            const minimum=this.latentTypeWidget?.value==="latent_128x16"?16:8;
+            const latent=this.latentTypeWidget?.value;
+            // Pure Auto observations retain requested positive dimensions;
+            // native execution validates the effective model divisor.
+            const minimum=latent==="latent_auto"&&options.preserveDetected?1:latent==="latent_128x16"?16:8;
             const normalized=values.map(v=>Math.max(minimum,Math.min(32768,Math.round(v))));
             [width,height]=normalized;
             this.cancelBackendCalculation?.();

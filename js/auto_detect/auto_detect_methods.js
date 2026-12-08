@@ -123,7 +123,7 @@ export const autoDetectMethods = {
             this.autoDetectRestore=null;
             this.setAutoDetectSource("backend");
             if(descriptor.kind==="known"){
-                this.setDimensions?.(descriptor.value.width,descriptor.value.height);
+                this.setDimensions?.(descriptor.value.width,descriptor.value.height,{preserveDetected:true});
             }else{
                 this.detectedDimensions=null;
                 this.setRawAutoDetectDimensions(null);
@@ -145,7 +145,12 @@ export const autoDetectMethods = {
         if(!unchangedRefresh&&!this.preserveRestoredGeometry(size,current.initial)){
             const serializable=this.setRawAutoDetectDimensions(size);
             this.setAutoDetectSource("backend");
-            if(this.applyBackendCalculationResult(result)===true&&serializable)this.setAutoDetectSource("frontend");
+            // Unchanged Auto detection is an exact requested size, not a
+            // model-aligned edit. Only acknowledge the actual committed size.
+            const preserveDetected=this.latentTypeWidget?.value==="latent_auto"&&sameSize(result,size);
+            if(this.applyBackendCalculationResult(result,{preserveDetected})===true&&serializable&&
+                (!preserveDetected||sameSize({width:this.widthWidget?.value,height:this.heightWidget?.value},size)))
+                this.setAutoDetectSource("frontend");
         }
         this.requestCanvasUpdate(true);
     },

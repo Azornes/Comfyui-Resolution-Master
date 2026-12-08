@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 import { readSourceDescriptor, sameSource } from "../../js/auto_detect/source_descriptor.js";
+import { canvasMethods } from "../../js/canvas/resolution_master_canvas_methods.js";
+import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 
 const loader=(selection="a.png",type="LoadImage")=>({id:9,type,widgets:[{name:"image",value:selection}]});
 const layer=(width=640,height=480)=>({id:9,type:"LayerForgeNode",canvasWidget:{canvas:{outputAreaBounds:{width,height,x:0,y:0}}}});
@@ -201,5 +203,43 @@ test("raw geometry beyond serialized schema remains backend-authoritative",async
     assert.deepEqual(c.detectedDimensions,{width:40000,height:8});
     assert.equal(c.node.properties.autoDetectWidth,0);
     assert.equal(c.node.properties.autoDetectHeight,0);
+    assert.equal(c.node.properties.autoDetectSource,"backend");
+});
+
+// Exercise the real calculation and canvas commit methods, not a simulated
+// successful acknowledgment, for the observed tiny-image boundary.
+test("Auto exact detection preserves raw dimensions and acknowledges only an exact commit",async()=>{
+    for(const [latent,raw,result,expected,marker] of [
+        ["latent_auto",[4,32],[4,32],[4,32],"frontend"],
+        ["latent_auto",[80,48],[80,48],[80,48],"frontend"],
+        ["latent_auto",[80,48],[1,1],[8,8],"frontend"],
+        ["latent_4x8",[4,32],[4,32],[8,32],"frontend"],
+        ["latent_128x16",[4,32],[4,32],[16,32],"frontend"],
+        ["latent_auto",[40000,8],[40000,8],[32768,8],"backend"]
+    ]){
+        const {c}=fixture(layer(...raw));
+        Object.assign(c,canvasMethods,calculationMethods,{
+            latentTypeWidget:{value:latent},
+            requestBackendCalculation:async()=>({width:result[0],height:result[1],rescale_factor:1}),
+            requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
+            updateRescaleValue(){}
+        });
+        await c.checkForImageDimensions();
+        assert.deepEqual([c.widthWidget.value,c.heightWidget.value],expected,latent+" "+raw+" "+result);
+        assert.equal(c.node.properties.autoDetectSource,marker);
+    }
+    const {c}=fixture(layer(4,32));
+    Object.assign(c,canvasMethods,calculationMethods,{
+        latentTypeWidget:{value:"latent_auto"},
+        requestBackendCalculation:async()=>({width:4,height:32,rescale_factor:1}),
+        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
+        updateRescaleValue(){}
+    });
+    // If a host ever normalizes the widget anyway, do not claim the raw
+    // requested size was committed; the native backend remains authoritative.
+    let width=512;
+    c.widthWidget={get value(){return width;},set value(v){width=Math.max(8,v);}};
+    await c.checkForImageDimensions();
+    assert.equal(c.widthWidget.value,8);
     assert.equal(c.node.properties.autoDetectSource,"backend");
 });

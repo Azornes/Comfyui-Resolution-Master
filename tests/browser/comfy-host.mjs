@@ -659,7 +659,7 @@ try {
             rm.connect(rm.outputs.findIndex(x=>x.name==="latent"),sink,sink.inputs.findIndex(x=>x.type==="LATENT"));
             c.setDimensions(512,512);
             const names=[];
-            for(const [w,h] of [[80,48],[96,64],[2048,1152]]){
+            for(const [w,h] of [[80,48],[96,64],[2048,1152],[4,32]]){
                 const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
                 const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
                 const form=new FormData();form.append("image",blob,"rcr-core-"+mode+"-"+dpr+"-"+w+".png");
@@ -712,6 +712,54 @@ try {
                     return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
                 },coreFirst,{timeout:30000});
                 const autoExecution=await queueLatent(coreFirst,[80,48],"frontend",[80,48],undefined,{id:modelId});
+                // A fresh raw 4x32 image must not be silently raised to the
+                // provisional 8px step and then accepted by a native SD15 MODEL.
+                await page.evaluate(({source,names,modelId})=>{
+                    const app=window.app,model=app.graph.getNodeById(modelId),n=app.graph.getNodeById(source);
+                    const family=model.widgets.find(w=>w.name==="family"),image=n.widgets.find(w=>w.name==="image");
+                    family.value="sd15";family.callback?.("sd15");
+                    image.value=names[3];image.callback?.(names[3]);app.graph.setDirtyCanvas(true,true);
+                },{...coreFirst,modelId});
+                await page.waitForFunction(({rm})=>{
+                    const c=window.app.graph.getNodeById(rm).resolutionMaster,p=c.node.properties;
+                    return c.detectedDimensions?.width===4&&c.detectedDimensions.height===32&&
+                        c.widthWidget.value===4&&c.heightWidget.value===32&&p.autoDetectSource==="frontend"&&
+                        p.autoDetectWidth===4&&p.autoDetectHeight===32;
+                },coreFirst,{timeout:30000});
+                // Serialize using the actual host, then submit without a UI
+                // client id so the intentional execution error cannot open a dialog.
+                const {output:tinyPrompt}=await page.evaluate(()=>window.app.graphToPrompt());
+                const tinyInputs=tinyPrompt[String(coreFirst.rm)].inputs;
+                assert.deepEqual([tinyInputs.width,tinyInputs.height,tinyInputs.auto_detect_width,tinyInputs.auto_detect_height],[4,32,4,32]);
+                assert.equal(tinyInputs.latent_type,"latent_auto");
+                assert.equal(tinyInputs.auto_detect_source,"frontend");
+                assert.equal(String(tinyInputs.model[0]),String(modelId));
+                assert.equal(tinyPrompt[String(modelId)].inputs.family,"sd15");
+                const tinyResponse=await page.request.post("http://127.0.0.1:8188/prompt",{data:{prompt:tinyPrompt,partial_execution_targets:[String(coreFirst.sink)]}});
+                assert.ok(tinyResponse.ok());
+                const {prompt_id:tinyId}=await tinyResponse.json();
+                let tinyHistory;
+                const tinyDeadline=Date.now()+120000;
+                do{
+                    const reply=await page.request.get("http://127.0.0.1:8188/history/"+tinyId);
+                    assert.ok(reply.ok());tinyHistory=(await reply.json())[tinyId];
+                    if(!tinyHistory)await page.waitForTimeout(100);
+                }while(!tinyHistory&&Date.now()<tinyDeadline);
+                assert.equal(tinyHistory?.status?.status_str,"error",JSON.stringify(tinyHistory?.status));
+                assert.ok(tinyHistory.status.messages.some(([kind,value])=>kind==="execution_error"&&
+                    String(value.node_id)===String(coreFirst.rm)&&value.exception_message.includes("width must be an integer from 8 to 32768; got 4")));
+                assert.equal(tinyHistory.outputs[String(coreFirst.sink)],undefined);
+                await writeFile("host-artifacts/mli-auto-tiny-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                    renderer:mode?"Vue":"Classic",dpr,promptId:tinyId,prompt:tinyPrompt,status:tinyHistory.status
+                },null,2));
+                await page.evaluate(({source,names})=>{
+                    const n=window.app.graph.getNodeById(source),image=n.widgets.find(w=>w.name==="image");
+                    image.value=names[0];image.callback?.(names[0]);
+                },coreFirst);
+                await page.waitForFunction(({rm})=>{
+                    const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                    return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
+                },coreFirst,{timeout:30000});
                 await writeFile("host-artifacts/mli-auto-"+(mode?"vue":"classic")+".json",JSON.stringify({
                     renderer:mode?"Vue":"Classic",dpr,model:"Flux2 native ModelPatcher fixture",
                     latentType:"latent_auto",execution:autoExecution

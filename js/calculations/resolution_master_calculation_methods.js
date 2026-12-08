@@ -187,8 +187,8 @@ export const calculationMethods = {
         return true;
     },
 
-    commitCalculatedDimensions(result, applyRescale = true) {
-        if (!validCalculationResult(result) || this.setDimensions(result.width,result.height,{updateBackend:false})===false) return false;
+    commitCalculatedDimensions(result, applyRescale = true, preserveDetected = false) {
+        if (!validCalculationResult(result) || this.setDimensions(result.width,result.height,{updateBackend:false,preserveDetected})===false) return false;
         if (applyRescale) this.projectCalculatedRescale(result);
         return true;
     },
@@ -203,7 +203,7 @@ export const calculationMethods = {
     applyBackendCalculationResult(result, options = {}) {
         if (!validCalculationResult(result) || this._disposed || this.hasLinkedParameter?.()) return false;
 
-        if (options.applyDimensions !== false && !this.commitCalculatedDimensions(result, options.applyRescale !== false)) return false;
+        if (options.applyDimensions !== false && !this.commitCalculatedDimensions(result, options.applyRescale !== false, options.preserveDetected === true)) return false;
         if (options.updatePreset !== false && result.selected_preset) {
             this.reconcileExactPreset(result.selected_preset);
         }
