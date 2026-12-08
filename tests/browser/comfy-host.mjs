@@ -1222,7 +1222,7 @@ try {
             } finally {other.hide();}
         },{id:nodeId,secondId,fixture:m08File});
         assert.deepEqual(lifecycle,{closed:true,other:true,bytes:true});
-        await writeFile("host-artifacts/m08-preset-lifecycle.json",JSON.stringify({dpr,chooser:true,keyboard:true,cssFailureRetry:true,modes,pending,realFileDrop:true,lifecycle,configureMethod:"installed same-node host callback"},null,2));
+        await writeFile("host-artifacts/m08-preset-lifecycle.json",JSON.stringify({dpr,chooser:true,keyboard:true,cssFailureRetry:true,modes,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
     } finally {
         await page.evaluate(({id,backup})=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
