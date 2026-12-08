@@ -645,6 +645,94 @@ try {
                 assert.equal(count(),2,"explicit refresh must reread the same selected file");
                 largePreview={before,blockedPreviewRequests,initialRequests:1,refreshRequests:1};
             }finally{await page.unroute(viewRoute,blockedPreview);}
+            // Native A -> B while a real response for A is held by Playwright.
+            // Unit tests already prove late consumer ownership; this proves the
+            // actual browser/host selection, transport and editor boundary.
+            const selectNative=index=>page.evaluate(({source,names,index})=>{
+                const n=window.app.graph.getNodeById(source),w=n.widgets.find(w=>w.name==="image");
+                w.value=names[index];w.callback?.(names[index]);window.app.graph.setDirtyCanvas(true,true);
+            },{...coreFirst,index});
+            const waitNativeSize=(w,h)=>page.waitForFunction(({rm,w,h})=>{
+                const c=window.app.graph.getNodeById(rm).resolutionMaster,p=c.node.properties;
+                return c.detectedDimensions?.width===w&&c.detectedDimensions.height===h&&
+                    c.widthWidget.value===w&&c.heightWidget.value===h&&
+                    p.autoDetectSource==="frontend"&&p.autoDetectWidth===w&&p.autoDetectHeight===h;
+            },{rm:coreFirst.rm,w,h},{timeout:30000});
+            const calcRoute=url=>url.pathname.endsWith("/resolutionmaster/calculate");
+            let releaseOld,oldReady,oldFinished;
+            const hold=new Promise(resolve=>{releaseOld=resolve;});
+            const ready=new Promise(resolve=>{oldReady=resolve;});
+            const finished=new Promise(resolve=>{oldFinished=resolve;});
+            const holdFirst=async route=>{
+                const request=route.request();
+                if(request.method()!=="POST"||request.postDataJSON()?.file_source?.selection!==coreFirst.names[0])
+                    return route.continue();
+                try{
+                    const response=await route.fetch();
+                    assert.ok(response.ok());
+                    const body=await response.json();
+                    assert.equal(body.ok,true);
+                    assert.deepEqual([body.source_width,body.source_height],[80,48]);
+                    oldReady({raw:[body.source_width,body.source_height]});
+                    await hold;
+                    try{await route.fulfill({response});}
+                    catch(error){if(!request.failure())throw error;}
+                    oldFinished({failure:request.failure()?.errorText??null});
+                }catch(error){
+                    const failure={error:String(error)};
+                    oldReady(failure);oldFinished(failure);
+                }
+            };
+            await page.route(calcRoute,holdFirst);
+            let rapidChange;
+            try{
+                await selectNative(0);
+                const first=await Promise.race([ready,page.waitForTimeout(30000).then(()=>({error:"First real geometry response not received"}))]);
+                assert.deepEqual(first,{raw:[80,48]});
+                await selectNative(1);
+                await waitNativeSize(96,64);
+                releaseOld();
+                const stale=await finished;
+                assert.equal(stale.error,undefined);
+                await page.waitForTimeout(600);
+                const final=await page.evaluate(({rm})=>{
+                    const c=window.app.graph.getNodeById(rm).resolutionMaster,p=c.node.properties;
+                    return [c.widthWidget.value,c.heightWidget.value,p.autoDetectWidth,p.autoDetectHeight,p.autoDetectSource];
+                },coreFirst);
+                assert.deepEqual(final,[96,64,96,64,"frontend"]);
+                rapidChange={old:first.raw,new:[96,64],final,oldRequestFailure:stale.failure};
+            }finally{releaseOld();await page.unroute(calcRoute,holdFirst);}
+            // Restore a saved, manually edited output with the same acknowledged
+            // source, then change the source while the detector is disabled.
+            await page.evaluate(({rm})=>{
+                const n=window.app.graph.getNodeById(rm),c=n.resolutionMaster;
+                if(!c.setDimensions(512,384))throw Error("Manual dimension commit failed");
+                n.configure(JSON.parse(JSON.stringify(n.serialize())));
+            },coreFirst);
+            await page.waitForFunction(({rm})=>{
+                const c=window.app.graph.getNodeById(rm).resolutionMaster,p=c.node.properties;
+                return p.autoDetect&&c.detectedDimensions?.width===96&&c.detectedDimensions.height===64&&
+                    p.autoDetectSource==="frontend"&&p.autoDetectWidth===96&&p.autoDetectHeight===64;
+            },coreFirst,{timeout:30000});
+            const restoredEditor=await page.evaluate(({rm})=>{
+                const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                return [c.widthWidget.value,c.heightWidget.value];
+            },coreFirst);
+            assert.deepEqual(restoredEditor,[512,384]);
+            await page.evaluate(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.handleToggleClick("autoDetectToggle"),coreFirst);
+            const beforeDisabled=metadataRequests.length;
+            await selectNative(0);
+            await page.waitForTimeout(650);
+            assert.equal(metadataRequests.length,beforeDisabled);
+            const disabledEditor=await page.evaluate(({rm})=>{
+                const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                return [c.widthWidget.value,c.heightWidget.value,c.node.properties.autoDetect,c.dimensionCheckInterval==null];
+            },coreFirst);
+            assert.deepEqual(disabledEditor,[512,384,false,true]);
+            await page.evaluate(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.handleToggleClick("autoDetectToggle"),coreFirst);
+            await waitNativeSize(80,48);
+            assert.equal(metadataRequests.length,beforeDisabled+1);
+            const restoreAndDisable={restoredEditor,disabledEditor,disabledRequests:0,resumed:[80,48]};
             // The core output loader preserves annotated output paths, including subfolders.
             await page.evaluate(({outputSource,rm,outputName})=>{
                 const graph=window.app.graph,n=graph.getNodeById(outputSource),target=graph.getNodeById(rm);
@@ -770,7 +858,7 @@ try {
                     dpr,renderer:mode?"Vue":"Classic",nativeFileSelection:true,largePreview,
                     outputExecution,emptyExecution,fresh,cached,editor,galleryA,galleryB,galleryEmpty,
                     galleryObservation:"native saved properties, serializers and actual queue; no pointer-click claim",
-                    layerSizes,metadataRequests
+                    layerSizes,metadataRequests,rapidChange,restoreAndDisable
                 },null,2));
             }finally{
                 await page.evaluate(ids=>{for(const id of ids){const n=window.app.graph.getNodeById(id);if(n)window.app.graph.remove(n);}},extra);
