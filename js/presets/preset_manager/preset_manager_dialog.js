@@ -100,7 +100,10 @@ export class PresetManagerDialog {
 
         this.renderDialog();
         const container = this.container;
-        loadStylesWhenNeeded(container.ownerDocument ?? document).catch(error => {
+        container.style.visibility = 'hidden';
+        loadStylesWhenNeeded(container.ownerDocument ?? document).then(() => {
+            if (this.container === container) container.style.visibility = '';
+        }).catch(error => {
             if (this.container !== container) return;
             this.hide();
             log.error('Could not load preset styles:', error);

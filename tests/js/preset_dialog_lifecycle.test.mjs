@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { CustomPresetsManager } from "../../js/presets/custom_presets_manager.js";
 import { PresetManagerDialog } from "../../js/presets/preset_manager/preset_manager_dialog.js";
-import { loadStylesWhenNeeded } from "../../js/styles/stylesheet_loader.js";
+import { loadStylesWhenNeeded, loadEditorStyles } from "../../js/styles/stylesheet_loader.js";
 
 class Element {
     constructor(tag) {
@@ -169,7 +169,16 @@ test("preset dialogs own tooltips, child modals, deferred preview and JSON edito
     assert.equal(editor.destroyed,true);
     assert.equal(doc.body.children.length,0);
 
-    other.show();
+    other.show();await other.jsonEditor.show();
+    const current=other.jsonEditor.editor;
+    current.container.dispatch("drop",{dataTransfer:{files:[{name:"accepted.json"}]}});
+    const accepted=readers.at(-1);
+    accepted.complete({accepted:true});
+    const currentApply=doc.body.querySelector("#json-editor-apply-btn");
+    assert.equal(currentApply.disabled,false);
+    currentApply.dispatch("click");
+    assert.deepEqual(writes,[JSON.stringify({accepted:true},null,2)]);
+    assert.equal(other.jsonEditor.editor,null);
     other.renameDialogManager.showRenameCategoryDialog("A");
     assert.equal(doc.body.children.length,5);
     other.hide();
@@ -206,6 +215,21 @@ test("stylesheet readiness is shared per document and failed links can be retrie
     await retry;
     assert.equal(loadStylesWhenNeeded(doc),retry);
     assert.equal(doc.head.children.length,10);
+});
+
+test("last first-party CSS retry retains order before already loaded editor styles", async()=>{
+    const doc=createDocument();
+    const parent=loadStylesWhenNeeded(doc);
+    const vendor=loadEditorStyles(doc);
+    const order=doc.head.children.map(link=>link.href);
+    const failed=doc.head.children[9];
+    failed.dispatch("error");completeStyles(doc);
+    await assert.rejects(parent,/Could not load stylesheet/);
+    await vendor;
+    const retry=loadStylesWhenNeeded(doc);
+    assert.deepEqual(doc.head.children.map(link=>link.href),order);
+    completeStyles(doc);await retry;
+    assert.equal(doc.head.children.length,12);
 });
 
 test("latest parent import owns persistence; close and late chooser callbacks cannot mutate", async t=>{
@@ -245,11 +269,14 @@ test("dialog reopening retries failed first-party and editor CSS", async t=>{
     const pending=loadStylesWhenNeeded(doc);
     doc.head.children[0].dispatch("error");completeStyles(doc);
     await assert.rejects(pending,/Could not load stylesheet/);
-    await Promise.resolve();
+    await Promise.resolve();await Promise.resolve();
     assert.equal(parent.isActive,false);
     assert.equal(alerts.length,1);
-    parent.show();completeStyles(doc);await loadStylesWhenNeeded(doc);
+    parent.show();
+    assert.equal(parent.container.style.visibility,"hidden");
+    completeStyles(doc);await loadStylesWhenNeeded(doc);
     assert.equal(parent.isActive,true);
+    assert.equal(parent.container.style.visibility,"");
     window.JSONEditor=class{set(){}destroy(){}};
     const failed=parent.jsonEditor.show();
     const vendor=doc.head.children.find(e=>e.href?.endsWith("jsoneditor.min.css"));

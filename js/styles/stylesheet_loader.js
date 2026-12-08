@@ -18,7 +18,9 @@ const cssFiles = [
 
 const editorFiles = ['../lib/jsoneditor.min.css', '../lib/jsoneditor.theme_native.css'];
 
-function loadStyle(doc, files, file, index) {
+const orderedFiles = [...cssFiles, ...editorFiles];
+
+function loadStyle(doc, file) {
     const href = new URL(file, import.meta.url).href;
     const existing = Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'))
         .find(link => link.href === href);
@@ -41,7 +43,7 @@ function loadStyle(doc, files, file, index) {
         if (!existing) {
             link.rel = 'stylesheet';
             link.href = href;
-            const later = files.slice(index + 1).map(path => new URL(path, import.meta.url).href);
+            const later = orderedFiles.slice(orderedFiles.indexOf(file) + 1).map(path => new URL(path, import.meta.url).href);
             const next = Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'))
                 .find(candidate => later.includes(candidate.href));
             doc.head.insertBefore(link, next ?? null);
@@ -52,7 +54,7 @@ function loadStyle(doc, files, file, index) {
 // One readiness promise per document; retain successful links on a retry.
 function loadGroup(doc, files, cache) {
     if (cache.has(doc)) return cache.get(doc);
-    const ready = Promise.allSettled(files.map((file, index) => loadStyle(doc, files, file, index))).then(results => {
+    const ready = Promise.allSettled(files.map(file => loadStyle(doc, file))).then(results => {
         const failure = results.find(result => result.status === 'rejected');
         if (failure) {
             cache.delete(doc);

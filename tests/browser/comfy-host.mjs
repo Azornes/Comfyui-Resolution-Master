@@ -1164,7 +1164,7 @@ try {
         } finally { await page.unroute(vendorCss,denyCss); }
         await m08Parent.locator("#edit-json-btn").click();
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
-        assert.equal(await page.evaluate(()=>[...document.head.querySelectorAll('link[rel="stylesheet"]')].filter(l=>/jsoneditor\.(min|theme_native)\.css$/.test(l.href)).every(l=>!!l.sheet),nodeId),true);
+        assert.deepEqual(await page.evaluate(()=>[...document.head.querySelectorAll('link[rel="stylesheet"]')].filter(l=>/jsoneditor\.(min|theme_native)\.css$/.test(l.href)).map(l=>({file:l.href.split("/").at(-1),loaded:!!l.sheet}))),[{file:"jsoneditor.min.css",loaded:true},{file:"jsoneditor.theme_native.css",loaded:true}]);
         const modes=await page.evaluate(({id,fixture})=>{
             const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
             e.set(fixture);
