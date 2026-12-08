@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
 import { CustomPresetsManager } from "../../js/presets/custom_presets_manager.js";
 import { PresetManagerDialog } from "../../js/presets/preset_manager/preset_manager_dialog.js";
 import { loadStylesWhenNeeded, loadEditorStyles } from "../../js/styles/stylesheet_loader.js";
@@ -289,4 +290,43 @@ test("dialog reopening retries failed first-party and editor CSS", async t=>{
     const links=doc.head.children.filter(e=>e.tagName==="link");
     assert.equal(links.length,12);
     assert.ok(links.findIndex(e=>e.href.endsWith("jsoneditor.min.css"))<links.findIndex(e=>e.href.endsWith("jsoneditor.theme_native.css")));
+});
+
+test("configure cancels a real preset import and old editor without touching another node",async t=>{
+    const {doc,inputs,readers,restore}=environment();
+    const make=()=>{
+        const node={properties:{customPresetsJSON:'{"C":{"Old":{"width":640,"height":480}}}'},widgets:[],inputs:[],outputs:[],size:[600,800]};
+        const c=Object.assign({},nodeLifecycleMethods,{node,requestCanvasUpdate(){},stopAutoDetect(){}});
+        c.initializeProperties();
+        c.customPresetsManager=new CustomPresetsManager(c);
+        c.presetManagerDialog=new PresetManagerDialog(c.customPresetsManager);
+        c.presetManagerDialog.renderDialog=()=>{};
+        c.setupNode();
+        return c;
+    };
+    const a=make(),b=make(),p=a.presetManagerDialog,other=b.presetManagerDialog;
+    t.after(()=>{try{p.hide();other.hide();}finally{restore();}});
+    p.show();other.show();completeStyles(doc);
+    p.importPresets();
+    inputs.at(-1).dispatch("change",{target:{files:[{name:"old.json"}]}});
+    const oldRead=readers.at(-1);
+    window.JSONEditor=class{set(value){this.value=value;}get(){return this.value;}destroy(){this.destroyed=true;}};
+    const opening=p.jsonEditor.show();completeStyles(doc);await opening;
+    const editor=p.jsonEditor.editor;
+    const oldApply=doc.body.querySelector("#json-editor-apply-btn");
+    const restored=' { "C": { "Restored": {"width":1536,"height":864} } } ';
+    a.node.properties.customPresetsJSON=restored;
+    const otherRaw=b.node.properties.customPresetsJSON;
+    a.node.onConfigure({properties:{...a.node.properties}});
+    assert.equal(p.isActive,false);
+    assert.equal(editor.destroyed,true);
+    assert.equal(oldRead.aborted,true);
+    assert.equal(other.isActive,true);
+    oldRead.complete({C:{Stale:{width:960,height:480}}});
+    oldApply.dispatch("click");
+    assert.equal(a.node.properties.customPresetsJSON,restored);
+    assert.equal(a.customPresetsManager.presetExists("C","Restored"),true);
+    assert.equal(a.customPresetsManager.presetExists("C","Old"),false);
+    assert.equal(a.customPresetsManager.presetExists("C","Stale"),false);
+    assert.equal(b.node.properties.customPresetsJSON,otherRaw);
 });
