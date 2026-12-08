@@ -11,6 +11,7 @@ import { PresetListRenderer } from './preset_list_renderer.js';
 import { PresetAddViewRenderer } from './preset_add_view_renderer.js';
 import { TooltipManager } from './tooltip_manager.js';
 import { createModalWrapper } from "../../utils/dialog_helper.js";
+import { loadStylesWhenNeeded } from "../../styles/stylesheet_loader.js";
 
 const log = createModuleLogger('preset_manager_dialog');
 
@@ -32,6 +33,7 @@ export class PresetManagerDialog {
         this.presetsGrid = null;
         this.presetPreviewContainer = null;
         this.presetPreviewResizeHandler = null;
+        this.presetPreviewFrame = null;
         this.horizontalScrollState = { indicator: null }; // Persistent state for horizontal scroll indicator
         
         this.searchableDropdown = new SearchableDropdown();
@@ -42,16 +44,8 @@ export class PresetManagerDialog {
         this.listRenderer = new PresetListRenderer(this);
         this.addViewRenderer = new PresetAddViewRenderer(this);
         
-        this.tooltipManager = new TooltipManager({
-            delay: 500,
-            maxWidth: 300
-        });
-        
-        this.registerTooltips();
-    }
-
-    registerTooltips() {
-        this.tooltipManager.registerTooltips(presetManagerTooltips);
+        this.tooltipManager = null;
+        this.importOperation = null;
     }
 
     attachTooltips() {
@@ -97,21 +91,30 @@ export class PresetManagerDialog {
         this.overlay = wrapper.overlay;
         this.container = wrapper.dialog;
         this.closeWrapper = wrapper.close;
+        this.tooltipManager = new TooltipManager({ delay: 500, maxWidth: 300 });
+        this.tooltipManager.registerTooltips(presetManagerTooltips);
 
         this.overlay.addEventListener('mousedown', (e) => {
             if (e.target === this.overlay) this.hide();
         });
 
         this.renderDialog();
+        const container = this.container;
+        container.style.visibility = 'hidden';
+        loadStylesWhenNeeded(container.ownerDocument ?? document).then(() => {
+            if (this.container === container) container.style.visibility = '';
+        }).catch(error => {
+            if (this.container !== container) return;
+            this.hide();
+            log.error('Could not load preset styles:', error);
+            alert('Could not load preset manager styles. Reopen to retry.');
+        });
     }
 
     renderDialog() {
         this.listRenderer.resetPresetDrag();
         this.draggedCategoryName = null;
-        if (this.presetPreviewResizeHandler) {
-            window.removeEventListener('resize', this.presetPreviewResizeHandler);
-            this.presetPreviewResizeHandler = null;
-        }
+        this.cancelPreviewUpdate();
         this.presetsGrid = null;
         this.presetPreviewContainer = null;
         this.horizontalScrollState.indicator = null;
@@ -245,6 +248,7 @@ export class PresetManagerDialog {
 
         footer.appendChild(leftButtons);
         this.container.appendChild(footer);
+        this.syncDocumentActions();
     }
 
     editPreset(category, name, dims) {
@@ -267,37 +271,80 @@ export class PresetManagerDialog {
         }
     }
 
+    // Import merges into the persisted document; the editor replaces it from
+    // a snapshot. They must not overlap on the same node.
+    syncDocumentActions() {
+        if (!this.container) return;
+        const editing = Boolean(this.jsonEditor.closeSession);
+        this.container.inert = editing;
+        const edit = this.container.querySelector('#edit-json-btn');
+        if (edit) edit.disabled = Boolean(this.importOperation);
+        const importButton = this.container.querySelector('#import-btn');
+        if (importButton) importButton.disabled = editing;
+    }
+
+    cancelImport() {
+        const operation = this.importOperation;
+        this.importOperation = null;
+        operation?.reader?.abort();
+        this.syncDocumentActions();
+    }
+
     importPresets() {
+        if (!this.isActive || this.jsonEditor.closeSession) return;
+        this.cancelImport();
+        const operation = { reader: null };
+        this.importOperation = operation;
+        this.syncDocumentActions();
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.json';
 
+        input.addEventListener('cancel', () => {
+            if (this.importOperation === operation) this.cancelImport();
+        });
         input.addEventListener('change', (e) => {
+            if (this.importOperation !== operation) return;
             const file = e.target.files[0];
-            if (!file) return;
+            if (!file) { this.cancelImport(); return; }
 
             const reader = new FileReader();
+            operation.reader = reader;
+            const finish = () => {
+                if (this.importOperation !== operation) return false;
+                this.importOperation = null;
+                this.syncDocumentActions();
+                return true;
+            };
             reader.onload = (event) => {
+                if (!finish()) return;
                 try {
-                    const recovering=this.manager.needsRecovery;
-                    if(recovering&&!confirm('Replace the damaged preset document with this file? Export the original first if needed.'))return;
-                    const success = this.manager.importFromJSON(event.target.result, !recovering);
-                    if (success) {
-                        this.renderDialog();
-                        log.debug('Presets imported successfully');
-                        alert('Presets imported successfully!');
-                    } else {
+                    const recovering = this.manager.needsRecovery;
+                    if (recovering && !confirm('Replace the damaged preset document with this file? Export the original first if needed.')) return;
+                    if (!this.manager.importFromJSON(event.target.result, !recovering)) {
                         throw new Error(this.manager.lastError || 'Import failed');
                     }
+                    this.renderDialog();
+                    log.debug('Presets imported successfully');
+                    alert('Presets imported successfully!');
                 } catch (error) {
                     alert('Error importing presets: ' + error.message);
                     log.error('Import error:', error);
                 }
             };
-            reader.readAsText(file);
-        });
+            reader.onerror = () => {
+                if (finish()) alert('Error reading preset file.');
+            };
+            reader.onabort = finish;
+            try { reader.readAsText(file); }
+            catch (error) { if (finish()) alert('Error reading preset file.'); }
+        }, { once: true });
 
-        input.click();
+        try { input.click(); }
+        catch (error) {
+            this.cancelImport();
+            alert('Could not open preset file chooser.');
+        }
     }
 
     exportPresets() {
@@ -348,7 +395,19 @@ export class PresetManagerDialog {
      * Updates the preset preview for the selected category
      * Shows ALL presets (built-in + custom) for the selected category
      */
+    cancelPreviewUpdate() {
+        if (this.presetPreviewFrame !== null) {
+            cancelAnimationFrame(this.presetPreviewFrame);
+            this.presetPreviewFrame = null;
+        }
+        if (this.presetPreviewResizeHandler) {
+            window.removeEventListener('resize', this.presetPreviewResizeHandler);
+            this.presetPreviewResizeHandler = null;
+        }
+    }
+
     updatePresetPreview() {
+        this.cancelPreviewUpdate();
         // Use stored reference instead of getElementById (element may not be in DOM yet)
         const presetsGrid = this.presetsGrid;
         if (!presetsGrid || !this.selectedCategory) return;
@@ -383,6 +442,8 @@ export class PresetManagerDialog {
         const categoryPresets = mergedPresets[this.selectedCategory] || {};
 
         if (Object.keys(categoryPresets).length === 0) {
+            this.horizontalScrollState.indicator?.remove();
+            this.horizontalScrollState.indicator = null;
             presetsGrid.style.cssText = `
                 display: grid;
                 grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -434,13 +495,9 @@ export class PresetManagerDialog {
             columns.push(column);
         }
 
-        if (this.presetPreviewResizeHandler) {
-            window.removeEventListener('resize', this.presetPreviewResizeHandler);
-            this.presetPreviewResizeHandler = null;
-        }
-
-        // Update scroll indicators after DOM renders (using requestAnimationFrame to ensure layout is complete)
-        requestAnimationFrame(() => {
+        // Layout and resize ownership belong to the latest preview only.
+        this.presetPreviewFrame = requestAnimationFrame(() => {
+            this.presetPreviewFrame = null;
             if (this.presetsGrid !== presetsGrid || !this.container?.contains(presetsGrid)) return;
             // Restore scroll positions after DOM is recreated
             presetsGrid.scrollLeft = gridScrollLeft;
@@ -613,37 +670,27 @@ export class PresetManagerDialog {
     }
 
     showJSONEditor() {
-        this.jsonEditor.show();
+        return this.jsonEditor.show();
     }
 
     hide() {
+        this.cancelImport();
         this.listRenderer.resetPresetDrag();
         this.draggedCategoryName = null;
-        if (this.presetPreviewResizeHandler) {
-            window.removeEventListener('resize', this.presetPreviewResizeHandler);
-            this.presetPreviewResizeHandler = null;
-        }
-
-        if (this.horizontalScrollState && this.horizontalScrollState.indicator) {
-            if (this.horizontalScrollState.indicator.parentNode) {
-                this.horizontalScrollState.indicator.parentNode.removeChild(this.horizontalScrollState.indicator);
-            }
-            this.horizontalScrollState.indicator = null;
-        }
+        this.cancelPreviewUpdate();
+        this.horizontalScrollState.indicator?.remove();
+        this.horizontalScrollState.indicator = null;
+        this.presetsGrid = null;
+        this.presetPreviewContainer = null;
+        this.jsonEditor.hide();
+        this.renameDialogManager.hide();
 
         if (this.searchableDropdown) {
             this.searchableDropdown.hide();
         }
         
-        if (this.tooltipManager) {
-            this.tooltipManager.destroy();
-            // Recreate for next use
-            this.tooltipManager = new TooltipManager({
-                delay: 500,
-                maxWidth: 300
-            });
-            this.registerTooltips();
-        }
+        this.tooltipManager?.destroy();
+        this.tooltipManager = null;
 
         if (this.closeWrapper) {
             this.closeWrapper();

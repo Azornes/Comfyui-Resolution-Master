@@ -301,7 +301,7 @@ class AzLogsLogger:
         if self._initialized:
             return
 
-        self.config = DEFAULT_CONFIG.copy()
+        self.config = {**DEFAULT_CONFIG, "module_settings": {}}
         self.enabled = True
         self.loggers = {}
         self.file_handlers = {}
@@ -317,11 +317,12 @@ class AzLogsLogger:
         if "AZLOGS_MODULE_LEVELS" in os.environ:
             try:
                 module_settings = json.loads(os.environ["AZLOGS_MODULE_LEVELS"])
-                for module, level_name in module_settings.items():
-                    if hasattr(LogLevel, level_name.upper()):
-                        self.config["module_settings"][module] = getattr(
-                            LogLevel, level_name.upper()
-                        )
+                if isinstance(module_settings, dict):
+                    for module, level_name in module_settings.items():
+                        if isinstance(level_name, str):
+                            level = LogLevel.__members__.get(level_name.upper())
+                            if level is not None:
+                                self.config["module_settings"][module] = level
             except json.JSONDecodeError:
                 pass
 

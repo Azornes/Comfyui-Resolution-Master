@@ -388,6 +388,61 @@ try {
             await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe,ownedHeightProbe,nativeTextProbe},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
+        // Stylesheet readiness is document-scoped. Exercise a cold failure once
+        // before NMR opens the editor; both renderer baselines then use the
+        // successfully loaded vendor CSS (in each DPR job).
+        if(!mode){
+            // ComfyUI mounts WEB_DIRECTORY ("./js") at the extension root.
+            const vendorCss=new URL("/extensions/ResolutionMaster/lib/jsoneditor.min.css",page.url()).href;
+            const vendorLinks=()=>page.evaluate(()=>[...document.head.querySelectorAll('link[rel="stylesheet"]')]
+                .filter(l=>/jsoneditor\.(min|theme_native)\.css$/.test(l.href))
+                .map(l=>({file:l.href.split("/").at(-1),loaded:!!l.sheet})));
+            assert.deepEqual(await vendorLinks(),[],"CSS fault test must start cold");
+            await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.show(),nodeId);
+            const parent=page.locator(".resolution-master-preset-manager-dialog");
+            const editor=page.locator(".resolution-master-json-editor-dialog");
+            const intercepted=[];
+            const intercept=route=>{
+                const request=route.request();
+                const action=intercepted.length===0?"abort":"continue";
+                const evidence={url:request.url(),resourceType:request.resourceType(),action};
+                intercepted.push(evidence);
+                console.log("M08 CSS interception",JSON.stringify(evidence));
+                return action==="abort"?route.abort():route.continue();
+            };
+            await page.route(vendorCss,intercept);
+            try {
+                const [failedRequest]=await Promise.all([
+                    page.waitForEvent("requestfailed",{predicate:request=>request.url()===vendorCss}),
+                    page.waitForEvent("dialog").then(async dialog=>{
+                        const message=dialog.message();await dialog.accept();
+                        assert.match(message,/Could not open JSON editor/);
+                    }),
+                    parent.locator("#edit-json-btn").click()
+                ]);
+                assert.deepEqual(intercepted,[{url:vendorCss,resourceType:"stylesheet",action:"abort"}]);
+                assert.ok(failedRequest.failure()?.errorText,"aborted stylesheet must fail in the browser");
+                await editor.waitFor({state:"hidden"});
+                assert.deepEqual(await vendorLinks(),[{file:"jsoneditor.theme_native.css",loaded:true}]);
+                await parent.locator("#edit-json-btn").click();
+                await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
+                assert.deepEqual(intercepted,[
+                    {url:vendorCss,resourceType:"stylesheet",action:"abort"},
+                    {url:vendorCss,resourceType:"stylesheet",action:"continue"}
+                ]);
+                const loaded=await vendorLinks();
+                assert.deepEqual(loaded,[{file:"jsoneditor.min.css",loaded:true},{file:"jsoneditor.theme_native.css",loaded:true}]);
+                await editor.locator("#json-editor-cancel-btn").click();
+                await parent.locator("#edit-json-btn").click();
+                await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
+                assert.equal(intercepted.length,2,"successful readiness must be reused");
+                assert.deepEqual(await vendorLinks(),loaded);
+                await writeFile("host-artifacts/m08-css-retry.json",JSON.stringify({dpr,renderer:"classic",scope:"one cold document; subsequent classic and Vue NMR baselines reuse CSS",requests:intercepted.length,intercepted,failedRequest:{url:failedRequest.url(),errorText:failedRequest.failure().errorText},loaded,failedThenReopened:true},null,2));
+            } finally {
+                await page.unroute(vendorCss,intercept);
+                await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.hide(),nodeId);
+            }
+        }
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
         // Exercise the actual DOM and native graph callbacks in both renderers.
@@ -1056,6 +1111,11 @@ try {
             const cat=p.container.querySelector('[data-category-name="'+B+'"] .resolution-master-preset-list-category-header');
             drag(cat,p.container.querySelector(".resolution-master-preset-list-stats"));
             const categoryOrder=Object.keys(m.getCustomPresets())[0]===B;
+            const sourceHeader=p.container.querySelector('[data-category-name="'+B+'"] .resolution-master-preset-list-category-header');
+            const targetSection=p.container.querySelector('[data-category-name="'+A+'"]');
+            drag(sourceHeader,targetSection,true);
+            const order=Object.keys(m.getCustomPresets());
+            const categoryForward=order.indexOf(B)===order.indexOf(A)+1;
             // Hide/unhide a real built-in via its existing action, without changing fixture data.
             const builtIn=Object.keys(m.rm.presetCategories)[0];
             p.currentView="add";p.selectedCategory=builtIn;p.renderDialog();
@@ -1070,7 +1130,7 @@ try {
             const visible=!m.isBuiltInPresetHidden(builtIn,name);
             p.hide();p.show();
             const reopen=!p.listRenderer.presetDrag&&p.selectedPresetsForDeletion.size===0&&!!row(B,"Third");
-            return {reorderIndicator,reorder,cloneIndicator,selfClone,crossIndicator,crossClone,collisionIndicator,collision,moveIndicator,move,categoryOrder,hidden,visible,reopen};
+            return {reorderIndicator,reorder,cloneIndicator,selfClone,crossIndicator,crossClone,collisionIndicator,collision,moveIndicator,move,categoryOrder,categoryForward,hidden,visible,reopen};
         } finally{
             p.hide();m.importFromJSON(backup,false);
             c.node.properties.selectedCategory=selected.category;c.node.properties.selectedPreset=selected.preset;c.requestCanvasUpdate(true);
@@ -1118,6 +1178,186 @@ try {
             const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
             p.hide();if(!p.manager.importFromJSON(backup,false))throw Error("pointer fixture restore failed");
         },{id:nodeId,backup:pointerBackup});
+    }
+    // M08: document ownership across a pending parent import and a pending
+    // editor drop. Ordinary chooser/mode roundtrips are in NMR baseline.
+    const m08Backup=await page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        const raw=c.node.properties.customPresetsJSON;
+        c.presetManagerDialog.show();return raw;
+    },nodeId);
+    const m08Parent=page.locator(".resolution-master-preset-manager-dialog");
+    const m08Editor=page.locator(".resolution-master-json-editor-dialog");
+    const m08File={ "RCR M08": { Imported: {width:1024,height:768} } };
+    const m08Drop={ "RCR M08": { Dropped: {width:2048,height:1024} } };
+    const modalAnswer=pattern=>page.waitForEvent("dialog").then(async dialog=>{
+        assert.match(dialog.message(),pattern);await dialog.accept();
+    });
+    try {
+        const readControl=await page.evaluateHandle(()=>{
+            const original=FileReader.prototype.readAsText;
+            let release;
+            FileReader.prototype.readAsText=function(...args){release=()=>original.apply(this,args);};
+            return {get pending(){return Boolean(release);},release(){release();},restore(){FileReader.prototype.readAsText=original;}};
+        });
+        let ownership;
+        try {
+            const chooser=page.waitForEvent("filechooser");
+            await m08Parent.locator("#import-btn").click();
+            await (await chooser).setFiles({name:"m08-import.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(m08File))});
+            await page.waitForFunction(control=>control.pending,readControl);
+            assert.equal(await m08Parent.locator("#edit-json-btn").isDisabled(),true);
+            ownership=await page.evaluate(async id=>{
+                const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+                const before=p.manager.exportToJSON(),operation=p.importOperation;
+                p.container.querySelector("#edit-json-btn").dispatchEvent(new MouseEvent("click",{bubbles:true}));
+                await p.showJSONEditor();
+                return {blocked:!p.jsonEditor.closeSession,retained:p.importOperation===operation&&!!operation,unchanged:p.manager.exportToJSON()===before};
+            },nodeId);
+            assert.deepEqual(ownership,{blocked:true,retained:true,unchanged:true});
+            const imported=modalAnswer(/Presets imported successfully/);
+            await readControl.evaluate(control=>control.release());
+            await imported;
+        } finally {
+            await readControl.evaluate(control=>control.restore());
+            await readControl.dispose();
+        }
+        assert.equal(await m08Parent.locator("#edit-json-btn").isEnabled(),true);
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager.getCustomPresets()["RCR M08"].Imported.width,nodeId),1024);
+
+        // Both the list renderer and Escape restoration expose a strong name
+        // inside the same preset row, but use different styling classes.
+        const row=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Imported"]');
+        const name=row.locator("strong").filter({hasText:/^Imported$/});
+        const rename=row.locator('input[type="text"]');
+        const renameState=()=>page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            return {raw:c.node.properties.customPresetsJSON,exported:c.customPresetsManager.exportToJSON()};
+        },nodeId);
+        const beforeRename=await renameState();
+        assert.deepEqual(JSON.parse(beforeRename.raw),JSON.parse(beforeRename.exported));
+        await name.dblclick();
+        await rename.fill("Discarded");
+        // Capture the actual cancellation state before any visibility wait or
+        // fixture cleanup can obscure a failed keyboard interaction.
+        const inspectRename=()=>page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            const container=c.presetManagerDialog.container,focused=document.activeElement;
+            return {raw:c.node.properties.customPresetsJSON,exported:c.customPresetsManager.exportToJSON(),
+                active:c.presetManagerDialog.isActive,focused:focused?{tag:focused.tagName,id:focused.id,
+                    className:focused.getAttribute("class"),value:focused instanceof HTMLInputElement?focused.value:null}:null,
+                rows:[...(container?.querySelectorAll('[data-category="RCR M08"][data-preset-name]')??[])].map(row=>({
+                    name:row.dataset.presetName,html:row.outerHTML,inputValue:row.querySelector('input[type="text"]')?.value??null
+                }))};
+        },nodeId);
+        const escapeTrace=await rename.evaluateHandle(input=>{
+            const events=[];
+            for(const type of ["keydown","blur"])input.addEventListener(type,event=>{
+                events.push({type,key:event.key??null,value:input.value,connected:input.isConnected,focused:document.activeElement===input});
+            },{capture:true});
+            return events;
+        });
+        try {
+            const before=await inspectRename();
+            await rename.press("Escape");
+            const after=await inspectRename();
+            const evidence={dpr,before,after,events:await escapeTrace.jsonValue()};
+            await writeFile("host-artifacts/m08-rename-escape.json",JSON.stringify(evidence,null,2));
+            console.log("M08 rename Escape",JSON.stringify(evidence));
+            assert.equal(after.raw,beforeRename.raw,"Escape must not save the discarded name");
+            assert.equal(after.exported,beforeRename.exported,"Escape must not change the exported document");
+        } finally {await escapeTrace.dispose();}
+        await name.waitFor({state:"visible"});
+        assert.equal(await name.count(),1);
+        assert.equal(await rename.count(),0);
+        const afterEscape=await renameState();
+        assert.deepEqual(afterEscape,beforeRename,"Escape must preserve the exact stored and exported document");
+        assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Discarded"]').count(),0);
+
+        await name.dblclick();await rename.fill("Renamed");await rename.press("Enter");
+        const renamedRow=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Renamed"]');
+        await renamedRow.locator("strong").filter({hasText:/^Renamed$/}).waitFor({state:"visible"});
+        assert.equal(await renamedRow.count(),1);
+        assert.equal(await row.count(),0);
+        assert.equal(await renamedRow.locator('input[type="text"]').count(),0);
+        assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Discarded"]').count(),0);
+        const expectedRename=JSON.parse(beforeRename.raw);
+        expectedRename.customPresets["RCR M08"]=Object.fromEntries(
+            Object.entries(expectedRename.customPresets["RCR M08"]).map(([key,value])=>[key==="Imported"?"Renamed":key,value]));
+        const afterEnter=await renameState();
+        assert.notEqual(afterEnter.raw,beforeRename.raw);
+        assert.deepEqual(JSON.parse(afterEnter.raw),expectedRename);
+        assert.deepEqual(JSON.parse(afterEnter.exported),expectedRename);
+        const keyboardEvidence={escapePreservedBytes:afterEscape.raw===beforeRename.raw,escapePreservedExport:afterEscape.exported===beforeRename.exported,enterPersisted:true,enterExported:true};
+
+        await m08Parent.locator("#edit-json-btn").click();
+        await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
+        const replacementBoundary=await page.evaluate(id=>{
+            const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+            const current=JSON.parse(p.manager.exportToJSON());
+            p.importPresets();
+            return {draft:p.jsonEditor.editor.get(),current,importBlocked:!p.importOperation,parentInert:p.container.inert};
+        },nodeId);
+        assert.deepEqual(replacementBoundary.draft,replacementBoundary.current);
+        assert.equal(replacementBoundary.draft.customPresets["RCR M08"].Renamed.width,1024);
+        assert.equal(replacementBoundary.importBlocked,true);
+        assert.equal(replacementBoundary.parentInert,true);
+
+        const pending=await page.evaluate(({id,fixture})=>{
+            const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+            p.jsonEditor.editor.setMode("code");
+            const before=p.manager.exportToJSON(), original=FileReader.prototype.readAsText;
+            let release;
+            FileReader.prototype.readAsText=function(...args){release=()=>original.apply(this,args);};
+            try {
+                const zone=document.querySelector(".resolution-master-json-editor-container");
+                const dt=new DataTransfer();
+                dt.items.add(new File([JSON.stringify(fixture)],"m08-drop.json",{type:"application/json"}));
+                zone.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:dt}));
+                const apply=document.querySelector("#json-editor-apply-btn");
+                if(!release)throw Error("native file drop did not reach reader");
+                const disabled=apply.disabled;
+                apply.dispatchEvent(new MouseEvent("click",{bubbles:true}));
+                const preserved=p.manager.exportToJSON()===before&&!!p.jsonEditor.editor;
+                release();
+                return {disabled,preserved};
+            } finally {FileReader.prototype.readAsText=original;}
+        },{id:nodeId,fixture:m08Drop});
+        assert.deepEqual(pending,{disabled:true,preserved:true});
+        await page.waitForFunction(({id,fixture})=>{
+            const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+            return !document.querySelector("#json-editor-apply-btn")?.disabled &&
+                JSON.stringify(p.jsonEditor.editor?.get())===JSON.stringify(fixture);
+        },{id:nodeId,fixture:m08Drop});
+        await m08Editor.locator("#json-editor-apply-btn").click();
+        await m08Editor.waitFor({state:"hidden"});
+        assert.equal(await m08Parent.locator("#import-btn").isEnabled(),true);
+        assert.deepEqual(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager.getCustomPresets(),nodeId),m08Drop);
+
+        // Invoke the installed host configure callback on the existing node
+        // after restored properties have been assigned; not a graph reload.
+        const lifecycle=await page.evaluate(async({id,secondId,fixture})=>{
+            const n=window.app.graph.getNodeById(id),p=n.resolutionMaster.presetManagerDialog;
+            const other=window.app.graph.getNodeById(secondId).resolutionMaster.presetManagerDialog;
+            other.show();
+            try {
+                await p.jsonEditor.show();
+                const stale=document.querySelector("#json-editor-apply-btn");
+                const restored=JSON.stringify(fixture);
+                n.properties.customPresetsJSON=restored;
+                n.onConfigure({properties:{...n.properties}});
+                stale.dispatchEvent(new MouseEvent("click",{bubbles:true}));
+                return {closed:!p.isActive&&!p.jsonEditor.editor,other:other.isActive,bytes:n.properties.customPresetsJSON===restored};
+            } finally {other.hide();}
+        },{id:nodeId,secondId,fixture:m08File});
+        assert.deepEqual(lifecycle,{closed:true,other:true,bytes:true});
+        await writeFile("host-artifacts/m08-preset-lifecycle.json",JSON.stringify({dpr,ownership,replacementBoundary:{importedDraft:true,importBlocked:replacementBoundary.importBlocked,parentInert:replacementBoundary.parentInert},keyboard:true,keyboardEvidence,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
+    } finally {
+        await page.evaluate(({id,backup})=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            c.presetManagerDialog.hide();c.node.properties.customPresetsJSON=backup;
+            c.customPresetsManager.loadCustomPresets();c.requestCanvasUpdate(true);
+        },{id:nodeId,backup:m08Backup});
     }
     // Real recovery route, including export of the exact damaged bytes and
     // user-confirmed repair. A failed load is not an empty writable document.

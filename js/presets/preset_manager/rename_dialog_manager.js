@@ -5,6 +5,11 @@ import { createModalWrapper } from "../../utils/dialog_helper.js";
 export class RenameDialogManager {
     constructor(parentDialog) {
         this.parentDialog = parentDialog;
+        this.closeDialog = null;
+    }
+
+    hide() {
+        this.closeDialog?.();
     }
 
     /**
@@ -12,11 +17,17 @@ export class RenameDialogManager {
      * @param {string} currentCategoryName - Current category name
      */
     showRenameCategoryDialog(currentCategoryName) {
+        this.hide();
+        let focusTimer = null;
         const wrapper = createModalWrapper({
             className: 'resolution-master-rename-dialog',
-            overlayClassName: 'resolution-master-rename-dialog-overlay'
+            overlayClassName: 'resolution-master-rename-dialog-overlay',
+            onClose: () => {
+                if (focusTimer !== null) clearTimeout(focusTimer);
+                this.closeDialog = null;
+            }
         });
-        const overlay = wrapper.overlay;
+        this.closeDialog = wrapper.close;
         const dialog = wrapper.dialog;
         
         dialog.innerHTML = `
@@ -40,7 +51,8 @@ export class RenameDialogManager {
         const cancelBtn = dialog.querySelector('#renameCancelBtn');
         const applyBtn = dialog.querySelector('#renameApplyBtn');
         
-        setTimeout(() => { 
+        focusTimer = setTimeout(() => {
+            focusTimer = null;
             input.focus(); 
             input.select(); 
         }, 50);
@@ -158,6 +170,8 @@ export class RenameDialogManager {
         };
 
         const handleCancel = () => {
+            // Removing a focused input can synchronously trigger its blur handler.
+            isSaving = true;
             input.replaceWith(onRestore());
         };
 

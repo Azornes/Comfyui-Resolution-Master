@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CustomPresetsManager, parsePresetDimension } from "../../js/presets/custom_presets_manager.js";
+import { PresetListRenderer } from "../../js/presets/preset_manager/preset_list_renderer.js";
 
 
 function createManager(customPresetsJSON = "") {
@@ -345,4 +346,54 @@ test("bulk deletion of all custom presets preserves hidden built-ins and can be 
     assert.equal(manager.importFromJSON(backup,false),true);
     assert.equal(manager.exportToJSON(),backup);
     assert.deepEqual(JSON.parse(rm.node.properties.customPresetsJSON),JSON.parse(backup));
+});
+
+test("category drop slots preserve the visible before/after ordering and commit only changes", () => {
+    for (const [category, slot, expected, writes] of [
+        ["A", 2, ["B", "A", "C", "D"], 1],
+        ["A", 4, ["B", "C", "D", "A"], 1],
+        ["D", 1, ["A", "D", "B", "C"], 1],
+        ["C", 0, ["C", "A", "B", "D"], 1],
+        ["B", 2, ["A", "B", "C", "D"], 0],
+        ["B", 1, ["A", "B", "C", "D"], 0],
+        ["missing", 0, ["A", "B", "C", "D"], 0]
+    ]) {
+        const { manager, rm } = createManager(JSON.stringify(Object.fromEntries(
+            ["A","B","C","D"].map(key => [key,{Preset:{width:640,height:480}}])
+        )));
+        let persisted = rm.node.properties.customPresetsJSON, count = 0, renders = 0;
+        Object.defineProperty(rm.node.properties,"customPresetsJSON", {
+            get: () => persisted, set: value => { persisted = value; count++; }
+        });
+        const dialog = { manager, draggedCategoryName:category, renderDialog:() => renders++ };
+        new PresetListRenderer(dialog).dropCategoryAt(slot);
+        assert.deepEqual(Object.keys(manager.getCustomPresets()), expected);
+        assert.deepEqual(Object.keys(createManager(persisted).manager.getCustomPresets()), expected);
+        assert.equal(count, writes);
+        assert.equal(renders, writes);
+        assert.equal(dialog.draggedCategoryName, null);
+    }
+});
+
+test("rejected category drop retains persisted order and reports storage failure", () => {
+    const { manager, rm } = createManager('{"A":{"P":{"width":640,"height":480}},"B":{"P":{"width":640,"height":480}}}');
+    const raw = rm.node.properties.customPresetsJSON;
+    Object.defineProperty(rm.node.properties,"customPresetsJSON", {
+        get: () => raw, set: () => { throw Error("write denied"); }
+    });
+    let renders = 0, message = null;
+    const previousAlert = globalThis.alert;
+    globalThis.alert = value => { message = value; };
+    try {
+        const dialog = { manager, draggedCategoryName:"A", renderDialog:() => renders++ };
+        new PresetListRenderer(dialog).dropCategoryAt(2);
+        assert.deepEqual(Object.keys(manager.getCustomPresets()), ["A","B"]);
+        assert.equal(rm.node.properties.customPresetsJSON, raw);
+        assert.equal(renders, 0);
+        assert.equal(message, "Could not save preset data.");
+        assert.equal(dialog.draggedCategoryName, null);
+    } finally {
+        if (previousAlert === undefined) delete globalThis.alert;
+        else globalThis.alert = previousAlert;
+    }
 });

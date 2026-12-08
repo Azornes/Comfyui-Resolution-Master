@@ -43,7 +43,7 @@ class ResolutionMasterCanvas {
         
         this.setupNode();
         import('./styles/stylesheet_loader.js').then(module => {
-            module.loadStylesWhenNeeded();
+            return module.loadStylesWhenNeeded();
         }).catch(error => {
             log.error('Failed to load CSS:', error);
         });

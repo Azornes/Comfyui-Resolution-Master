@@ -293,3 +293,14 @@ test("output notifications do not announce image intent but retain visibility sy
     c.node.onConnectionsChange(1,0,true,{id:6},{name:"input_image"});
     assert.deepEqual(calls,["start"]);
 });
+
+test("configure ends only the owning node's preset session before reloading saved data",()=>{
+    const a=fixture(),b=fixture(),calls=[];
+    a.setupNode();b.setupNode();
+    a.presetManagerDialog={hide(){calls.push("close A");}};
+    b.presetManagerDialog={hide(){calls.push("close B");}};
+    a.customPresetsManager={loadCustomPresets(){calls.push("reload A");}};
+    b.customPresetsManager={loadCustomPresets(){calls.push("reload B");}};
+    a.node.onConfigure({});
+    assert.deepEqual(calls,["close A","reload A"]);
+});
