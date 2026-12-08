@@ -719,6 +719,9 @@ try {
                 return [c.widthWidget.value,c.heightWidget.value];
             },coreFirst);
             assert.deepEqual(restoredEditor,[512,384]);
+            const restoredExecution=await queueLatent(coreFirst,[512,384],"frontend",[96,64],{
+                id:coreFirst.source,values:{image:coreFirst.names[1]}
+            });
             await page.evaluate(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.handleToggleClick("autoDetectToggle"),coreFirst);
             const beforeDisabled=metadataRequests.length;
             await selectNative(0);
@@ -732,7 +735,21 @@ try {
             await page.evaluate(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.handleToggleClick("autoDetectToggle"),coreFirst);
             await waitNativeSize(80,48);
             assert.equal(metadataRequests.length,beforeDisabled+1);
-            const restoreAndDisable={restoredEditor,disabledEditor,disabledRequests:0,resumed:[80,48]};
+            const restoreAndDisable={restoredEditor,restoredExecution,disabledEditor,disabledRequests:0,resumed:[80,48]};
+            // F09: actual native output disconnection/reconnection is not
+            // an image-source change, and must not issue another file probe.
+            const beforeOutputChange=metadataRequests.length;
+            await page.evaluate(({rm,sink})=>{
+                const g=window.app.graph,n=g.getNodeById(rm),target=g.getNodeById(sink);
+                const input=target.inputs.findIndex(x=>x.type==="LATENT");
+                target.disconnectInput(input);
+                n.connect(n.outputs.findIndex(x=>x.name==="latent"),target,input);
+                g.setDirtyCanvas(true,true);
+            },coreFirst);
+            await page.waitForTimeout(650);
+            await waitNativeSize(80,48);
+            assert.equal(metadataRequests.length,beforeOutputChange);
+            const unrelatedOutput={dimensions:[80,48],additionalRequests:0};
             // The core output loader preserves annotated output paths, including subfolders.
             await page.evaluate(({outputSource,rm,outputName})=>{
                 const graph=window.app.graph,n=graph.getNodeById(outputSource),target=graph.getNodeById(rm);
@@ -858,7 +875,7 @@ try {
                     dpr,renderer:mode?"Vue":"Classic",nativeFileSelection:true,largePreview,
                     outputExecution,emptyExecution,fresh,cached,editor,galleryA,galleryB,galleryEmpty,
                     galleryObservation:"native saved properties, serializers and actual queue; no pointer-click claim",
-                    layerSizes,metadataRequests,rapidChange,restoreAndDisable
+                    layerSizes,metadataRequests,rapidChange,restoreAndDisable,unrelatedOutput
                 },null,2));
             }finally{
                 await page.evaluate(ids=>{for(const id of ids){const n=window.app.graph.getNodeById(id);if(n)window.app.graph.remove(n);}},extra);
