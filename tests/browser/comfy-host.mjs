@@ -388,6 +388,45 @@ try {
             await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe,ownedHeightProbe,nativeTextProbe},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
+        // Stylesheet readiness is document-scoped. Exercise a cold failure once
+        // before NMR opens the editor; both renderer baselines then use the
+        // successfully loaded vendor CSS (in each DPR job).
+        if(!mode){
+            const vendorCss="**/js/lib/jsoneditor.min.css";
+            const vendorLinks=()=>page.evaluate(()=>[...document.head.querySelectorAll('link[rel="stylesheet"]')]
+                .filter(l=>/jsoneditor\.(min|theme_native)\.css$/.test(l.href))
+                .map(l=>({file:l.href.split("/").at(-1),loaded:!!l.sheet})));
+            assert.deepEqual(await vendorLinks(),[],"CSS fault test must start cold");
+            await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.show(),nodeId);
+            const parent=page.locator(".resolution-master-preset-manager-dialog");
+            const editor=page.locator(".resolution-master-json-editor-dialog");
+            let requests=0;
+            const intercept=route=>++requests===1?route.abort():route.continue();
+            await page.route(vendorCss,intercept);
+            try {
+                const failure=page.waitForEvent("dialog").then(async dialog=>{
+                    assert.match(dialog.message(),/Could not open JSON editor/);await dialog.accept();
+                });
+                await parent.locator("#edit-json-btn").click();await failure;
+                await editor.waitFor({state:"hidden"});
+                assert.equal(requests,1);
+                assert.deepEqual(await vendorLinks(),[{file:"jsoneditor.theme_native.css",loaded:true}]);
+                await parent.locator("#edit-json-btn").click();
+                await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
+                assert.equal(requests,2);
+                const loaded=await vendorLinks();
+                assert.deepEqual(loaded,[{file:"jsoneditor.min.css",loaded:true},{file:"jsoneditor.theme_native.css",loaded:true}]);
+                await editor.locator("#json-editor-cancel-btn").click();
+                await parent.locator("#edit-json-btn").click();
+                await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
+                assert.equal(requests,2,"successful readiness must be reused");
+                assert.deepEqual(await vendorLinks(),loaded);
+                await writeFile("host-artifacts/m08-css-retry.json",JSON.stringify({dpr,renderer:"classic",scope:"one cold document; subsequent classic and Vue NMR baselines reuse CSS",requests,loaded,failedThenReopened:true},null,2));
+            } finally {
+                await page.unroute(vendorCss,intercept);
+                await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.hide(),nodeId);
+            }
+        }
         await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
         // Exercise the actual DOM and native graph callbacks in both renderers.
@@ -1124,8 +1163,8 @@ try {
             p.hide();if(!p.manager.importFromJSON(backup,false))throw Error("pointer fixture restore failed");
         },{id:nodeId,backup:pointerBackup});
     }
-    // M08: actual chooser, vendor CSS error/reopen, real editor modes and
-    // file drop. Only the timing of one native FileReader is controlled.
+    // M08: document ownership across a pending parent import and a pending
+    // editor drop. Ordinary chooser/mode roundtrips are in NMR baseline.
     const m08Backup=await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
         const raw=c.node.properties.customPresetsJSON;
@@ -1135,17 +1174,39 @@ try {
     const m08Editor=page.locator(".resolution-master-json-editor-dialog");
     const m08File={ "RCR M08": { Imported: {width:1024,height:768} } };
     const m08Drop={ "RCR M08": { Dropped: {width:2048,height:1024} } };
-    const vendorCss="**/js/lib/jsoneditor.min.css";
-    const denyCss=route=>route.abort();
     const modalAnswer=pattern=>page.waitForEvent("dialog").then(async dialog=>{
         assert.match(dialog.message(),pattern);await dialog.accept();
     });
     try {
-        const chooser=page.waitForEvent("filechooser");
-        await m08Parent.locator("#import-btn").click();
-        const imported=modalAnswer(/Presets imported successfully/);
-        await (await chooser).setFiles({name:"m08-import.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(m08File))});
-        await imported;
+        const readControl=await page.evaluateHandle(()=>{
+            const original=FileReader.prototype.readAsText;
+            let release;
+            FileReader.prototype.readAsText=function(...args){release=()=>original.apply(this,args);};
+            return {get pending(){return Boolean(release);},release(){release();},restore(){FileReader.prototype.readAsText=original;}};
+        });
+        let ownership;
+        try {
+            const chooser=page.waitForEvent("filechooser");
+            await m08Parent.locator("#import-btn").click();
+            await (await chooser).setFiles({name:"m08-import.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(m08File))});
+            await page.waitForFunction(control=>control.pending,readControl);
+            assert.equal(await m08Parent.locator("#edit-json-btn").isDisabled(),true);
+            ownership=await page.evaluate(async id=>{
+                const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+                const before=p.manager.exportToJSON(),operation=p.importOperation;
+                p.container.querySelector("#edit-json-btn").dispatchEvent(new MouseEvent("click",{bubbles:true}));
+                await p.showJSONEditor();
+                return {blocked:!p.jsonEditor.closeSession,retained:p.importOperation===operation&&!!operation,unchanged:p.manager.exportToJSON()===before};
+            },nodeId);
+            assert.deepEqual(ownership,{blocked:true,retained:true,unchanged:true});
+            const imported=modalAnswer(/Presets imported successfully/);
+            await readControl.evaluate(control=>control.release());
+            await imported;
+        } finally {
+            await readControl.evaluate(control=>control.restore());
+            await readControl.dispose();
+        }
+        assert.equal(await m08Parent.locator("#edit-json-btn").isEnabled(),true);
         assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager.getCustomPresets()["RCR M08"].Imported.width,nodeId),1024);
 
         const name=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Imported"] .resolution-master-preset-list-name');
@@ -1156,24 +1217,18 @@ try {
         assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Renamed"]').count(),1);
         assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Discarded"]').count(),0);
 
-        await page.route(vendorCss,denyCss);
-        try {
-            const failed=modalAnswer(/Could not open JSON editor/);
-            await m08Parent.locator("#edit-json-btn").click();await failed;
-            await m08Editor.waitFor({state:"hidden"});
-        } finally { await page.unroute(vendorCss,denyCss); }
         await m08Parent.locator("#edit-json-btn").click();
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
-        assert.deepEqual(await page.evaluate(()=>[...document.head.querySelectorAll('link[rel="stylesheet"]')].filter(l=>/jsoneditor\.(min|theme_native)\.css$/.test(l.href)).map(l=>({file:l.href.split("/").at(-1),loaded:!!l.sheet}))),[{file:"jsoneditor.min.css",loaded:true},{file:"jsoneditor.theme_native.css",loaded:true}]);
-        const modes=await page.evaluate(({id,fixture})=>{
-            const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
-            e.set(fixture);
-            return ["code","tree","form","text","view","preview"].map(mode=>{
-                e.setMode(mode);
-                return {mode:e.getMode(),data:e.get()};
-            });
-        },{id:nodeId,fixture:m08File});
-        assert.deepEqual(modes,["code","tree","form","text","view","preview"].map(mode=>({mode,data:m08File})));
+        const replacementBoundary=await page.evaluate(id=>{
+            const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+            const current=JSON.parse(p.manager.exportToJSON());
+            p.importPresets();
+            return {draft:p.jsonEditor.editor.get(),current,importBlocked:!p.importOperation,parentInert:p.container.inert};
+        },nodeId);
+        assert.deepEqual(replacementBoundary.draft,replacementBoundary.current);
+        assert.equal(replacementBoundary.draft.customPresets["RCR M08"].Renamed.width,1024);
+        assert.equal(replacementBoundary.importBlocked,true);
+        assert.equal(replacementBoundary.parentInert,true);
 
         const pending=await page.evaluate(({id,fixture})=>{
             const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
@@ -1203,6 +1258,7 @@ try {
         },{id:nodeId,fixture:m08Drop});
         await m08Editor.locator("#json-editor-apply-btn").click();
         await m08Editor.waitFor({state:"hidden"});
+        assert.equal(await m08Parent.locator("#import-btn").isEnabled(),true);
         assert.deepEqual(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager.getCustomPresets(),nodeId),m08Drop);
 
         // Invoke the installed host configure callback on the existing node
@@ -1222,7 +1278,7 @@ try {
             } finally {other.hide();}
         },{id:nodeId,secondId,fixture:m08File});
         assert.deepEqual(lifecycle,{closed:true,other:true,bytes:true});
-        await writeFile("host-artifacts/m08-preset-lifecycle.json",JSON.stringify({dpr,chooser:true,keyboard:true,cssFailureRetry:true,modes,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
+        await writeFile("host-artifacts/m08-preset-lifecycle.json",JSON.stringify({dpr,ownership,replacementBoundary:{importedDraft:true,importBlocked:replacementBoundary.importBlocked,parentInert:replacementBoundary.parentInert},keyboard:true,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
     } finally {
         await page.evaluate(({id,backup})=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
