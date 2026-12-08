@@ -354,6 +354,28 @@ else:
         assert (result["width"], result["height"]) == (1048, 792) and result["shape"] == [2, 128, 49, 65]
         assert math.isclose(result["factor"], math.sqrt(2_000_000 / (1048*792)))
 
+    # Pure detection must not silently expand the requested size to a model
+    # divisor. The headless and acknowledged frontend paths agree.
+    for marker in ("backend", "frontend"):
+        prompt = graph("flux2", width=8, height=32, auto_detect=True,
+                       auto_detect_source=marker, auto_detect_width=8, auto_detect_height=32)
+        prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 8, "height": 32}}
+        prompt["2"]["inputs"]["input_image"] = ["8", 2]
+        submit("detected-below-divisor-" + marker, prompt, "width must be an integer from 16")
+    prompt = graph("flux2", latent_type="latent_128x16", auto_detect=True)
+    prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 8, "height": 32}}
+    prompt["2"]["inputs"]["input_image"] = ["8", 2]
+    result, _ = submit("legacy-detected-clamp", prompt)
+    assert (result["width"], result["height"]) == (16, 32)
+    assert result["shape"] == [2, 128, 2, 1]
+    prompt = graph("flux2", auto_detect=True, auto_resize_on_change=True,
+                   rescale_mode="manual", upscale_value=0.0)
+    prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
+    prompt["2"]["inputs"]["input_image"] = ["8", 2]
+    result, _ = submit("auto-automation-clamp", prompt)
+    assert (result["width"], result["height"]) == (16, 16)
+    assert result["shape"] == [2, 128, 1, 1]
+
     # Actual native nonzero-offset composite, positive 4D control and 5D limitation.
     for rank, expected in ((4, 3840.0), (5, 0.0)):
         prompt = {"1": {"class_type": "MLIContractFill", "inputs": {"rank": rank, "value": 0}},

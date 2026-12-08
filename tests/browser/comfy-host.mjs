@@ -152,6 +152,23 @@ try {
             return {latent:n.resolutionMaster.latentTypeWidget.value,model:n.isInputConnected(n.inputs.findIndex(s=>s.name==="model"))};
         },nodeId);
         assert.deepEqual(autoRestored,{latent:"latent_auto",model:true});
+        const autoClone=await page.evaluate(id=>{
+            const graph=window.app.graph,original=graph.getNodeById(id),copy=original.clone();
+            if(!copy||copy===original)throw Error("Native Auto clone failed");
+            graph.add(copy);
+            try{
+                return {latent:copy.resolutionMaster.latentTypeWidget.value,
+                        original:original.resolutionMaster.latentTypeWidget.value};
+            }finally{graph.remove(copy);}
+        },nodeId);
+        assert.deepEqual(autoClone,{latent:"latent_auto",original:"latent_auto"});
+        await chooseLatent("128x16 (Flux.2)");
+        const legacyRestored=await page.evaluate(id=>{
+            const n=window.app.graph.getNodeById(id);
+            n.configure(JSON.parse(JSON.stringify(n.serialize())));
+            return n.resolutionMaster.latentTypeWidget.value;
+        },nodeId);
+        assert.equal(legacyRestored,"latent_128x16");
         await chooseLatent("4x8 (Standard SD/SDXL)");
         assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.latentTypeWidget.value,nodeId),"latent_4x8");
         // Use the real host palette setting, not injected extension colors.
@@ -1494,15 +1511,23 @@ try {
         for(const node of [model,rm,sink]){if(!node)throw Error("Missing MLI subgraph fixture");graph.add(node);}
         const family=model.widgets.find(w=>w.name==="family");
         family.value="flux2";family.callback?.("flux2");
-        rm.resolutionMaster.setDimensions(1048,792);
-        if(!rm.resolutionMaster.changeLatentFormat("latent_auto"))throw Error("Auto selection failed");
+        const c=rm.resolutionMaster;
+        if(!c.changeLatentFormat("latent_auto"))throw Error("Auto selection failed");
         model.connect(0,rm,rm.inputs.findIndex(s=>s.name==="model"));
+        // A 0.1 MP, 32:1 target is feasible at the provisional 8px step,
+        // but the connected Flux.2 format represents a different geometry.
+        if(!c.applyFormat(32,.1))throw Error("Auto target lost the requested range");
+        const requested=c.getFormatState();
+        if(requested.width!==1792||requested.height!==56||requested.targetMP!==.1)
+            throw Error("Unexpected Auto requested target: "+JSON.stringify(requested));
         for(const [index,name] of ["width","height","factor","batch","latent"].entries()){
             rm.connect(index,sink,sink.inputs.findIndex(s=>s.name===name));
         }
         const result=graph.convertToSubgraph(new Set([rm]));
         const inner=result.subgraph.nodes.find(n=>n.type==="ResolutionMaster");
         if(!inner||inner.resolutionMaster.latentTypeWidget.value!=="latent_auto")throw Error("Native subgraph lost Auto");
+        if(inner.properties.formatSizing!=="target"||inner.resolutionMaster.getFormatState().targetMP!==.1)
+            throw Error("Native subgraph lost requested target intent");
         return {model:model.id,sink:sink.id,host:result.node.id};
     });
     try{
@@ -1522,8 +1547,12 @@ try {
         }while(!entry&&Date.now()<deadline);
         assert.equal(entry?.status?.status_str,"success",JSON.stringify(entry?.status));
         const result=JSON.parse(entry.outputs[String(autoSubgraph.sink)].mli[0]);
-        assert.deepEqual([result.width,result.height,result.batch],[1048,792,1]);
-        assert.deepEqual(result.shape,[1,128,49,65]);assert.equal(result.spatial,16);
+        assert.deepEqual([auto.inputs.width,auto.inputs.height],[1792,56]);
+        assert.deepEqual([result.width,result.height,result.batch],[1792,56,1]);
+        assert.deepEqual(result.shape,[1,128,3,112]);assert.equal(result.spatial,16);
+        assert.equal(auto.inputs.rescale_mode,"resolution");
+        const expectedFactor=Math.sqrt((auto.inputs.target_resolution**2*16/9)/(1792*56));
+        assert.ok(Math.abs(result.factor-expectedFactor)<1e-9,"Rescale factor must describe the requested target");
         await writeFile("host-artifacts/mli-auto-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,result},null,2));
     }finally{
         await page.evaluate(({host,model,sink})=>{

@@ -132,6 +132,24 @@ class ResolutionMasterTests(unittest.TestCase):
         warning.assert_called_once_with("Latent dimensions are rounded down:",
             "requested 1048x792, represented 1040x784, divisor 16")
 
+    def test_auto_detection_without_size_change_rejects_below_actual_divisor(self):
+        spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
+        with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
+            with patch.object(self.aztoolkit.torch, "zeros") as zeros:
+                for marker in ("backend", "frontend"):
+                    with self.subTest(marker=marker):
+                        with self.assertRaisesRegex(ValueError, "width must be an integer from 16"):
+                            self.node_class.execute(**self.execute_kwargs(
+                                latent_type="latent_auto", auto_detect=True,
+                                input_image=FakeImage((1,32,8,3)), width=8, height=32,
+                                auto_detect_source=marker, auto_detect_width=8, auto_detect_height=32))
+                zeros.assert_not_called()
+        legacy = self.node_class.execute(**self.execute_kwargs(
+            latent_type="latent_128x16", auto_detect=True,
+            input_image=FakeImage((1,32,8,3)), batch_size=1))
+        self.assertEqual(legacy.values[:2], (16,32))
+        self.assertEqual(legacy.values[-1]["samples"]["shape"], [1,128,2,1])
+
     def test_auto_fallback_automation_uses_actual_divisor(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
         with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):

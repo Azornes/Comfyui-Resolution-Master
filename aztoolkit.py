@@ -345,11 +345,13 @@ class ResolutionMaster(io.ComfyNode):
                         auto_detect_presets_json,
                         preserve_scaling_snap=preserve_scaling_snap,
                     )
-                    # Match the frontend dimension commit; direct native/linked
-                    # dimensions still use the allocator's explicit validation.
-                    downscale = spec.downscale
-                    width = max(downscale, min(MAX_DIMENSION, width))
-                    height = max(downscale, min(MAX_DIMENSION, height))
+                    # Preserve the legacy commit bounds and the existing clamp
+                    # for actual automation changes. Unchanged Auto detection is
+                    # an exact request: an incompatible model must reject it.
+                    if latent_type != "latent_auto" or (width, height) != detected_dimensions:
+                        downscale = spec.downscale
+                        width = max(downscale, min(MAX_DIMENSION, width))
+                        height = max(downscale, min(MAX_DIMENSION, height))
                     log.info(
                         "Applied backend auto-detect fallback",
                         f"{previous_width}x{previous_height}",
