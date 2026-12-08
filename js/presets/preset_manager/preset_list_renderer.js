@@ -66,6 +66,7 @@ export class PresetListRenderer {
             const draggedCategory = this.parentDialog.draggedCategoryName;
             
             if (draggedCategory) {
+                DragDropHandler.clearDropIndicator(DragDropHandler.getFirstCategoryHeader(container));
                 this.dropCategoryAt(0);
             }
         });
