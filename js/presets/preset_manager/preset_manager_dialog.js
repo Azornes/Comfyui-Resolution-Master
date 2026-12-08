@@ -32,6 +32,7 @@ export class PresetManagerDialog {
         this.presetsGrid = null;
         this.presetPreviewContainer = null;
         this.presetPreviewResizeHandler = null;
+        this.presetPreviewFrame = null;
         this.horizontalScrollState = { indicator: null }; // Persistent state for horizontal scroll indicator
         
         this.searchableDropdown = new SearchableDropdown();
@@ -42,16 +43,7 @@ export class PresetManagerDialog {
         this.listRenderer = new PresetListRenderer(this);
         this.addViewRenderer = new PresetAddViewRenderer(this);
         
-        this.tooltipManager = new TooltipManager({
-            delay: 500,
-            maxWidth: 300
-        });
-        
-        this.registerTooltips();
-    }
-
-    registerTooltips() {
-        this.tooltipManager.registerTooltips(presetManagerTooltips);
+        this.tooltipManager = null;
     }
 
     attachTooltips() {
@@ -97,6 +89,8 @@ export class PresetManagerDialog {
         this.overlay = wrapper.overlay;
         this.container = wrapper.dialog;
         this.closeWrapper = wrapper.close;
+        this.tooltipManager = new TooltipManager({ delay: 500, maxWidth: 300 });
+        this.tooltipManager.registerTooltips(presetManagerTooltips);
 
         this.overlay.addEventListener('mousedown', (e) => {
             if (e.target === this.overlay) this.hide();
@@ -108,10 +102,7 @@ export class PresetManagerDialog {
     renderDialog() {
         this.listRenderer.resetPresetDrag();
         this.draggedCategoryName = null;
-        if (this.presetPreviewResizeHandler) {
-            window.removeEventListener('resize', this.presetPreviewResizeHandler);
-            this.presetPreviewResizeHandler = null;
-        }
+        this.cancelPreviewUpdate();
         this.presetsGrid = null;
         this.presetPreviewContainer = null;
         this.horizontalScrollState.indicator = null;
@@ -268,6 +259,7 @@ export class PresetManagerDialog {
     }
 
     importPresets() {
+        const container = this.container;
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.json';
@@ -278,6 +270,7 @@ export class PresetManagerDialog {
 
             const reader = new FileReader();
             reader.onload = (event) => {
+                if (this.container !== container) return;
                 try {
                     const recovering=this.manager.needsRecovery;
                     if(recovering&&!confirm('Replace the damaged preset document with this file? Export the original first if needed.'))return;
@@ -293,6 +286,9 @@ export class PresetManagerDialog {
                     alert('Error importing presets: ' + error.message);
                     log.error('Import error:', error);
                 }
+            };
+            reader.onerror = () => {
+                if (this.container === container) alert('Error reading preset file.');
             };
             reader.readAsText(file);
         });
@@ -348,7 +344,19 @@ export class PresetManagerDialog {
      * Updates the preset preview for the selected category
      * Shows ALL presets (built-in + custom) for the selected category
      */
+    cancelPreviewUpdate() {
+        if (this.presetPreviewFrame !== null) {
+            cancelAnimationFrame(this.presetPreviewFrame);
+            this.presetPreviewFrame = null;
+        }
+        if (this.presetPreviewResizeHandler) {
+            window.removeEventListener('resize', this.presetPreviewResizeHandler);
+            this.presetPreviewResizeHandler = null;
+        }
+    }
+
     updatePresetPreview() {
+        this.cancelPreviewUpdate();
         // Use stored reference instead of getElementById (element may not be in DOM yet)
         const presetsGrid = this.presetsGrid;
         if (!presetsGrid || !this.selectedCategory) return;
@@ -383,6 +391,8 @@ export class PresetManagerDialog {
         const categoryPresets = mergedPresets[this.selectedCategory] || {};
 
         if (Object.keys(categoryPresets).length === 0) {
+            this.horizontalScrollState.indicator?.remove();
+            this.horizontalScrollState.indicator = null;
             presetsGrid.style.cssText = `
                 display: grid;
                 grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -434,13 +444,9 @@ export class PresetManagerDialog {
             columns.push(column);
         }
 
-        if (this.presetPreviewResizeHandler) {
-            window.removeEventListener('resize', this.presetPreviewResizeHandler);
-            this.presetPreviewResizeHandler = null;
-        }
-
-        // Update scroll indicators after DOM renders (using requestAnimationFrame to ensure layout is complete)
-        requestAnimationFrame(() => {
+        // Layout and resize ownership belong to the latest preview only.
+        this.presetPreviewFrame = requestAnimationFrame(() => {
+            this.presetPreviewFrame = null;
             if (this.presetsGrid !== presetsGrid || !this.container?.contains(presetsGrid)) return;
             // Restore scroll positions after DOM is recreated
             presetsGrid.scrollLeft = gridScrollLeft;
@@ -619,31 +625,20 @@ export class PresetManagerDialog {
     hide() {
         this.listRenderer.resetPresetDrag();
         this.draggedCategoryName = null;
-        if (this.presetPreviewResizeHandler) {
-            window.removeEventListener('resize', this.presetPreviewResizeHandler);
-            this.presetPreviewResizeHandler = null;
-        }
-
-        if (this.horizontalScrollState && this.horizontalScrollState.indicator) {
-            if (this.horizontalScrollState.indicator.parentNode) {
-                this.horizontalScrollState.indicator.parentNode.removeChild(this.horizontalScrollState.indicator);
-            }
-            this.horizontalScrollState.indicator = null;
-        }
+        this.cancelPreviewUpdate();
+        this.horizontalScrollState.indicator?.remove();
+        this.horizontalScrollState.indicator = null;
+        this.presetsGrid = null;
+        this.presetPreviewContainer = null;
+        this.jsonEditor.hide();
+        this.renameDialogManager.hide();
 
         if (this.searchableDropdown) {
             this.searchableDropdown.hide();
         }
         
-        if (this.tooltipManager) {
-            this.tooltipManager.destroy();
-            // Recreate for next use
-            this.tooltipManager = new TooltipManager({
-                delay: 500,
-                maxWidth: 300
-            });
-            this.registerTooltips();
-        }
+        this.tooltipManager?.destroy();
+        this.tooltipManager = null;
 
         if (this.closeWrapper) {
             this.closeWrapper();
