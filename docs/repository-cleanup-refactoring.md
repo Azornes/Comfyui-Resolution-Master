@@ -1,8 +1,8 @@
 # RCR — Repository Cleanup & Refactoring
 
-Status: ACTIVE — RCR-M08 is the next milestone; owner authorization required.
+Status: ACTIVE — RCR-M08 IN_PROGRESS; owner implementation authorization received.
 Baseline: actual integrated main and active regression contracts; exact predecessor revisions and verification evidence are recorded in the corresponding PRs.
-Current step: begin RCR-M08 only on owner authorization, from integrated main. Verify the [M07 integration and G01 evidence](https://github.com/Justify87/Comfyui-Resolution-Master/pull/22) before starting. M09 remains blocked by M08 integration.
+Current step: implement RCR-M08 from the verified integrated main. Detailed evidence belongs in its draft PR. [M07 integration and G01 evidence](https://github.com/Justify87/Comfyui-Resolution-Master/pull/22) verified; M09 remains blocked by M08 integration.
 
 ## RCR-G01 — Goal
 
@@ -61,7 +61,7 @@ Source inventory from the recursive main tree includes Python entrypoint/aztoolk
 
 All refactors require a concrete current redundancy/complexity/defect, a simpler equivalent target, actual callers and observable acceptance. Preserve distinct semantics where they matter. Start with clean code, not a mandatory rewrite of every module. If a candidate proves necessary, retain with reason and close it. Prefer direct code and existing owners; no new class/service/framework just to make a chart look cleaner.
 
-### RCR-M08 — Preset architecture, dialogs and shared support (PLANNED; owner authorization required)
+### RCR-M08 — Preset architecture, dialogs and shared support (IN_PROGRESS)
 
 IST: surviving preset management, UI renderers, editor/rename/drag handlers, tooltips, errors, resource/log/diagnostic helpers may contain active equivalent paths.
 DANN: each state mutation/validation and reusable UI/support responsibility has clear owner, no redundant equivalent flows, robust transaction/recovery/cleanup, unchanged user features.
