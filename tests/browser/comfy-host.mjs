@@ -1242,11 +1242,12 @@ try {
         // fixture cleanup can obscure a failed keyboard interaction.
         const inspectRename=()=>page.evaluate(id=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
-            const container=c.presetManagerDialog.container;
+            const container=c.presetManagerDialog.container,focused=document.activeElement;
             return {raw:c.node.properties.customPresetsJSON,exported:c.customPresetsManager.exportToJSON(),
-                active:c.presetManagerDialog.isActive,focused:document.activeElement?.outerHTML??null,
+                active:c.presetManagerDialog.isActive,focused:focused?{tag:focused.tagName,id:focused.id,
+                    className:focused.getAttribute("class"),value:focused instanceof HTMLInputElement?focused.value:null}:null,
                 rows:[...(container?.querySelectorAll('[data-category="RCR M08"][data-preset-name]')??[])].map(row=>({
-                    name:row.dataset.presetName,html:row.outerHTML
+                    name:row.dataset.presetName,html:row.outerHTML,inputValue:row.querySelector('input[type="text"]')?.value??null
                 }))};
         },nodeId);
         const escapeTrace=await rename.evaluateHandle(input=>{
