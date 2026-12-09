@@ -7,7 +7,7 @@ const {nodeLifecycleMethods}=await import("../../js/node/resolution_master_node_
 
 test("status uses real output state and automation guard",()=>{
     const props={rescaleMode:"resolution",rescaleValue:1.62,autoDetect:true,selectedCategory:"SDXL",autoResizeOnChange:true};
-    assert.deepEqual(workspaceStatus(props),{scale:"Output: Resolution · 1.62×",auto:"Auto on · Resize",autoEnabled:true});
+    assert.deepEqual(workspaceStatus(props),{scale:"Output: Preset · 1.62×",auto:"Auto on · Resize",autoEnabled:true});
     assert.equal(isManualControlDisabled("customCalcCheckbox",{}),true);
     assert.equal(isManualControlDisabled("customCalcCheckbox",props),false);
     assert.equal(latentLabel("latent_128x16"),"LAT 128×16");

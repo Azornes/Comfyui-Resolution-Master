@@ -2,20 +2,12 @@ import { STALE_CALCULATION } from "./calculation_request.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import {
     calculateScaleFactor as calculateScaleFactorForDimensions,
-    calculateScaledDimensions
+    calculateOutputDimensions
 } from "../scaling/scaling_math.js";
 import { createCalculationConfig } from "./model_profiles.js";
 import { finiteNumber, normalizeCalculationDimension, normalizeCalculationSettings, normalizeScalingSetting } from "./calculation_settings.js";
 
 const log = createModuleLogger('resolution_master_calculation_methods');
-const RESCALE_VALUE_MIN = 0;
-const RESCALE_VALUE_MAX = 100;
-
-function normalizeRescaleValue(value) {
-    if (!Number.isFinite(value) || value < 0) return null;
-    return Math.max(RESCALE_VALUE_MIN, Math.min(RESCALE_VALUE_MAX, value));
-}
-
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
 const validCalculationResult = result => positiveInteger(result?.width) && positiveInteger(result?.height) &&
     Number.isFinite(result.rescale_factor) && result.rescale_factor >= 0 &&
@@ -138,8 +130,8 @@ export const calculationMethods = {
     },
 
     applyRescaleResult(result) {
-        const value = normalizeRescaleValue(result?.rescale_factor);
-        if (value === null) return false;
+        const value = result?.rescale_factor;
+        if (!Number.isFinite(value) || value < 0) return false;
 
         const props = this.node.properties;
         props.rescaleValue = value;
@@ -161,14 +153,9 @@ export const calculationMethods = {
         return calculateScaleFactorForDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, props, mode);
     },
 
-    calculateScalingPreview(mode) {
-        const scale = this.calculateScaleFactor(mode);
-        return scale === null ? null : this.calculateLocalScaledDimensions(scale);
-    },
-
-    calculateLocalScaledDimensions(scale) {
+    calculateScalingPreview() {
         const props = this.node.properties;
-        return calculateScaledDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, scale, props.preserveScalingRatio, props.preserveScalingSnap, props.snapValue);
+        return calculateOutputDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, props.rescaleValue);
     },
 
     reconcileExactPreset(name=this.node.properties.selectedPreset) {
@@ -222,19 +209,6 @@ export const calculationMethods = {
         });
         const result = await this.requestBackendCalculation('auto_snap');
         this.applyBackendCalculationResult(result, { updatePreset: false });
-    },
-
-    async handleScaleMode(mode) {
-        if (mode === 'manual') {
-            log.info('Manual scale requested', {
-                nodeId: this.node?.id ?? null,
-                rescaleMode: 'manual'
-            });
-        }
-        const result = await this.requestBackendCalculation('auto_resize', { rescale_mode: mode });
-        if (this.applyBackendCalculationResult(result, { updatePreset: false, applyRescale: false })) {
-            this.updateRescaleValue();
-        }
     },
 
     async handleAutoFit() {

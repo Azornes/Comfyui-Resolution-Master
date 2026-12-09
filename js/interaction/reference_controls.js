@@ -1,7 +1,7 @@
-import { FORMAT_PRESETS, TABS, parseRatio } from "../canvas/format_model.js";
+import { FORMAT_PRESETS, TABS, TAB_LABELS, parseRatio } from "../canvas/format_model.js";
 export const LABELS=Object.freeze({
     ...Object.fromEntries(FORMAT_PRESETS.map(r=>["format_"+r,"Aspect ratio "+r])),
-    ...Object.fromEntries(TABS.map(t=>["tab_"+t,t[0].toUpperCase()+t.slice(1)])),
+    ...Object.fromEntries(TABS.map(t=>["tab_"+t,TAB_LABELS[t]])),
     baseAlignmentDropdown:"Base alignment",formatCustomBtn:"Custom aspect ratio",megapixelLockBtn:"Lock megapixels",baseMPSlider:"Base target megapixels",baseMPValueArea:"Edit base target megapixels",
     ...Object.fromEntries([0.1,1,2,4,8,16,20,30].map(n=>["baseMP_"+n,"Set base target "+n+" megapixels"])),
     workspaceStatusBtn:"Workspace status details",compactToggleBtn:"Compact workspace",compactHelpBtn:"Show Resolution Master help",
@@ -10,9 +10,8 @@ export const LABELS=Object.freeze({
     widthValueArea:"Edit output width",heightValueArea:"Edit output height",batchSizeValueArea:"Edit batch size",
     categoryDropdown:"Select model profile",presetDropdown:"Select resolution preset",
     aspectLockBtn:"Lock aspect ratio",swapBtn:"Swap dimensions",snapStepDropdown:"Select snap step or apply snap",
-    upscaleRadio:"Use multiplier for output factor",resolutionRadio:"Use target resolution for output factor",megapixelsRadio:"Use megapixels for output factor",
-    scaleSlider:"Multiplier",megapixelsSlider:"Target megapixels",resolutionDropdown:"Target resolution",scaleValueArea:"Edit multiplier",resolutionValueArea:"Edit resolution factor",megapixelsValueArea:"Edit target megapixels",
-    scaleBtn:"Apply multiplier",resolutionBtn:"Apply target resolution",megapixelsBtn:"Apply target megapixels",
+    upscaleRadio:"Factor",resolutionRadio:"Preset",megapixelsRadio:"Megapixels",
+    scaleSlider:"Scale factor",megapixelsSlider:"Output megapixels",resolutionDropdown:"Output preset (16:9 equivalent)",scaleValueArea:"Edit scale factor",resolutionValueArea:"Set preset via factor",megapixelsValueArea:"Edit output megapixels",
     preserveScalingRatioCheckbox:"Prioritize ratio during scaling",preserveScalingSnapCheckbox:"Prioritize snap during scaling",
     autoDetectToggle:"Detect connected image",detectedInfo:"Apply detected dimensions",
     autoFitBtn:"Fit to preset now",autoFitCheckbox:"Automatically fit to preset",autoResizeBtn:"Resize now",autoResizeCheckbox:"Automatically resize",autoSnapBtn:"Snap now",autoSnapCheckbox:"Automatically snap",autoCalcBtn:"Apply model rules now",customCalcCheckbox:"Automatically apply model rules"
@@ -34,7 +33,7 @@ const ACTIONS = Object.freeze({
     compactHelpBtn: ["showHelpDialog"],
     detectedInfo: ["handleButtonClick", "detectedInfo"],
 });
-const BUTTONS = new Set(["swapBtn","scaleBtn","resolutionBtn","megapixelsBtn","autoFitBtn","autoResizeBtn","autoSnapBtn","autoCalcBtn","liveHeaderBtn","snapBtn","managePresetsBtn"]);
+const BUTTONS = new Set(["swapBtn","autoFitBtn","autoResizeBtn","autoSnapBtn","autoCalcBtn","liveHeaderBtn","snapBtn","managePresetsBtn"]);
 const DROPDOWNS = new Set(["categoryDropdown","presetDropdown","resolutionDropdown"]);
 const VALUES = Object.freeze({
     baseMPValueArea:"baseMPValueArea",

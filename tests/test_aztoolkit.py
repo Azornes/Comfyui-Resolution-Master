@@ -100,6 +100,13 @@ class ResolutionMasterTests(unittest.TestCase):
         values.update(overrides)
         return values
 
+    def test_derived_output_factor_can_exceed_manual_slider_limit(self):
+        result = self.node_class.execute(**self.execute_kwargs(
+            width=64, height=64, rescale_mode="resolution", target_resolution=32768, rescale_value=100))
+        self.assertEqual(result.values[:2], (64,64))
+        self.assertAlmostEqual(result.values[2], 32768 * 4 / 3 / 64)
+        self.assertGreater(result.values[2],100)
+
     def test_connected_model_checks_actual_latent_format(self):
         compatible = SimpleNamespace(model=SimpleNamespace(latent_format=SimpleNamespace(latent_channels=4, spacial_downscale_ratio=8)))
         result = self.node_class.execute(**self.execute_kwargs(model=compatible))

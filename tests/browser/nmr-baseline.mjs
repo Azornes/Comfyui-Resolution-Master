@@ -39,11 +39,11 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         }
         assert.equal(stable,3,"NMR reference geometry must settle: "+name);
         assert.ok(bounds?.width>0&&bounds?.height>0,"NMR reference surface must be rendered: "+name);
-        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,[role=status],.resolution-master-aspect-ratio-preset-custom-icon,.resolution-master-ratio-silhouette,.resolution-master-ratio-silhouette-shape")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
+        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,input[type=radio],[role=status],.resolution-master-aspect-ratio-preset-custom-icon,.resolution-master-ratio-silhouette,.resolution-master-ratio-silhouette-shape")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
             const style=getComputedStyle(el),b=el.getBoundingClientRect();
             const origin=root.getBoundingClientRect();
             return {tag:el.localName,role:el.dataset.rmGlyph||null,control:el.dataset.control||null,text:el.textContent,
-                x:b.x-origin.x,y:b.y-origin.y,pressed:el.getAttribute("aria-pressed"),disabled:el.disabled??null,
+                x:b.x-origin.x,y:b.y-origin.y,pressed:el.getAttribute("aria-pressed"),checked:el.type==="radio"?el.checked:null,disabled:el.disabled??null,
                 label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
                 width:b.width,height:b.height,color:style.color,font:style.fontFamily,
                 fontSize:style.fontSize,slotWidth:style.width,slotHeight:style.height,mask:style.maskImage};
@@ -70,7 +70,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             c.setWorkspaceMode(mode);c.setFocusMode(compact,{record:false});c.selectWorkspaceTab(tab);
         },{id:nodeId,mode,compact,tab});
         const marker=mode==="Manual Sliders"?"widthSlider":compact?"baseMPSlider":
-            {resolution:"baseMPSlider",scaling:"scaleSlider",automation:"autoDetectToggle"}[tab];
+            {resolution:"baseMPSlider",scaling:"upscaleRadio",automation:"autoDetectToggle"}[tab];
         await control(marker).waitFor({state:"visible",timeout:10000});
         const actual=await state();
         assert.equal(actual.mode,mode);assert.equal(actual.compact,compact);
@@ -123,6 +123,23 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             for(const tab of ["resolution","scaling","automation"]){
                 await setView("Manual",false,tab);
                 await capture(theme+"-tab-"+tab);
+                if(tab==="scaling"){
+                    const originalMode=await page.evaluate(id=>window.app.graph.getNodeById(id).properties.rescaleMode,nodeId);
+                    const modes=[["manual","upscaleRadio","scaleSlider"],["megapixels","megapixelsRadio","megapixelsSlider"],["resolution","resolutionRadio","resolutionDropdown"]];
+                    try{
+                        for(const [mode,button,marker] of modes){
+                            await control(button).click();
+                            await control(marker).waitFor({state:"visible"});
+                            assert.ok(await control(button).isChecked());
+                            assert.equal(await surface.locator('.rm-scale-modes input[type="radio"]:checked').count(),1);
+                            assert.equal(await surface.locator("[data-scale-mode]:visible").count(),1);
+                            await capture(theme+"-tab-scaling-"+mode);
+                        }
+                    }finally{
+                        await page.evaluate(({id,button})=>window.app.graph.getNodeById(id).resolutionMaster.handleRadioClick(button),
+                            {id:nodeId,button:modes.find(([mode])=>mode===originalMode)?.[1]??"resolutionRadio"});
+                    }
+                }
             }
             await setView("Manual",false);
             const originalLock=(await state()).format.locked;

@@ -69,3 +69,28 @@ export async function assertWorkspaceGeometry(surface){
     assert.deepEqual(result.issues,[],JSON.stringify(result));
     return {a:result.a,b:result.b};
 }
+
+// Scaling options are content-sized and left-aligned, not equal-width tabs.
+// Use actual label/text rectangles and normalize for native graph zoom.
+export async function assertScalingMethodGeometry(group){
+    const geometry=await group.evaluate(el=>{
+        const box=el.getBoundingClientRect(),scale=box.width/el.offsetWidth;
+        const labels=[...el.querySelectorAll("label")].map(label=>{
+            const b=label.getBoundingClientRect(),t=label.querySelector("span").getBoundingClientRect();
+            return {left:(b.left-box.left)/scale,right:(b.right-box.left)/scale,
+                top:(b.top-box.top)/scale,height:b.height/scale,textRight:(t.right-box.left)/scale};
+        });
+        return {labels,width:box.width/scale};
+    });
+    const {labels,width}=geometry;
+    assert.equal(labels.length,3);
+    const near=(a,b)=>Math.abs(a-b)<=1;
+    assert.ok(near(labels[0].left,0),"Scaling methods must start at the left edge: "+JSON.stringify(geometry));
+    for(let i=0;i<labels.length;i++){
+        const label=labels[i];
+        assert.ok(near(label.right,label.textRight),"Scaling options must fit their content");
+        assert.ok(near(label.top,labels[0].top)&&near(label.height,labels[0].height),"Scaling options must share a row");
+        if(i)assert.ok(near(label.left-labels[i-1].right,16),"Scaling options must have a consistent 16px gap");
+    }
+    assert.ok(labels.at(-1).right<=width+1,"Scaling options must fit the available width");
+}

@@ -186,7 +186,9 @@ class ResolutionMaster(io.ComfyNode):
                 io.Float.Input("target_megapixels", default=2.0, min=0.0, max=1000.0, tooltip="Target megapixels used for scaling."),
                 io.String.Input("auto_detect_presets_json", default="{}", tooltip="Technical preset data used by auto-detect."),
                 io.String.Input("rescale_mode", default="resolution", tooltip="Scaling mode used for the Rescale Factor output."),
-                io.Float.Input("rescale_value", default=1.0, step=0.001, min=0.0, max=100.0, tooltip="Current Rescale Factor value shown by the interface."),
+                # The derived factor can exceed the editable manual multiplier limit.
+                # ceil(32768 * 4/3) bounds the largest p-target at a 1px² base.
+                io.Float.Input("rescale_value", default=1.0, step=0.001, min=0.0, max=43691.0, tooltip="Current Rescale Factor value shown by the interface."),
                 io.Int.Input("batch_size", default=1, min=1, max=4096, tooltip="How many latent images to create in one batch."),
                 io.Image.Input("input_image", optional=True, tooltip="Optional image used for auto-detecting width and height."),
                 io.Boolean.Input("preserve_scaling_snap", default=False, optional=True, tooltip="Keep scaled dimensions divisible by the selected snap step. With Prioritize ratio, preserve exact proportions too."),

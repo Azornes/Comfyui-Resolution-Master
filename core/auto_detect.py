@@ -412,10 +412,10 @@ def calculate_rescale_factor(width, height, rescale_mode, upscale_value, target_
     if rescale_mode == "manual":
         return normalize_scaling_setting("upscale_value", upscale_value)
     if rescale_mode == "megapixels":
-        return math.sqrt(normalize_scaling_setting("target_megapixels", target_megapixels) * 1000000 / current_pixels)
-
-    target_resolution = normalize_scaling_setting("target_resolution", target_resolution)
-    target_pixels = (target_resolution * (16 / 9)) * target_resolution
+        target_pixels = normalize_scaling_setting("target_megapixels", target_megapixels) * 1000000
+    else:
+        target_resolution = normalize_scaling_setting("target_resolution", target_resolution)
+        target_pixels = (target_resolution * (16 / 9)) * target_resolution
     return math.sqrt(target_pixels / current_pixels)
 
 

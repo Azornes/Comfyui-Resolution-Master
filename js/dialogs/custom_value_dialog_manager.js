@@ -1,6 +1,7 @@
 import { STALE_CALCULATION } from "../calculations/calculation_request.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { SCALING_LIMITS, finiteNumber } from "../calculations/calculation_settings.js";
+import { formatScaleFactor, formatScalingValue } from "../scaling/scaling_math.js";
 import { createModalWrapper } from "../utils/dialog_helper.js";
 
 const log = createModuleLogger('custom_value_dialog_manager');
@@ -323,10 +324,12 @@ export class CustomValueDialogManager {
      */
     formatValueForDisplay(value, valueType) {
         if (valueType === 'Scale Factor') {
-            return value.toFixed(1) + 'x';
+            return formatScalingValue(value,"×");
         } else if (valueType === 'Resolution Scale') {
-            return '×' + value.toFixed(2);
-        } else if (valueType === 'Megapixels' || valueType==='Base Megapixels') {
+            return formatScaleFactor(value);
+        } else if (valueType === 'Megapixels') {
+            return formatScalingValue(value," MP");
+        } else if (valueType==='Base Megapixels') {
             return value.toFixed(1) + 'MP';
         } else if (valueType === 'Width' || valueType === 'Height') {
             return value.toString() + 'px';

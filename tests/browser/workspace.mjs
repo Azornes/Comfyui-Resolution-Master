@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { assertOwnedRendering, exerciseRenderingGuard } from "./nmr-rendering-contract.mjs";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
-import { assertWorkspaceGeometry } from "./workspace-geometry.mjs";
+import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 import { mkdir } from "node:fs/promises";
 const browser=await chromium.launch({headless:true});
 try {
@@ -129,8 +129,52 @@ try {
  await page.evaluate(()=>{ctrl.node.properties.canvas_dots=true;render();});
  await control("baseMPSlider").press("Home");assert.equal((await state()).targetMP,.1);
  await control("baseMPSlider").press("End");assert.equal((await state()).targetMP,30);
- await control("tab_resolution").press("ArrowRight");assert.equal(await control("tab_scaling").getAttribute("aria-selected"),"true");assert.ok(await control("scaleSlider").isVisible());
+ await control("tab_resolution").press("ArrowRight");assert.equal(await control("tab_scaling").getAttribute("aria-selected"),"true");
+ assert.equal(await control("tab_scaling").getAttribute("aria-label"),"Output Scaling");
+ const baseBeforeScaling=await state();
+ const modeRows=root.locator("[data-scale-mode]:visible");
+ const modeGroup=root.getByRole("radiogroup",{name:"Scaling method",exact:true});
+ const radios=modeGroup.getByRole("radio");
+ assert.equal(await radios.count(),3);
+ await assertScalingMethodGeometry(modeGroup);
+ assert.deepEqual(await radios.evaluateAll(els=>els.map(el=>el.value)),["manual","megapixels","resolution"]);
+ assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
+ assert.ok(await radios.evaluateAll(els=>!!els[0].name&&els.every(el=>el.name===els[0].name)));
+ // The browser owns the mutually exclusive selection, focus and arrow keys.
+ await modeGroup.getByText("Factor",{exact:true}).click();
+ assert.ok(await control("upscaleRadio").isChecked());
+ await control("upscaleRadio").press("ArrowRight");
+ assert.ok(await control("megapixelsRadio").isChecked());
+ assert.ok(await control("megapixelsRadio").evaluate(el=>el===document.activeElement));
+ assert.ok(await control("megapixelsSlider").isVisible());
+ await control("megapixelsRadio").press("ArrowRight");
+ assert.ok(await control("resolutionRadio").isChecked());
+ await control("resolutionRadio").press("ArrowRight");
+ assert.ok(await control("upscaleRadio").isChecked());
+ assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
+ const editSlider=async(key,value)=>control(key).evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},value);
+ await control("upscaleRadio").click();assert.ok(await control("scaleSlider").isVisible());assert.equal(await modeRows.count(),1);
+ assert.ok(await control("upscaleRadio").isChecked());
+ await editSlider("scaleSlider",2);
+ await control("megapixelsRadio").click();assert.ok(await control("megapixelsSlider").isVisible());assert.ok(!(await control("scaleSlider").isVisible()));
+ await editSlider("megapixelsSlider",3);
+ await control("resolutionRadio").click();assert.ok(await control("resolutionDropdown").isVisible());assert.ok(!(await control("megapixelsSlider").isVisible()));
+ assert.match(await control("resolutionDropdown").textContent(),/p equivalent$/);
+ assert.match(await root.locator('[data-value="output"]').textContent(),/^Preset · /);
+ assert.equal(await modeRows.count(),1);
+ assert.ok(await control("resolutionRadio").isChecked());
+ assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
+ await control("upscaleRadio").click();assert.equal(await control("scaleValueArea").textContent(),"2.00×");
+ assert.equal(await root.locator('[data-value="outputFactor"]').textContent(),"2.00×");
+ assert.equal(await root.locator('[data-value="output"]').textContent(),"Factor · 2.00×");
+ assert.equal(await root.locator('[data-value="outputResolution"]').textContent(),baseBeforeScaling.width*2+" × "+baseBeforeScaling.height*2);
+ await control("megapixelsRadio").click();assert.equal(await control("megapixelsValueArea").textContent(),"3.00 MP");
+ assert.match(await root.locator('[data-value="output"]').textContent(),/^MP · /);
+ assert.deepEqual(await state(),baseBeforeScaling);
+ for(const key of ["scaleBtn","resolutionBtn","megapixelsBtn"])assert.equal(await control(key).count(),0);
+ assert.ok(!(await control("preserveScalingRatioCheckbox").isVisible()));
  await control("tab_automation").click();assert.ok(await control("autoDetectToggle").isVisible());
+ for(const key of ["preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","snapStepDropdown","autoResizeBtn"])assert.ok(await control(key).isVisible());
  // A focused secondary handle must remain usable when the opposite
  // hit targets become too close, and the opposite target must not overlap it.
  for(const [secondary,primary,ratio] of [

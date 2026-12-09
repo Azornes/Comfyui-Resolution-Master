@@ -11,16 +11,13 @@ export const tooltips = {
     batchSizeValueArea: "Click to set how many images to create in one batch.",
     
     // Scaling controls (buttons and dropdowns only)
-    scaleBtn: "Apply the multiplier to current dimensions. The radio selects only the output factor.",
     upscaleRadio: "Use this multiplier for the Rescale Factor output.",
     scaleValueArea: "Click to enter a scale multiplier, for example 2 or /2.",
     
-    resolutionBtn: "Scale the current size to match the selected p-resolution.",
-    resolutionDropdown: "Choose the target p-resolution.",
+    resolutionDropdown: "Choose the equivalent pixel count of a 16:9 resolution, preserving the base aspect ratio.",
     resolutionRadio: "Use the selected p-resolution for the Rescale Factor output.",
     resolutionValueArea: "Click to enter a scale value. Resolution Master will convert it to a p-resolution.",
     
-    megapixelsBtn: "Scale the current size to the selected megapixel target.",
     megapixelsRadio: "Use the megapixel target for the Rescale Factor output.",
     megapixelsValueArea: "Click to enter the target megapixels.",
     preserveScalingRatioCheckbox: "Keep an exact aspect ratio when resizing. Also affects Smart Fit.",

@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
 import { captureTextProbe } from "./nmr-text-probe.mjs";
-import { assertWorkspaceGeometry } from "./workspace-geometry.mjs";
+import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 import { probeWwrNativeFeedback } from "./wwr-native-feedback.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -237,7 +237,7 @@ try {
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
         const visible=await inspect();
         assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
-        const activate=async name=>{const button=surface.getByRole(["Resolution","Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await button.focus();await button.press("Enter");};
+        const activate=async name=>{const radio=["Factor","Megapixels","Preset"].includes(name);const control=surface.getByRole(radio?"radio":["Resolution","Output Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await control.focus();await control.press(radio?"Space":"Enter");};
         await activate("Lock megapixels");
         await activate("Set base target 20 megapixels");
         await activate("Aspect ratio 9:16");
@@ -246,11 +246,75 @@ try {
         await activate("Swap dimensions");
         const landscape=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
         assert.equal(landscape.ratio,16/9);assert.equal(landscape.targetMP,20);
-        for(const tab of ["Resolution","Scaling","Automation"]){
+        for(const tab of ["Resolution","Output Scaling","Automation"]){
             await activate(tab);
-            const marker={Resolution:"baseMPSlider",Scaling:"scaleSlider",Automation:"autoDetectToggle"}[tab];
+            const marker={Resolution:"baseMPSlider","Output Scaling":"upscaleRadio",Automation:"autoDetectToggle"}[tab];
             await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="'+key+'"]')?.getClientRects().length,{id:nodeId,key:marker});
-            await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-"+tab.toLowerCase()+".png"});
+            const osrPrefix="host-artifacts/osr-"+(mode?"vue":"classic");
+            if(tab==="Output Scaling"){
+                const snapshot=()=>page.evaluate(id=>{
+                    const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.node.properties;
+                    return {width:c.widthWidget.value,height:c.heightWidget.value,manual:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,
+                        mode:p.rescaleMode,nativeMode:c.rescaleModeWidget.value,factor:c.rescaleValueWidget.value};
+                },nodeId);
+                const before=await snapshot();
+                const settings=s=>[s.width,s.height,s.manual,s.mp,s.preset];
+                const panelHeights=[];
+                const modeGroup=surface.getByRole("radiogroup",{name:"Scaling method",exact:true});
+                assert.equal(await modeGroup.getByRole("radio").count(),3);
+                await assertScalingMethodGeometry(modeGroup);
+                await activate("Factor");
+                await modeGroup.getByRole("radio",{name:"Factor",exact:true}).press("ArrowRight");
+                await surface.locator('[data-control="megapixelsSlider"]').waitFor({state:"visible"});
+                assert.ok(await modeGroup.getByRole("radio",{name:"Megapixels",exact:true}).isChecked());
+                assert.ok(await modeGroup.getByRole("radio",{name:"Megapixels",exact:true}).evaluate(el=>el===el.ownerDocument.activeElement));
+                assert.equal((await snapshot()).nativeMode,"megapixels");
+                assert.deepEqual(settings(await snapshot()),settings(before));
+                const roundEven=v=>Math.floor(v)+(v-Math.floor(v)===.5?Math.floor(v)%2:v-Math.floor(v)>.5?1:0);
+                for(const [name,key,internal] of [["Factor","scaleSlider","manual"],["Megapixels","megapixelsSlider","megapixels"],["Preset","resolutionDropdown","resolution"]]){
+                    await activate(name);
+                    await surface.locator('[data-control="'+key+'"]').waitFor({state:"visible"});
+                    assert.ok(await surface.locator('[data-control="'+key+'"]').isVisible());
+                    panelHeights.push(await surface.locator('[data-panel="scaling"]').evaluate(el=>el.offsetHeight));
+                    assert.equal(await surface.locator("[data-scale-mode]:visible").count(),1);
+                    assert.ok(await modeGroup.getByRole("radio",{name,exact:true}).isChecked());
+                    assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
+                    const current=await snapshot();
+                    assert.deepEqual(settings(current),settings(before),"Mode selection must not resize or overwrite other settings");
+                    assert.equal(current.mode,internal);
+                    assert.equal(current.nativeMode,internal);
+                    const expected=internal==="manual"?current.manual:Math.sqrt((internal==="megapixels"?current.mp*1e6:current.preset*(16/9)*current.preset)/(current.width*current.height));
+                    assert.ok(Math.abs(current.factor-expected)<1e-9);
+                    const displayed=internal==="manual"&&Number(expected.toFixed(2))!==expected?String(expected):
+                        internal!=="manual"&&expected>0&&expected<.1?expected.toPrecision(3):expected.toFixed(2);
+                    const viewportScale=(internal==="megapixels"?"MP":name)+" · "+displayed+"×";
+                    assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),displayed+"×");
+                    assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
+                    assert.equal(await surface.locator('[data-value="outputFactor"]').getAttribute("title"),"Editor factor: "+String(current.factor));
+                    assert.equal(await surface.locator('[data-value="outputResolution"]').textContent(),roundEven(current.width*expected)+" × "+roundEven(current.height*expected));
+                    await surface.screenshot({path:osrPrefix+"-"+name.toLowerCase()+".png",animations:"disabled"});
+                    // Compact is only a view change; it must retain mode, target settings and factor.
+                    await activate("Compact workspace");
+                    await surface.getByRole("button",{name:"Expand workspace",exact:true}).waitFor({state:"visible"});
+                    assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
+                    assert.equal(await surface.locator('[data-control="tab_scaling"]').isVisible(),false);
+                    assert.deepEqual(await snapshot(),current);
+                    await surface.screenshot({path:osrPrefix+"-compact-"+name.toLowerCase()+".png",animations:"disabled"});
+                    await activate("Expand workspace");
+                    await surface.getByRole("tab",{name:"Output Scaling",exact:true}).waitFor({state:"visible"});
+                    await activate("Output Scaling");
+                    await surface.locator('[data-control="'+key+'"]').waitFor({state:"visible"});
+                    assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
+                    assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),displayed+"×");
+                    assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
+                    assert.ok(await modeGroup.getByRole("radio",{name,exact:true}).isChecked());
+                    assert.deepEqual(await snapshot(),current);
+                }
+                assert.ok(Math.max(...panelHeights)-Math.min(...panelHeights)<=1,"Scaling mode changes must preserve panel height");
+                await activate({manual:"Factor",megapixels:"Megapixels",resolution:"Preset"}[before.mode]||"Preset");
+            }else{
+                await surface.screenshot({path:tab==="Automation"?osrPrefix+"-automation.png":"host-artifacts/"+(mode?"vue":"classic")+"-resolution.png",animations:"disabled"});
+            }
         }
         // Fresh, matched screenshots from the actual ComfyUI page, not the
         // standalone renderer fixture. Both views use identical node state.
@@ -289,6 +353,7 @@ try {
         await page.screenshot({path:prefix+"-compact.png",animations:"disabled"});
         await checkMetricActions();
         await surface.screenshot({path:prefix+"-compact-workspace.png",animations:"disabled"});
+        await surface.screenshot({path:"host-artifacts/osr-"+(mode?"vue":"classic")+"-compact.png",animations:"disabled"});
         await writeFile(prefix+"-evidence.json",JSON.stringify({
             capturedAt:new Date().toISOString(),url:page.url(),browser:browser.version(),
             commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,renderer:mode?"Vue":"Classic",
@@ -1392,15 +1457,171 @@ try {
             console.log("MLI_F05_ORIGIN_PASS",diagnostic.map(x=>x.name).join(","));
         }
     }
+    // Isolate actual UI actions from the established WWR/MLI fixtures.
+    const osrNode=await page.evaluate(()=>{
+        const app=window.app,node=window.LiteGraph.createNode("ResolutionMaster");
+        node.pos=[1800,100];app.graph.add(node);
+        const c=node.resolutionMaster;
+        c.workspaceSurface.root.dataset.osrFixture="true";
+        c.setDimensions(1920,1080);c.setFocusMode(false);c.selectWorkspaceTab("scaling");
+        const camera={scale:app.canvas.ds.scale,offset:[...app.canvas.ds.offset]};
+        app.canvas.ds.scale=.85;app.canvas.ds.offset=[-node.pos[0]+100,0];app.graph.setDirtyCanvas(true,true);
+        return {id:node.id,camera};
+    });
+    const osrRoot=page.locator('[data-osr-fixture="true"]').filter({visible:true});
+    const osrControl=key=>osrRoot.locator('[data-control="'+key+'"]');
+    const osrDropdown=page.locator(".resolution-master-searchable-dropdown").filter({visible:true});
+    const osrDialog=page.locator(".litegraph-custom-input-dialog").filter({visible:true});
+    const osrState=()=>page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.node.properties;
+        return {base:[c.widthWidget.value,c.heightWidget.value],estimate:c.calculateScalingPreview(),factor:c.rescaleValueWidget.value,
+            mode:c.rescaleModeWidget.value,scale:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,
+            ratio:p.preserveScalingRatio,snap:p.preserveScalingSnap,step:p.snapValue,
+            native:[c.backendFallbackWidgets.upscaleValue.value,c.backendFallbackWidgets.targetMegapixels.value,c.backendFallbackWidgets.targetResolution.value,
+                c.backendFallbackWidgets.preserveScalingRatio.value,c.backendFallbackWidgets.preserveScalingSnap.value,c.backendFallbackWidgets.snapValue.value]};
+    },osrNode.id);
+    const osrWaitBase=async(width,height)=>page.waitForFunction(({id,width,height})=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        return c.widthWidget.value===width&&c.heightWidget.value===height;
+    },{id:osrNode.id,width,height});
+    const osrSetBase=async(width,height)=>{
+        await page.evaluate(({id,width,height})=>window.app.graph.getNodeById(id).resolutionMaster.setDimensions(width,height),{id:osrNode.id,width,height});
+        await osrWaitBase(width,height);
+    };
+    const osrEdit=async(key,value)=>{
+        await osrControl(key).click();
+        await osrDialog.waitFor({state:"visible"});
+        await osrDialog.locator("#customValueInput").fill(String(value));
+        await osrDialog.locator("#applyBtn").click();
+        await osrDialog.waitFor({state:"hidden"});
+    };
+    const osrSelect=async(key,value,custom=false)=>{
+        await osrControl(key).click();
+        await osrDropdown.waitFor({state:"visible"});
+        const search=osrDropdown.locator("input");
+        await search.fill(String(value));
+        if(custom)await osrDropdown.getByRole("button",{name:"Use Custom Value",exact:true}).click();
+        else await osrDropdown.getByText(String(value),{exact:true}).click();
+        await osrDropdown.waitFor({state:"hidden"});
+    };
+    try{
+        await osrRoot.waitFor({state:"visible"});
+        // Resolve the established node by its graph identity, not its visibility:
+        // the host may detach an off-screen DOM widget when the camera moves.
+        const groupState=id=>page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            const group=c.workspaceSurface.root.querySelector(".rm-scale-modes");
+            return {name:group.querySelector('input[type="radio"]').name,
+                selected:[...group.querySelectorAll('input[type="radio"]:checked')].map(el=>el.value),
+                mode:c.rescaleModeWidget.value};
+        },id);
+        const otherGroup=await groupState(nodeId),ownGroup=await groupState(osrNode.id);
+        assert.equal(otherGroup.selected.length,1);
+        assert.equal(ownGroup.selected.length,1);
+        assert.notEqual(ownGroup.name,otherGroup.name,"Native radio names must be scoped to each workspace");
+        await osrControl("upscaleRadio").click();
+        assert.ok(await osrControl("upscaleRadio").isChecked());
+        assert.deepEqual(await groupState(nodeId),otherGroup);
+        await osrEdit("scaleValueArea",.014);
+        // The property commit is synchronous; workspace drawing is intentionally scheduled on animation frames.
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.upscaleValue===.014,osrNode.id);
+        await osrControl("scaleValueArea").filter({hasText:/^0\.014×$/}).waitFor({state:"visible"});
+        const tinyFactor=await osrState();
+        assert.equal(tinyFactor.scale,.014);
+        assert.equal(tinyFactor.native[0],.014);
+        assert.equal(tinyFactor.factor,.014);
+        assert.equal(await osrRoot.locator('[data-value="outputFactor"]').textContent(),"0.014×");
+        assert.equal(await osrRoot.locator('[data-value="output"]').textContent(),"Factor · 0.014×");
+        await osrEdit("scaleValueArea",.5);
+        await osrControl("megapixelsRadio").click();
+        await osrEdit("megapixelsValueArea",.004);
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.targetMegapixels===.004,osrNode.id);
+        await osrControl("megapixelsValueArea").filter({hasText:/^0\.004 MP$/}).waitFor({state:"visible"});
+        const tinyMP=await osrState();
+        assert.equal(tinyMP.mp,.004);
+        assert.equal(tinyMP.native[1],.004);
+        assert.ok(Math.abs(tinyMP.factor-Math.sqrt(4000/(1920*1080)))<1e-12);
+        await osrEdit("megapixelsValueArea",.5184);
+        await osrControl("resolutionRadio").click();
+        await osrSelect("resolutionDropdown","720p");
+        assert.equal((await osrState()).preset,720);
+        await osrSelect("resolutionDropdown","541p",true);
+        assert.equal((await osrState()).preset,541);
+        await osrEdit("resolutionValueArea",.5);
+        assert.equal((await osrState()).preset,540);
+        const configured=await osrState();
+        assert.deepEqual(configured.base,[1920,1080]);
+        assert.deepEqual(configured.native.slice(0,3),[.5,.5184,540]);
+        assert.deepEqual(configured.estimate,{width:960,height:540});
+        // A base edit recalculates pixel-target modes without mutating their intent.
+        await osrSetBase(960,540);
+        const recalculated=await osrState();
+        assert.equal(recalculated.factor,1);
+        assert.equal(recalculated.preset,540);
+        assert.deepEqual(recalculated.estimate,{width:960,height:540});
+        await osrSetBase(1920,1080);
+        await osrControl("tab_automation").click();
+        await osrControl("preserveScalingRatioCheckbox").check();
+        await osrControl("preserveScalingSnapCheckbox").check();
+        await osrSelect("snapStepDropdown","64");
+        assert.deepEqual((await osrState()).native.slice(3),[true,true,64]);
+        const actions=[];
+        for(const [button,mode] of [["upscaleRadio","manual"],["megapixelsRadio","megapixels"],["resolutionRadio","resolution"]]){
+            await osrSetBase(1920,1080);
+            await osrControl("tab_scaling").click();
+            await osrControl(button).click();
+            const before=await osrState();
+            assert.equal(before.mode,mode);
+            assert.deepEqual(before.estimate,{width:960,height:540});
+            assert.equal(before.factor,.5);
+            await osrControl("tab_automation").click();
+            await osrControl("autoResizeBtn").click();
+            await osrWaitBase(1024,576);
+            const after=await osrState();
+            assert.equal(after.factor,mode==="manual"?.5:.9375);
+            assert.deepEqual(after.estimate,mode==="manual"?{width:512,height:288}:{width:960,height:540});
+            assert.deepEqual(after.native,before.native);
+            actions.push({mode,before,after});
+        }
+        // Upscaling uses the same visible Automation action.
+        await osrSetBase(512,512);
+        await osrControl("tab_scaling").click();await osrControl("upscaleRadio").click();
+        await osrEdit("scaleValueArea",2);
+        await osrControl("tab_automation").click();await osrControl("autoResizeBtn").click();
+        await osrWaitBase(1024,1024);
+        const upscaled=await osrState();
+        assert.equal(upscaled.factor,2);
+        await osrSetBase(64,64);
+        await osrControl("tab_scaling").click();await osrControl("resolutionRadio").click();
+        await osrSelect("resolutionDropdown","32768p",true);
+        const high=await osrState();
+        assert.ok(Math.abs(high.factor-32768*4/3/64)<1e-9);
+        assert.deepEqual(high.base,[64,64]);
+        assert.deepEqual(high.estimate,{width:43691,height:43691});
+        await writeFile("host-artifacts/osr-manual-resize.json",JSON.stringify({dpr,configured,recalculated,actions,upscaled,high},null,2));
+    }finally{
+        await page.evaluate(({id,camera})=>{
+            const app=window.app,node=app.graph.getNodeById(id);
+            if(node)app.graph.remove(node);
+            app.canvas.ds.scale=camera.scale;app.canvas.ds.offset=camera.offset;app.graph.setDirtyCanvas(true,true);
+        },osrNode);
+        await osrRoot.waitFor({state:"hidden"});
+    }
     // Real workspace input must commit native execution widgets before serialization.
     const scalingState=await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
         const input=(key,value)=>{const el=c.workspaceSurface.root.querySelector('[data-control="'+key+'"]');el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));};
         c.setFocusMode(false);c.selectWorkspaceTab("scaling");c.handleRadioClick("upscaleRadio");
-        input("scaleSlider",2);input("megapixelsSlider",3);
-        return {scale:c.backendFallbackWidgets.upscaleValue.value,mp:c.backendFallbackWidgets.targetMegapixels.value,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+        input("scaleSlider",2);c.handleRadioClick("megapixelsRadio");input("megapixelsSlider",3);c.handleRadioClick("upscaleRadio");
+        c.commitScalingSetting("targetResolution",900);c.commitScalingSetting("snapValue",128);
+        for(const [property,control] of [["preserveScalingRatio","preserveScalingRatioCheckbox"],["preserveScalingSnap","preserveScalingSnapCheckbox"]]){
+            if(!c.node.properties[property])c.handleCheckboxClick(control);
+        }
+        const w=c.backendFallbackWidgets;
+        return {scale:w.upscaleValue.value,mp:w.targetMegapixels.value,preset:w.targetResolution.value,step:w.snapValue.value,
+            ratio:w.preserveScalingRatio.value,snap:w.preserveScalingSnap.value,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
     },nodeId);
-    assert.deepEqual(scalingState,{scale:2,mp:3,factor:2,mode:"manual"});
+    assert.deepEqual(scalingState,{scale:2,mp:3,preset:900,step:128,ratio:true,snap:true,factor:2,mode:"manual"});
     // Exercise actual modal close handlers with a deliberately delayed conversion.
     const cancelledConversions=await page.evaluate(async id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
@@ -1453,9 +1674,16 @@ try {
     assert.deepEqual(intent,saved);
     const restoredScaling=await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
-        return {scale:c.node.properties.upscaleValue,mp:c.node.properties.targetMegapixels,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+        const p=c.node.properties,w=c.backendFallbackWidgets;
+        const settings={scale:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,step:p.snapValue,ratio:p.preserveScalingRatio,snap:p.preserveScalingSnap,
+            factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+        return {settings,native:[w.upscaleValue.value,w.targetMegapixels.value,w.targetResolution.value,w.snapValue.value,w.preserveScalingRatio.value,w.preserveScalingSnap.value],
+            preview:c.calculateScalingPreview(),base:[c.widthWidget.value,c.heightWidget.value]};
     },nodeId);
-    assert.deepEqual(restoredScaling,scalingState);
+    assert.deepEqual(restoredScaling.settings,scalingState);
+    assert.deepEqual(restoredScaling.native,[2,3,900,128,true,true]);
+    assert.deepEqual(restoredScaling.preview,{width:restoredScaling.base[0]*2,height:restoredScaling.base[1]*2});
+    await writeFile("host-artifacts/osr-restored-scaling.json",JSON.stringify({dpr,...restoredScaling},null,2));
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);

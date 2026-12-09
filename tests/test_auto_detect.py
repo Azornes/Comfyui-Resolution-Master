@@ -44,7 +44,7 @@ class ScalingSnapTests(unittest.TestCase):
                 self.assertEqual(result["height"] % 64, 0)
                 self.assertEqual(result["width"] * 9, result["height"] * 16)
 
-    def test_rounding_parity_with_frontend_preview(self):
+    def test_resize_rounding_and_constraints(self):
         for width, height, scale, ratio, snap, expected in (
             (65, 67, 0.5, False, False, (32, 34)),
             (12, 8, 0.625, True, False, (6, 4)),
@@ -54,6 +54,14 @@ class ScalingSnapTests(unittest.TestCase):
             with self.subTest(width=width, height=height, scale=scale):
                 result = calculate_resolution('auto_resize', width, height, rescale_mode='manual', upscale_value=scale, preserve_scaling_ratio=ratio, preserve_scaling_snap=snap)
                 self.assertEqual((result['width'], result['height']), expected)
+
+    def test_safe_integer_and_exact_ratio_resize_boundaries(self):
+        for width in (2**53-1, 2**53-3):
+            for preserve_ratio in (False, True):
+                self.assertEqual(calculate_scaled_dimensions(width, 1, 1, preserve_ratio, True, 1), {"width": width, "height": 1})
+        self.assertEqual(calculate_scaled_dimensions(15,10,0.5,True,True,1), {"width":9,"height":6})
+        with self.assertRaises(ValueError):
+            calculate_scaled_dimensions(2**53-1,1,1,True,True,64)
 
     def test_disabled_snap_preserves_existing_scaling(self):
         self.assertEqual(calculate_scaled_dimensions(1000, 600, 1.23, False), {"width": 1230, "height": 738})
@@ -292,6 +300,22 @@ class ScalingTests(unittest.TestCase):
                 1.0,
             )
         )
+
+    def test_output_intent_is_separate_from_actual_resize(self):
+        for mode, factor, target, mp in (("manual", .5, 1080, 4), ("megapixels", 1, 1080, 4), ("resolution", 1, 1080, 4)):
+            settings = dict(rescale_mode=mode, upscale_value=factor, target_resolution=target, target_megapixels=mp,
+                            preserve_scaling_ratio=True, preserve_scaling_snap=True, snap_value=64)
+            result = calculate_resolution("rescale", 1920, 1080, **settings)
+            self.assertEqual((result["width"],result["height"]), (1920,1080))
+            expected = calculate_rescale_factor(1920,1080,mode,factor,target,mp)
+            self.assertEqual(result["rescale_factor"],expected)
+            resized = calculate_resolution("auto_resize",1920,1080,**settings)
+            detected = calculate_resolution("auto_detect",1920,1080,auto_resize_on_change=True,**settings)
+            self.assertEqual(resized,detected)
+            self.assertEqual(resized["width"] % 64,0)
+            self.assertEqual(resized["height"] % 64,0)
+            self.assertEqual(resized["rescale_factor"],calculate_rescale_factor(resized["width"],resized["height"],mode,factor,target,mp))
+        self.assertAlmostEqual(calculate_rescale_factor(64,64,"resolution",1,32768,2),32768*4/3/64)
 
     def test_auto_resize_supports_each_mode(self):
         self.assertEqual(apply_auto_resize(640, 480, "manual", 1.5, 1080, 2.0, False), {"width": 960, "height": 720})
