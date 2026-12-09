@@ -9,7 +9,7 @@ export const LABELS=Object.freeze({
     widthSlider:"Width",heightSlider:"Height",
     liveHeaderBtn:"Use detected image size",headerLatValueArea:"Select latent format",menuBtn:"Resolution Master options",
     widthValueArea:"Edit output width",heightValueArea:"Edit output height",batchSizeValueArea:"Edit batch size",
-    categoryDropdown:"Select model profile",presetDropdown:"Select resolution preset",
+    presetDropdown:"Select resolution preset",
     aspectLockBtn:"Lock aspect ratio",swapBtn:"Swap dimensions",snapStepDropdown:"Select snap step or apply snap",
     upscaleRadio:"Factor",resolutionRadio:"Preset",megapixelsRadio:"Megapixels",
     scaleSlider:"Scale factor",megapixelsSlider:"Output megapixels",resolutionDropdown:"Output preset (16:9 equivalent)",scaleValueArea:"Edit scale factor",resolutionValueArea:"Set preset via factor",megapixelsValueArea:"Edit output megapixels",
@@ -35,7 +35,7 @@ const ACTIONS = Object.freeze({
     detectedInfo: ["handleButtonClick", "detectedInfo"],
 });
 const BUTTONS = new Set(["swapBtn","autoFitBtn","autoResizeBtn","autoSnapBtn","autoCalcBtn","liveHeaderBtn","snapBtn","managePresetsBtn"]);
-const DROPDOWNS = new Set(["categoryDropdown","presetDropdown","resolutionDropdown"]);
+const DROPDOWNS = new Set(["presetDropdown","resolutionDropdown"]);
 const VALUES = Object.freeze({
     baseMPValueArea:"baseMPValueArea",
     widthValueArea:"widthValueArea",heightValueArea:"heightValueArea",

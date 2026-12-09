@@ -5,6 +5,7 @@ import {
     calculateOutputDimensions
 } from "../scaling/scaling_math.js";
 import { createCalculationConfig } from "./model_profiles.js";
+import { requestedPair } from "../canvas/resolution_math.js";
 import { finiteNumber, normalizeCalculationDimension, normalizeCalculationSettings, normalizeScalingSetting } from "./calculation_settings.js";
 
 const log = createModuleLogger('resolution_master_calculation_methods');
@@ -157,10 +158,19 @@ export const calculationMethods = {
         return calculateOutputDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, props.rescaleValue);
     },
 
-    reconcileExactPreset(name=this.node.properties.selectedPreset) {
-        const p=this.node.properties;
-        const preset=name&&this.getAllPresets?.()?.[p.selectedCategory]?.[name];
-        p.selectedPreset=preset&&!preset.isHidden&&preset.width===this.widthWidget?.value&&preset.height===this.heightWidget?.value?name:null;
+    getSelectedPreset(name=this.node.properties.selectedPreset){
+        const p=this.node.properties,group=p.selectedCategory;
+        const preset=name&&group&&this.getAllPresets?.()?.[group]?.[name];
+        if(!preset||preset.isHidden)return null;
+        const w=this.widthWidget?.value,h=this.heightWidget?.value;
+        const nominal=requestedPair(this.getResolutionIntent?.(),[w,h]);
+        const exact=preset.width===w&&preset.height===h;
+        if(!exact&&(preset.width!==nominal[0]||preset.height!==nominal[1]))return null;
+        return {group,name,width:preset.width,height:preset.height,adjusted:!exact};
+    },
+
+    reconcileExactPreset(name=this.node.properties.selectedPreset){
+        this.node.properties.selectedPreset=this.getSelectedPreset(name)?.name??null;
     },
 
     commitScalingSetting(key, value) {

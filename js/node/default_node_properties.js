@@ -46,7 +46,7 @@ export const DEFAULT_NODE_PROPERTIES = {
     autoResizeOnChange: false,
     autoSnapOnChange: false,
     smartFit: false,
-    selectedCategory: "Standard",
+    selectedCategory: "",
     selectedPreset: null,
     useCustomCalc: false,
     showCalcInfo: false,
@@ -57,7 +57,6 @@ export const DEFAULT_NODE_PROPERTIES = {
     section_extraControls_collapsed: true,
     workspaceExpandedHeight: null,
     dropdown_resolution_expanded: false,
-    dropdown_category_expanded: false,
     dropdown_preset_expanded: false,
     customPresetsJSON: '',
 };

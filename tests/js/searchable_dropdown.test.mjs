@@ -18,6 +18,11 @@ class MockElement {
         child.parentNode = this;
         return child;
     }
+    insertBefore(child, before) {
+        const index=this.children.indexOf(before);
+        this.children.splice(index<0?0:index,0,child);
+        child.parentNode=this;
+    }
     removeChild(child) {
         const index = this.children.indexOf(child);
         if (index < 0) throw Error("Child not attached");
@@ -247,4 +252,21 @@ test("closing one dropdown does not cancel the pending work of another instance"
     second.hide();
     assertClosed(second);
     assert.deepEqual(document.body.children, []);
+});
+
+test("grouped items search group and dimensions, retain duplicate identities and skip headers in navigation",t=>{
+    const chosen=[];
+    const dropdown=openDropdown(t,[
+        {group:"General",text:"Square · 1024×1024 · 1.05 MP",key:'["General","Square"]',width:1024,height:1024},
+        {group:"Custom",text:"Square · 1024×1024 · 1.05 MP",key:'["Custom","Square"]',width:1024,height:1024},
+        {text:"Manage presets…",key:"manage"}
+    ],{callback:key=>chosen.push(key)});
+    dropdown.searchInput.value="custom 1024x1024";
+    dropdown.searchInput.dispatch("input");
+    assert.equal(dropdown.filteredItems.length,1);
+    assert.equal(dropdown.itemsContainer.children[0].textContent,"Custom");
+    assert.equal(dropdown.itemsContainer.children[1].className,"resolution-master-searchable-dropdown-item");
+    dropdown.searchInput.dispatch("keydown",{key:"ArrowDown"});
+    dropdown.searchInput.dispatch("keydown",{key:"Enter"});
+    assert.deepEqual(chosen,['["Custom","Square"]']);
 });

@@ -275,18 +275,23 @@ export const interactionMethods = {
     },
 
     showPresetSelector(e) {
-        const p=this.node.properties,category=p.selectedCategory;
-        const presets=this.getAllPresets()[category];
-        if(!presets)return;
-        const names=new Map();
-        const items=Object.entries(presets).filter(([,dims])=>!dims.isHidden).map(([name,dims])=>{
-            const text=name+" ("+dims.width+"×"+dims.height+")";
-            names.set(text,name);
-            return {text,isCustom:this.customPresetsManager.isCustomPreset(category,name)};
-        });
-        this.searchableDropdown.show(items,{event:e,title:"Select exact resolution preset",initialExpanded:p.dropdown_preset_expanded||false,
+        const p=this.node.properties,items=[];
+        for(const [group,presets] of Object.entries(this.getAllPresets())){
+            for(const [name,dims] of Object.entries(presets)){
+                if(dims.isHidden)continue;
+                items.push({group,key:JSON.stringify([group,name]),width:dims.width,height:dims.height,
+                    text:name+" · "+dims.width+"×"+dims.height+" · "+(dims.width*dims.height/1e6).toFixed(2)+" MP",
+                    isCustom:Boolean(dims.isCustom)});
+            }
+        }
+        items.push({text:"Manage presets…",key:"manage"});
+        this.searchableDropdown.show(items,{event:e,title:"Resolution preset",initialExpanded:p.dropdown_preset_expanded||false,
             onExpandedChange:v=>{p.dropdown_preset_expanded=v;},
-            callback:value=>{const name=names.get(value);if(name&&p.selectedCategory===category)this.applyPreset(category,name);}
+            callback:value=>{
+                if(value==="manage"){this.handleManagePresets();return;}
+                const [group,name]=JSON.parse(value);
+                this.applyPreset(group,name);
+            }
         });
     },
 
@@ -326,34 +331,7 @@ export const interactionMethods = {
         const props = this.node.properties;
         let items, callback, title, propertyKey;
 
-        if (dropdownName === 'categoryDropdown') {
-            const allPresets = this.getAllPresets();
-            items = Object.keys(allPresets)
-                .filter(categoryName => {
-                    const categoryPresets = allPresets[categoryName];
-                    const hasVisiblePresets = Object.values(categoryPresets).some(preset => !preset.isHidden);
-
-                    return hasVisiblePresets;
-                })
-                .map(categoryName => {
-                    const isCustomCategory = this.customPresetsManager.categoryExists(categoryName);
-                    return {
-                        text: categoryName,
-                        isCustom: isCustomCategory
-                    };
-                });
-
-            title = 'Select Category';
-            propertyKey = 'dropdown_category_expanded';
-            callback = (value) => {
-                if (props.selectedCategory !== value) this.cancelBackendCalculation?.();
-                props.selectedCategory = value;
-                props.selectedPreset = null;
-                this.syncBackendFallbackWidgets();
-                this.updateRescaleValue();
-                this.requestCanvasUpdate(true);
-            };
-        } else if (dropdownName === 'presetDropdown' && props.selectedCategory) {
+        if (dropdownName === 'presetDropdown') {
             this.showPresetSelector(e);
             return;
         } else if (dropdownName === 'resolutionDropdown') {

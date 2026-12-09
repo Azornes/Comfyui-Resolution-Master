@@ -37,7 +37,7 @@ const tpl=id=>[
     ...FORMAT_GROUPS.map(group=>'<div class="rm-format-row" aria-label="'+group.label+'"><span class="rm-orientation '+group.label.toLowerCase()+'" title="'+group.label+'"></span>'+group.ratios.map(r=>btn("format_"+r,r)).join("")+'</div>'),'</section>',
     '<div class="rm-tabs" role="tablist" aria-label="Workspace sections">',...TABS.map(tab=>btn("tab_"+tab,TAB_LABELS[tab],'role="tab" id="'+id+'-'+tab+'" aria-controls="'+id+'-panel-'+tab+'"')),'</div>',
     '<section class="rm-mp"><div class="rm-mp-heading"><span>Target megapixels</span>',btn("baseMPValueArea"),'</div><div class="rm-quick">',...quick.map(n=>btn("baseMP_"+n,n+" MP")),'</div>',range("baseMPSlider"),'<div class="rm-ticks"><span>0.1 MP</span><span>4 MP</span><span>30 MP</span></div></section>',
-    '<section class="rm-panel" data-panel="resolution" role="tabpanel" id="'+id+'-panel-resolution" aria-labelledby="'+id+'-resolution"><div class="rm-fields">',field("categoryDropdown","Model profile"),field("presetDropdown","Exact size preset"),'</div></section>',
+    '<section class="rm-panel" data-panel="resolution" role="tabpanel" id="'+id+'-panel-resolution" aria-labelledby="'+id+'-resolution"><div class="rm-fields">',field("presetDropdown","Resolution preset"),'</div></section>',
     '<section class="rm-panel" data-panel="scaling" role="tabpanel" id="'+id+'-panel-scaling" aria-labelledby="'+id+'-scaling">',
     '<div class="rm-scale-method"><span class="rm-scale-label" id="'+id+'-scale-method">Scaling method</span><div class="rm-scale-modes" role="radiogroup" aria-labelledby="'+id+'-scale-method">',...scaling.map(([key,label,,,,mode])=>'<label class="rm-check"><input type="radio" name="'+id+'-scale-mode" data-control="'+key+'" value="'+mode+'"><span>'+label+'</span></label>'),'</div></div>',
     ...scaling.map(([,,label,slider,value,mode])=>'<div class="rm-scale-row" data-scale-mode="'+mode+'" hidden><span class="rm-scale-label">'+label+'</span><div class="rm-scale-controls">'+(slider==="resolutionDropdown"?btn(slider,"",'class="rm-select"'):range(slider))+btn(value,mode==="resolution"?"Set via factor":"")+'</div></div>'),
@@ -174,7 +174,7 @@ export function createWorkspaceView(controller,root){
         const scaleMode=scaleRows.has(p.rescaleMode)?p.rescaleMode:"resolution";
         for(const [mode,el] of scaleRows)show(el,mode===scaleMode);
         for(const [key,el] of controls){
-            el.disabled=isManualControlDisabled(key,p)||Boolean(controller.isResolutionControlDisabled?.(key))||(key==="presetDropdown"&&!p.selectedCategory);
+            el.disabled=isManualControlDisabled(key,p)||Boolean(controller.isResolutionControlDisabled?.(key)) ;
             if(BOOLEAN[key]){
                 if(el.tagName==="INPUT")el.checked=Boolean(p[BOOLEAN[key]]);
                 else pressed(key,Boolean(p[BOOLEAN[key]]));
@@ -252,7 +252,11 @@ export function createWorkspaceView(controller,root){
             el.setAttribute("aria-valuenow",state.ratio);el.setAttribute("aria-valuetext",ratioLabel(state.ratio));
         }
         set("baseMPValueArea",Number(state.targetMP.toFixed(2))+" MP");
-        set("categoryDropdown",p.selectedCategory||"Choose profile");set("presetDropdown",p.selectedPreset||"Choose exact size");
+        const selection=controller.getSelectedPreset?.();
+        set("presetDropdown",selection?selection.name+(selection.adjusted?" · adjusted":""):"Choose preset");
+        control("presetDropdown").title=selection?selection.group+" / "+selection.name+" · nominal "+selection.width+"×"+selection.height+
+            (selection.adjusted?" · actual "+width+"×"+height:""):"Choose a resolution preset";
+        values.get("ratio").title="Target "+ratioLabel(state.ratio)+" · actual "+ratioLabel(state.actualRatio);
         set("resolutionDropdown",p.targetResolution+"p equivalent");set("scaleValueArea",formatScalingValue(Number(p.upscaleValue),"×"));set("megapixelsValueArea",formatScalingValue(Number(p.targetMegapixels)," MP"));set("snapStepDropdown","Snap: "+p.snapValue+" px");
         if(!manual&&!compact&&tab==="scaling"){
             const estimate=controller.calculateScalingPreview();

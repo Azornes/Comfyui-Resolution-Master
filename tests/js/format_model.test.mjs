@@ -6,14 +6,16 @@ import {canvasMethods} from "../../js/canvas/resolution_master_canvas_methods.js
 import {resolveSize} from "../../js/canvas/resolution_math.js";
 import {presetCategories} from "../../js/presets/preset_categories.js";
 import {workspaceLayout} from "../../js/drawing/reference_layout.js";
-test("format catalogue covers all Standard named ratios and their inverse",()=>{
-    for(const name of Object.keys(presetCategories.Standard)){
-        const ratio=parseRatio(name.split(" ")[0]);
-        assert.ok(FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-ratio)<1e-9),name);
-        assert.ok(FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-1/ratio)<1e-9),name);
-    }
+test("complete aspect catalogue and common nominal preset catalogue are independent",()=>{
     assert.ok(FORMAT_GROUPS[0].ratios.every(s=>parseRatio(s)>1));
     assert.ok(FORMAT_GROUPS[1].ratios.every(s=>parseRatio(s)<1));
+    for(const text of FORMAT_PRESETS){
+        const ratio=parseRatio(text);
+        assert.ok(FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-1/ratio)<1e-9));
+    }
+    assert.equal(Object.values(presetCategories).reduce((n,g)=>n+Object.keys(g).length,0),16);
+    assert.deepEqual(presetCategories["Display & Video"]["8K UHD"],{width:7680,height:4320});
+    assert.deepEqual(presetCategories["Social Media"]["Instagram Portrait"],{width:1080,height:1350});
 });
 test("display derives actual geometry and stable lock targets from one intent",()=>{
     const s=formatState({lock:"ratio",target:125/126,action:{kind:"width",value:1100}},1096,1104);
