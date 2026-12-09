@@ -165,7 +165,7 @@ export const autoDetectMethods = {
             // between its requested size and the grid-normalized preview.
             const committed=this.applyBackendCalculationResult(result,{preserveDetected:true})===true;
             if(committed&&serializable)
-                this.setAutoDetectSource(!sameSize(result,size)?"frontend-automated":"frontend");
+                this.setAutoDetectSource(result.resolution_action?.steps?.some(step=>step.kind==="preset"||step.kind==="resize")?"frontend-automated":"frontend");
         }
         this.requestCanvasUpdate(true);
     },

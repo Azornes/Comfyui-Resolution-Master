@@ -10,7 +10,8 @@ import { finiteNumber, normalizeCalculationDimension, normalizeCalculationSettin
 const log = createModuleLogger('resolution_master_calculation_methods');
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
 const validCalculationResult = result => positiveInteger(result?.width) && positiveInteger(result?.height) &&
-    Number.isFinite(result.rescale_factor) && result.rescale_factor >= 0;
+    Number.isFinite(result.rescale_factor) && result.rescale_factor >= 0 &&
+    (result.selected_preset_identity==null||Array.isArray(result.selected_preset_identity)&&result.selected_preset_identity.length===2&&result.selected_preset_identity.every(v=>typeof v==="string"));
 
 export const calculationMethods = {
     getAllPresets() {
@@ -35,7 +36,7 @@ export const calculationMethods = {
 
         return {
             action,
-            current:[this.widthWidget?.value??props.valueX??512,this.heightWidget?.value??props.valueY??512],
+            current:[normalizeCalculationDimension(this.widthWidget?.value??props.valueX??512),normalizeCalculationDimension(this.heightWidget?.value??props.valueY??512)],
             divisor:this.getResolutionGrid(),
             resolution_intent:this.resolutionIntentWidget?.value??"",
             ...(overrides.file_source?{file_source:overrides.file_source}:{}),

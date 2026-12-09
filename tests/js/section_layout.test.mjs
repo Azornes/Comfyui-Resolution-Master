@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { latentLabel } from "../../js/drawing/reference_layout.js";
-import { workspaceStatus,isManualControlDisabled } from "../../js/drawing/section_layout.js";
+import { workspaceStatus } from "../../js/drawing/section_layout.js";
 const {interactionMethods}=await import("../../js/interaction/resolution_master_interaction_methods.js");
 const {nodeLifecycleMethods}=await import("../../js/node/resolution_master_node_lifecycle.js");
 const {canvasMethods}=await import("../../js/canvas/resolution_master_canvas_methods.js");
 
 test("status uses real output state and automation guard",()=>{
-    const props={rescaleMode:"resolution",rescaleValue:1.62,autoDetect:true,selectedCategory:"SDXL",autoResizeOnChange:true};
+    const props={rescaleMode:"resolution",rescaleValue:1.62,autoDetect:true,autoResizeOnChange:true};
     assert.deepEqual(workspaceStatus(props),{scale:"Output: Preset · 1.62×",auto:"Auto on · Resize",autoEnabled:true});
-    assert.equal(isManualControlDisabled("customCalcCheckbox",{}),true);
-    assert.equal(isManualControlDisabled("customCalcCheckbox",props),false);
+    assert.equal(workspaceStatus({...props,autoFitOnChange:true}).auto,"Auto on · Fit → Resize");
     assert.equal(latentLabel("latent_128x16"),"LAT 128×16");
 });
 test("ratio lock, stepper, unlock and bounds operate on native grid values",()=>{
@@ -97,14 +96,6 @@ test("compact status preserves full warnings and automation separately",async()=
     assert.equal(f.short,"Target rejected");assert.match(f.auto,/Auto on · Resize/);
     assert.match(f.details,/Incompatible target/);assert.match(f.details,/No image input/);
 });
-test("model info menu expands hidden content without changing base resolution",()=>{
-    const p={selectedCategory:"Standard",mode:"Manual",showCalcInfo:false,section_extraControls_collapsed:true,valueX:1024,valueY:768};
-    const c=Object.assign({},interactionMethods,{node:{properties:p},isCompactWorkspace:()=>p.section_extraControls_collapsed,withWorkspaceChange:fn=>fn(),setFocusMode(value){p.section_extraControls_collapsed=value;},resizeWorkspace(){},requestCanvasUpdate(){}});
-    c.handleToggleClick("calcInfoToggle");assert.equal(p.showCalcInfo,true);assert.equal(p.section_extraControls_collapsed,false);
-    c.handleToggleClick("calcInfoToggle");assert.equal(p.showCalcInfo,false);
-    assert.deepEqual([p.valueX,p.valueY],[1024,768]);
-});
-
 test("tab changes cancel active gesture without changing dimensions",()=>{
     const p={valueX:1024,valueY:768};
     const c=Object.assign({},interactionMethods,{

@@ -156,24 +156,6 @@ test("native parameter fallback preserves the persisted compact preference",()=>
     assert.deepEqual(calls,["graph-before","change","graph-after"]);
  });
 
-test("ZImageTurbo calculation info describes active preset matching", () => {
-    const context = {
-        node: { properties: { selectedCategory: "ZImageTurbo" } }
-    };
-
-    assert.deepEqual(
-        nodeLifecycleMethods.getCalcInfo.call(context),
-        {role:"tip",message:"ZImageTurbo Mode: Uses the closest active preset size while preserving orientation. Built-in presets use official resolutions."}
-    );
-});
-
-test("unavailable custom profile returns a semantic warning, not rendering markup",()=>{
-    const context={node:{properties:{selectedCategory:"Unlisted custom profile"}}};
-    assert.deepEqual(nodeLifecycleMethods.getCalcInfo.call(context),{
-        role:"warning",message:"Calc Mode: Custom calculation not available for this category."
-    });
-});
-
 test("restored invalid scaling widget values normalize without overwriting linked native authority",()=>{
     const c=fixture();
     c.node.widgets.push({name:"upscale_value",value:Infinity},{name:"target_megapixels",value:0});
@@ -310,7 +292,7 @@ test("configure ends only the owning node's preset session before reloading save
 });
 
 test("native dimension callbacks revoke automated origin only on a changed commit; link revoke persists on disconnect",()=>{
-    const c=Object.assign(fixture(),autoDetectMethods,{getCategoryPresetsJSON:()=>"{}"});
+    const c=Object.assign(fixture(),autoDetectMethods,{getVisiblePresetsJSON:()=>"[]"});
     c.node.widgets.push({name:"latent_type",value:"latent_auto"},
         {name:"auto_detect_source",value:"backend"},{name:"auto_detect_width",value:0},{name:"auto_detect_height",value:0});
     const calls=[];
@@ -348,7 +330,7 @@ test("native dimension callbacks revoke automated origin only on a changed commi
 });
 
 test("restoring a retired built-in keeps exact widget geometry without a false preset match", () => {
-    const c = fixture({properties: {selectedCategory: "SDXL", selectedPreset: "4:5 Portrait"}});
+    const c = fixture({properties: {selectedPresetGroup: "SDXL", selectedPreset: "4:5 Portrait"}});
     c.widthWidget = {value: 915};
     c.heightWidget = {value: 1144};
     c.getAllPresets = () => presetCategories;
@@ -394,4 +376,22 @@ test("native numeric callback receives raw input and resolves actual preview",()
     assert.equal(c.widthWidget.value%16,0);
     assert.equal(c.heightWidget.value%16,0);
     assert.equal(c.getResolutionIntent().target,992/768);
+});
+
+test("legacy native widget arrays migrate surviving values by name, not new positions",()=>{
+    const c=Object.assign({},nodeLifecycleMethods,{
+        node:{properties:{selectedCategory:"Old custom",autoSnapOnChange:true},inputs:[],widgets:[
+            {name:"width",value:512},{name:"height",value:512},{name:"upscale_value",value:64},
+            {name:"target_resolution",value:1},{name:"batch_size",value:1},{name:"resolution_intent",value:"stale"}
+        ]}
+    });
+    c.resolutionIntentWidget=c.node.widgets.at(-1);
+    c.restoreLegacyResolutionWidgets({properties:{resolutionMasterWorkspaceVersion:1},widgets_values:[
+        "Manual","latent_auto",1003,667,true,"frontend",640,480,true,false,true,false,false,true,"Flux",64,1.5,720,2,"{}","manual",1.5,3,false
+    ]});
+    assert.deepEqual(c.node.widgets.map(w=>w.value),[1003,667,1.5,720,3,""]);
+    assert.equal(c.node.properties.selectedPresetGroup,"Old custom");
+    assert.equal(c.node.properties.selectedCategory,undefined);
+    assert.equal(c.node.properties.autoSnapOnChange,undefined);
+    assert.match(c.formatNotice,/retired/);
 });

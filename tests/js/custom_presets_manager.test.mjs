@@ -160,7 +160,7 @@ test("merged presets mark hidden built-ins and let custom presets override them"
 test("hiding the selected built-in clears selection without changing dimensions", () => {
     const { rm, manager } = createManager();
     Object.assign(rm.node.properties, {
-        selectedCategory: "Standard",
+        selectedPresetGroup: "Standard",
         selectedPreset: "Square",
         valueX: 1024,
         valueY: 1024
@@ -184,7 +184,7 @@ test("hiding a built-in keeps an active custom override selected", () => {
     const { rm, manager } = createManager();
     manager.addPreset("Standard", "Square", 2048, 2048);
     Object.assign(rm.node.properties, {
-        selectedCategory: "Standard",
+        selectedPresetGroup: "Standard",
         selectedPreset: "Square"
     });
 
@@ -295,7 +295,7 @@ test("failed persistence leaves live data, selection, and persisted JSON unchang
     manager.addPreset("Safe","Original",640,480);
     manager.addPreset("Safe","Second",800,600);
     const before=manager.exportToJSON(),raw=rm.node.properties.customPresetsJSON;
-    rm.node.properties.selectedCategory="Standard";rm.node.properties.selectedPreset="Square";
+    rm.node.properties.selectedPresetGroup="Standard";rm.node.properties.selectedPreset="Square";
     Object.defineProperty(rm.node.properties,"customPresetsJSON",{get:()=>raw,set:()=>{throw Error("write denied");}});
     const edits=[
         ()=>manager.addPreset("Safe","New",512,512),
