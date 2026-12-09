@@ -105,3 +105,9 @@ test("upstream closure rather than the whole queued prompt determines freshness"
     const f=fixture();await f.start();f.edit(p=>p["4"].inputs.seed++);
     await f.finish();assert.equal(f.status().phase,"success");
 });
+
+test("actual completed latent metadata survives a later downstream failure",async()=>{
+    const f=fixture();await f.start();await f.finish({failed:true,data:payload});
+    assert.equal(f.status().phase,"success");
+    assert.match(f.status().details.join(" "),/workflow did not complete successfully/);
+});

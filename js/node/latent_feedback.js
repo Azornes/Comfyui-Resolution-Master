@@ -130,9 +130,13 @@ export function installLatentFeedback(app,api){
                 const data=Array.isArray(payload)&&payload.length===1&&validPayload(payload[0])?payload[0]:null;
                 const success=finished.terminal==="execution_success"&&job.status==="completed";
                 const failed=finished.terminal!=="execution_success"&&["failed","cancelled"].includes(job.status);
-                const phase=success&&data?"evaluated":failed?"failed":"stale";
+                // The backend emits UI data only after allocation. A later
+                // downstream failure does not undo that actual node result.
+                const ownError=failed&&String(job.execution_error?.node_id)===id;
+                const phase=data&&!ownError&&(success||failed)?"evaluated":failed?"failed":"stale";
                 entries.set(controller,{id,signature:promptSignature(prompt,id),
-                    result:{root:graph,phase,data:phase==="evaluated"?data:null,inputs:node.inputs}});
+                    result:{root:graph,phase,data:phase==="evaluated"?data:null,
+                        incompleteRun:failed,inputs:node.inputs}});
             }
             for(const controller of ambiguous){
                 entries.delete(controller);update(controller,{root:graph,phase:"stale"});

@@ -201,13 +201,16 @@ if __name__ != "__main__":
     class MLIContractLatentSink:
         @classmethod
         def INPUT_TYPES(cls):
-            return {"required": {"samples": ("LATENT",)}}
+            return {"required": {"samples": ("LATENT",)},
+                    "optional": {"fail": ("BOOLEAN", {"default": False})}}
         RETURN_TYPES = ()
         FUNCTION = "run"
         CATEGORY = "testing"
         OUTPUT_NODE = True
 
-        def run(self, samples):
+        def run(self, samples, fail=False):
+            if fail:
+                raise RuntimeError("Deliberate downstream WWR fixture failure")
             tensor = samples["samples"]
             return {"ui": {"mli": [json.dumps(dict(shape=list(tensor.shape), total=float(tensor.sum()),
                 spatial=samples.get("downscale_ratio_spacial"), temporal=samples.get("downscale_ratio_temporal")))]}}

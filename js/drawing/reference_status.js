@@ -43,6 +43,7 @@ export function referenceStatus(controller,width,height){
                 :(modelConnected?"The connected input yielded no MODEL. ":"No MODEL connected. ")+"Native execution created the standard fallback; downstream compatibility is unverified.",
                 "Actual latent: "+data.channels+" channels · spatial divisor "+data.spatial+" · "+data.dimensions+"D · temporal divisor "+data.temporal,
                 "Requested "+data.requested.join("×")+" · represented "+data.represented.join("×")+" · batch "+data.batch);
+            if(current.incompleteRun)latent.details.push("Latent allocation succeeded; the workflow did not complete successfully.");
         }else if(current?.phase==="failed"){
             latent.label=modelConnected?"LAT Auto · run failed":"LAT Auto · no MODEL";
             latent.phase="failed";

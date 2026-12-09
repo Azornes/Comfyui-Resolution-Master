@@ -77,7 +77,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     rm.connect(4,sink,sink.inputs.findIndex(s=>s.name==="samples"));
                     Object.assign(state,{model,patch,rm,sink});
                 },mode?[1064,808]:[1048,792]);
-                const submit=async(label,channels,spatial,{cached,error=false,changed=false}={})=>{
+                const submit=async(label,channels,spatial,{cached,error=false,changed=false,downstreamFailed=false}={})=>{
                     const pending=page.waitForResponse(response=>response.request().method()==="POST"&&new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
                     assert.equal(await page.evaluate(async()=>await window.app.queuePrompt(0,1,[String(window.__wwrNativeProbe.sink.id)])),true,label);
                     const response=await pending;assert.ok(response.ok(),label);
@@ -120,8 +120,12 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         assert.equal(delivered.length,0,label);
                         assert.equal(payload,undefined,label);
                     }else{
-                        assert.equal(job.status,"completed",label);
-                        assert.equal(completion.terminal.kind,"execution_success",label);
+                        assert.equal(job.status,downstreamFailed?"failed":"completed",label);
+                        assert.equal(completion.terminal.kind,downstreamFailed?"execution_error":"execution_success",label);
+                        if(downstreamFailed){
+                            const failure=evidence.events.find(e=>e.kind==="execution_error");
+                            assert.notEqual(String(failure?.node),rmId,label+" failure must be downstream");
+                        }
                         const connected=rm.inputs.model!==undefined;
                         const expected=[{connected,model_family:connected?"SD15":null,
                             format_family:connected?(channels===128?"Flux2":"Flux"):null,
@@ -150,6 +154,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                             assert.equal(evidence.selector.glyph,"success",label);
                             assert.ok(evidence.selector.tooltip.includes(payload[0].model_family),label);
                             assert.ok(evidence.selector.tooltip.includes(payload[0].represented.join("×")),label);
+                            if(downstreamFailed)assert.match(evidence.selector.tooltip,/workflow did not complete successfully/,label);
                         }else assert.notEqual(evidence.selector.glyph,"success",label);
                     }
                     await save();
@@ -163,7 +168,6 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     else await app.ui.settings.setSettingValue("Comfy.ColorPalette","dark");
                 });
                 const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
-                const selector=surface.locator('[data-control="headerLatValueArea"]');
                 const autoSnapshot=()=>page.evaluate(()=>{
                     const c=window.__wwrNativeProbe.rm.resolutionMaster;
                     return {format:c.getFormatState(),latent:c.latentTypeWidget.value,
@@ -190,6 +194,19 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 await surface.locator('[data-control="compactToggleBtn"]').click();
                 await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.isCompactWorkspace());
                 await submit("cached",128,16,{cached:true});
+                await page.evaluate(()=>{
+                    const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
+                    s.originalDimensions=[c.widthWidget.value,c.heightWidget.value];
+                    if(!c.setDimensions(1128,856))throw Error("Cannot set downstream failure fixture size");
+                    s.set(s.sink,"fail",true);
+                });
+                await submit("downstream-error-after-latent",128,16,{downstreamFailed:true});
+                await page.evaluate(()=>{
+                    const s=window.__wwrNativeProbe;
+                    if(!s.rm.resolutionMaster.setDimensions(...s.originalDimensions))throw Error("Cannot restore fixture dimensions");
+                    s.set(s.sink,"fail",false);
+                });
+                await submit("restored-after-downstream-error",128,16);
                 // A real native graph transaction that changes only the
                 // presentation must keep a matching successful receipt.
                 await page.evaluate(()=>{
@@ -201,7 +218,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 // Unrelated native prompt changes must not invalidate an
                 // upstream model receipt (e.g. sampler control-after-generate).
                 await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe,app=window.app;
+                    const s=window.__wwrNativeProbe;
                     s.rm.resolutionMaster.withWorkspaceChange(()=>{
                         const n=window.LiteGraph.createNode("MLIContractModel");
                         if(!n)throw Error("Missing independent model fixture");
