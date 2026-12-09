@@ -1,7 +1,7 @@
 import { getModelInfoFeedback } from "../calculations/model_profiles.js";
 import { SCALING_LIMITS, normalizeScalingSetting } from "../calculations/calculation_settings.js";
 import { dimensionIntent } from "../canvas/format_model.js";
-import { isInputConnected } from "./graph_inputs.js";
+import { findInputIndex, isInputConnected } from "./graph_inputs.js";
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH } from "../drawing/reference_layout.js";
 import { installWorkspaceWidget } from "./workspace_widget.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
@@ -72,6 +72,32 @@ export const nodeLifecycleMethods = {
         this.rescaleValueWidget=widget("rescale_value");
         this.batchSizeWidget=widget("batch_size");
         this.backendFallbackWidgets=Object.fromEntries(Object.entries(SETTINGS).map(([key,name])=>[key,widget(name)]));
+        // Classic and Vue both notify the native widget callback on changed
+        // values; Vue does not reliably emit onWidgetChanged. Configure and
+        // our projection assign widget.value directly, not this callback.
+        this._nativeCommitCallbacks ??= new WeakMap();
+        for(const [w,key] of [[this.widthWidget,"valueX"],[this.heightWidget,"valueY"],[this.latentTypeWidget,null]]){
+            if(!w||this._nativeCommitCallbacks.get(w)===w.callback&&this._nativeCommitCallbacks.has(w))continue;
+            const previous=w.callback,controller=this;
+            const callback=function(value,...args){
+                const result=previous?.call(this,value,...args);
+                const p=controller.node.properties;
+                if(!controller._disposed&&p.autoDetectSource==="frontend-automated"&&
+                    (key?Number.isSafeInteger(value)&&value!==p[key]:
+                        ["latent_4x8","latent_128x16"].includes(value))){
+                    controller.endAutomatedOrigin?.();
+                    controller.restoreWidgetState();
+                    controller.requestCanvasUpdate?.(true);
+                }
+                return result;
+            };
+            this._nativeCommitCallbacks.set(w,callback);
+            w.callback=callback;
+        }
+    },
+    endOriginForDimensionLinks() {
+        if(["width","height"].some(name=>isInputConnected(this.node,findInputIndex(this.node,name))))
+            this.endAutomatedOrigin?.();
     },
     // Never reposition or suppress actual host sockets. Repair names erased
     // by older releases, leaving correctly named slots and all links intact.
@@ -271,6 +297,7 @@ export const nodeLifecycleMethods = {
             // The host has restored native widget values before this hook.
             this.customPresetsManager?.loadCustomPresets();
             this.restoreWidgetState();
+            this.endOriginForDimensionLinks();
             if(["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].includes(legacyMode)) {
                 node.properties.mode=legacyMode;
                 if(this.modeWidget)this.modeWidget.value=legacyMode;
@@ -282,6 +309,7 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onConnectionsChange",()=>{
+            this.endOriginForDimensionLinks();
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
         });

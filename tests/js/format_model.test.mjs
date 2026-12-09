@@ -29,6 +29,17 @@ test("pixel budget and shape are independent, including 30 MP and latent alignme
     assert.ok(f.w<220&&f.h<220&&Math.abs(f.w/f.h-4/3)<1e-10);
     assert.equal(ratioFromGesture(4/3,"x",0,240,true),4/3);
 });
+test("Auto uses provisional requested-pixel alignment, never an assumed Flux.2 divisor",()=>{
+    assert.equal(alignmentFor({},"latent_auto"),8);
+    assert.equal(alignmentFor({baseAlignment:24},"latent_auto"),24);
+    for(const ratio of [32,1/32]){
+        const dims=solveFormat(ratio,.1,alignmentFor({},"latent_auto"));
+        assert.ok(dims);
+        assert.equal(Math.min(dims.width,dims.height),56);
+        assert.equal(Math.max(dims.width,dims.height),1792);
+        assert.equal(solveFormat(ratio,.1,16),null);
+    }
+});
 test("MP lock retains requested area; unlocked keeps long edge; manual limits apply",()=>{
     const s=formatState({formatRatio:4/3,baseTargetMegapixels:2,megapixelLock:true},1632,1224);
     assert.equal(targetForRatio(s,9/16),2);

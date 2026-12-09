@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 import { readSourceDescriptor, sameSource } from "../../js/auto_detect/source_descriptor.js";
+import { canvasMethods } from "../../js/canvas/resolution_master_canvas_methods.js";
+import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 
 const loader=(selection="a.png",type="LoadImage")=>({id:9,type,widgets:[{name:"image",value:selection}]});
 const layer=(width=640,height=480)=>({id:9,type:"LayerForgeNode",canvasWidget:{canvas:{outputAreaBounds:{width,height,x:0,y:0}}}});
@@ -202,4 +204,113 @@ test("raw geometry beyond serialized schema remains backend-authoritative",async
     assert.equal(c.node.properties.autoDetectWidth,0);
     assert.equal(c.node.properties.autoDetectHeight,0);
     assert.equal(c.node.properties.autoDetectSource,"backend");
+});
+
+// Exercise the real calculation and canvas commit methods, not a simulated
+// successful acknowledgment, for the observed tiny-image boundary.
+test("Auto exact detection preserves raw dimensions and acknowledges only an exact commit",async()=>{
+    for(const [latent,raw,result,expected,marker] of [
+        ["latent_auto",[4,32],[4,32],[4,32],"frontend"],
+        ["latent_auto",[80,48],[80,48],[80,48],"frontend"],
+        ["latent_auto",[80,48],[1,1],[1,1],"frontend-automated"],
+        ["latent_auto",[64,48],[16,12],[16,12],"frontend-automated"],
+        ["latent_auto",[64,48],[32,24],[32,24],"frontend-automated"],
+        ["latent_auto",[64,48],[40000,8],[32768,8],"backend"],
+        ["latent_4x8",[4,32],[4,32],[8,32],"frontend"],
+        ["latent_128x16",[4,32],[4,32],[16,32],"frontend"],
+        ["latent_auto",[40000,8],[40000,8],[32768,8],"backend"]
+    ]){
+        const {c}=fixture(layer(...raw));
+        Object.assign(c,canvasMethods,calculationMethods,{
+            latentTypeWidget:{value:latent},
+            requestBackendCalculation:async()=>({width:result[0],height:result[1],rescale_factor:1}),
+            requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
+            updateRescaleValue(){}
+        });
+        await c.checkForImageDimensions();
+        assert.deepEqual([c.widthWidget.value,c.heightWidget.value],expected,latent+" "+raw+" "+result);
+        assert.equal(c.node.properties.autoDetectSource,marker);
+    }
+    const {c}=fixture(layer(4,32));
+    Object.assign(c,canvasMethods,calculationMethods,{
+        latentTypeWidget:{value:"latent_auto"},
+        requestBackendCalculation:async()=>({width:4,height:32,rescale_factor:1}),
+        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
+        updateRescaleValue(){}
+    });
+    // If a host ever normalizes the widget anyway, do not claim the raw
+    // requested size was committed; the native backend remains authoritative.
+    let width=512;
+    c.widthWidget={get value(){return width;},set value(v){width=Math.max(8,v);}};
+    await c.checkForImageDimensions();
+    assert.equal(c.widthWidget.value,8);
+    assert.equal(c.node.properties.autoDetectSource,"backend");
+});
+
+test("Auto committed origin survives restoration but not a same-value editor edit",async()=>{
+    const {c,source}=fixture(layer(64,48));
+    Object.assign(c,canvasMethods,calculationMethods,{
+        latentTypeWidget:{value:"latent_auto"},
+        requestBackendCalculation:async()=>({width:16,height:12,rescale_factor:.25}),
+        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
+        updateRescaleValue(){}
+    });
+    c.autoDetectSourceWidget={value:"backend"};
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    assert.equal(c.autoDetectSourceWidget.value,"frontend-automated");
+    c.prepareAutoDetectWorkflowRestore();
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    c.setDimensions(16,12);
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    assert.equal(c.autoDetectSourceWidget.value,"frontend");
+    assert.deepEqual([c.node.properties.autoDetectWidth,c.node.properties.autoDetectHeight],[64,48]);
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    source.canvasWidget.canvas.outputAreaBounds.width=80;
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    c.endAutomatedOrigin();
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+});
+
+test("automated origin is not inferred from old or invalid acknowledgments",()=>{
+    const {c}=fixture();
+    Object.assign(c.node.properties,{autoDetectSource:"frontend-automated",autoDetectWidth:0,autoDetectHeight:48});
+    c.endAutomatedOrigin();
+    assert.equal(c.node.properties.autoDetectSource,"backend");
+    assert.equal(c.node.properties.autoDetectHeight,0);
+    c.setAutoDetectSource("frontend");
+    c.endAutomatedOrigin();
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+});
+
+test("Auto file refresh and suspension preserve a committed candidate; a different file cannot inherit it",async()=>{
+    const {c,source}=fixture();
+    let result={width:160,height:120,source_width:640,source_height:480,rescale_factor:.25},calls=0;
+    Object.assign(c,canvasMethods,calculationMethods,{
+        latentTypeWidget:{value:"latent_auto"},
+        requestBackendCalculation:async()=>{calls++;return result;},
+        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
+        updateRescaleValue(){}
+    });
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    c.node.properties.autoDetect=false;
+    await c.checkForImageDimensions();
+    c.node.properties.upscaleValue=.5;
+    c.node.properties.autoDetect=true;
+    c.startAutoDetect({refresh:true});
+    try{
+        for(let i=0;i<10;i++)await Promise.resolve();
+        assert.equal(calls,2);
+        assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+        assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[160,120]);
+    }finally{c.stopAutoDetect();}
+    source.widgets[0].value="different.png";
+    result=null;
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"backend");
+    assert.equal(c.node.properties.autoDetectWidth,0);
 });

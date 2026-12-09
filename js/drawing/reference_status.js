@@ -11,11 +11,15 @@ export function referenceStatus(controller,width,height){
     const source=p.autoDetect?controller.getAutoDetectLiveStatus?.()?.code:undefined;
     const available=!!(p.autoDetect&&hasImage&&detected&&Number(detected.width)>0&&Number(detected.height)>0&&source==="live");
     const label=!p.autoDetect?"Manual":!hasImage?"No image input":source==="empty"?"No selection":!available?"Waiting for image":"Live";
+    const autoLatent=controller.latentTypeWidget?.value==="latent_auto";
     const downscale=controller.latentTypeWidget?.value==="latent_128x16"?16:8;
-    const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>=downscale&&height>=downscale&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
-    const latentFloored=valid&&(width%downscale!==0||height%downscale!==0);
-    const footer=!valid?"Invalid size":modelConnected?"Model unchecked":p.autoDetect&&!available?"Waiting":latentFloored?"Latent floor":"Configured";
-    return {available,label,modelConnected,footer,valid,latentFloored,green:valid&&!latentFloored&&!modelConnected&&(!p.autoDetect||available),live:available&&label==="Live"};
+    const awaitingBound=autoLatent&&p.autoDetect&&p.autoDetectSource==="frontend-automated";
+    // With a connected MODEL, even the minimum is unresolved until execution.
+    const minimum=awaitingBound||(autoLatent&&modelConnected)?1:downscale;
+    const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>=minimum&&height>=minimum&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
+    const latentFloored=valid&&!awaitingBound&&!(autoLatent&&modelConnected)&&(width%downscale!==0||height%downscale!==0);
+    const footer=!valid?"Invalid size":awaitingBound?"Auto at execution":modelConnected?(autoLatent?"Auto at execution":"Model unchecked"):p.autoDetect&&!available?"Waiting":latentFloored?"Latent floor":"Configured";
+    return {available,label,modelConnected,autoLatent,awaitingBound,footer,valid,latentFloored,green:valid&&!awaitingBound&&!latentFloored&&!modelConnected&&(!p.autoDetect||available),live:available&&label==="Live"};
 }
 
 export function workspaceFeedback(controller,width,height,state){
@@ -28,8 +32,12 @@ export function workspaceFeedback(controller,width,height,state){
     if(!step||width%step!==0||height%step!==0)warnings.push({short:"Alignment mismatch",detail:actual+" · not aligned"});
     else if(err.shape>.005||err.area>.005)warnings.push({short:"Rounded output",detail:actual+" · rounded"});
     if(!host.valid)warnings.push({short:"Invalid size",detail:"Output dimensions or scaling factor are invalid."});
+    if(host.awaitingBound)warnings.push({short:"Auto at execution",detail:"A committed automatic candidate is bounded by the effective latent divisor at execution if its source acknowledgment still matches."});
     if(host.latentFloored)warnings.push({short:"Latent floor",detail:"Latent dimensions are rounded down by the selected latent divisor."});
-    if(host.modelConnected)warnings.push({short:"Model unchecked",detail:"Connected model compatibility is checked by the backend, not this preview."});
+    if(host.modelConnected)warnings.push(host.autoLatent
+        ?{short:"Auto at execution",detail:"The connected MODEL determines the actual latent format at execution. Editor alignment describes requested pixels only."}
+        :{short:"Model unchecked",detail:"Connected model compatibility is checked by the backend, not this preview."});
+    else if(host.autoLatent)warnings.push({short:"Auto without MODEL",detail:"Auto uses standard 4x8 without a connected MODEL; downstream compatibility is unverified."});
     if(p.autoDetect&&!host.available)warnings.push({short:"Waiting for image",detail:host.label});
     const auto=workspaceStatus(p).auto;
     const short=warnings[0]?.short??host.footer;

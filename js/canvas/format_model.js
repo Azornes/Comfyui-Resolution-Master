@@ -27,7 +27,7 @@ export function formatState(props,width,height){
     return {ratio:finite(props.formatRatio,w/h),targetMP:finite(props.baseTargetMegapixels,w*h/1e6),actualMP:w*h/1e6,locked:!!props.megapixelLock,width:w,height:h};
 }
 // Base alignment is independent of the legacy scaling/automation snap step.
-// Zero selects the actual latent divisor. Explicit alignment is a hard constraint.
+// Zero uses the known manual divisor or provisional 8px for Auto; explicit alignment constrains requested pixels.
 export function alignmentFor(props,latentType){
     const latent=latentType==="latent_128x16"?16:8;
     const snap=Number(props.baseAlignment??0);

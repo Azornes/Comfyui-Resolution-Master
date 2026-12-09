@@ -44,7 +44,9 @@ export const formatEditorMethods = {
         // Exact presets and externally supplied dimensions retain their native contract.
         if(Math.min(state.width,state.height)<(value==="latent_128x16"?16:8))return this.formatFailure("Exact dimensions too small for selected latent format");
         if(this.latentTypeWidget.value!==value)this.cancelBackendCalculation?.();
-        this.latentTypeWidget.value=value;this.formatNotice=null;this.requestCanvasUpdate(true);return true;
+        this.latentTypeWidget.value=value;
+        if(value!=="latent_auto")this.endAutomatedOrigin?.();
+        this.formatNotice=null;this.requestCanvasUpdate(true);return true;
     },
     toggleMegapixelLock(){
         if(this.hasLinkedParameter?.())return;
@@ -62,8 +64,9 @@ export const formatEditorMethods = {
     },
     showBaseAlignment(e){
         const p=this.node.properties;
-        const items=["Auto (latent)",...Array.from(new Set([8,16,32,64,128,256,512,1024,p.baseAlignment].filter(x=>x>0))).sort((a,b)=>a-b).map(String)];
-        this.searchableDropdown.show(items,{event:e,title:"Base pixel alignment",callback:v=>this.setBaseAlignment(v==="Auto (latent)"?0:Number(v))});
+        const autoLabel=this.latentTypeWidget?.value==="latent_auto"?"Auto (provisional 8px)":"Auto (latent)";
+        const items=[autoLabel,...Array.from(new Set([8,16,32,64,128,256,512,1024,p.baseAlignment].filter(x=>x>0))).sort((a,b)=>a-b).map(String)];
+        this.searchableDropdown.show(items,{event:e,title:"Base pixel alignment",callback:v=>this.setBaseAlignment(v===autoLabel?0:Number(v))});
     },
     showCustomRatio(e){
         this.searchableDropdown.show(FORMAT_PRESETS.map(String),{

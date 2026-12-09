@@ -27,7 +27,10 @@ await mkdir("host-artifacts",{recursive:true});
 try {
     const dpr=Number(process.env.NMR_DPR||1);
     assert.ok([1,2].includes(dpr));
-    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr});
+    // Native numeric parsing uses navigator.languages and Intl.NumberFormat.
+    // Pin the browser locale via Playwright's supported context option, not a
+    // host/parser override. The previous diagnostic failed before widget commit.
+    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr,locale:"en-US"});
     const errors=[];
     page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
@@ -45,9 +48,20 @@ try {
     assert.ok(system.ok());
     const observed=await system.json();
     assert.equal(observed.system.comfyui_version,"0.47.0");
-    await writeFile("host-artifacts/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,
+    const numericLocale=await page.evaluate(()=>{
+        const languages=[...navigator.languages];
+        const formats=languages.map(locale=>{
+            try{return {locale,resolved:new Intl.NumberFormat(locale).resolvedOptions().locale};}
+            catch(error){return {locale,error:String(error)};}
+        });
+        return {language:navigator.language,languages,formats};
+    });
+    console.log("MLI_NATIVE_NUMERIC_LOCALE",JSON.stringify(numericLocale));
+    await writeFile("host-artifacts/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,numericLocale,
         frontendRelease:"1.62.0",frontendDigest,browser:browser.version(),dpr,platform:process.platform,
         checkout:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),prHead:process.env.NMR_PR_HEAD||null,runId:process.env.GITHUB_RUN_ID},null,2));
+    assert.equal(numericLocale.language,"en-US","deterministic native numeric input locale");
+    assert.ok(numericLocale.languages.length>0&&numericLocale.formats.every(f=>!f.error),"each browser locale must be accepted by native Intl.NumberFormat");
     const dismissTemplates=async()=>{
         await page.keyboard.press("Escape");
         const close=page.getByRole("button",{name:/^close$/i});
@@ -134,6 +148,43 @@ try {
         await surface.waitFor({state:"visible",timeout:30000});
         await page.waitForFunction(id=>window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="menuBtn"]')?.getClientRects().length,nodeId,{timeout:30000});
         await dismissTemplates();
+        // The real selector, historical default and native node serialization
+        // must agree in both host renderers. Restore the original mode before
+        // the unchanged layout/automation regression checks.
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.latentTypeWidget.value,nodeId),"latent_4x8");
+        const chooseLatent=async text=>{
+            await surface.getByRole("button",{name:"Select latent format",exact:true}).click();
+            await page.locator(".resolution-master-searchable-dropdown-item").filter({hasText:text}).click();
+        };
+        await chooseLatent("Auto (MODEL at execution)");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.latentTypeWidget.value,nodeId),"latent_auto");
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root.querySelector('[data-control="headerLatValueArea"]').textContent.includes("LAT Auto"),nodeId);
+        const autoRestored=await page.evaluate(id=>{
+            const n=window.app.graph.getNodeById(id);
+            const saved=JSON.parse(JSON.stringify(n.serialize()));
+            n.configure(saved);
+            return {latent:n.resolutionMaster.latentTypeWidget.value,model:n.isInputConnected(n.inputs.findIndex(s=>s.name==="model"))};
+        },nodeId);
+        assert.deepEqual(autoRestored,{latent:"latent_auto",model:true});
+        const autoClone=await page.evaluate(id=>{
+            const graph=window.app.graph,original=graph.getNodeById(id),copy=original.clone();
+            if(!copy||copy===original)throw Error("Native Auto clone failed");
+            graph.add(copy);
+            try{
+                return {latent:copy.resolutionMaster.latentTypeWidget.value,
+                        original:original.resolutionMaster.latentTypeWidget.value};
+            }finally{graph.remove(copy);}
+        },nodeId);
+        assert.deepEqual(autoClone,{latent:"latent_auto",original:"latent_auto"});
+        await chooseLatent("128x16 (Flux.2)");
+        const legacyRestored=await page.evaluate(id=>{
+            const n=window.app.graph.getNodeById(id);
+            n.configure(JSON.parse(JSON.stringify(n.serialize())));
+            return n.resolutionMaster.latentTypeWidget.value;
+        },nodeId);
+        assert.equal(legacyRestored,"latent_128x16");
+        await chooseLatent("4x8 (Standard SD/SDXL)");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.latentTypeWidget.value,nodeId),"latent_4x8");
         // Use the real host palette setting, not injected extension colors.
         // Sample an empty part of the metric widget; compare with host's actual
         // CSS/LiteGraph widget fill, and require repaint after each switch.
@@ -559,6 +610,143 @@ try {
             await clone.dispose();
             await cloneRoot.waitFor({state:"hidden",timeout:30000});
         }
+        // A genuine committed automatic source survives native same-value and
+        // canceled edits, but a changed native dimension ends its provenance.
+        // A non-dimension link exposes the existing native fallback.
+        {
+            const nativeCommitProbe=await page.evaluateHandle(id=>{
+                const app=window.app,n=window.LiteGraph.createNode("ResolutionMaster"),image=window.LiteGraph.createNode("EmptyImage");
+                n.pos=[1800,100];image.pos=[1300,100];app.graph.add(image);app.graph.add(n);
+                const c=n.resolutionMaster;
+                if(c.node.properties.autoDetect)c.handleToggleClick("autoDetectToggle");
+                for(const name of ["width","height"]){
+                    const w=image.widgets.find(w=>w.name===name);w.value=128;w.callback?.(128);
+                }
+                if(!c.changeLatentFormat("latent_auto"))throw Error("Native commit probe Auto selection failed");
+                c.handleRadioClick("upscaleRadio");
+                c.setBackendFallbackWidgetValue("autoResizeOnChange",true);
+                if(!c.commitScalingSetting("upscaleValue",.5))throw Error("Native commit probe scale failed");
+                image.connect(0,n,n.inputs.findIndex(s=>s.name==="input_image"));
+                c.handleToggleClick("autoDetectToggle");
+                if(n.inputs.findIndex(s=>s.name==="batch_size")<0)n.addInput("batch_size","INT",{widget:{name:"batch_size"}});
+                const source=app.graph.getNodeById(id);
+                const output=source.outputs.findIndex(s=>s.name==="batch_size");
+                if(output<0)throw Error("Missing native batch output");
+                const events=[];
+                const widget=c.widthWidget,callback=widget.callback,hook=n.onWidgetChanged;
+                widget.callback=function(...args){
+                    events.push({kind:"callback",value:args[0]});
+                    return callback?.apply(this,args);
+                };
+                n.onWidgetChanged=function(name,...args){
+                    if(name==="width")events.push({kind:"onWidgetChanged",value:args[0],previous:args[1]});
+                    return hook?.call(this,name,...args);
+                };
+                app.canvas.ds.scale=.85;app.canvas.ds.offset=[-n.pos[0]+100,0];
+                app.graph.setDirtyCanvas(true,true);
+                return {n,image,source,output,events,callback,hook,widget};
+            },nodeId);
+            const probeId=await nativeCommitProbe.evaluate(p=>p.n.id);
+            const observations={dpr,renderer:mode?"Vue":"Classic",scope:"native numeric widget commit with non-dimension link",nodeId:probeId,cases:[]};
+            const save=()=>writeFile("host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+".json",JSON.stringify(observations,null,2));
+            const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            const read=()=>nativeCommitProbe.evaluate(p=>({width:p.widget.value,events:[...p.events],
+                origin:p.n.resolutionMaster.autoDetectSourceWidget.value,
+                raw:[p.n.resolutionMaster.autoDetectWidthWidget.value,p.n.resolutionMaster.autoDetectHeightWidget.value]}));
+            const commit=async(text,cancel=false)=>{
+                await nativeCommitProbe.evaluate(p=>{p.events.length=0;});
+                if(mode){
+                    const input=page.locator('[data-node-id="'+probeId+'"]').getByRole("spinbutton",{name:/^width$/i}).filter({visible:true});
+                    await input.waitFor({state:"visible",timeout:30000});
+                    assert.equal(await input.count(),1,"exactly one native width control");
+                    await input.fill(text);
+                    assert.equal(await input.inputValue(),text,"native numeric draft entered");
+                    await input.press(cancel?"Escape":"Enter");
+                    if(!cancel)await input.press("Tab");
+                }else{
+                    await page.waitForFunction(id=>{
+                        const n=window.app.graph.getNodeById(id),w=n?.resolutionMaster?.widthWidget;
+                        if(!w||!Number.isFinite(w.last_y))return false;
+                        const x=n.pos[0]+(w.width||n.size[0])/2,y=n.pos[1]+w.last_y+(w.computedHeight||window.LiteGraph.NODE_WIDGET_HEIGHT)/2;
+                        return n.getWidgetOnPos(x,y)===w;
+                    },probeId,{timeout:30000});
+                    const point=await nativeCommitProbe.evaluate(p=>{
+                        const canvas=window.app.canvas,n=p.n,w=p.widget;
+                        const [x,y]=canvas.convertOffsetToCanvas([n.pos[0]+(w.width||n.size[0])/2,n.pos[1]+w.last_y+(w.computedHeight||window.LiteGraph.NODE_WIDGET_HEIGHT)/2]);
+                        const box=canvas.canvas.getBoundingClientRect();
+                        return {x:x+box.left,y:y+box.top};
+                    });
+                    await page.mouse.click(point.x,point.y);
+                    const dialog=page.locator(".graphdialog").filter({has:page.locator("input.value"),visible:true});
+                    const input=dialog.locator("input.value");
+                    await input.waitFor({state:"visible",timeout:30000});
+                    assert.equal(await input.count(),1,"exactly one native number prompt");
+                    assert.equal(Number(await input.inputValue()),(await read()).width,"prompt must belong to native width");
+                    await input.fill(text);
+                    assert.equal(await input.inputValue(),text,"native numeric draft entered");
+                    // Pinned LGraphCanvas.prompt has a separate native OK click
+                    // handler. The prior keyboard route left the prompt open.
+                    if(cancel){
+                        // Native prompt's Escape handler closes without parsing
+                        // or committing the draft (LGraphCanvas.prompt).
+                        // The fixed bottom-right outside point is obscured by
+                        // the host's canvas toolbar in both DPR screenshots.
+                        await input.focus();
+                        assert.equal(await input.evaluate(el=>document.activeElement===el),true);
+                        await input.press("Escape");
+                    }else{
+                        await dialog.getByRole("button",{name:"OK",exact:true}).click();
+                    }
+                    await input.waitFor({state:"hidden",timeout:30000});
+                }
+                await settle();
+                return read();
+            };
+            try{
+                await page.waitForFunction(id=>{
+                    const c=window.app.graph.getNodeById(id)?.resolutionMaster;
+                    return c?.autoDetectSourceWidget.value==="frontend-automated"&&c.widthWidget.value===64&&c.heightWidget.value===64;
+                },probeId,{timeout:30000});
+                await nativeCommitProbe.evaluate(p=>p.source.connect(p.output,p.n,p.n.inputs.findIndex(s=>s.name==="batch_size")));
+                await page.waitForFunction(id=>{
+                    const c=window.app.graph.getNodeById(id)?.resolutionMaster;
+                    return c?.hasLinkedParameter()&&c.workspaceSurface.widget.hidden&&!c.widthWidget.hidden&&c.widthWidget.value===64;
+                },probeId,{timeout:30000});
+                observations.initial=await read();
+                const same=await commit("64.0");
+                observations.cases.push({name:"same numeric commit",...same});await save();
+                assert.equal(same.width,64);
+                assert.equal(same.origin,"frontend-automated");
+                assert.deepEqual(same.events,[]);
+                assert.deepEqual(same.raw,[128,128]);
+                const canceled=await commit("192",true);
+                observations.cases.push({name:"canceled edit",...canceled});await save();
+                assert.equal(canceled.width,64);
+                assert.equal(canceled.origin,"frontend-automated");
+                assert.deepEqual(canceled.events,[]);
+                const changed=await commit("128");
+                observations.cases.push({name:"changed numeric commit",...changed});await save();
+                assert.equal(changed.width,128,"positive control must reach native widget");
+                assert.ok(changed.events.length>0,"positive control must observe a native notification");
+                assert.equal(changed.origin,"frontend");
+                assert.deepEqual(changed.raw,[128,128]);
+                console.log("MLI_F05_NATIVE_COMMIT_PASS",JSON.stringify(observations));
+            }catch(error){
+                observations.failure={message:String(error),state:await read(),pageErrors:[...errors]};
+                await page.screenshot({path:"host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+"-failure.png"});
+                throw error;
+            }finally{
+                await save();
+                await nativeCommitProbe.evaluate(p=>{
+                    p.widget.callback=p.callback;p.n.onWidgetChanged=p.hook;
+                    const app=window.app;
+                    if(p.n.graph===app.graph)app.graph.remove(p.n);
+                    if(p.image.graph===app.graph)app.graph.remove(p.image);
+                    app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];app.graph.setDirtyCanvas(true,true);
+                });
+                await nativeCommitProbe.dispose();
+            }
+        }
         // Source-first: actual native selection, serialized prompt and saved latent.
         const metadataRequests=[];
         const recordMetadata=request=>{
@@ -568,7 +756,7 @@ try {
             }
         };
         page.on("request",recordMetadata);
-        const queueLatent=async (fixture,expected,marker,raw,sourceInput)=>{
+        const queueLatent=async (fixture,expected,marker,raw,sourceInput,autoModel)=>{
             const responsePromise=page.waitForResponse(response=>response.request().method()==="POST"&&
                 new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
             assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),fixture),true);
@@ -576,6 +764,11 @@ try {
             assert.ok(response.ok());
             const prompt=response.request().postDataJSON().prompt;
             const inputs=prompt[String(fixture.rm)].inputs;
+            if(autoModel){
+                assert.equal(inputs.latent_type,"latent_auto");
+                assert.equal(String(inputs.model[0]),String(autoModel.id));
+                assert.equal(prompt[String(autoModel.id)].inputs.family,"flux2");
+            }
             if(sourceInput){
                 assert.equal(String(inputs.input_image[0]),String(sourceInput.id));
                 for(const [key,value] of Object.entries(sourceInput.values))assert.equal(prompt[String(sourceInput.id)].inputs[key],value);
@@ -600,7 +793,8 @@ try {
             assert.ok(headerLength>0&&headerLength<=bytes.length-8);
             const header=JSON.parse(bytes.subarray(8,8+headerLength).toString("utf8"));
             const shape=header.latent_tensor.shape;
-            assert.deepEqual(shape,[1,4,Math.floor(expected[1]/8),Math.floor(expected[0]/8)]);
+            const divisor=autoModel?16:8,channels=autoModel?128:4;
+            assert.deepEqual(shape,[1,channels,Math.floor(expected[1]/divisor),Math.floor(expected[0]/divisor)]);
             const cached=history.status.messages.filter(m=>m[0]==="execution_cached").flatMap(m=>m[1].nodes??[]).map(String);
             return {promptId:prompt_id,shape,acknowledgment:marker,raw:[inputs.auto_detect_width,inputs.auto_detect_height],cached};
         };
@@ -616,7 +810,7 @@ try {
             rm.connect(rm.outputs.findIndex(x=>x.name==="latent"),sink,sink.inputs.findIndex(x=>x.type==="LATENT"));
             c.setDimensions(512,512);
             const names=[];
-            for(const [w,h] of [[80,48],[96,64],[2048,1152]]){
+            for(const [w,h] of [[80,48],[96,64],[2048,1152],[4,32]]){
                 const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
                 const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
                 const form=new FormData();form.append("image",blob,"rcr-core-"+mode+"-"+dpr+"-"+w+".png");
@@ -649,6 +843,86 @@ try {
                 return n.widgets.find(w=>w.name==="image").value===names[0]&&
                     c.detectedDimensions?.width===80&&c.node.properties.autoDetectSource==="frontend";
             },coreFirst,{timeout:30000});
+            const modelId=await page.evaluate(({rm})=>{
+                const app=window.app,n=app.graph.getNodeById(rm),c=n.resolutionMaster;
+                if(c.latentTypeWidget.value!=="latent_4x8")throw Error("New native node lost historical latent default");
+                const model=window.LiteGraph.createNode("MLIContractModel");
+                if(!model)throw Error("Missing native MODEL fixture");
+                app.graph.add(model);
+                const widget=model.widgets.find(w=>w.name==="family");
+                widget.value="flux2";widget.callback?.("flux2");
+                model.connect(0,n,n.inputs.findIndex(s=>s.name==="model"));
+                if(!c.changeLatentFormat("latent_auto"))throw Error("Auto selection rejected for detected exact size");
+                n.configure(JSON.parse(JSON.stringify(n.serialize())));
+                if(n.resolutionMaster.latentTypeWidget.value!=="latent_auto")throw Error("Auto workflow restore failed");
+                return model.id;
+            },coreFirst);
+            try{
+                await page.waitForFunction(({rm})=>{
+                    const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                    return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
+                },coreFirst,{timeout:30000});
+                const autoExecution=await queueLatent(coreFirst,[80,48],"frontend",[80,48],undefined,{id:modelId});
+                // A fresh raw 4x32 image must not be silently raised to the
+                // provisional 8px step and then accepted by a native SD15 MODEL.
+                await page.evaluate(({source,names,modelId})=>{
+                    const app=window.app,model=app.graph.getNodeById(modelId),n=app.graph.getNodeById(source);
+                    const family=model.widgets.find(w=>w.name==="family"),image=n.widgets.find(w=>w.name==="image");
+                    family.value="sd15";family.callback?.("sd15");
+                    image.value=names[3];image.callback?.(names[3]);app.graph.setDirtyCanvas(true,true);
+                },{...coreFirst,modelId});
+                await page.waitForFunction(({rm})=>{
+                    const c=window.app.graph.getNodeById(rm).resolutionMaster,p=c.node.properties;
+                    return c.detectedDimensions?.width===4&&c.detectedDimensions.height===32&&
+                        c.widthWidget.value===4&&c.heightWidget.value===32&&p.autoDetectSource==="frontend"&&
+                        p.autoDetectWidth===4&&p.autoDetectHeight===32;
+                },coreFirst,{timeout:30000});
+                // Serialize using the actual host, then submit without a UI
+                // client id so the intentional execution error cannot open a dialog.
+                const {output:tinyPrompt}=await page.evaluate(()=>window.app.graphToPrompt());
+                const tinyInputs=tinyPrompt[String(coreFirst.rm)].inputs;
+                assert.deepEqual([tinyInputs.width,tinyInputs.height,tinyInputs.auto_detect_width,tinyInputs.auto_detect_height],[4,32,4,32]);
+                assert.equal(tinyInputs.latent_type,"latent_auto");
+                assert.equal(tinyInputs.auto_detect_source,"frontend");
+                assert.equal(String(tinyInputs.model[0]),String(modelId));
+                assert.equal(tinyPrompt[String(modelId)].inputs.family,"sd15");
+                const tinyResponse=await page.request.post("http://127.0.0.1:8188/prompt",{data:{prompt:tinyPrompt,partial_execution_targets:[String(coreFirst.sink)]}});
+                assert.ok(tinyResponse.ok());
+                const {prompt_id:tinyId}=await tinyResponse.json();
+                let tinyHistory;
+                const tinyDeadline=Date.now()+120000;
+                do{
+                    const reply=await page.request.get("http://127.0.0.1:8188/history/"+tinyId);
+                    assert.ok(reply.ok());tinyHistory=(await reply.json())[tinyId];
+                    if(!tinyHistory)await page.waitForTimeout(100);
+                }while(!tinyHistory&&Date.now()<tinyDeadline);
+                assert.equal(tinyHistory?.status?.status_str,"error",JSON.stringify(tinyHistory?.status));
+                assert.ok(tinyHistory.status.messages.some(([kind,value])=>kind==="execution_error"&&
+                    String(value.node_id)===String(coreFirst.rm)&&value.exception_message.includes("width must be an integer from 8 to 32768; got 4")));
+                assert.equal(tinyHistory.outputs[String(coreFirst.sink)],undefined);
+                await writeFile("host-artifacts/mli-auto-tiny-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                    renderer:mode?"Vue":"Classic",dpr,promptId:tinyId,prompt:tinyPrompt,status:tinyHistory.status
+                },null,2));
+                await page.evaluate(({source,names})=>{
+                    const n=window.app.graph.getNodeById(source),image=n.widgets.find(w=>w.name==="image");
+                    image.value=names[0];image.callback?.(names[0]);
+                },coreFirst);
+                await page.waitForFunction(({rm})=>{
+                    const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                    return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
+                },coreFirst,{timeout:30000});
+                await writeFile("host-artifacts/mli-auto-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                    renderer:mode?"Vue":"Classic",dpr,model:"Flux2 native ModelPatcher fixture",
+                    latentType:"latent_auto",execution:autoExecution
+                },null,2));
+            }finally{
+                await page.evaluate(({rm,modelId})=>{
+                    const app=window.app,n=app.graph.getNodeById(rm);
+                    n.disconnectInput(n.inputs.findIndex(s=>s.name==="model"));
+                    n.resolutionMaster.changeLatentFormat("latent_4x8");
+                    const model=app.graph.getNodeById(modelId);if(model)app.graph.remove(model);
+                },{rm:coreFirst.rm,modelId});
+            }
             await page.evaluate(({source,names})=>{
                 const n=window.app.graph.getNodeById(source),w=n.widgets.find(w=>w.name==="image");
                 w.value=names[1];w.callback?.(names[1]);window.app.graph.setDirtyCanvas(true,true);
@@ -938,6 +1212,179 @@ try {
         }finally{
             page.off("request",recordMetadata);
             await page.evaluate(({source,outputSource,rm,sink})=>{for(const id of [sink,rm,source,outputSource]){const n=window.app.graph.getNodeById(id);if(n)window.app.graph.remove(n);}},coreFirst);
+        }
+        // Paired real frontend/native prompt acceptance: committed automation
+        // and exact dimensions differ by the existing acknowledgment string.
+        if(dpr===1){
+            const diagnostic=[];
+            const save=()=>writeFile("host-artifacts/mli-f05-origin-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                dpr,renderer:mode?"Vue":"Classic",cases:diagnostic
+            },null,2));
+            const cases=[
+                {name:"auto-zero",latent:"latent_auto",family:"flux2",raw:[64,48],scale:0,editor:[1,1],backend:[16,16],origin:"frontend-automated"},
+                {name:"auto-quarter",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.25,editor:[16,12],backend:[16,16],origin:"frontend-automated"},
+                {name:"auto-half",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.5,editor:[32,24],backend:[32,24],origin:"frontend-automated"},
+                {name:"auto-noop",latent:"latent_auto",family:"flux2",raw:[64,48],scale:1,editor:[64,48],backend:[64,48]},
+                {name:"auto-standard-zero",latent:"latent_auto",family:"sd15",raw:[64,48],scale:0,editor:[1,1],backend:[8,8],origin:"frontend-automated"},
+                {name:"manual-quarter",latent:"latent_128x16",family:"flux2",raw:[64,48],scale:.25,editor:[16,16],backend:[16,16]},
+                {name:"exact-tiny",latent:"latent_auto",family:"sd15",raw:[4,32],scale:null,editor:[4,32],backend:[4,32],error:"width must be an integer from 8 to 32768; got 4",backendError:"width must be an integer from 8 to 32768; got 4"}
+            ];
+            for(const test of cases){
+                const fixture=await page.evaluate(test=>{
+                    const app=window.app,lg=window.LiteGraph,g=app.graph;
+                    const source=lg.createNode("EmptyImage"),model=lg.createNode("MLIContractModel"),
+                        rm=lg.createNode("ResolutionMaster"),sink=lg.createNode("MLIContractSink");
+                    for(const n of [source,model,rm,sink]){
+                        if(!n)throw Error("Missing F05 native diagnostic fixture");
+                        g.add(n);
+                    }
+                    const c=rm.resolutionMaster;
+                    if(c.node.properties.autoDetect)throw Error("Expected fresh inactive detection");
+                    for(const [name,value] of [["width",test.raw[0]],["height",test.raw[1]]]){
+                        const w=source.widgets.find(w=>w.name===name);w.value=value;w.callback?.(value);
+                    }
+                    const family=model.widgets.find(w=>w.name==="family");
+                    family.value=test.family;family.callback?.(test.family);
+                    if(!c.changeLatentFormat(test.latent))throw Error("F05 diagnostic latent selection failed");
+                    c.handleRadioClick("upscaleRadio");
+                    for(const [name,value] of Object.entries({
+                        autoFitOnChange:false,autoResizeOnChange:test.scale!==null,autoSnapOnChange:false,
+                        useCustomCalc:false,preserveScalingRatio:false,preserveScalingSnap:false,smartFit:false
+                    }))c.setBackendFallbackWidgetValue(name,value);
+                    if(!c.commitScalingSetting("upscaleValue",test.scale??1))throw Error("F05 diagnostic scale commit failed");
+                    source.connect(0,rm,rm.inputs.findIndex(s=>s.name==="input_image"));
+                    model.connect(0,rm,rm.inputs.findIndex(s=>s.name==="model"));
+                    for(const [i,name] of ["width","height","factor","batch","latent"].entries())
+                        rm.connect(i,sink,sink.inputs.findIndex(s=>s.name===name));
+                    c.handleToggleClick("autoDetectToggle");
+                    g.setDirtyCanvas(true,true);
+                    return {source:source.id,model:model.id,rm:rm.id,sink:sink.id};
+                },test);
+                const record={name:test.name,fixture,settings:test,executions:[]};
+                diagnostic.push(record);
+                const waitObserved=async (expected,origin=test.origin??"frontend")=>page.waitForFunction(({rm,raw,expected,origin})=>{
+                    const c=window.app.graph.getNodeById(rm)?.resolutionMaster,p=c?.node.properties;
+                    return c?.detectedDimensions?.width===raw[0]&&c.detectedDimensions.height===raw[1]&&
+                        c.widthWidget.value===expected[0]&&c.heightWidget.value===expected[1]&&
+                        p.autoDetectSource===origin&&p.autoDetectWidth===raw[0]&&p.autoDetectHeight===raw[1];
+                },{rm:fixture.rm,raw:test.raw,expected,origin},{timeout:30000});
+                const serialize=async()=>await page.evaluate(()=>window.app.graphToPrompt());
+                const submit=async(label,prompt,expected,error)=>{
+                    const response=await page.request.post("http://127.0.0.1:8188/prompt",{
+                        data:{prompt,partial_execution_targets:[String(fixture.sink)]}
+                    });
+                    assert.ok(response.ok(),label+" native prompt validation: "+response.status());
+                    const {prompt_id}=await response.json();
+                    let entry;const deadline=Date.now()+120000;
+                    do{
+                        const reply=await page.request.get("http://127.0.0.1:8188/history/"+prompt_id);
+                        assert.ok(reply.ok());entry=(await reply.json())[prompt_id];
+                        if(!entry)await page.waitForTimeout(100);
+                    }while(!entry&&Date.now()<deadline);
+                    record.executions.push({label,promptId:prompt_id,history:entry??null});
+                    await save();
+                    if(error){
+                        assert.equal(entry?.status?.status_str,"error",label);
+                        assert.ok(entry.status.messages.some(([kind,value])=>kind==="execution_error"&&
+                            String(value.node_id)===String(fixture.rm)&&value.exception_message.includes(error)),label);
+                        assert.equal(entry.outputs[String(fixture.sink)],undefined,label);
+                        return;
+                    }
+                    assert.equal(entry?.status?.status_str,"success",label);
+                    const result=JSON.parse(entry.outputs[String(fixture.sink)].mli[0]);
+                    assert.deepEqual([result.width,result.height],expected,label);
+                    assert.equal(result.factor,test.scale??1,label);
+                    assert.equal(result.batch,1,label);
+                    const divisor=test.family==="flux2"?16:8,channels=test.family==="flux2"?128:4;
+                    assert.deepEqual(result.shape,[1,channels,Math.floor(expected[1]/divisor),Math.floor(expected[0]/divisor)],label);
+                    assert.equal(result.spatial,divisor,label);
+                    assert.equal(result.empty,true,label);
+                };
+                try{
+                    await waitObserved(test.editor);
+                    const fresh=await serialize(),inputs=fresh.output[String(fixture.rm)].inputs;
+                    record.fresh={workflow:fresh.workflow,inputs};
+                    await save();
+                    assert.deepEqual([inputs.width,inputs.height],test.editor);
+                    assert.deepEqual([inputs.auto_detect_width,inputs.auto_detect_height],test.raw);
+                    assert.equal(inputs.auto_detect_source,test.origin??"frontend");
+                    assert.equal(inputs.latent_type,test.latent);
+                    assert.equal(inputs.auto_resize_on_change,test.scale!==null);
+                    assert.equal(inputs.upscale_value,test.scale??1);
+                    assert.equal(inputs.rescale_mode,"manual");
+                    for(const key of ["auto_fit_on_change","auto_snap_on_change","use_custom_calc","preserve_scaling_ratio","preserve_scaling_snap"])
+                        assert.equal(inputs[key],false,key);
+                    assert.equal(String(inputs.input_image[0]),String(fixture.source));
+                    assert.equal(String(inputs.model[0]),String(fixture.model));
+                    assert.equal(fresh.output[String(fixture.source)].inputs.width,test.raw[0]);
+                    assert.equal(fresh.output[String(fixture.source)].inputs.height,test.raw[1]);
+                    assert.equal(fresh.output[String(fixture.model)].inputs.family,test.family);
+                    await submit("fresh-frontend",fresh.output,test.backend,test.error);
+                    const backend=JSON.parse(JSON.stringify(fresh.output));
+                    // Same native graph and identical inputs, except existing
+                    // acknowledgment ownership marker. No fake model/tensor.
+                    backend[String(fixture.rm)].inputs.auto_detect_source="backend";
+                    await submit("same-prompt-backend",backend,test.backend,test.backendError);
+                    if(test.name==="auto-half"){
+                        const observed=await page.evaluate(({rm})=>{
+                            const g=window.app.graph, n=g.getNodeById(rm), c=n.resolutionMaster;
+                            const source=window.LiteGraph.createNode("MLIContractDimensions");
+                            g.add(source);
+                            try {
+                                if(n.inputs.findIndex(s=>s.name==="width")<0)n.addInput("width","INT",{widget:{name:"width"}});
+                                const slot=n.inputs.findIndex(s=>s.name==="width");
+                                source.connect(0,n,slot);
+                                const connected={linked:c.hasLinkedParameter(),origin:n.properties.autoDetectSource};
+                                n.disconnectInput(slot);
+                                return {connected,disconnected:n.properties.autoDetectSource};
+                            }finally{g.remove(source);}
+                        },fixture);
+                        assert.deepEqual(observed,{connected:{linked:true,origin:"frontend"},disconnected:"frontend"});
+                        await waitObserved([32,24],"frontend");
+                        record.dimensionLink=observed;
+                        await save();
+                    }
+                    if(test.name==="auto-quarter"){
+                        const edit=async dimensions=>page.evaluate(({rm,dimensions})=>{
+                            const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                            if(!c.setDimensions(...dimensions))throw Error("F05 diagnostic explicit dimension commit failed");
+                        },{rm:fixture.rm,dimensions});
+                        await page.evaluate(rm=>{
+                            const n=window.app.graph.getNodeById(rm);
+                            n.configure(JSON.parse(JSON.stringify(n.serialize())));
+                        },fixture.rm);
+                        await waitObserved([16,12],"frontend-automated");
+                        const automatedRestore=await serialize();
+                        await submit("automated-restore",automatedRestore.output,[16,16]);
+                        await edit([16,12]);await waitObserved([16,12],"frontend");
+                        const exact=await serialize();
+                        assert.deepEqual(exact.output[String(fixture.rm)].inputs,{...inputs,auto_detect_source:"frontend"});
+                        await submit("intentional-same-size",exact.output,[16,12],"height must be an integer from 16 to 32768; got 12");
+                        await edit([48,32]);await waitObserved([48,32],"frontend");
+                        const explicit=await serialize();
+                        record.explicit={workflow:explicit.workflow,inputs:explicit.output[String(fixture.rm)].inputs};
+                        await submit("intentional-edit",explicit.output,[48,32]);
+                        await page.evaluate(rm=>{
+                            const n=window.app.graph.getNodeById(rm);
+                            n.configure(JSON.parse(JSON.stringify(n.serialize())));
+                        },fixture.rm);
+                        await waitObserved([48,32],"frontend");
+                        const restored=await serialize();
+                        record.restored={workflow:restored.workflow,inputs:restored.output[String(fixture.rm)].inputs};
+                        await submit("intentional-restore",restored.output,[48,32]);
+                        assert.equal(restored.output[String(fixture.rm)].inputs.auto_detect_source,"frontend");
+                    }
+                }finally{
+                    await save();
+                    await page.evaluate(fixture=>{
+                        const g=window.app.graph;
+                        for(const id of [fixture.sink,fixture.rm,fixture.model,fixture.source]){
+                            const n=g.getNodeById(id);if(n)g.remove(n);
+                        }
+                    },fixture);
+                }
+            }
+            console.log("MLI_F05_ORIGIN_PASS",diagnostic.map(x=>x.name).join(","));
         }
     }
     // Real workspace input must commit native execution widgets before serialization.
@@ -1428,6 +1875,63 @@ try {
         c.handleToggleClick("autoDetectToggle");
     },nodeId);
     console.log("Compact regression: native rendered bounds, pointer actions, independent nodes, linked widget fallback and active auto detection passed.");
+    // Actual MODEL forwarding through a native subgraph. Queue its external
+    // output sink using the real frontend, not a manually assembled prompt.
+    const autoSubgraph=await page.evaluate(()=>{
+        const app=window.app,graph=app.graph,lg=window.LiteGraph;
+        const model=lg.createNode("MLIContractModel"),rm=lg.createNode("ResolutionMaster"),sink=lg.createNode("MLIContractSink");
+        for(const node of [model,rm,sink]){if(!node)throw Error("Missing MLI subgraph fixture");graph.add(node);}
+        const family=model.widgets.find(w=>w.name==="family");
+        family.value="flux2";family.callback?.("flux2");
+        const c=rm.resolutionMaster;
+        if(!c.changeLatentFormat("latent_auto"))throw Error("Auto selection failed");
+        model.connect(0,rm,rm.inputs.findIndex(s=>s.name==="model"));
+        // A 0.1 MP, 32:1 target is feasible at the provisional 8px step,
+        // but the connected Flux.2 format represents a different geometry.
+        if(!c.applyFormat(32,.1))throw Error("Auto target lost the requested range");
+        const requested=c.getFormatState();
+        if(requested.width!==1792||requested.height!==56||requested.targetMP!==.1)
+            throw Error("Unexpected Auto requested target: "+JSON.stringify(requested));
+        for(const [index,name] of ["width","height","factor","batch","latent"].entries()){
+            rm.connect(index,sink,sink.inputs.findIndex(s=>s.name===name));
+        }
+        const result=graph.convertToSubgraph(new Set([rm]));
+        const inner=result.subgraph.nodes.find(n=>n.type==="ResolutionMaster");
+        if(!inner||inner.resolutionMaster.latentTypeWidget.value!=="latent_auto")throw Error("Native subgraph lost Auto");
+        if(inner.properties.formatSizing!=="target"||inner.resolutionMaster.getFormatState().targetMP!==.1)
+            throw Error("Native subgraph lost requested target intent");
+        return {model:model.id,sink:sink.id,host:result.node.id};
+    });
+    try{
+        const pending=page.waitForResponse(response=>response.request().method()==="POST"&&
+            new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
+        assert.equal(await page.evaluate(async({sink})=>await window.app.queuePrompt(0,1,[String(sink)]),autoSubgraph),true);
+        const response=await pending;assert.ok(response.ok());
+        const prompt=response.request().postDataJSON().prompt;
+        const auto=Object.values(prompt).find(n=>n.class_type==="ResolutionMaster"&&n.inputs.latent_type==="latent_auto");
+        assert.ok(auto&&String(auto.inputs.model[0])===String(autoSubgraph.model),"Native subgraph must forward the actual external MODEL");
+        const {prompt_id}=await response.json();
+        let entry;const deadline=Date.now()+120000;
+        do{
+            const reply=await page.request.get("http://127.0.0.1:8188/history/"+prompt_id);
+            assert.ok(reply.ok());entry=(await reply.json())[prompt_id];
+            if(!entry)await page.waitForTimeout(100);
+        }while(!entry&&Date.now()<deadline);
+        assert.equal(entry?.status?.status_str,"success",JSON.stringify(entry?.status));
+        const result=JSON.parse(entry.outputs[String(autoSubgraph.sink)].mli[0]);
+        assert.deepEqual([auto.inputs.width,auto.inputs.height],[1792,56]);
+        assert.deepEqual([result.width,result.height,result.batch],[1792,56,1]);
+        assert.deepEqual(result.shape,[1,128,3,112]);assert.equal(result.spatial,16);
+        assert.equal(auto.inputs.rescale_mode,"resolution");
+        const expectedFactor=Math.sqrt((auto.inputs.target_resolution**2*16/9)/(1792*56));
+        assert.ok(Math.abs(result.factor-expectedFactor)<1e-9,"Rescale factor must describe the requested target");
+        await writeFile("host-artifacts/mli-auto-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,result},null,2));
+    }finally{
+        await page.evaluate(({host,model,sink})=>{
+            const graph=window.app.graph;
+            for(const id of [sink,host,model]){const n=graph.getNodeById(id);if(n)graph.remove(n);}
+        },autoSubgraph);
+    }
     // Real subgraph conversion uses the host's own public graph/canvas API.
     // Use a separate unconnected node so the primary regression graph stays intact.
     const nested=await page.evaluate(()=>{

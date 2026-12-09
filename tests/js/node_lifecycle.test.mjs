@@ -304,3 +304,41 @@ test("configure ends only the owning node's preset session before reloading save
     a.node.onConfigure({});
     assert.deepEqual(calls,["close A","reload A"]);
 });
+
+test("native dimension callbacks revoke automated origin only on a changed commit; link revoke persists on disconnect",()=>{
+    const c=Object.assign(fixture(),autoDetectMethods,{getCategoryPresetsJSON:()=>"{}"});
+    c.node.widgets.push({name:"latent_type",value:"latent_auto"},
+        {name:"auto_detect_source",value:"backend"},{name:"auto_detect_width",value:0},{name:"auto_detect_height",value:0});
+    const calls=[];
+    c.node.widgets[0].callback=function(value){calls.push([this.name,value]);};
+    c.setupNode();
+    const origin=()=>{
+        c.setRawAutoDetectDimensions({width:128,height:128});
+        c.setAutoDetectSource("frontend-automated");
+    };
+    origin();
+    const callback=c.widthWidget.callback;
+    c.bindBackendWidgets();
+    assert.equal(c.widthWidget.callback,callback);
+    c.widthWidget.callback(1024);
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    c.widthWidget.value=512;
+    c.widthWidget.callback(512);
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    assert.deepEqual(calls,[["width",1024],["width",512]]);
+    assert.equal(c.node.properties.valueX,512);
+    origin();
+    c.node.inputs=[{name:"batch_size",type:"INT",link:7}];
+    c.node.onConnectionsChange();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    c.node.inputs.push({name:"width",type:"INT",link:8});
+    c.node.onConnectionsChange();
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    c.node.inputs[1].link=null;
+    c.node.onConnectionsChange();
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    origin();
+    c.latentTypeWidget.value="latent_4x8";
+    c.latentTypeWidget.callback("latent_4x8");
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+});

@@ -92,7 +92,7 @@ export const interactionMethods = {
                 <section style="margin-bottom:30px;font-size:18px;line-height:1.55;">
                     <h2>Format editor</h2>
                     <p>Drag any colored handle to change only the requested aspect ratio. Choose Landscape or Portrait pills, Custom for a numeric ratio, or Swap to rotate the format.</p>
-                    <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the requested long edge when possible. Exact size edits and automation reset the budget even while locked. The Resolution tab sets 0.1–30 MP. Base alignment defaults to the latent divisor and is separate from scaling/automation snap. Incompatible target requests retain the previous dimensions.</p>
+                    <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the requested long edge when possible. Exact size edits and automation reset the budget even while locked. The Resolution tab sets 0.1–30 MP. Base alignment uses the manual latent divisor or provisional 8px in Auto mode and is separate from scaling/automation snap. Incompatible target requests retain the previous dimensions.</p>
                     <p>Scaling controls the separate rescale factor. Apply explicitly changes base dimensions. Automation and exact presets may replace the base dimensions.</p>
                     <p>Use Tab to focus controls and Enter or Space to activate them; use arrow keys to adjust sliders.</p>
                 </section>
@@ -286,7 +286,8 @@ export const interactionMethods = {
         const currentValue = this.latentTypeWidget.value || 'latent_4x8';
 
         const latentTypes = [
-            { text: '4x8 (Standard SD/SDXL/Flux)', value: 'latent_4x8' },
+            { text: 'Auto (MODEL at execution)', value: 'latent_auto' },
+            { text: '4x8 (Standard SD/SDXL)', value: 'latent_4x8' },
             { text: '128x16 (Flux.2)', value: 'latent_128x16' }
         ];
 
