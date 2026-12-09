@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { assertOwnedRendering, exerciseRenderingGuard } from "./nmr-rendering-contract.mjs";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
+import { assertWorkspaceGeometry } from "./workspace-geometry.mjs";
 import { mkdir } from "node:fs/promises";
 const browser=await chromium.launch({headless:true});
 try {
@@ -47,7 +48,7 @@ try {
  const geom=()=>root.locator(".rm-upper").boundingBox();
  assert.equal(await root.locator("canvas").count(),0);
  assert.equal(await root.locator("div.rm-frame").count(),1);
- assert.equal(await root.locator(".rm-plot svg").count(),0);
+ assert.equal(await root.locator(".rm-plot svg:not([data-rm-glyph])").count(),0);
  assert.equal(await root.locator(".rm-plot [role=slider]").count(),4);
  assert.equal(await root.getAttribute("data-compact"),"true");
  const metricActions=async()=>{
@@ -58,29 +59,7 @@ try {
         assert.equal(await swap.locator('[data-rm-glyph="swap"]').getAttribute("aria-hidden"),"true");
    assert.equal(await swap.getAttribute("aria-label"),"Swap dimensions");
    assert.ok(await swap.getAttribute("title"));
-   const result=await root.evaluate(el=>{
-     const inspect=(name,key)=>{
-       const value=el.querySelector('[data-value="'+name+'"]');
-       const button=el.querySelector('[data-control="'+key+'"]');
-       const group=value.parentElement,row=group.parentElement,label=row.querySelector(".rm-metric-label");
-       const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right};};
-       return {value:rect(value),button:rect(button),group:rect(group),row:rect(row),label:rect(label),
-         adjacent:value.nextElementSibling===button&&group.matches(".rm-metric-end"),
-         gap:parseFloat(getComputedStyle(group).columnGap),unclipped:value.scrollWidth<=value.clientWidth+1};
-     };
-     return [inspect("ratio","swapBtn"),inspect("size","megapixelLockBtn")];
-   });
-   const [r,m]=result;
-   for(const entry of result){
-     assert.ok(entry.adjacent&&entry.unclipped);
-     assert.ok(Math.abs(entry.button.x-entry.value.right-entry.gap)<.5,"Value and action must have a real layout gap");
-     assert.ok(entry.label.right<=entry.value.x+.5,"Label and value must not overlap");
-     assert.ok(Math.abs(entry.button.right-entry.row.right)<.5,"Action must align with the row edge");
-     assert.ok(Math.abs(entry.button.y+entry.button.height/2-entry.value.y-entry.value.height/2)<.5,"Value and button must be centered together");
-   }
-   assert.equal(r.button.x,m.button.x);assert.equal(r.button.width,m.button.width);assert.equal(r.button.height,m.button.height);
-   assert.ok(r.button.y<m.button.y);
-   return {a:r.button,b:m.button};
+   return assertWorkspaceGeometry(root);
  };
  await exerciseRenderingGuard(page);
  await assertOwnedRendering(root,"fixture compact");
@@ -128,9 +107,10 @@ try {
  await control("baseMPSlider").press("End");assert.equal((await state()).targetMP,30);
  await control("tab_resolution").press("ArrowRight");assert.equal(await control("tab_scaling").getAttribute("aria-selected"),"true");assert.ok(await control("scaleSlider").isVisible());
  await control("tab_automation").click();assert.ok(await control("autoDetectToggle").isVisible());
+ const ratios=["1:1",...await root.locator(".rm-format-row button").allTextContents(),"32:1","1:32","31.987:1","1:31.987"];
  for(const width of [560,600,720]){
    await root.evaluate((el,w)=>el.style.width=w+"px",width);
-   for(const ratio of ["16:9","9:16","31.987:1","1:31.987"]){
+   for(const ratio of ratios){
      // Use actual rendered metric text, including the longest supported custom labels.
      await page.evaluate(label=>{const [a,b]=label.split(":").map(Number);ctrl.node.properties.formatRatio=a/b;render();},ratio);
      assert.equal(await root.locator('[data-value="ratio"]').textContent(),ratio);
@@ -138,6 +118,14 @@ try {
      await metricActions();
    }
  }
+ for(const zoom of [.5,2,4]){
+   await root.evaluate((el,z)=>{el.style.transformOrigin="top left";el.style.transform="scale("+z+")";},zoom);
+   for(const ratio of [4/3,1/32,32]){
+     await page.evaluate(r=>{ctrl.node.properties.formatRatio=r;render();},ratio);
+     await metricActions();
+   }
+ }
+ await root.evaluate(el=>el.style.transform="");
  await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"true");
  await mkdir("browser-artifacts",{recursive:true});
  // The real Linux host artifacts report Inter, sans-serif; exercise its

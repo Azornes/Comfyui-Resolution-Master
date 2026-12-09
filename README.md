@@ -30,7 +30,7 @@
 - **Smart Rescaling**: Automatic calculation of rescale factors for upscaling workflows
 - **Apply snap now**: Round current dimensions to the scaling/automation snap value (independent of base alignment)
 - **Real-time Info Display**: Shows width, height, target ratio, actual megapixels, output multiplier and batch size
-- **Visual Output Values**: Native workspace metrics with editable width, height and batch size
+- **Visual Output Values**: Native WYSIWYG viewport with editable width, height and batch size
 
 ### 📐 Advanced Scaling Options
 - **Manual Scale**: Direct multiplier control (ex. 2.0x)
@@ -145,7 +145,7 @@ The format-first workspace separates the requested aspect ratio, base pixel budg
 
 ### Compact workspace
 
-New nodes open in **Compact** mode by default. Use **Compact** above the aspect editor to keep the aspect frame, six output metrics, all 25 aspect ratios, numeric MP target, nonlinear MP slider, lock and automation status/toggle. Both modes use the same compact aspect editor, format catalogue and fixed six-row metrics table. The MP lock is beside Size and the only latent selector is above the aspect editor. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode. The status details button shows the full warning and automation status. Model info opens the expanded view when necessary.
+New nodes open in **Compact** mode by default. Use **Compact** above the aspect editor to keep the shared visual workspace, all 25 aspect ratios, numeric MP target, nonlinear MP slider, lock and automation status/toggle. Both views use the same viewport and format catalogue. Width and height sit immediately outside the exact-aspect frame; scale and batch sit at the lower corners. The ratio and Swap are grouped above actual megapixels and the MP lock. When an extreme format cannot contain these controls, they move together outside its frame without distorting it. The only latent selector is above the viewport. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode. The status details button shows the full warning and automation status. Model info opens the expanded view when necessary.
 
 ### Format editor
 - Drag the handles to change **only the requested aspect ratio**; hold Shift to snap to a standard ratio. The centered frame is normalized and does not grow with megapixels.
@@ -155,7 +155,7 @@ New nodes open in **Compact** mode by default. Use **Compact** above the aspect 
 
 ### Resolution
 - Base target: 0.1–30 MP, slider, numeric field and common quick values. Half the slider is reserved for 0.1–4 MP. The solver allows at most a 1.05× ratio and 1.10× pixel-count deviation in either multiplicative direction; incompatible requests leave the previous dimensions unchanged.
-- Choose model profile, exact-size preset and base alignment (Auto base alignment uses the manual latent divisor or provisional 8px in Auto latent mode). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the metrics; latent type remains editable above the aspect editor.
+- Choose model profile, exact-size preset and base alignment (Auto base alignment uses the manual latent divisor or provisional 8px in Auto latent mode). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the viewport; latent type remains editable above it.
 - Ratio lock for numeric width/height edits is separate from MP lock; the menu retains snap, preset manager and help.
 
 ### Scaling and output factor
@@ -392,7 +392,7 @@ Advanced users can directly edit the preset configuration as JSON:
   - Width/height and scale factor remain requested-pixel values; actual latent geometry floors to the effective divisor and warns when different. Exact dimensions below that divisor are rejected. Auto base alignment is provisional until execution. Allocation checks actual tensor shape and estimated bytes against resource limits; free memory is a snapshot, not an inference guarantee. Compatibility with arbitrary model patches, consumers or full inference is not guaranteed.
   - Replaces a separate empty latent node for supported workflows.
 
-Width, height, output multiplier and batch size are shown in the workspace metrics.
+Width, height, output multiplier and batch size are shown directly in the visual workspace.
 
 For mode selection, previews, constraints and examples of downstream scaling intent, see [Scaling and output factor](#scaling-and-output-factor).
 

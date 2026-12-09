@@ -1,10 +1,10 @@
 import { glyphMarkup, setGlyph } from "../utils/semantic_glyphs.js";
-import { FORMAT_GROUPS, TABS, parseRatio, ratioLabel, formatFrame, ratioFromGesture, alignmentFor, mpPosition } from "../canvas/format_model.js";
+import { FORMAT_GROUPS, TABS, parseRatio, ratioLabel, ratioFromGesture, alignmentFor, mpPosition } from "../canvas/format_model.js";
 import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/reference_controls.js";
 import { workspaceFeedback } from "../drawing/reference_status.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
-import { latentLabel } from "../drawing/reference_layout.js";
+import { latentLabel, workspaceLayout } from "../drawing/reference_layout.js";
 
 let nextId=0;
 const icon=name=>glyphMarkup(name,{size:15,workspace:true});
@@ -13,14 +13,11 @@ const checkbox=(key,label)=>'<label class="rm-check"><input type="checkbox" data
 const radio=(key,label,id)=>'<label class="rm-check"><input type="radio" name="'+id+'-scale" data-control="'+key+'"><span>'+label+'</span></label>';
 const range=key=>'<input type="range" data-control="'+key+'">';
 const field=(key,label)=>'<label class="rm-field"><span>'+label+'</span>'+btn(key,"",'class="rm-select"')+'</label>';
-// One trailing value group for every metric. Actions follow their values in normal flow.
-const metric=(name,label,{edit,action,glyph}={})=>{
-    const value=edit?btn(edit,"",'class="rm-value"'):'<strong data-value="'+name+'"></strong>';
-    return '<div class="rm-metric">'+icon(name)
-        +'<span class="rm-metric-label" title="'+label+'">'+label+'</span>'
-        +'<div class="rm-metric-end">'+value
-        +(action?btn(action,icon(glyph),'class="rm-metric-action"'):'')
-        +'</div></div>';
+// Keep the native numeric buttons and their existing control keys.
+const measure=(name,label,edit)=>{
+    const value=edit?btn(edit,"",'class="rm-value"'):'<strong class="rm-value" data-value="'+name+'"></strong>';
+    return '<div class="rm-measure" data-metric="'+name+'"><div class="rm-measure-heading">'
+        +icon(name)+'<span class="rm-metric-label" title="'+label+'">'+label+'</span></div>'+value+'</div>';
 };
 const quick=[.1,1,2,4,8,16,20,30];
 const handles=[["formatHandleX","x","right"],["formatHandleLeft","x","left"],["formatHandleY","y","top"],["formatHandleBottom","y","bottom"]];
@@ -28,12 +25,13 @@ const scaling=[["upscaleRadio","Multiplier","scaleSlider","scaleValueArea","scal
 const rules=[["autoFitBtn","autoFitCheckbox","Fit to preset"],["autoResizeBtn","autoResizeCheckbox","Resize using scaling"],["autoSnapBtn","autoSnapCheckbox","Snap to alignment"],["autoCalcBtn","customCalcCheckbox","Apply model rules"]];
 const defaultPlot={x:0,y:0,w:340,h:210};
 const tpl=id=>[
-    '<div class="rm-upper"><div class="rm-editor"><div class="rm-toolbar">',
+    '<div class="rm-upper"><div class="rm-toolbar">',
     btn("compactToggleBtn"),btn("liveHeaderBtn"),btn("headerLatValueArea"),btn("menuBtn","⋮"),'</div>',
     '<div class="rm-plot" title="Drag handles; hold Shift to snap to a preset. Arrow keys also adjust a focused handle."><div class="rm-frame" role="group" aria-label="Aspect ratio editor"><div data-frame aria-hidden="true"></div>',
     ...handles.map(([key,axis,side])=>'<div data-handle="'+key+'" tabindex="0" role="slider" aria-label="Adjust aspect ratio, '+side+' handle" aria-valuemin="0.03125" aria-valuemax="32"></div>'),
-    '<span class="rm-ratio-label" data-value="frameRatio"></span></div></div></div>',
-    '<div class="rm-metrics">',metric("width","Width",{edit:"widthValueArea"}),metric("height","Height",{edit:"heightValueArea"}),metric("ratio","Target ratio",{action:"swapBtn",glyph:"swap"}),metric("size","Size",{action:"megapixelLockBtn",glyph:"unlock"}),metric("output","Output"),metric("batch","Batch",{edit:"batchSizeValueArea"}),'</div></div>',
+    '<div class="rm-center"><div class="rm-center-row"><strong class="rm-ratio-label" data-value="ratio" title="Target aspect ratio"></strong>',btn("swapBtn",icon("swap"),'class="rm-metric-action"'),'</div>',
+    '<div class="rm-center-row rm-mp-summary">',icon("size"),'<strong class="rm-value" data-value="size" title="Actual megapixels"></strong>',btn("megapixelLockBtn",icon("unlock"),'class="rm-metric-action"'),'</div></div>',
+    measure("width","Width","widthValueArea"),measure("height","Height","heightValueArea"),measure("output","Scale"),measure("batch","Batch","batchSizeValueArea"),'</div></div></div>',
     '<section class="rm-formats"><div class="rm-format-heading"><strong>Aspect ratio</strong>',btn("format_1:1","1:1"),btn("formatCustomBtn","Custom"),'<span data-value="orientation"></span></div>',
     ...FORMAT_GROUPS.map(group=>'<div class="rm-format-row" aria-label="'+group.label+'"><span class="rm-orientation '+group.label.toLowerCase()+'" title="'+group.label+'"></span>'+group.ratios.map(r=>btn("format_"+r,r)).join("")+'</div>'),'</section>',
     '<div class="rm-tabs" role="tablist" aria-label="Workspace sections">',...TABS.map(tab=>btn("tab_"+tab,tab[0].toUpperCase()+tab.slice(1),'role="tab" id="'+id+'-'+tab+'" aria-controls="'+id+'-panel-'+tab+'"')),'</div>',
@@ -57,6 +55,9 @@ export function createWorkspaceView(controller,root){
     const values=new Map([...root.querySelectorAll("[data-value]")].map(el=>[el.dataset.value,el]));
     const panels=new Map([...root.querySelectorAll("[data-panel]")].map(el=>[el.dataset.panel,el]));
     const plane=root.querySelector(".rm-frame"),frame=plane.querySelector("[data-frame]");
+    const measures={center:plane.querySelector(".rm-center"),width:plane.querySelector('[data-metric="width"]'),
+        height:plane.querySelector('[data-metric="height"]'),scale:plane.querySelector('[data-metric="output"]'),
+        batch:plane.querySelector('[data-metric="batch"]')};
     const handleElements=new Map(handles.map(([key])=>[key,plane.querySelector('[data-handle="'+key+'"]')]));
     // Layout dimensions are unscaled CSS pixels; screen coordinates include graph zoom.
     const plotSize=()=>plane.clientWidth>0&&plane.clientHeight>0
@@ -192,12 +193,17 @@ export function createWorkspaceView(controller,root){
         lock.title=state.locked?"Locked: format changes keep target megapixels":"Unlocked: format changes keep the long edge";
         lock.setAttribute("aria-description",lock.title);
         set("orientation",state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square");
-        set("frameRatio",ratioLabel(state.ratio));
-        const plot=plotSize(),padding=19*Math.min(plot.w/defaultPlot.w,plot.h/defaultPlot.h);
-        const f=formatFrame(plot,state.ratio,padding);
-        controller.formatGeometry={plot,frame:f};
+        const plot=plotSize();
+        const sizes=Object.fromEntries(Object.entries(measures).map(([key,el])=>[key,{w:el.offsetWidth,h:el.offsetHeight}]));
+        const layout=workspaceLayout(plot,state.ratio,sizes),f=layout.frame;
+        controller.formatGeometry={plot:layout.plot,frame:f};
         const percent=(n,extent)=>100*n/extent+"%";
+        const position=(el,{x,y})=>Object.assign(el.style,{left:percent(x,plot.w),top:percent(y,plot.h)});
         Object.assign(frame.style,{left:percent(f.x,plot.w),top:percent(f.y,plot.h),width:percent(f.w,plot.w),height:percent(f.h,plot.h)});
+        position(measures.center,layout.center);
+        measures.center.dataset.placement=layout.center.placement;
+        position(measures.width,layout.width);
+        position(measures.height,layout.height);
         const cx=f.x+f.w/2,cy=f.y+f.h/2;
         plane.dataset.dots=String(p.canvas_dots!==false);
         for(const [key,axis,side] of handles){
