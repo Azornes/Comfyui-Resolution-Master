@@ -677,15 +677,13 @@ try {
                     // Pinned LGraphCanvas.prompt has a separate native OK click
                     // handler. The prior keyboard route left the prompt open.
                     if(cancel){
-                        const outside=await page.evaluate(()=>{
-                            const canvas=window.app.canvas.canvas,box=canvas.getBoundingClientRect();
-                            const x=Math.min(box.right-20,innerWidth-20),y=Math.min(box.bottom-20,innerHeight-20);
-                            if(document.elementFromPoint(x,y)!==canvas)throw Error("Native cancellation needs an unobstructed canvas point");
-                            return {x,y};
-                        });
-                        // Native prompt ignores outside clicks for the first 256ms.
-                        await page.waitForTimeout(300);
-                        await page.mouse.click(outside.x,outside.y);
+                        // Native prompt's Escape handler closes without parsing
+                        // or committing the draft (LGraphCanvas.prompt).
+                        // The fixed bottom-right outside point is obscured by
+                        // the host's canvas toolbar in both DPR screenshots.
+                        await input.focus();
+                        assert.equal(await input.evaluate(el=>document.activeElement===el),true);
+                        await input.press("Escape");
                     }else{
                         await dialog.getByRole("button",{name:"OK",exact:true}).click();
                     }
