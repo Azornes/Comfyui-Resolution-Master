@@ -50,9 +50,6 @@ class PayloadNormalizationTests(unittest.TestCase):
                 "height": "768",
                 "auto_fit_on_change": "YES",
                 "auto_resize_on_change": "false",
-                "auto_snap_on_change": 1,
-                "preserve_scaling_snap": "true",
-                "snap_value": "32",
                 "target_megapixels": "3.5",
             }
         )
@@ -61,9 +58,6 @@ class PayloadNormalizationTests(unittest.TestCase):
         self.assertEqual(normalized["height"], 768)
         self.assertTrue(normalized["auto_fit_on_change"])
         self.assertFalse(normalized["auto_resize_on_change"])
-        self.assertTrue(normalized["auto_snap_on_change"])
-        self.assertTrue(normalized["preserve_scaling_snap"])
-        self.assertEqual(normalized["snap_value"], 32)
         self.assertEqual(normalized["target_megapixels"], 3.5)
 
     def test_missing_and_invalid_values_use_api_defaults(self):
@@ -73,8 +67,7 @@ class PayloadNormalizationTests(unittest.TestCase):
         self.assertEqual(normalized["width"], 512)
         self.assertEqual(normalized["height"], 512)
         self.assertEqual(normalized["rescale_mode"], "resolution")
-        self.assertEqual(normalized["presets_json"], "{}")
-        self.assertFalse(normalized["preserve_scaling_snap"])
+        self.assertEqual(normalized["presets_json"], "[]")
 
 
 class CalculationRouteTests(unittest.TestCase):
@@ -94,10 +87,11 @@ class CalculationRouteTests(unittest.TestCase):
             self.handler(
                 FakeRequest(
                     {
-                        "action": "auto_snap",
+                        "action": "auto_detect",
                         "width": "70",
                         "height": "95",
-                        "snap_value": "64",
+                        "current": [512,512],
+                        "divisor": 16,
                     }
                 )
             )
@@ -106,7 +100,7 @@ class CalculationRouteTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertTrue(response.payload["ok"])
         self.assertEqual(response.payload["width"], 64)
-        self.assertEqual(response.payload["height"], 64)
+        self.assertEqual(response.payload["height"], 96)
 
     def test_route_returns_400_for_non_object_or_unsupported_action(self):
         for payload in (["not", "an", "object"], {"action": "unsupported"}):
@@ -120,7 +114,7 @@ class CalculationRouteTests(unittest.TestCase):
     def test_extreme_numeric_requests_have_finite_results_or_clear_client_errors(self):
         response = asyncio.run(self.handler(FakeRequest({"action":"auto_resize","rescale_mode":"manual","upscale_value":1e308})))
         self.assertEqual(response.status, 200)
-        self.assertEqual((response.payload["width"],response.payload["height"],response.payload["rescale_factor"]), (51200,51200,100))
+        self.assertEqual((response.payload["width"],response.payload["height"],response.payload["rescale_factor"]), (32768,32768,100))
         for payload in ({"action":"rescale","width":10**400},
                         {"action":"rescale","width":-10**400},
                         {"action":"target_resolution_from_scale","scale_value":1e308},
@@ -151,7 +145,7 @@ class CalculationRouteTests(unittest.TestCase):
         read.assert_awaited_once_with(descriptor)
         self.assertEqual(response.status, 200)
         self.assertEqual((response.payload["source_width"], response.payload["source_height"]), (173, 91))
-        self.assertEqual((response.payload["width"], response.payload["height"]), (173, 91))
+        self.assertEqual((response.payload["width"], response.payload["height"]), (176, 88))
         with patch.object(calculation_api, "read_file_geometry", side_effect=ValueError("Unknown file")):
             response = asyncio.run(self.handler(FakeRequest(payload)))
         self.assertEqual(response.status, 400)

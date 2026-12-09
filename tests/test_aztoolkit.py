@@ -83,12 +83,6 @@ class ResolutionMasterTests(unittest.TestCase):
             "auto_detect_height": 0,
             "auto_fit_on_change": False,
             "auto_resize_on_change": False,
-            "auto_snap_on_change": False,
-            "smart_fit": False,
-            "use_custom_calc": False,
-            "preserve_scaling_ratio": False,
-            "selected_category": "",
-            "snap_value": 64,
             "upscale_value": 1.0,
             "target_resolution": 1080,
             "target_megapixels": 2.0,
@@ -191,8 +185,8 @@ class ResolutionMasterTests(unittest.TestCase):
             result = self.node_class.execute(**self.execute_kwargs(
                 latent_type="latent_auto", auto_detect=True, input_image=FakeImage((1,512,512,3)),
                 auto_resize_on_change=True, upscale_value=0, batch_size=1))
-        self.assertEqual(result.values[:2], (16,16))
-        self.assertEqual(result.values[-1]["samples"]["shape"], [1,128,1,1])
+        self.assertEqual(result.values[:2], (512,512))
+        self.assertEqual(result.values[-1]["samples"]["shape"], [1,128,32,32])
 
     def test_committed_automation_uses_actual_bound_without_recalculation(self):
         for divisor in (4, 8, 16):
@@ -201,7 +195,7 @@ class ResolutionMasterTests(unittest.TestCase):
                 with self.subTest(divisor=divisor, candidate=(width, height)):
                     self.node_class.hidden.prompt = {"node-1": {"inputs": {"width": width, "height": height}}}
                     with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
-                         patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
+                         patch.object(self.aztoolkit, "resolve_detected_automation") as fallback:
                         result = self.node_class.execute(**self.execute_kwargs(
                             latent_type="latent_auto", width=width, height=height, auto_detect=True,
                             auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
@@ -230,7 +224,7 @@ class ResolutionMasterTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.node_class.hidden.prompt = {"node-1":{"inputs":inputs}}
                 with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
-                     patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
+                     patch.object(self.aztoolkit, "resolve_detected_automation") as fallback:
                     if label == "linked height":
                         with self.assertRaisesRegex(ValueError, "linked height"):
                             self.node_class.execute(**self.execute_kwargs(**(base | changes)))
@@ -243,7 +237,7 @@ class ResolutionMasterTests(unittest.TestCase):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
         self.node_class.hidden.prompt = {"node-1":{"inputs":{"width":16,"height":12}}}
         with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
-             patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback", return_value=(32,24)) as fallback:
+             patch.object(self.aztoolkit, "resolve_detected_automation", return_value=(32,16)) as fallback:
             result = self.node_class.execute(**self.execute_kwargs(
                 latent_type="latent_auto", width=16, height=12, auto_detect=True,
                 auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
@@ -270,13 +264,12 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((2, 600, 800, 3))), (800, 600))
         self.assertIsNone(self.node_class.detect_image_dimensions(FakeImage((800, 600))))
 
-    def test_backend_auto_resize_preserves_ratio_and_snap(self):
+    def test_backend_auto_resize_uses_native_grid(self):
         result = self.node_class.execute(**self.execute_kwargs(
             auto_detect=True, input_image=FakeImage((1, 1080, 1920, 3)),
             auto_resize_on_change=True, upscale_value=0.5,
-            preserve_scaling_ratio=True, preserve_scaling_snap=True, snap_value=64,
         ))
-        self.assertEqual(result.values[:2], (1024, 576))
+        self.assertEqual(result.values[:2], (960, 536))
 
     def test_empty_local_image_gallery_selection_is_detected_from_prompt(self):
         self.node_class.hidden = SimpleNamespace(
@@ -366,7 +359,7 @@ class ResolutionMasterTests(unittest.TestCase):
         with (
             patch.object(
                 self.aztoolkit,
-                "apply_backend_auto_detect_fallback",
+                "resolve_detected_automation",
                 return_value=(640, 640),
             ) as fallback,
         ):
@@ -407,7 +400,7 @@ class ResolutionMasterTests(unittest.TestCase):
 
     def test_auto_detect_fallback_matches_native_commit_bounds_for_both_latent_formats(self):
         for latent, minimum, channels in (("latent_4x8",8,4),("latent_128x16",16,128)):
-            for scale, expected in ((0,minimum),(100,32768)):
+            for scale, expected in ((0,512),(100,32768)):
                 with self.subTest(latent=latent,scale=scale):
                     result = self.node_class.execute(**self.execute_kwargs(
                         auto_detect=True,input_image=FakeImage((1,512,512,3)),
@@ -416,7 +409,7 @@ class ResolutionMasterTests(unittest.TestCase):
                     self.assertEqual(result.values[4]["samples"]["shape"],[1,channels,expected//minimum,expected//minimum])
 
     def test_execute_skips_duplicate_fallback_when_frontend_matches_tensor(self):
-        with patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
+        with patch.object(self.aztoolkit, "resolve_detected_automation") as fallback:
             result = self.node_class.execute(
                 **self.execute_kwargs(
                     auto_detect=True,
@@ -445,7 +438,7 @@ class ResolutionMasterTests(unittest.TestCase):
 
     def test_execute_skips_detection_when_frontend_source_is_explicitly_empty(self):
         with (
-            patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback,
+            patch.object(self.aztoolkit, "resolve_detected_automation") as fallback,
         ):
             result = self.node_class.execute(
                 **self.execute_kwargs(
