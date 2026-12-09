@@ -306,7 +306,7 @@ test("configure ends only the owning node's preset session before reloading save
 });
 
 test("native dimension callbacks revoke automated origin only on a changed commit; link revoke persists on disconnect",()=>{
-    const c=Object.assign(fixture(),autoDetectMethods);
+    const c=Object.assign(fixture(),autoDetectMethods,{getCategoryPresetsJSON:()=>"{}"});
     c.node.widgets.push({name:"latent_type",value:"latent_auto"},
         {name:"auto_detect_source",value:"backend"},{name:"auto_detect_width",value:0},{name:"auto_detect_height",value:0});
     const calls=[];
