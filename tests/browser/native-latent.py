@@ -18,6 +18,7 @@ if __name__ != "__main__":
 
     import torch
     import nodes
+    from comfy_api.latest import io
     from comfy import latent_formats as lf, model_base as mb, supported_models as sm
     from comfy import model_management as mm, sample, samplers
     from comfy.model_patcher import ModelPatcher
@@ -110,6 +111,58 @@ if __name__ != "__main__":
             cls.next_flux2 = not cls.next_flux2
             model.add_object_patch("latent_format", fmt)
             return (model,)
+
+    class URCContractTransport(io.ComfyNode):
+        """One discriminating V3 schema/intent probe, not the URC solver."""
+        @classmethod
+        def define_schema(cls):
+            return io.Schema(node_id="URCContractTransport", display_name="URC transport probe",
+                category="testing", inputs=[
+                    io.Int.Input("width", default=512, min=0, max=32768, step=8),
+                    io.Int.Input("height", default=512, min=0, max=32768, step=8),
+                    io.Combo.Input("latent_type", options=["latent_4x8", "latent_128x16", "latent_auto"]),
+                    io.Int.Input("batch_size", default=1, min=1, max=4096),
+                    io.Float.Input("target_megapixels", default=2.0, min=0, max=1000),
+                    io.String.Input("resolution_intent", default="", optional=True),
+                    io.Model.Input("model", optional=True),
+                ], outputs=[io.Int.Output("width"), io.Int.Output("height"),
+                    io.Float.Output("factor"), io.Int.Output("batch"), io.Latent.Output("latent")],
+                hidden=[io.Hidden.prompt, io.Hidden.unique_id])
+
+        @classmethod
+        def execute(cls, width, height, latent_type, batch_size, target_megapixels,
+                    resolution_intent="", model=None):
+            module = sys.modules[nodes.NODE_CLASS_MAPPINGS["ResolutionMaster"].__module__]
+            spec = module.resolve_auto_latent(model)
+            d = spec.downscale
+            inputs = cls.hidden.prompt[str(cls.hidden.unique_id)]["inputs"]
+            linked = {axis: isinstance(inputs.get(axis), list) for axis in ("width", "height")}
+
+            def nearest(value):
+                lo = math.floor(value / d) * d
+                hi = lo + d
+                return lo if value - lo <= hi - value else hi
+
+            for axis, value in (("width", width), ("height", height)):
+                if linked[axis] and value % d:
+                    raise ValueError("URC probe: incompatible linked " + axis)
+            if resolution_intent:
+                intent = json.loads(resolution_intent)
+                # Exactly one representative axis/ratio case. No general
+                # resolution policy here; the production solver is M02.
+                assert intent["v"] == 1 and intent["lock"] == "ratio" and intent["axis"] == "width"
+                if not linked["width"]:
+                    width = nearest(intent["request"][0])
+                if not linked["height"]:
+                    height = nearest(width / intent["target"])
+            else:
+                if not linked["width"]:
+                    width = nearest(width)
+                if not linked["height"]:
+                    height = nearest(height)
+            latent = module.allocate_empty_latent(width, height, batch_size, spec, mm.intermediate_device())
+            factor = math.sqrt(target_megapixels * 1_000_000 / (width * height))
+            return io.NodeOutput(width, height, factor, batch_size, latent)
 
     class MLIContractDimensions:
         @classmethod
@@ -255,7 +308,7 @@ if __name__ != "__main__":
             return (latent,)
 
     NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (
-        MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, MLIContractDimensions, MLIContractSink,
+        MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, URCContractTransport, MLIContractDimensions, MLIContractSink,
         MLIContractLatentSink, MLIContractFill)}
 else:
     root = Path("host-artifacts/mli-native")

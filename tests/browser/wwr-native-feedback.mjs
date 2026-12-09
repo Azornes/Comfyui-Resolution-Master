@@ -371,6 +371,127 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 assert.deepEqual(record.urcLegacyWorkflow.after,record.urcLegacyWorkflow.before.inputs,"legacy positional workflow restores native prompt values");
                 console.log("URC_M01_LEGACY_WORKFLOW",JSON.stringify(record.urcLegacyWorkflow));
                 await dismissTemplates();
+                // M01: prove actual post-configure positional ingress on a
+                // deliberately reordered/reduced V3 schema. Then execute a
+                // single representative serialized lock/intent case through
+                // the native MODEL and downstream tensor consumer.
+                const probe=await page.evaluate(()=>{
+                    const s=window.__wwrNativeProbe,lg=window.LiteGraph;
+                    const old=s.rm.serialize();
+                    const names=s.rm.widgets.filter(w=>w.serialize!==false).map(w=>w.name);
+                    const n=lg.createNode("URCContractTransport"),sink=lg.createNode("MLIContractSink");
+                    const source=lg.createNode("MLIContractDimensions");
+                    if(!n||!sink||!source)throw Error("Missing URC schema probe");
+                    for(const node of [n,sink,source])s.graph.add(node);
+                    const native=n.serialize(),previous=n.onConfigure;
+                    const snapshots=[];
+                    const restore=data=>{
+                        const values=data.widgets_values_named??Object.fromEntries(names.map((name,i)=>[name,data.widgets_values[i]]));
+                        snapshots.push({positional:[...data.widgets_values],named:data.widgets_values_named??null});
+                        for(const w of n.widgets){
+                            if(Object.hasOwn(values,w.name))w.value=values[w.name];
+                        }
+                    };
+                    n.onConfigure=function(data){previous?.call(this,data);restore(data);};
+                    const expected=Object.fromEntries(["width","height","latent_type","batch_size","target_megapixels"]
+                        .map(name=>[name,old.widgets_values[names.indexOf(name)]]));
+                    n.configure({...native,widgets_values:old.widgets_values,widgets_values_named:undefined});
+                    const migrated=Object.fromEntries(Object.keys(expected).map(name=>[name,n.widgets.find(w=>w.name===name).value]));
+                    n.configure({...native,widgets_values:old.widgets_values,widgets_values_named:old.widgets_values_named});
+                    const migratedNamed=Object.fromEntries(Object.keys(expected).map(name=>[name,n.widgets.find(w=>w.name===name).value]));
+                    n.onConfigure=previous;
+                    // Current schema retains actual width/height; only intent
+                    // information not already present in native inputs travels
+                    // in the optional declared string.
+                    s.set(n,"width",1000);s.set(n,"height",664);s.set(n,"latent_type","latent_auto");
+                    s.set(n,"batch_size",1);s.set(n,"target_megapixels",2);
+                    const intent={v:1,lock:"ratio",target:1.5,axis:"width",request:[1003,1003/1.5]};
+                    s.set(n,"resolution_intent",JSON.stringify(intent));
+                    s.set(s.patch,"kind","flux2");
+                    s.patch.connect(0,n,n.inputs.findIndex(i=>i.name==="model"));
+                    for(const [i,name] of ["width","height","factor","batch","latent"].entries())
+                        n.connect(i,sink,sink.inputs.findIndex(x=>x.name===name));
+                    s.urcProbe={n,sink,source};
+                    return {expected,migrated,migratedNamed,oldPositional:old.widgets_values,
+                        oldNames:names,observed:snapshots,intent,ids:{node:String(n.id),sink:String(sink.id)}};
+                });
+                record.urcSchema=probe;
+                await save();
+                assert.deepEqual(probe.migrated,probe.expected,"post-configure restores legacy positional values by name");
+                assert.deepEqual(probe.migratedNamed,probe.expected,"named old schema remains authoritative");
+                assert.deepEqual(probe.observed[0].positional,probe.oldPositional,"native hook exposes original positional values");
+                const runUrcSchema=async label=>{
+                    const waiting=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname.endsWith("/prompt"));
+                    assert.equal(await page.evaluate(()=>window.app.queuePrompt(0,1,[String(window.__wwrNativeProbe.urcProbe.sink.id)])),true);
+                    const response=await waiting;assert.ok(response.ok());
+                    const submitted=response.request().postDataJSON().prompt,{prompt_id:id}=await response.json();
+                    await page.waitForFunction(id=>window.__wwrNativeProbe.completions.some(e=>e.terminal.promptId===id),id,{timeout:120000});
+                    const completion=await page.evaluate(id=>window.__wwrNativeProbe.completions.find(e=>e.terminal.promptId===id),id);
+                    const job=completion.job;
+                    assert.ok(job,label);
+                    return {label,inputs:submitted[probe.ids.node].inputs,status:job.status,
+                        result:job.outputs?.[probe.ids.sink]?.mli?.map(JSON.parse)??null,
+                        terminal:completion.terminal.kind};
+                };
+                try{
+                    const actual=await runUrcSchema("ratio intent");
+                    record.urcSchema.actual=actual;await save();
+                    assert.equal(actual.status,"completed");
+                    assert.equal(actual.inputs.width,1000);assert.equal(actual.inputs.height,664);
+                    assert.deepEqual(JSON.parse(actual.inputs.resolution_intent),probe.intent);
+                    assert.equal(actual.result[0].width,1008);assert.equal(actual.result[0].height,672);
+                    assert.deepEqual(actual.result[0].shape,[1,128,42,63]);
+                    assert.ok(Math.abs(actual.result[0].factor-Math.sqrt(2e6/(1008*672)))<1e-10);
+                    await page.evaluate(()=>{
+                        const s=window.__wwrNativeProbe,{n,source}=s.urcProbe;
+                        if(n.inputs.findIndex(i=>i.name==="width")<0)n.addInput("width","INT",{widget:{name:"width"}});
+                        s.set(source,"width",1008);s.set(source,"height",16);
+                        source.connect(0,n,n.inputs.findIndex(i=>i.name==="width"));
+                    });
+                    const linked=await runUrcSchema("compatible fixed link");
+                    record.urcSchema.linked=linked;await save();
+                    assert.equal(linked.status,"completed");assert.ok(Array.isArray(linked.inputs.width));
+                    assert.equal(linked.result[0].width,1008);assert.equal(linked.result[0].height,672);
+                    await page.evaluate(()=>{const s=window.__wwrNativeProbe;s.set(s.urcProbe.source,"width",1000);});
+                    const incompatible=await runUrcSchema("incompatible fixed link");
+                    record.urcSchema.incompatible=incompatible;await save();
+                    assert.equal(incompatible.status,"failed");assert.equal(incompatible.result,null);
+                    // An old literal API payload with no new intent field
+                    // must not require retired schema inputs to execute.
+                    const oldApi=await page.evaluate(async()=>{
+                        const s=window.__wwrNativeProbe,{n,sink}=s.urcProbe;
+                        n.disconnectInput(n.inputs.findIndex(i=>i.name==="width"));
+                        const {output}=await window.app.graphToPrompt();
+                        const prompt=Object.fromEntries(Object.entries(output).filter(([id])=>[n.id,sink.id,s.model.id,s.patch.id].some(x=>String(x)===id)));
+                        const inputs=prompt[String(n.id)].inputs;
+                        delete inputs.resolution_intent;
+                        Object.assign(inputs,{width:1003,height:792,snap_value:64,use_custom_calc:true,selected_category:"Flux",smart_fit:true});
+                        return prompt;
+                    });
+                    const response=await page.request.post("http://127.0.0.1:8188/prompt",{data:{prompt:oldApi}});
+                    assert.ok(response.ok(),"old literal API ingress must accept absent optional intent");
+                    const {prompt_id:pid}=await response.json();
+                    // Test-only bounded observation; product code never polls.
+                    await page.waitForFunction(async pid=>{
+                        const r=await fetch("/history/"+pid);return !!(await r.json())[pid];
+                    },pid,{timeout:120000});
+                    const history=await (await page.request.get("http://127.0.0.1:8188/history/"+pid)).json();
+                    const entry=history[pid];
+                    assert.equal(entry.status.status_str,"success");
+                    const result=JSON.parse(entry.outputs[probe.ids.sink].mli[0]);
+                    assert.deepEqual([result.width,result.height],[1008,784]);
+                    record.urcSchema.oldApi={result,status:entry.status.status_str};
+                    console.log("URC_M01_SCHEMA_TRANSPORT",JSON.stringify({
+                        renderer:record.renderer,dpr,migrated:probe.migrated,migratedNamed:probe.migratedNamed,
+                        actual:actual.result[0],linked:linked.result[0],incompatible:incompatible.status,oldApi:result}));
+                }finally{
+                    await page.evaluate(()=>{
+                        const s=window.__wwrNativeProbe;
+                        for(const node of Object.values(s.urcProbe))if(node.graph===s.graph)s.graph.remove(node);
+                        delete s.urcProbe;s.set(s.patch,"kind","flux");
+                    });
+                    await save();
+                }
                 // Change the real editor after native prompt serialization
                 // but before its original POST reaches the backend. The old
                 // execution remains real, while the current patch is different.
