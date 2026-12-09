@@ -137,10 +137,10 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
             return None
         if kind == "width":
             w = snap(action["value"])
-            h = fh if fh is not None else snap(w / target) if lock == "ratio" else snap(target / w) if lock == "mp" else h
+            h = fh if fh is not None else snap(w / target) if lock == "ratio" else snap(target / w) if lock == "mp" else snap(action.get("other", H))
         else:
             h = snap(action["value"])
-            w = fw if fw is not None else snap(h * target) if lock == "ratio" else snap(target / h) if lock == "mp" else w
+            w = fw if fw is not None else snap(h * target) if lock == "ratio" else snap(target / h) if lock == "mp" else snap(action.get("other", W))
     elif kind == "swap":
         if lock == "ratio" and W != H:
             return None
@@ -165,7 +165,7 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
         if lock in ("mp", "all"):
             return None
         want_area = action.get("value") if kind == "area" else action.get("area")
-        want_ratio = target if lock == "ratio" else action.get("ratio") if kind == "area_ratio" else W / H
+        want_ratio = target if lock == "ratio" else action.get("ratio", W / H)
         if not positive(want_area) or not positive(want_ratio):
             return None
         if (fw is not None or fh is not None) and lock != "ratio" and kind == "area":
@@ -186,6 +186,11 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
             w, h = snap(rw), snap(rh)
         elif fw is not None and fh is not None:
             w, h = fw, fh
+        elif kind == "pair" and fw is None and fh is None and (
+            lock == "ratio" and ratio_fits(snap(rw), snap(rh), target, d)
+            or lock == "mp" and within(snap(rw) * snap(rh), target, AREA)
+        ):
+            w, h = snap(rw), snap(rh)
         elif lock in ("ratio", "mp"):
             if fw is not None or fh is not None:
                 w, h = shape(target) if lock == "ratio" else budget(target)

@@ -57,13 +57,13 @@ export class CustomValueDialogManager {
             valueType = 'Width';
             currentValue = this.rm.widthWidget ? this.rm.widthWidget.value : this.rm.node.properties.valueX;
             propertyName = 'width';
-            minValue = 64;
+            minValue = this.rm.getResolutionGrid?.()??1;
             integerOnly = true;
         } else if (valueAreaKey === 'heightValueArea') {
             valueType = 'Height';
             currentValue = this.rm.heightWidget ? this.rm.heightWidget.value : this.rm.node.properties.valueY;
             propertyName = 'height';
-            minValue = 64;
+            minValue = this.rm.getResolutionGrid?.()??1;
             integerOnly = true;
         } else if (valueAreaKey === 'batchSizeValueArea') {
             valueType = 'Batch Size';

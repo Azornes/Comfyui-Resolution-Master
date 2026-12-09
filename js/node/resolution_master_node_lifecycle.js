@@ -1,6 +1,6 @@
 import { getModelInfoFeedback } from "../calculations/model_profiles.js";
 import { SCALING_LIMITS, normalizeScalingSetting } from "../calculations/calculation_settings.js";
-import { dimensionIntent } from "../canvas/format_model.js";
+import { readResolutionIntent, legacyLockMode, captureLock, pairAction } from "../canvas/resolution_math.js";
 import { findInputIndex, isInputConnected } from "./graph_inputs.js";
 import { REFERENCE_WIDTH, REFERENCE_MIN_WIDTH } from "../drawing/reference_layout.js";
 import { installWorkspaceWidget } from "./workspace_widget.js";
@@ -31,9 +31,6 @@ export const nodeLifecycleMethods = {
     initializeProperties() {
         this.node.properties ??= {};
         const p=this.node.properties;
-        if(p.formatSizing==null&&Number.isFinite(p.formatRatio)&&p.formatRatio>0&&Number.isFinite(p.baseTargetMegapixels)&&p.baseTargetMegapixels>0&&p.valueX>0&&p.valueY>0){
-            p.formatSizing=Math.abs(p.formatRatio/(p.valueX/p.valueY)-1)>1e-8||Math.abs(p.baseTargetMegapixels/(p.valueX*p.valueY/1e6)-1)>1e-8?"target":"exact";
-        }
         for (const [key,value] of Object.entries(DEFAULT_NODE_PROPERTIES)) {
             this.node.properties[key] ??= value;
         }
@@ -64,6 +61,8 @@ export const nodeLifecycleMethods = {
         this.heightWidget=widget("height");
         this.modeWidget=widget("mode");
         this.latentTypeWidget=widget("latent_type");
+        this.resolutionIntentWidget=widget("resolution_intent");
+        if(this.resolutionIntentWidget)this.resolutionIntentWidget.hidden=true;
         this.autoDetectWidget=widget("auto_detect");
         this.autoDetectSourceWidget=widget("auto_detect_source");
         this.autoDetectWidthWidget=widget("auto_detect_width");
@@ -82,9 +81,21 @@ export const nodeLifecycleMethods = {
             const callback=function(value,...args){
                 const result=previous?.call(this,value,...args);
                 const p=controller.node.properties;
-                if(!controller._disposed&&p.autoDetectSource==="frontend-automated"&&
-                    (key?Number.isSafeInteger(value)&&value!==p[key]:
-                        ["latent_4x8","latent_128x16"].includes(value))){
+                if(!controller._disposed&&controller.resolutionIntentWidget&&key&&Number.isSafeInteger(value)&&value!==p[key]){
+                    const current=[p.valueX,p.valueY];
+                    const axis=key==="valueX"?"width":"height";
+                    // The native callback receives the original input even if
+                    // the host already rounded its widget's displayed value.
+                    const divisor=w.options?.step2??controller.getResolutionGrid();
+                    if(!controller.commitResolution({kind:axis,value},{current,divisor,native:true})){
+                        controller.widthWidget.value=current[0];controller.heightWidget.value=current[1];
+                    }
+                }else if(!controller._disposed&&!key){
+                    controller.endAutomatedOrigin?.();
+                    controller.syncNativeResolutionStep?.();
+                    controller.requestCanvasUpdate?.(true);
+                }else if(!controller._disposed&&p.autoDetectSource==="frontend-automated"&&
+                    key&&Number.isSafeInteger(value)&&value!==p[key]){
                     controller.endAutomatedOrigin?.();
                     controller.restoreWidgetState();
                     controller.requestCanvasUpdate?.(true);
@@ -179,15 +190,34 @@ export const nodeLifecycleMethods = {
         if(this.batchSizeWidget?.value!=null)p.batch_size=this.batchSizeWidget.value;
         const w=this.widthWidget?.value??p.valueX,h=this.heightWidget?.value??p.valueY;
         const selected=p.selectedPreset;
-        dimensionIntent(p,w,h);
-        this.reconcileExactPreset?.(selected);
+        if(w!==p.valueX||h!==p.valueY)p.selectedPreset=null;
         p.valueX=w;p.valueY=h;
+        this.reconcileExactPreset?.(selected);
+        this.syncNativeResolutionStep?.();
         // Old saved slider limits are migrated to the new supported range.
         if(p.megapixels_slider_min===.5&&p.megapixels_slider_max===6){p.megapixels_slider_min=.1;p.megapixels_slider_max=30;}
         p.base_mp_min=.1;p.base_mp_max=30;p.base_mp_step=.1;
         if(this.autoDetectSourceWidget?.value!=null)p.autoDetectSource=this.autoDetectSourceWidget.value;
         if(this.autoDetectWidthWidget?.value!=null)p.autoDetectWidth=this.autoDetectWidthWidget.value;
         if(this.autoDetectHeightWidget?.value!=null)p.autoDetectHeight=this.autoDetectHeightWidget.value;
+    },
+    restoreResolutionIntent(){
+        const widget=this.resolutionIntentWidget;
+        if(!widget)return;
+        const p=this.node.properties,current=[this.widthWidget.value,this.heightWidget.value];
+        // Old workflows had explicit action-specific locks. Only their
+        // persisted flags are migration input, never a second live state.
+        if(!widget.value){
+            const lock=legacyLockMode(p),d=this.getResolutionGrid?.()??8;
+            const target=captureLock(lock,current,d,"none",
+                p.aspectLockRatio??p.formatRatio,p.baseTargetMegapixels*1e6);
+            widget.value=JSON.stringify({v:1,lock,target,action:pairAction(...current)});
+            if(lock!=="none")this.formatNotice="Migrated resolution lock; it now applies to all sizing operations.";
+        }else if(!readResolutionIntent(widget.value,current)){
+            this.formatNotice="Invalid saved resolution intent";
+        }
+        for(const key of ["formatRatio","formatLongEdge","formatSizing","baseAlignment","baseTargetMegapixels","megapixelLock","aspectLock","aspectLockRatio"])delete p[key];
+        this.syncNativeResolutionStep?.();
     },
     resizeWorkspace(fit = false, restoreExpanded = false) {
         if(!this.workspaceSurface||this._disposed)return;
@@ -272,6 +302,7 @@ export const nodeLifecycleMethods = {
         // profile); actual saved widget values are read in onConfigure.
         this.syncBackendFallbackWidgets?.();
         this.restoreWidgetState();
+        this.restoreResolutionIntent();
         this.workspaceSurface=installWorkspaceWidget(this);
         if(this.workspaceSurface) {
             this.syncNativeWidgetVisibility();
@@ -298,6 +329,7 @@ export const nodeLifecycleMethods = {
             // The host has restored native widget values before this hook.
             this.customPresetsManager?.loadCustomPresets();
             this.restoreWidgetState();
+            this.restoreResolutionIntent();
             this.endOriginForDimensionLinks();
             if(["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].includes(legacyMode)) {
                 node.properties.mode=legacyMode;
@@ -311,6 +343,7 @@ export const nodeLifecycleMethods = {
         });
         chain(node,"onConnectionsChange",()=>{
             if(this.latentExecutionFeedback)this.latentExecutionFeedback={root:this.latentExecutionFeedback.root,phase:"stale"};
+            this.syncNativeResolutionStep?.();
             this.endOriginForDimensionLinks();
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);

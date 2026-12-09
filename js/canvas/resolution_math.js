@@ -70,6 +70,9 @@ function nextLock(mode,click){
 function captureLock(mode,current,d,previous="none",requestedRatio=null,requestedArea=null){
     if(!LOCKS.includes(mode)||!Array.isArray(current)||current.length!==2||!current.every(validDimension)||!validGrid(d))return null;
     const [w,h]=current;
+    if(mode==="width")return w;
+    if(mode==="height")return h;
+    if(mode==="all")return [w,h];
     if(mode==="ratio")return previous!=="all"&&positive(requestedRatio)&&ratioFits(w,h,requestedRatio,d)?requestedRatio:w/h;
     if(mode==="mp")return previous!=="all"&&within(w*h,requestedArea,AREA)?requestedArea:w*h;
     return null;
@@ -100,10 +103,10 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
         if(!positive(action.value)||(kind==="width"?fw!==null:fh!==null))return null;
         if(kind==="width"){
             w=snap(action.value);
-            h=fh??(lock==="ratio"?snap(w/target):lock==="mp"?snap(target/w):h);
+            h=fh??(lock==="ratio"?snap(w/target):lock==="mp"?snap(target/w):snap(action.other??H));
         }else{
             h=snap(action.value);
-            w=fw??(lock==="ratio"?snap(h*target):lock==="mp"?snap(target/h):w);
+            w=fw??(lock==="ratio"?snap(h*target):lock==="mp"?snap(target/h):snap(action.other??W));
         }
     }else if(kind==="swap"){
         if(lock==="ratio"&&W!==H)return null;
@@ -122,7 +125,7 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
     }else if(kind==="area"||kind==="area_ratio"){
         if(lock==="mp"||lock==="all")return null;
         wantArea=kind==="area"?action.value:action.area;
-        wantRatio=lock==="ratio"?target:kind==="area_ratio"?action.ratio:W/H;
+        wantRatio=lock==="ratio"?target:(action.ratio??W/H);
         if(!positive(wantArea)||!positive(wantRatio))return null;
         if((fw!==null||fh!==null)&&lock!=="ratio"&&kind==="area"){
             [w,h]=budget(wantArea);wantRatio=null;
@@ -136,6 +139,12 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
             [w,h]=[snap(action.width),snap(action.height)];
         }else if(fw!==null&&fh!==null){
             [w,h]=[fw,fh];
+        }else if(kind==="pair"&&fw===null&&fh===null&&
+            ((lock==="ratio"&&ratioFits(snap(action.width),snap(action.height),target,d))||
+             (lock==="mp"&&within(snap(action.width)*snap(action.height),target,AREA)))){
+            // Lock transitions freeze the displayed pair; reproject the
+            // original request only if the new grid requires it.
+            [w,h]=[snap(action.width),snap(action.height)];
         }else if(lock==="ratio"||lock==="mp"){
             if(fw!==null||fh!==null){
                 [w,h]=lock==="ratio"?shape(target):budget(target);
@@ -155,4 +164,28 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
     return [w,h];
 }
 
-export {nearestGrid,resolveSize,nextLock,captureLock,legacyLockMode};
+// The native STRING widget is the only serialized owner of sizing intent.
+// Width/height are separate native input values, not duplicated model data.
+function pairAction(width,height){return {kind:"pair",width,height};}
+function readResolutionIntent(value,current){
+    if(!value)return {v:1,lock:"none",target:null,action:pairAction(...current)};
+    try{
+        const intent=JSON.parse(value);
+        if(intent?.v!==1||!LOCKS.includes(intent.lock)||!intent.action||typeof intent.action!=="object"||Array.isArray(intent.action))return null;
+        const t=intent.target;
+        if(["ratio","mp"].includes(intent.lock)&&!positive(t)||
+           ["width","height"].includes(intent.lock)&&!validDimension(t)||
+           intent.lock==="all"&&(!Array.isArray(t)||t.length!==2||!t.every(validDimension)))return null;
+        return intent;
+    }catch{return null;}
+}
+function requestedPair(intent,current){
+    const a=intent?.action;
+    if(!a)return current;
+    if(["pair","preset","detect","resize"].includes(a.kind)&&positive(a.width)&&positive(a.height))return [a.width,a.height];
+    if(a.kind==="width"&&positive(a.value))return [a.value,positive(a.other)?a.other:current[1]];
+    if(a.kind==="height"&&positive(a.value))return [positive(a.other)?a.other:current[0],a.value];
+    return current;
+}
+function isLocked(mode,axis){return mode==="all"||mode===axis;}
+export {nearestGrid,resolveSize,nextLock,captureLock,legacyLockMode,readResolutionIntent,pairAction,requestedPair,isLocked};

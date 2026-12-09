@@ -51,9 +51,23 @@ function validPayload(value){
             value[key].every(n=>Number.isSafeInteger(n)&&n>0))&&
         (!value.connected||(typeof value.model_family==="string"&&typeof value.format_family==="string"));
 }
+// Reuse the one existing transient receipt. A local native widget edit
+// must invalidate even before the graph transaction reconciliation arrives.
+export function currentLatentReceipt(controller){
+    const result=controller.latentExecutionFeedback;
+    if(!result||result.root!==controller.app?.rootGraph)return null;
+    const widgets=controller.node?.widgets??[];
+    for(const [key,value] of Object.entries(result.inputs??{})){
+        if(Array.isArray(value))continue;
+        const widget=widgets.find(w=>w.name===key);
+        if(widget&&widget.value!==value)return null;
+    }
+    return result;
+}
 function update(controller,result){
     if(controller._disposed)return;
     controller.latentExecutionFeedback=result;
+    controller.syncNativeResolutionStep?.();
     controller.requestCanvasUpdate?.(true);
 }
 export function installLatentFeedback(app,api){

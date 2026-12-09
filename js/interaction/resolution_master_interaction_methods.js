@@ -1,6 +1,6 @@
 import { formatEditorMethods } from "./format_editor_methods.js";
 import { mpFromPosition } from "../canvas/format_model.js";
-import { editDimensions } from "../canvas/reference_dimensions.js";
+import { resolveSize } from "../canvas/resolution_math.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { glyphMarkup } from "../utils/semantic_glyphs.js";
@@ -16,11 +16,13 @@ export const interactionMethods = {
     },
 
     handleButtonClick(buttonName) {
-        if (isManualControlDisabled(buttonName, this.node.properties)) return;
+        if (isManualControlDisabled(buttonName, this.node.properties)||this.isResolutionControlDisabled?.(buttonName)) return;
         const actions = {
             swapBtn: () => this.swapFormat(),
             megapixelLockBtn: () => this.toggleMegapixelLock(),
-            aspectLockBtn: () => {this.cancelBackendCalculation?.();const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
+            aspectLockBtn: () => this.toggleResolutionLock("ratio"),
+            widthLockBtn: () => this.toggleResolutionLock("width"),
+            heightLockBtn: () => this.toggleResolutionLock("height"),
             liveHeaderBtn: () => this.handleDetectedClick(),
             snapBtn: () => this.handleSnap(),
             autoFitBtn: () => this.handleAutoFit(),
@@ -192,9 +194,22 @@ export const interactionMethods = {
     },
 
     setReferenceDimension(axis,value) {
-        const p=this.node.properties;
-        const next=editDimensions({width:this.widthWidget?.value??p.valueX,height:this.heightWidget?.value??p.valueY,axis,value,locked:p.aspectLock,ratio:p.aspectLockRatio});
-        this.setDimensions(next.width,next.height,{keepAspectLock:true});
+        return this.commitResolution({kind:axis,value:Number(value)});
+    },
+
+    isResolutionControlDisabled(key){
+        const s=this.getFormatState();
+        if(key==="widthValueArea"||key==="widthSlider")return s.widthLocked;
+        if(key==="heightValueArea"||key==="heightSlider")return s.heightLocked;
+        if(key.startsWith("format_")||key==="formatCustomBtn")return s.ratioLocked;
+        if(key.startsWith("baseMP_")||["baseMPSlider","baseMPValueArea"].includes(key))return s.locked;
+        if(key==="presetDropdown")return s.lockMode==="all";
+        if(key==="swapBtn"){
+            const intent=this.getResolutionIntent();
+            return s.lockMode==="all"||!intent||!resolveSize({current:this.currentResolution(),
+                lock:intent.lock,target:intent.target,divisor:this.getResolutionGrid(),action:{kind:"swap"}});
+        }
+        return false;
     },
 
     showReferenceSnapMenu(e) {
@@ -213,6 +228,7 @@ export const interactionMethods = {
         const p=this.node.properties;
         const commands=new Map([
             ["Manage presets",()=>this.handleManagePresets()],
+            ...["width","height","ratio","mp"].map(axis=>[(this.getResolutionIntent()?.lock===axis||this.getResolutionIntent()?.lock==="all"?"Unlock ":"Lock ")+axis,()=>this.toggleResolutionLock(axis)]),
             ["Apply snap now",()=>this.handleSnap()],
             ["Scaling / automation snap step",()=>this.showReferenceSnapMenu(e)],
             [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
@@ -236,18 +252,18 @@ export const interactionMethods = {
             snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
             scaleSlider: { prop: 'upscaleValue', min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step },
             megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step },
-            widthSlider: { prop: 'valueX', min: props.manual_slider_min_w, max: props.manual_slider_max_w, step: props.manual_slider_step_w },
-            heightSlider: { prop: 'valueY', min: props.manual_slider_min_h, max: props.manual_slider_max_h, step: props.manual_slider_step_h }
+            widthSlider: { prop: 'valueX', min: this.getResolutionGrid(), max: Math.max(props.manual_slider_max_w,this.currentResolution()[0]), step: this.getResolutionGrid() },
+            heightSlider: { prop: 'valueY', min: this.getResolutionGrid(), max: Math.max(props.manual_slider_max_h,this.currentResolution()[1]), step: this.getResolutionGrid() }
         };
 
         const config = sliderConfig[sliderName];
         if (config) {
             let newValue = config.min + value * (config.max - config.min);
-            newValue=Math.round(newValue / config.step)*config.step;
             if(sliderName==="widthSlider"||sliderName==="heightSlider"){
                 this.setReferenceDimension(sliderName==="widthSlider"?"width":"height",newValue);
                 return;
             }
+            newValue=Math.round(newValue / config.step)*config.step;
             if (sliderName === 'megapixelsSlider' || sliderName === 'scaleSlider') {
                 newValue = roundSliderValue(newValue, config.step);
             }
@@ -375,7 +391,7 @@ export const interactionMethods = {
             log.debug("Detected click: Width or height widget not found");
             return;
         }
-        this.setDimensions(this.detectedDimensions.width, this.detectedDimensions.height);
+        this.setDimensions(this.detectedDimensions.width, this.detectedDimensions.height,{actionKind:"detect"});
 
         log.debug(`Detected click applied: Set dimensions to ${this.detectedDimensions.width}x${this.detectedDimensions.height}`);
     },

@@ -3,7 +3,7 @@ import { tooltips } from "../config/resolution_master_tooltips.js";
 export const LABELS=Object.freeze({
     ...Object.fromEntries(FORMAT_PRESETS.map(r=>["format_"+r,"Aspect ratio "+r])),
     ...Object.fromEntries(TABS.map(t=>["tab_"+t,TAB_LABELS[t]])),
-    baseAlignmentDropdown:"Base alignment",formatCustomBtn:"Custom aspect ratio",megapixelLockBtn:"Lock megapixels",baseMPSlider:"Base target megapixels",baseMPValueArea:"Edit base target megapixels",
+    widthLockBtn:"Lock width",heightLockBtn:"Lock height",formatCustomBtn:"Custom aspect ratio",megapixelLockBtn:"Lock megapixels",baseMPSlider:"Base target megapixels",baseMPValueArea:"Edit base target megapixels",
     ...Object.fromEntries([0.1,1,2,4,8,16,20,30].map(n=>["baseMP_"+n,"Set base target "+n+" megapixels"])),
     workspaceStatusBtn:"Workspace status details",compactToggleBtn:"Compact workspace",compactHelpBtn:"Show Resolution Master help",
     widthSlider:"Width",heightSlider:"Height",
@@ -17,17 +17,17 @@ export const LABELS=Object.freeze({
     autoDetectToggle:"Detect connected image",detectedInfo:"Apply detected dimensions",
     autoFitBtn:tooltips.autoFitBtn,autoFitCheckbox:"Automatically fit to preset",autoResizeBtn:tooltips.autoResizeBtn,autoResizeCheckbox:"Automatically resize",autoSnapBtn:tooltips.autoSnapBtn,autoSnapCheckbox:"Automatically snap",autoCalcBtn:tooltips.autoCalcBtn,customCalcCheckbox:"Automatically apply model rules"
 });
-export const BOOLEAN={megapixelLockBtn:"megapixelLock",aspectLockBtn:"aspectLock",preserveScalingRatioCheckbox:"preserveScalingRatio",preserveScalingSnapCheckbox:"preserveScalingSnap",autoDetectToggle:"autoDetect",autoFitCheckbox:"autoFitOnChange",autoResizeCheckbox:"autoResizeOnChange",autoSnapCheckbox:"autoSnapOnChange",customCalcCheckbox:"useCustomCalc"};
+export const LOCK_BUTTONS=Object.freeze({widthLockBtn:"width",heightLockBtn:"height",aspectLockBtn:"ratio",megapixelLockBtn:"mp"});
+export const BOOLEAN={preserveScalingRatioCheckbox:"preserveScalingRatio",preserveScalingSnapCheckbox:"preserveScalingSnap",autoDetectToggle:"autoDetect",autoFitCheckbox:"autoFitOnChange",autoResizeCheckbox:"autoResizeOnChange",autoSnapCheckbox:"autoSnapOnChange",customCalcCheckbox:"useCustomCalc"};
 export const RADIO={upscaleRadio:"manual",resolutionRadio:"resolution",megapixelsRadio:"megapixels"};
 export const SLIDER={baseMPSlider:["baseTargetMegapixels","base_mp_min","base_mp_max","base_mp_step"],scaleSlider:["upscaleValue","scaling_slider_min","scaling_slider_max","scaling_slider_step"],megapixelsSlider:["targetMegapixels","megapixels_slider_min","megapixels_slider_max","megapixels_slider_step"],
-    widthSlider:["valueX","manual_slider_min_w","manual_slider_max_w","manual_slider_step_w"],
-    heightSlider:["valueY","manual_slider_min_h","manual_slider_max_h","manual_slider_step_h"]};
+    widthSlider:["valueX","manual_slider_min_w","manual_slider_max_w"],
+    heightSlider:["valueY","manual_slider_min_h","manual_slider_max_h"]};
 
 const ACTIONS = Object.freeze({
     menuBtn: ["showReferenceMenu"],
     workspaceStatusBtn:["showWorkspaceStatus"],
     formatCustomBtn:["showCustomRatio"],
-    baseAlignmentDropdown:["showBaseAlignment"],
     snapStepDropdown: ["showReferenceSnapMenu"],
     headerLatValueArea: ["showLatentTypeSelector"],
     compactToggleBtn: ["toggleWorkspaceView"],
@@ -45,6 +45,7 @@ const TOGGLES = new Set(["autoDetectToggle","smartFitToggle","calcInfoToggle"]);
 // Semantic actions are shared by pointer and keyboard; coordinates are only
 // passed to menus/dialogs as an anchor, never used to find the control again.
 export function activateControl(controller, key, anchor) {
+    if(controller.isResolutionControlDisabled?.(key))return false;
     if(key.startsWith("format_")){
         const ratio=parseRatio(key.slice(7));if(ratio===null)return false;controller.selectFormatRatio(ratio);return true;
     }
@@ -54,7 +55,7 @@ export function activateControl(controller, key, anchor) {
     if (action) {
         const [method, arg] = action;
         controller[method](arg ?? anchor);
-    } else if (BUTTONS.has(key) || key === "aspectLockBtn" || key==="megapixelLockBtn") {
+    } else if (BUTTONS.has(key) || Object.hasOwn(LOCK_BUTTONS,key)) {
         controller.handleButtonClick(key);
     } else if (TOGGLES.has(key)) {
         controller.handleToggleClick(key);

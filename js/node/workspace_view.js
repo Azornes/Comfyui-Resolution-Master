@@ -1,6 +1,6 @@
 import { glyphMarkup, setGlyph } from "../utils/semantic_glyphs.js";
-import { FORMAT_GROUPS, TABS, TAB_LABELS, parseRatio, ratioLabel, ratioFromGesture, alignmentFor, mpPosition } from "../canvas/format_model.js";
-import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/reference_controls.js";
+import { FORMAT_GROUPS, TABS, TAB_LABELS, parseRatio, ratioLabel, ratioFromGesture, mpPosition } from "../canvas/format_model.js";
+import { LABELS, BOOLEAN, RADIO, SLIDER, LOCK_BUTTONS, activateControl } from "../interaction/reference_controls.js";
 import { workspaceFeedback } from "../drawing/reference_status.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
@@ -16,8 +16,9 @@ const field=(key,label)=>'<label class="rm-field"><span>'+label+'</span>'+btn(ke
 // Keep the native numeric buttons and their existing control keys.
 const measure=(name,label,edit)=>{
     const value=edit?btn(edit,"",'class="rm-value"'):'<strong class="rm-value" data-value="'+name+'"></strong>';
+    const lock=["width","height"].includes(name)?btn(name+"LockBtn",icon("unlock"),'class="rm-metric-action"'):"";
     return '<div class="rm-measure" data-metric="'+name+'"><div class="rm-measure-heading">'
-        +icon(name)+'<span class="rm-metric-label" title="'+label+'">'+label+'</span></div>'+value+'</div>';
+        +icon(name)+'<span class="rm-metric-label" title="'+label+'">'+label+'</span></div><div class="rm-center-row">'+value+lock+'</div></div>';
 };
 const quick=[.1,1,2,4,8,16,20,30];
 const handles=[["formatHandleX","x","right"],["formatHandleLeft","x","left"],["formatHandleY","y","top"],["formatHandleBottom","y","bottom"]];
@@ -29,14 +30,14 @@ const tpl=id=>[
     btn("compactToggleBtn"),btn("liveHeaderBtn"),btn("headerLatValueArea"),btn("menuBtn","⋮"),'</div>',
     '<div class="rm-plot" title="Drag handles; hold Shift to snap to a preset. Arrow keys also adjust a focused handle."><div class="rm-frame" role="group" aria-label="Aspect ratio editor"><div data-frame aria-hidden="true"></div>',
     ...handles.map(([key,axis,side])=>'<div data-handle="'+key+'" tabindex="0" role="slider" aria-label="Adjust aspect ratio, '+side+' handle" aria-valuemin="0.03125" aria-valuemax="32"></div>'),
-    '<div class="rm-center"><div class="rm-center-row"><strong class="rm-ratio-label" data-value="ratio" title="Target aspect ratio"></strong>',btn("swapBtn",icon("swap"),'class="rm-metric-action"'),'</div>',
+    '<div class="rm-center"><div class="rm-center-row"><strong class="rm-ratio-label" data-value="ratio" title="Target aspect ratio"></strong>',btn("swapBtn",icon("swap"),'class="rm-metric-action"'),btn("aspectLockBtn",icon("unlock"),'class="rm-metric-action"'),'</div>',
     '<div class="rm-center-row rm-mp-summary">',icon("size"),'<strong class="rm-value" data-value="size" title="Actual megapixels"></strong>',btn("megapixelLockBtn",icon("unlock"),'class="rm-metric-action"'),'</div></div>',
     measure("width","Width","widthValueArea"),measure("height","Height","heightValueArea"),measure("output","Scale"),measure("batch","Batch","batchSizeValueArea"),'</div></div></div>',
     '<section class="rm-formats"><div class="rm-format-heading"><strong>Aspect ratio</strong>',btn("format_1:1","1:1"),btn("formatCustomBtn","Custom"),'<span data-value="orientation"></span></div>',
     ...FORMAT_GROUPS.map(group=>'<div class="rm-format-row" aria-label="'+group.label+'"><span class="rm-orientation '+group.label.toLowerCase()+'" title="'+group.label+'"></span>'+group.ratios.map(r=>btn("format_"+r,r)).join("")+'</div>'),'</section>',
     '<div class="rm-tabs" role="tablist" aria-label="Workspace sections">',...TABS.map(tab=>btn("tab_"+tab,TAB_LABELS[tab],'role="tab" id="'+id+'-'+tab+'" aria-controls="'+id+'-panel-'+tab+'"')),'</div>',
     '<section class="rm-mp"><div class="rm-mp-heading"><span>Target megapixels</span>',btn("baseMPValueArea"),'</div><div class="rm-quick">',...quick.map(n=>btn("baseMP_"+n,n+" MP")),'</div>',range("baseMPSlider"),'<div class="rm-ticks"><span>0.1 MP</span><span>4 MP</span><span>30 MP</span></div></section>',
-    '<section class="rm-panel" data-panel="resolution" role="tabpanel" id="'+id+'-panel-resolution" aria-labelledby="'+id+'-resolution"><div class="rm-fields">',field("categoryDropdown","Model profile"),field("presetDropdown","Exact size preset"),field("baseAlignmentDropdown","Base alignment"),'</div>',checkbox("aspectLockBtn","Lock ratio for numeric width/height edits"),'</section>',
+    '<section class="rm-panel" data-panel="resolution" role="tabpanel" id="'+id+'-panel-resolution" aria-labelledby="'+id+'-resolution"><div class="rm-fields">',field("categoryDropdown","Model profile"),field("presetDropdown","Exact size preset"),'</div></section>',
     '<section class="rm-panel" data-panel="scaling" role="tabpanel" id="'+id+'-panel-scaling" aria-labelledby="'+id+'-scaling">',
     '<div class="rm-scale-method"><span class="rm-scale-label" id="'+id+'-scale-method">Scaling method</span><div class="rm-scale-modes" role="radiogroup" aria-labelledby="'+id+'-scale-method">',...scaling.map(([key,label,,,,mode])=>'<label class="rm-check"><input type="radio" name="'+id+'-scale-mode" data-control="'+key+'" value="'+mode+'"><span>'+label+'</span></label>'),'</div></div>',
     ...scaling.map(([,,label,slider,value,mode])=>'<div class="rm-scale-row" data-scale-mode="'+mode+'" hidden><span class="rm-scale-label">'+label+'</span><div class="rm-scale-controls">'+(slider==="resolutionDropdown"?btn(slider,"",'class="rm-select"'):range(slider))+btn(value,mode==="resolution"?"Set via factor":"")+'</div></div>'),
@@ -73,7 +74,7 @@ export function createWorkspaceView(controller,root){
     const show=(el,on)=>{el.hidden=!on;};
     const blocked=()=>controller._disposed||controller.workspaceSurface?.available===false||controller.hasLinkedParameter?.();
     const action=(key,el)=>{
-        if(blocked()||isManualControlDisabled(key,controller.node.properties))return;
+        if(blocked()||el.disabled||isManualControlDisabled(key,controller.node.properties)||controller.isResolutionControlDisabled?.(key))return;
         const rect=el.getBoundingClientRect();
         activateControl(controller,key,{clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
     };
@@ -83,14 +84,14 @@ export function createWorkspaceView(controller,root){
         if(controller.tooltips?.[semantic])el.title=controller.tooltips[semantic];
         if(SLIDER[key]){
             el.addEventListener("input",()=>{
-                if(blocked())return;
+                if(blocked()||el.disabled)return;
                 const min=Number(el.min),max=Number(el.max);
                 controller.updateSliderValue(key,Number(el.value)-min,max-min);
             });
             if(key==="baseMPSlider")el.addEventListener("keydown",event=>{
                 const state=controller.getFormatState(),delta=Number(controller.node.properties.base_mp_step)||.1;
                 const value=event.key==="Home"?0.1:event.key==="End"?30:["ArrowRight","ArrowUp"].includes(event.key)?state.targetMP+delta:["ArrowLeft","ArrowDown"].includes(event.key)?state.targetMP-delta:null;
-                if(value===null||blocked())return;
+                if(value===null||blocked()||el.disabled)return;
                 event.preventDefault();controller.setBaseTargetMP(value);
             });
         }else if(el.tagName==="INPUT"){
@@ -148,7 +149,7 @@ export function createWorkspaceView(controller,root){
         el.addEventListener("pointercancel",e=>finish(e));
         el.addEventListener("lostpointercapture",e=>finish(e));
         el.addEventListener("keydown",e=>{
-            if(blocked())return;
+            if(blocked()||controller.getFormatState().ratioLocked)return;
             const direction=e.key==="ArrowRight"||e.key==="ArrowUp"?1:e.key==="ArrowLeft"||e.key==="ArrowDown"?-1:0;
             if(!direction)return;
             e.preventDefault();
@@ -173,7 +174,7 @@ export function createWorkspaceView(controller,root){
         const scaleMode=scaleRows.has(p.rescaleMode)?p.rescaleMode:"resolution";
         for(const [mode,el] of scaleRows)show(el,mode===scaleMode);
         for(const [key,el] of controls){
-            el.disabled=isManualControlDisabled(key,p)||(key==="presetDropdown"&&!p.selectedCategory);
+            el.disabled=isManualControlDisabled(key,p)||Boolean(controller.isResolutionControlDisabled?.(key))||(key==="presetDropdown"&&!p.selectedCategory);
             if(BOOLEAN[key]){
                 if(el.tagName==="INPUT")el.checked=Boolean(p[BOOLEAN[key]]);
                 else pressed(key,Boolean(p[BOOLEAN[key]]));
@@ -185,7 +186,10 @@ export function createWorkspaceView(controller,root){
             if(SLIDER[key]){
                 const [value,min,max,step]=SLIDER[key];
                 if(key==="baseMPSlider"){el.min=0;el.max=1;el.step=".0001";const pos=mpPosition(state.targetMP);if(Math.abs(Number(el.value)-pos)>.0001)el.value=pos;el.setAttribute("aria-valuetext",state.targetMP.toFixed(2)+" MP");}
-                else{el.min=p[min];el.max=p[max];el.step=p[step];el.value=p[value];}
+                else if(key==="widthSlider"||key==="heightSlider"){
+                    const d=controller.getResolutionGrid?.()??8;
+                    el.min=d;el.max=Math.floor(Math.max(p[max],p[value])/d)*d;el.step=d;el.value=p[value];
+                }else{el.min=p[min];el.max=p[max];el.step=p[step];el.value=p[value];}
             }
         }
         set("compactToggleBtn",compact?"Expand":"Compact");control("compactToggleBtn").setAttribute("aria-label",compact?"Expand workspace":"Compact workspace");control("compactToggleBtn").setAttribute("aria-expanded",String(!compact));
@@ -209,10 +213,14 @@ export function createWorkspaceView(controller,root){
         latentButton.title=latentDetails;
         latentButton.setAttribute("aria-description",latentDetails);
         set("widthValueArea",width);set("heightValueArea",height);set("ratio",ratioLabel(state.ratio));set("size",state.actualMP.toFixed(2)+" MP");set("output",({manual:"Factor",megapixels:"MP",resolution:"Preset"})[scaleMode]+" · "+formatScaleFactor(Number(p.rescaleValue),scaleMode==="manual"));set("batchSizeValueArea",controller.batchSizeWidget?.value??p.batch_size??1);
-        setGlyph(control("megapixelLockBtn"),state.locked?"lock":"unlock",{size:15,workspace:true});
-        const lock=control("megapixelLockBtn");
-        lock.title=state.locked?"Locked: format changes keep target megapixels":"Unlocked: format changes keep the long edge";
-        lock.setAttribute("aria-description",lock.title);
+        for(const [key,axis] of Object.entries(LOCK_BUTTONS)){
+            const locked=state.lockMode==="all"||state.lockMode===axis,button=control(key);
+            setGlyph(button,locked?"lock":"unlock",{size:15,workspace:true});
+            pressed(key,locked);
+            button.title=(locked?"Unlock ":"Lock ")+({mp:"megapixels",ratio:"aspect ratio"}[axis]??axis);
+            button.setAttribute("aria-label",button.title);
+            button.setAttribute("aria-description",state.lockMode==="all"?"All resolution properties locked":locked?"Fixed across all sizing operations":"Click to lock; a second distinct lock freezes the resolution");
+        }
         set("orientation",state.ratio>1?"Landscape":state.ratio<1?"Portrait":"Square");
         const plot=plotSize();
         const sizes=Object.fromEntries(Object.entries(measures).map(([key,el])=>[key,{w:el.offsetWidth,h:el.offsetHeight}]));
@@ -237,14 +245,14 @@ export function createWorkspaceView(controller,root){
             const el=handleElements.get(key);
             const visible=!(f.w<22&&side===(preferLeft?"right":"left"))
                 &&!(f.h<22&&side===(preferBottom?"top":"bottom"));
-            el.hidden=!visible;el.tabIndex=visible?0:-1;
+            el.hidden=!visible||state.ratioLocked;el.tabIndex=visible&&!state.ratioLocked?0:-1;
+            el.setAttribute("aria-disabled",String(state.ratioLocked));
             el.style.left=percent(side==="left"?f.x:side==="right"?f.x+f.w:cx,plot.w);
             el.style.top=percent(side==="top"?f.y:side==="bottom"?f.y+f.h:cy,plot.h);
             el.setAttribute("aria-valuenow",state.ratio);el.setAttribute("aria-valuetext",ratioLabel(state.ratio));
         }
         set("baseMPValueArea",Number(state.targetMP.toFixed(2))+" MP");
         set("categoryDropdown",p.selectedCategory||"Choose profile");set("presetDropdown",p.selectedPreset||"Choose exact size");
-        set("baseAlignmentDropdown",p.baseAlignment?p.baseAlignment+" px":(controller.latentTypeWidget?.value==="latent_auto"?"Provisional · ":"Auto · ")+alignmentFor(p,controller.latentTypeWidget?.value)+" px");
         set("resolutionDropdown",p.targetResolution+"p equivalent");set("scaleValueArea",formatScalingValue(Number(p.upscaleValue),"×"));set("megapixelsValueArea",formatScalingValue(Number(p.targetMegapixels)," MP"));set("snapStepDropdown","Snap: "+p.snapValue+" px");
         if(!manual&&!compact&&tab==="scaling"){
             const estimate=controller.calculateScalingPreview();

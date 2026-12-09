@@ -81,8 +81,7 @@ export const calculationMethods = {
         const snapshot = () => {
             const p = this.node.properties;
             return JSON.stringify([this.buildCalculationPayload(action), this.latentTypeWidget?.value,
-                p.formatRatio, p.formatSizing, p.baseTargetMegapixels, p.baseAlignment, p.formatLongEdge,
-                p.megapixelLock, p.aspectLock, p.aspectLockRatio, p.autoDetect]);
+                this.resolutionIntentWidget?.value, p.autoDetect]);
         };
         // Explicit actions can override the live dimensions or mode; compare live
         // settings on success AND failure so a stale failure cannot apply fallback.
@@ -296,9 +295,8 @@ export const calculationMethods = {
         if(this._disposed||this.hasLinkedParameter?.())return false;
         const preset=this.getAllPresets()[category]?.[presetName];
         if(!preset||preset.isHidden||!this.widthWidget||!this.heightWidget)return false;
-        // Never publish preset dimensions before an optional async model-rule
-        // calculation has finished. The last user action wins atomically.
-        if(await this.applyDimensionChange(preset.width,preset.height,category)===false)return false;
+        // A preset is a nominal pair, not a model-profile sizing policy.
+        if(this.setDimensions(preset.width,preset.height,{actionKind:"preset"})===false)return false;
         this.node.properties.selectedCategory=category;
         this.reconcileExactPreset(presetName);
         this.syncBackendFallbackWidgets();
