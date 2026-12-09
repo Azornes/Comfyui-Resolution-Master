@@ -247,6 +247,13 @@ def apply_flux_like_calculation(width, height, max_mp, max_dim, min_dim, multipl
         scale = math.sqrt(max_pixels / (w * h))
         w = max(min_dim, math.floor(w * scale / multiple) * multiple)
         h = max(min_dim, math.floor(h * scale / multiple) * multiple)
+        # A minimum edge can prevent proportional reduction. Reduce only the
+        # longer edge if the minimum and pixel cap are compatible.
+        if w * h > max_pixels:
+            if w >= h:
+                w = max(min_dim, math.floor(max_pixels / h / multiple) * multiple)
+            else:
+                h = max(min_dim, math.floor(max_pixels / w / multiple) * multiple)
     return {"width": w, "height": h}
 
 

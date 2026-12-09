@@ -80,6 +80,7 @@ test("model built-in presets honor their native or project calculation grids", (
     }
     for (const [category, name, x, y] of [
         ["SDXL", "4:5 Portrait", 4, 5], ["SDXL", "3:2 Landscape", 3, 2],
+        ["Flux", "9:21 Portrait", 9, 21],
         ["WAN", "2:3 Portrait", 2, 3], ["WAN", "9:21 Portrait", 9, 21],
         ["WAN", "3:2 Landscape", 3, 2]
     ]) {

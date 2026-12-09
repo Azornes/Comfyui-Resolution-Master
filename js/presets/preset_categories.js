@@ -37,7 +37,7 @@ export const presetCategories = {
         '3:4 Portrait': { width: 896, height: 1184 },
         '4:5 Portrait': { width: 928, height: 1152 },
         '9:16 Portrait': { width: 768, height: 1344 },
-        '9:21 Portrait': { width: 672, height: 1440 },
+        '9:21 Portrait': { width: 672, height: 1568 },
     },
     'Flux.2': {
         '1:1 Square': { width: 2048, height: 2048 },

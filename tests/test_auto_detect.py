@@ -362,6 +362,15 @@ class ModelCalculationTests(unittest.TestCase):
                     self.assertTrue(all(320 <= value <= maximum and value % multiple == 0 for value in result.values()))
                     self.assertLessEqual(result["width"] * result["height"], cap)
 
+    def test_flux_custom_cap_with_minimum_edge(self):
+        profile = {"strategy": "flux_like", "options": {"max_megapixels": 0.12,
+            "min_dimension": 320, "max_dimension": 2560, "multiple": 32}}
+        for w, h, expected in ((320, 480, (320, 352)), (480, 320, (352, 320))):
+            with self.subTest(size=(w, h)):
+                result = apply_custom_calculation(w, h, "Flux", {}, profile)
+                self.assertEqual((result["width"], result["height"]), expected)
+                self.assertLessEqual(result["width"] * result["height"], 120000)
+
     def test_wan_clamps_small_inputs_and_uses_multiples_of_sixteen(self):
         result = apply_custom_calculation(100, 100, "WAN", {})
 
