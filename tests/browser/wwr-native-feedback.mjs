@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
+import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
 
 // Real host regression: the native job snapshot is independent evidence
 // for the actual product selector and its stale-result rejection.
@@ -156,6 +157,8 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                             assert.ok(evidence.selector.tooltip.includes(payload[0].represented.join("×")),label);
                             if(downstreamFailed)assert.match(evidence.selector.tooltip,/workflow did not complete successfully/,label);
                         }else assert.notEqual(evidence.selector.glyph,"success",label);
+                        if(error)await assertOwnedRendering(page.locator('[data-resolution-master-workspace="true"]').filter({visible:true}),
+                            "real failed Auto selector");
                     }
                     await save();
                 };
@@ -177,12 +180,14 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 const prefix="host-artifacts/wwr-auto-"+(mode?"vue":"classic");
                 const before=await autoSnapshot();
                 assert.equal(before.label,"LAT Auto · 128×16");
+                await assertOwnedRendering(surface,"real evaluated Auto selector in Compact");
                 await page.mouse.move(1500,1250);
                 await surface.screenshot({path:prefix+"-compact.png",animations:"disabled"});
                 await surface.locator('[data-control="compactToggleBtn"]').click();
                 await page.waitForFunction(()=>!window.__wwrNativeProbe.rm.resolutionMaster.isCompactWorkspace());
                 await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
+                await assertOwnedRendering(surface,"real evaluated Auto selector in Expanded");
                 await page.mouse.move(1500,1250);
                 await surface.screenshot({path:prefix+"-expanded.png",animations:"disabled"});
                 const after=await autoSnapshot();

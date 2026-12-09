@@ -1,4 +1,4 @@
-import { glyphMarkup, setGlyph, setGlyphLabel } from "../utils/semantic_glyphs.js";
+import { glyphMarkup, setGlyph } from "../utils/semantic_glyphs.js";
 import { FORMAT_GROUPS, TABS, parseRatio, ratioLabel, ratioFromGesture, alignmentFor, mpPosition } from "../canvas/format_model.js";
 import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/reference_controls.js";
 import { workspaceFeedback } from "../drawing/reference_status.js";
@@ -189,9 +189,12 @@ export function createWorkspaceView(controller,root){
         const latentButton=control("headerLatValueArea");
         const {label:latentLabel,phase:latentPhase}=status.latent;
         if(latentButton.dataset.latentState!==latentPhase||latentButton.dataset.latentLabel!==latentLabel){
-            if(latentPhase==="success")setGlyphLabel(latentButton,"success",latentLabel,{size:14,workspace:true,after:3});
-            else if(latentPhase==="failed")setGlyphLabel(latentButton,"error",latentLabel,{size:14,workspace:true,after:3});
-            else set("headerLatValueArea",latentLabel);
+            if(latentPhase==="success"||latentPhase==="failed"){
+                const doc=latentButton.ownerDocument,indicator=doc.createElement("span");
+                indicator.className="rm-latent-indicator";
+                setGlyph(indicator,latentPhase==="success"?"success":"error",{size:14,workspace:true,after:3});
+                latentButton.replaceChildren(indicator,doc.createTextNode(latentLabel));
+            }else set("headerLatValueArea",latentLabel);
             latentButton.dataset.latentState=latentPhase;
             latentButton.dataset.latentLabel=latentLabel;
         }

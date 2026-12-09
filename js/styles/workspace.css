@@ -52,8 +52,8 @@
 [data-resolution-master-workspace] .rm-icon {width:15px;height:15px;vertical-align:middle;flex:none;}
 [data-resolution-master-workspace] .rm-upper {display:flex;flex-direction:column;gap:var(--rm-small-gap);min-width:0;}
 [data-resolution-master-workspace] .rm-toolbar {display:grid;grid-template-columns:76px minmax(0,1fr) minmax(88px,1.3fr) 30px;gap:var(--rm-small-gap);}
-[data-resolution-master-workspace] [data-latent-state="success"] [data-rm-glyph] {color:var(--rm-success);}
-[data-resolution-master-workspace] [data-latent-state="failed"] [data-rm-glyph] {color:var(--rm-warning);}
+[data-resolution-master-workspace] [data-latent-state="success"] .rm-latent-indicator {color:var(--rm-success);}
+[data-resolution-master-workspace] [data-latent-state="failed"] .rm-latent-indicator {color:var(--rm-warning);}
 [data-resolution-master-workspace] .rm-plot {
     position:relative;min-width:0;min-height:300px;max-height:440px;aspect-ratio:8/5;
     border:1px solid var(--rm-border);border-radius:var(--rm-radius);
