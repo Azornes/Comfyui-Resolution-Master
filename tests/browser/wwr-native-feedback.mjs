@@ -197,7 +197,9 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 await page.evaluate(()=>{
                     const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
                     s.originalDimensions=[c.widthWidget.value,c.heightWidget.value];
-                    if(!c.setDimensions(1128,856))throw Error("Cannot set downstream failure fixture size");
+                    // Each renderer uses a distinct uncached allocation.
+                    if(!c.setDimensions(s.originalDimensions[0]+80,s.originalDimensions[1]+64))
+                        throw Error("Cannot set downstream failure fixture size");
                     s.set(s.sink,"fail",true);
                 });
                 await submit("downstream-error-after-latent",128,16,{downstreamFailed:true});
