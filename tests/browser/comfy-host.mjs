@@ -255,7 +255,7 @@ try {
                 const snapshot=()=>page.evaluate(id=>{
                     const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.node.properties;
                     return {width:c.widthWidget.value,height:c.heightWidget.value,manual:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,
-                        mode:p.rescaleMode,factor:c.rescaleValueWidget.value};
+                        mode:p.rescaleMode,nativeMode:c.rescaleModeWidget.value,factor:c.rescaleValueWidget.value};
                 },nodeId);
                 const before=await snapshot();
                 const settings=s=>[s.width,s.height,s.manual,s.mp,s.preset];
@@ -270,13 +270,32 @@ try {
                     const current=await snapshot();
                     assert.deepEqual(settings(current),settings(before),"Mode selection must not resize or overwrite other settings");
                     assert.equal(current.mode,internal);
+                    assert.equal(current.nativeMode,internal);
                     const expected=internal==="manual"?current.manual:Math.sqrt((internal==="megapixels"?current.mp*1e6:current.preset*(16/9)*current.preset)/(current.width*current.height));
                     assert.ok(Math.abs(current.factor-expected)<1e-9);
-                    const displayed=internal!=="manual"&&expected>0&&expected<.1?expected.toPrecision(3):expected.toFixed(2);
+                    const displayed=internal==="manual"&&Number(expected.toFixed(2))!==expected?String(expected):
+                        internal!=="manual"&&expected>0&&expected<.1?expected.toPrecision(3):expected.toFixed(2);
+                    const viewportScale=(internal==="megapixels"?"MP":name)+" · "+displayed+"×";
                     assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),displayed+"×");
+                    assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
                     assert.equal(await surface.locator('[data-value="outputFactor"]').getAttribute("title"),"Editor factor: "+String(current.factor));
                     assert.equal(await surface.locator('[data-value="outputResolution"]').textContent(),roundEven(current.width*expected)+" × "+roundEven(current.height*expected));
                     await surface.screenshot({path:osrPrefix+"-"+name.toLowerCase()+".png",animations:"disabled"});
+                    // Compact is only a view change; it must retain mode, target settings and factor.
+                    await activate("Compact workspace");
+                    await surface.getByRole("button",{name:"Expand workspace",exact:true}).waitFor({state:"visible"});
+                    assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
+                    assert.equal(await surface.locator('[data-control="tab_scaling"]').isVisible(),false);
+                    assert.deepEqual(await snapshot(),current);
+                    await surface.screenshot({path:osrPrefix+"-compact-"+name.toLowerCase()+".png",animations:"disabled"});
+                    await activate("Expand workspace");
+                    await surface.getByRole("tab",{name:"Output Scaling",exact:true}).waitFor({state:"visible"});
+                    await activate("Output Scaling");
+                    await surface.locator('[data-control="'+key+'"]').waitFor({state:"visible"});
+                    assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
+                    assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),displayed+"×");
+                    assert.equal(await surface.locator(".rm-scale-modes button[aria-pressed=true]").count(),1);
+                    assert.deepEqual(await snapshot(),current);
                 }
                 assert.ok(Math.max(...panelHeights)-Math.min(...panelHeights)<=1,"Scaling mode changes must preserve panel height");
                 await activate({manual:"Factor",megapixels:"Megapixels",resolution:"Preset"}[before.mode]||"Preset");
@@ -1476,14 +1495,24 @@ try {
         await osrRoot.waitFor({state:"visible"});
         await osrControl("upscaleRadio").click();
         await osrEdit("scaleValueArea",.014);
+        // The property commit is synchronous; workspace drawing is intentionally scheduled on animation frames.
         await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.upscaleValue===.014,osrNode.id);
-        assert.equal(await osrControl("scaleValueArea").textContent(),"0.014×");
+        await osrControl("scaleValueArea").filter({hasText:/^0\.014×$/}).waitFor({state:"visible"});
+        const tinyFactor=await osrState();
+        assert.equal(tinyFactor.scale,.014);
+        assert.equal(tinyFactor.native[0],.014);
+        assert.equal(tinyFactor.factor,.014);
         assert.equal(await osrRoot.locator('[data-value="outputFactor"]').textContent(),"0.014×");
+        assert.equal(await osrRoot.locator('[data-value="output"]').textContent(),"Factor · 0.014×");
         await osrEdit("scaleValueArea",.5);
         await osrControl("megapixelsRadio").click();
         await osrEdit("megapixelsValueArea",.004);
         await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.targetMegapixels===.004,osrNode.id);
-        assert.equal(await osrControl("megapixelsValueArea").textContent(),"0.004 MP");
+        await osrControl("megapixelsValueArea").filter({hasText:/^0\.004 MP$/}).waitFor({state:"visible"});
+        const tinyMP=await osrState();
+        assert.equal(tinyMP.mp,.004);
+        assert.equal(tinyMP.native[1],.004);
+        assert.ok(Math.abs(tinyMP.factor-Math.sqrt(4000/(1920*1080)))<1e-12);
         await osrEdit("megapixelsValueArea",.5184);
         await osrControl("resolutionRadio").click();
         await osrSelect("resolutionDropdown","720p");

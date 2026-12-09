@@ -208,7 +208,7 @@ export function createWorkspaceView(controller,root){
         const latentDetails=[controller.tooltips?.headerLatValueArea,...status.latent.details].filter(Boolean).join("\n");
         latentButton.title=latentDetails;
         latentButton.setAttribute("aria-description",latentDetails);
-        set("widthValueArea",width);set("heightValueArea",height);set("ratio",ratioLabel(state.ratio));set("size",state.actualMP.toFixed(2)+" MP");set("output",formatScaleFactor(Number(p.rescaleValue),scaleMode==="manual"));set("batchSizeValueArea",controller.batchSizeWidget?.value??p.batch_size??1);
+        set("widthValueArea",width);set("heightValueArea",height);set("ratio",ratioLabel(state.ratio));set("size",state.actualMP.toFixed(2)+" MP");set("output",({manual:"Factor",megapixels:"MP",resolution:"Preset"})[scaleMode]+" · "+formatScaleFactor(Number(p.rescaleValue),scaleMode==="manual"));set("batchSizeValueArea",controller.batchSizeWidget?.value??p.batch_size??1);
         setGlyph(control("megapixelLockBtn"),state.locked?"lock":"unlock",{size:15,workspace:true});
         const lock=control("megapixelLockBtn");
         lock.title=state.locked?"Locked: format changes keep target megapixels":"Unlocked: format changes keep the long edge";

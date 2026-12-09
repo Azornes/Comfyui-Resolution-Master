@@ -141,11 +141,14 @@ try {
  await editSlider("megapixelsSlider",3);
  await control("resolutionRadio").click();assert.ok(await control("resolutionDropdown").isVisible());assert.ok(!(await control("megapixelsSlider").isVisible()));
  assert.match(await control("resolutionDropdown").textContent(),/p equivalent$/);
+ assert.match(await root.locator('[data-value="output"]').textContent(),/^Preset · /);
  assert.equal(await modeRows.count(),1);
  await control("upscaleRadio").click();assert.equal(await control("scaleValueArea").textContent(),"2.00×");
  assert.equal(await root.locator('[data-value="outputFactor"]').textContent(),"2.00×");
+ assert.equal(await root.locator('[data-value="output"]').textContent(),"Factor · 2.00×");
  assert.equal(await root.locator('[data-value="outputResolution"]').textContent(),baseBeforeScaling.width*2+" × "+baseBeforeScaling.height*2);
  await control("megapixelsRadio").click();assert.equal(await control("megapixelsValueArea").textContent(),"3.00 MP");
+ assert.match(await root.locator('[data-value="output"]').textContent(),/^MP · /);
  assert.deepEqual(await state(),baseBeforeScaling);
  for(const key of ["scaleBtn","resolutionBtn","megapixelsBtn"])assert.equal(await control(key).count(),0);
  assert.ok(!(await control("preserveScalingRatioCheckbox").isVisible()));
