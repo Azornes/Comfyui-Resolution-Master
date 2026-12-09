@@ -596,6 +596,102 @@ try {
             await clone.dispose();
             await cloneRoot.waitFor({state:"hidden",timeout:30000});
         }
+        // F05/A05 diagnosis: observe actual native numeric commits, not a forced
+        // widget callback. A non-dimension link exposes the existing native fallback.
+        {
+            const nativeCommitProbe=await page.evaluateHandle(id=>{
+                const app=window.app,n=window.LiteGraph.createNode("ResolutionMaster");
+                n.pos=[1800,100];app.graph.add(n);
+                const c=n.resolutionMaster;
+                if(c.node.properties.autoDetect)c.handleToggleClick("autoDetectToggle");
+                if(!c.setDimensions(64,64))throw Error("Native commit probe setup failed");
+                if(n.inputs.findIndex(s=>s.name==="batch_size")<0)n.addInput("batch_size","INT",{widget:{name:"batch_size"}});
+                const source=app.graph.getNodeById(id);
+                const output=source.outputs.findIndex(s=>s.name==="batch_size");
+                if(output<0)throw Error("Missing native batch output");
+                source.connect(output,n,n.inputs.findIndex(s=>s.name==="batch_size"));
+                const events=[];
+                const widget=c.widthWidget,callback=widget.callback,hook=n.onWidgetChanged;
+                widget.callback=function(...args){
+                    events.push({kind:"callback",value:args[0]});
+                    return callback?.apply(this,args);
+                };
+                n.onWidgetChanged=function(name,...args){
+                    if(name==="width")events.push({kind:"onWidgetChanged",value:args[0],previous:args[1]});
+                    return hook?.call(this,name,...args);
+                };
+                app.canvas.ds.scale=.85;app.canvas.ds.offset=[-n.pos[0]+100,0];
+                app.graph.setDirtyCanvas(true,true);
+                return {n,events,callback,hook,widget};
+            },nodeId);
+            const probeId=await nativeCommitProbe.evaluate(p=>p.n.id);
+            const observations={dpr,renderer:mode?"Vue":"Classic",scope:"native numeric widget commit with non-dimension link",nodeId:probeId,cases:[]};
+            const save=()=>writeFile("host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+".json",JSON.stringify(observations,null,2));
+            const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            const read=()=>nativeCommitProbe.evaluate(p=>({width:p.widget.value,events:[...p.events]}));
+            const commit=async(text,cancel=false)=>{
+                await nativeCommitProbe.evaluate(p=>{p.events.length=0;});
+                if(mode){
+                    const input=page.locator('[data-node-id="'+probeId+'"]').getByRole("spinbutton",{name:/^width$/i}).filter({visible:true});
+                    await input.waitFor({state:"visible",timeout:30000});
+                    assert.equal(await input.count(),1,"exactly one native width control");
+                    await input.fill(text);
+                    assert.equal(await input.inputValue(),text,"native numeric draft entered");
+                    await input.press(cancel?"Escape":"Enter");
+                    if(!cancel)await input.press("Tab");
+                }else{
+                    await page.waitForFunction(id=>{
+                        const n=window.app.graph.getNodeById(id),w=n?.resolutionMaster?.widthWidget;
+                        if(!w||!Number.isFinite(w.last_y))return false;
+                        const x=n.pos[0]+(w.width||n.size[0])/2,y=n.pos[1]+w.last_y+(w.computedHeight||window.LiteGraph.NODE_WIDGET_HEIGHT)/2;
+                        return n.getWidgetOnPos(x,y)===w;
+                    },probeId,{timeout:30000});
+                    const point=await nativeCommitProbe.evaluate(p=>{
+                        const canvas=window.app.canvas,n=p.n,w=p.widget;
+                        const [x,y]=canvas.convertOffsetToCanvas([n.pos[0]+(w.width||n.size[0])/2,n.pos[1]+w.last_y+(w.computedHeight||window.LiteGraph.NODE_WIDGET_HEIGHT)/2]);
+                        const box=canvas.canvas.getBoundingClientRect();
+                        return {x:x+box.left,y:y+box.top};
+                    });
+                    await page.mouse.click(point.x,point.y);
+                    const input=page.locator(".graphdialog input.value").filter({visible:true});
+                    await input.waitFor({state:"visible",timeout:30000});
+                    assert.equal(await input.count(),1,"exactly one native number prompt");
+                    await input.fill(text);
+                    assert.equal(await input.inputValue(),text,"native numeric draft entered");
+                    await input.press(cancel?"Escape":"Enter");
+                    await input.waitFor({state:"hidden",timeout:30000});
+                }
+                await settle();
+                return read();
+            };
+            try{
+                await page.waitForFunction(id=>{
+                    const c=window.app.graph.getNodeById(id)?.resolutionMaster;
+                    return c?.hasLinkedParameter()&&c.workspaceSurface.widget.hidden&&!c.widthWidget.hidden&&c.widthWidget.value===64;
+                },probeId,{timeout:30000});
+                observations.initial=await read();
+                const same=await commit("64.0");
+                observations.cases.push({name:"same numeric commit",...same});await save();
+                assert.equal(same.width,64);
+                const canceled=await commit("192",true);
+                observations.cases.push({name:"canceled edit",...canceled});await save();
+                assert.equal(canceled.width,64);
+                const changed=await commit("128");
+                observations.cases.push({name:"changed numeric commit",...changed});await save();
+                assert.equal(changed.width,128,"positive control must reach native widget");
+                assert.ok(changed.events.length>0,"positive control must observe a native notification");
+                console.log("MLI_F05_NATIVE_COMMIT_OBSERVED",JSON.stringify(observations));
+            }finally{
+                await save();
+                await nativeCommitProbe.evaluate(p=>{
+                    p.widget.callback=p.callback;p.n.onWidgetChanged=p.hook;
+                    const app=window.app;
+                    if(p.n.graph===app.graph)app.graph.remove(p.n);
+                    app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];app.graph.setDirtyCanvas(true,true);
+                });
+                await nativeCommitProbe.dispose();
+            }
+        }
         // Source-first: actual native selection, serialized prompt and saved latent.
         const metadataRequests=[];
         const recordMetadata=request=>{
