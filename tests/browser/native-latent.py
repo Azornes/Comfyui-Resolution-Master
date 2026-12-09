@@ -88,6 +88,29 @@ if __name__ != "__main__":
                 model.add_object_patch("latent_format", formats[kind]())
             return (model,)
 
+    class MLIContractVolatilePatch:
+        """Native negative control: equal literal inputs, different MODEL."""
+        next_flux2 = True
+
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"model": ("MODEL",)}}
+        RETURN_TYPES = ("MODEL",)
+        FUNCTION = "run"
+        CATEGORY = "testing"
+
+        @classmethod
+        def IS_CHANGED(cls, **kwargs):
+            return float("NaN")
+
+        def run(self, model):
+            model = model.clone()
+            cls = type(self)
+            fmt = lf.Flux2() if cls.next_flux2 else lf.Flux()
+            cls.next_flux2 = not cls.next_flux2
+            model.add_object_patch("latent_format", fmt)
+            return (model,)
+
     class MLIContractDimensions:
         @classmethod
         def INPUT_TYPES(cls):
@@ -232,7 +255,7 @@ if __name__ != "__main__":
             return (latent,)
 
     NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (
-        MLIContractModel, MLIContractPatch, MLIContractDimensions, MLIContractSink,
+        MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, MLIContractDimensions, MLIContractSink,
         MLIContractLatentSink, MLIContractFill)}
 else:
     root = Path("host-artifacts/mli-native")

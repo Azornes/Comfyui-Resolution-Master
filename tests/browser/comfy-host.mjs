@@ -801,6 +801,80 @@ try {
                 assert.equal(changed.origin,"frontend");
                 assert.deepEqual(changed.raw,[128,128]);
                 console.log("MLI_F05_NATIVE_COMMIT_PASS",JSON.stringify(observations));
+                // URC-M01 diagnostic: test the actual native numeric controls,
+                // not an artificial invocation of the callback. These are
+                // observations of host capabilities, not URC product assertions.
+                const urc={renderer:observations.renderer,dpr,stepCases:[]};
+                const saveUrc=()=>writeFile("host-artifacts/urc-m01-native-"+(mode?"vue":"classic")+".json",JSON.stringify(urc,null,2));
+                const increment=async()=>{
+                    await nativeCommitProbe.evaluate(p=>{p.events.length=0;});
+                    if(mode){
+                        const input=page.locator('[data-node-id="'+probeId+'"]').getByRole("spinbutton",{name:/^width$/i}).filter({visible:true});
+                        await input.waitFor({state:"visible"});
+                        await input.press("ArrowUp");
+                        await input.press("Tab");
+                    }else{
+                        const point=await nativeCommitProbe.evaluate(p=>{
+                            const canvas=window.app.canvas,n=p.n,w=p.widget;
+                            const [x,y]=canvas.convertOffsetToCanvas([n.pos[0]+(w.width||n.size[0])-20,n.pos[1]+w.last_y+(w.computedHeight||window.LiteGraph.NODE_WIDGET_HEIGHT)/2]);
+                            const box=canvas.canvas.getBoundingClientRect();
+                            return {x:x+box.left,y:y+box.top};
+                        });
+                        await page.mouse.click(point.x,point.y);
+                    }
+                    await settle();
+                    return read();
+                };
+                try{
+                    // Existing schema is the positive control. A candidate
+                    // dynamic option may fail in one renderer; record rather
+                    // than assert that the proposed mechanism is supported.
+                    for(const step of [64,8,16,8]){
+                        const before=await read();
+                        const options=await nativeCommitProbe.evaluate((p,step)=>{
+                            p.widget.options.step2=step;
+                            return {step2:p.widget.options.step2,legacyStep:p.widget.options.step};
+                        },step);
+                        const after=await increment();
+                        urc.stepCases.push({step,options,before,after,delta:after.width-before.width});
+                        await saveUrc();
+                        if(step===64)assert.equal(after.width-before.width,64,"URC native increment positive control");
+                    }
+                    for(const [step,raw] of [[8,137],[16,153]]){
+                        await nativeCommitProbe.evaluate((p,step)=>{p.widget.options.step2=step;},step);
+                        const after=await commit(String(raw));
+                        urc.stepCases.push({step,raw,after});
+                        await saveUrc();
+                    }
+                    // API prompt and workflow are distinct native transports.
+                    // Temporarily exercise the documented serialization hook
+                    // on an existing input; this is NOT the future URC schema.
+                    urc.transport=await nativeCommitProbe.evaluate(async p=>{
+                        const app=window.app,n=p.n,w=p.widget;
+                        const before=await app.graphToPrompt();
+                        const nodeBefore=before.workflow.nodes.find(x=>String(x.id)===String(n.id));
+                        const old=w.serializeValue;
+                        try{
+                            w.serializeValue=()=>1003;
+                            const projected=await app.graphToPrompt();
+                            const saved=projected.workflow.nodes.find(x=>String(x.id)===String(n.id));
+                            if(n.inputs.findIndex(s=>s.name==="width")<0)n.addInput("width","INT",{widget:{name:"width"}});
+                            const slot=n.inputs.findIndex(s=>s.name==="width");
+                            p.source.connect(p.source.outputs.findIndex(s=>s.name==="width"),n,slot);
+                            const linked=await app.graphToPrompt();
+                            return {actualWidget:w.value,before:before.output[String(n.id)].inputs,
+                                positional:nodeBefore.widgets_values,named:nodeBefore.widgets_values_named??null,
+                                projected:projected.output[String(n.id)].inputs,
+                                projectedPositional:saved.widgets_values,projectedNamed:saved.widgets_values_named??null,
+                                linked:linked.output[String(n.id)].inputs,sourceId:p.source.id};
+                        }finally{w.serializeValue=old;}
+                    });
+                    await saveUrc();
+                    assert.ok(Array.isArray(urc.transport.linked.width)&&urc.transport.linked.width.length===2,"native link takes precedence over widget value");
+                    assert.equal(urc.transport.linked.width[1],0);
+                    assert.equal(String(urc.transport.linked.width[0]),String(urc.transport.sourceId));
+                    console.log("URC_M01_NATIVE_CAPABILITIES",JSON.stringify(urc));
+                }catch(error){urc.error=String(error?.stack??error);await saveUrc();throw error;}
             }catch(error){
                 observations.failure={message:String(error),state:await read(),pageErrors:[...errors]};
                 await page.screenshot({path:"host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+"-failure.png"});

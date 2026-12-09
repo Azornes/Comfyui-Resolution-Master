@@ -199,6 +199,52 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 await surface.locator('[data-control="compactToggleBtn"]').click();
                 await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.isCompactWorkspace());
                 await submit("cached",128,16,{cached:true});
+                // URC-M01: equal upstream API prompt inputs do NOT imply equal
+                // native MODEL output. The fixture uses the host's supported
+                // IS_CHANGED mechanism to alternate effective latent formats.
+                const modelIdentity=async()=>page.evaluate(async()=>{
+                    const s=window.__wwrNativeProbe,app=window.app;
+                    const {promptSignature}=await import("/extensions/ResolutionMaster/node/latent_feedback.js");
+                    const {output}=await app.graphToPrompt();
+                    const id=String(s.rm.id),link=output[id].inputs.model;
+                    return {root:promptSignature(output,id),model:promptSignature(output,String(link[0])),
+                        width:output[id].inputs.width,height:output[id].inputs.height,
+                        phase:s.rm.resolutionMaster.latentExecutionFeedback?.phase??null};
+                });
+                await page.evaluate(()=>{
+                    const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
+                    s.urcDimensions=[c.widthWidget.value,c.heightWidget.value];
+                    const n=window.LiteGraph.createNode("MLIContractVolatilePatch");
+                    if(!n)throw Error("Missing URC volatile native MODEL fixture");
+                    s.graph.add(n);s.volatile=n;
+                    s.model.connect(0,n,n.inputs.findIndex(x=>x.name==="model"));
+                    n.connect(0,s.rm,s.rm.inputs.findIndex(x=>x.name==="model"));
+                });
+                await submit("urc-volatile-first",128,16,{cached:false});
+                record.urcModelIdentity={first:await modelIdentity(),edits:[]};
+                for(const delta of [16,32]){
+                    await page.evaluate(delta=>{
+                        const s=window.__wwrNativeProbe;
+                        if(!s.rm.resolutionMaster.setDimensions(s.urcDimensions[0]+delta,s.urcDimensions[1]))
+                            throw Error("URC dimension edit failed");
+                    },delta);
+                    await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback?.phase==="stale");
+                    const snapshot=await modelIdentity();
+                    record.urcModelIdentity.edits.push(snapshot);
+                    await save();
+                    assert.equal(snapshot.model,record.urcModelIdentity.first.model,"dimension edit leaves MODEL prompt closure unchanged");
+                    assert.notEqual(snapshot.root,record.urcModelIdentity.first.root,"full result receipt must change");
+                }
+                await submit("urc-volatile-second",16,8,{cached:false});
+                record.urcModelIdentity.second=await modelIdentity();
+                assert.equal(record.urcModelIdentity.second.model,record.urcModelIdentity.first.model,"same MODEL prompt, different effective format");
+                await save();
+                await page.evaluate(()=>{
+                    const s=window.__wwrNativeProbe;
+                    s.graph.remove(s.volatile);
+                    s.patch.connect(0,s.rm,s.rm.inputs.findIndex(x=>x.name==="model"));
+                    if(!s.rm.resolutionMaster.setDimensions(...s.urcDimensions))throw Error("URC diagnostic restore failed");
+                });
                 await page.evaluate(()=>{
                     const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
                     s.originalDimensions=[c.widthWidget.value,c.heightWidget.value];
@@ -261,6 +307,32 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="pending");
                 assert.equal(await page.evaluate(()=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback??null),null);
                 await submit("reloaded-workflow",16,8);
+                // Establish the actual pre-URC positional ingress, including
+                // widget order and native fallback values. A later schema
+                // migration must preserve these by name, not shift indices.
+                record.urcLegacyWorkflow=await page.evaluate(async()=>{
+                    const app=window.app,s=window.__wwrNativeProbe;
+                    const {workflow,output}=await app.graphToPrompt();
+                    const saved=structuredClone(workflow);
+                    const legacy=saved.nodes.find(n=>String(n.id)===String(s.rm.id));
+                    if(!legacy||!Array.isArray(legacy.widgets_values))throw Error("Missing native legacy widget array");
+                    const widgetNames=s.rm.widgets.filter(w=>w.serialize!==false).map(w=>w.name);
+                    const before={names:widgetNames,values:legacy.widgets_values,named:legacy.widgets_values_named??null,
+                        inputs:output[String(s.rm.id)].inputs};
+                    delete legacy.widgets_values_named;
+                    const ids=Object.fromEntries(["model","patch","rm","sink"].map(key=>[key,s[key].id]));
+                    await app.loadGraphData(saved);
+                    s.graph=app.rootGraph;
+                    for(const [key,id] of Object.entries(ids)){
+                        s[key]=s.graph.getNodeById(id);
+                        if(!s[key])throw Error("Legacy restore lost "+key);
+                    }
+                    const restored=await app.graphToPrompt();
+                    return {before,after:restored.output[String(s.rm.id)].inputs};
+                });
+                await save();
+                assert.deepEqual(record.urcLegacyWorkflow.after,record.urcLegacyWorkflow.before.inputs,"legacy positional workflow restores native prompt values");
+                await dismissTemplates();
                 // Change the real editor after native prompt serialization
                 // but before its original POST reaches the backend. The old
                 // execution remains real, while the current patch is different.
