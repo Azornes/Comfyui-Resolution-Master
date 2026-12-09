@@ -1,0 +1,156 @@
+// URC pure sizing contract. Python mirrors the sizing operations needed at execution.
+// Pixel area (not megapixels) and width/height ratio are the target units.
+const MAX=32768,EPS=1e-10,AREA=1.1,SHAPE=1.05;
+const LOCKS=["none","width","height","ratio","mp","all"];
+function positive(v){return typeof v==="number"&&Number.isFinite(v)&&v>0}
+
+function validGrid(d){return Number.isSafeInteger(d)&&d>=1&&d<=MAX}
+
+function validDimension(v){return Number.isSafeInteger(v)&&v>=1&&v<=MAX}
+
+function aligned(v,d){return validDimension(v)&&v%d===0}
+
+function nearestGrid(v,d){
+    if(!positive(v)||!validGrid(d))return null;
+    const value=Math.max(d,Math.min(Math.floor(MAX/d)*d,v));
+    const lo=Math.floor(value/d)*d,hi=lo+d;
+    return value-lo<=hi-value?lo:hi;
+}
+
+function within(value,target,tolerance){
+    return positive(value)&&positive(target)&&Math.max(value/target,target/value)<=tolerance+EPS;
+}
+
+function ratioFits(w,h,r,d){
+    return within(w/h,r,SHAPE)&&(Math.abs(h-w/r)<=d/2+EPS||Math.abs(w-h*r)<=d/2+EPS);
+}
+
+function closestPair(area,ratio,d,fw=null,fh=null){
+    if(!positive(area)||!positive(ratio)||!validGrid(d))return null;
+    const iw=Math.sqrt(area*ratio),ih=Math.sqrt(area/ratio);
+    if(!positive(iw)||!positive(ih))return null;
+    const range=Math.sqrt(AREA*SHAPE);
+    let best=null;
+    // Area and ratio tolerances bound both ideal-axis intervals. Enumerate
+    // both anchors so a valid nearest companion is never missed.
+    for(const flip of [false,true]){
+        const ideal=flip?ih:iw,fixed=flip?fh:fw,otherFixed=flip?fw:fh;
+        const lo=Math.max(d,Math.ceil((ideal/range-EPS)/d)*d),hi=Math.min(MAX,Math.floor((ideal*range+EPS)/d)*d);
+        if(fixed!==null&&(fixed<lo||fixed>hi))continue;
+        for(let a=fixed??lo;a<=(fixed??hi);a+=d){
+            const bIdeal=flip?a*ratio:a/ratio;
+            if(!positive(bIdeal))continue;
+            const floor=Math.floor(bIdeal/d)*d;
+            for(const b of [floor,floor+d]){
+                if(otherFixed!==null&&b!==otherFixed||Math.abs(b-bIdeal)>d/2+EPS)continue;
+                const w=flip?b:a,h=flip?a:b;
+                if(!aligned(w,d)||!aligned(h,d)||!within(w*h,area,AREA)||!ratioFits(w,h,ratio,d))continue;
+                const score=(w-iw)**2+(h-ih)**2,exact=Math.abs(w/h/ratio-1)<=EPS,pixels=w*h;
+                // Exact aspect wins only at equal distance; smaller area,
+                // then width, makes remaining ties stable across runtimes.
+                if(!best||score<best.score-1e-8||Math.abs(score-best.score)<=1e-8&&
+                    (exact&&!best.exact||exact===best.exact&&(pixels<best.pixels||pixels===best.pixels&&w<best.pair[0])))
+                    best={pair:[w,h],score,exact,pixels};
+            }
+        }
+    }
+    return best?.pair??null;
+}
+
+function nextLock(mode,click){
+    if(!LOCKS.includes(mode)||!LOCKS.slice(1,5).includes(click))return null;
+    if(mode==="none")return click;
+    if(mode===click)return "none";
+    if(mode==="all")return {width:"height",height:"width",ratio:"mp",mp:"ratio"}[click];
+    return "all";
+}
+
+function captureLock(mode,current,d,previous="none",requestedRatio=null,requestedArea=null){
+    if(!LOCKS.includes(mode)||!Array.isArray(current)||current.length!==2||!current.every(validDimension)||!validGrid(d))return null;
+    const [w,h]=current;
+    if(mode==="ratio")return previous!=="all"&&positive(requestedRatio)&&ratioFits(w,h,requestedRatio,d)?requestedRatio:w/h;
+    if(mode==="mp")return previous!=="all"&&within(w*h,requestedArea,AREA)?requestedArea:w*h;
+    return null;
+}
+
+function legacyLockMode(old){
+    return old?.megapixelLock===true?"mp":old?.aspectLock===true?"ratio":"none";
+}
+
+function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}}={}){
+    if(!Array.isArray(current)||current.length!==2||!current.every(validDimension)||!validGrid(d)||
+        !LOCKS.includes(lock)||!action||!linked||typeof linked!=="object"||Array.isArray(linked)||
+        (["ratio","mp"].includes(lock)&&!positive(target)))return null;
+    const [W,H]=current;
+    const lockW=lock==="width"||lock==="all"?W:null,lockH=lock==="height"||lock==="all"?H:null;
+    const fw=Object.hasOwn(linked,"width")?linked.width:lockW,fh=Object.hasOwn(linked,"height")?linked.height:lockH;
+    if((fw!==null&&!aligned(fw,d))||(fh!==null&&!aligned(fh,d))||
+        (lockW!==null&&fw!==lockW)||(lockH!==null&&fh!==lockH)||
+        (Object.hasOwn(linked,"width")&&fw===null)||(Object.hasOwn(linked,"height")&&fh===null))return null;
+    const snap=v=>nearestGrid(v,d);
+    let w=snap(W),h=snap(H),wantRatio=null,wantArea=null,axis=null;
+    const shape=ratio=>fw!==null?[fw,fh??snap(fw/ratio)]:fh!==null?[snap(fh*ratio),fh]:null;
+    const budget=area=>fw!==null?[fw,fh??snap(area/fw)]:fh!==null?[snap(area/fh),fh]:null;
+    const fit=(area,ratio)=>closestPair(area,ratio,d,fw,fh);
+    const kind=action.kind;
+    if(kind==="width"||kind==="height"){
+        axis=kind;
+        if(!positive(action.value)||(kind==="width"?fw!==null:fh!==null))return null;
+        if(kind==="width"){
+            w=snap(action.value);
+            h=fh??(lock==="ratio"?snap(w/target):lock==="mp"?snap(target/w):h);
+        }else{
+            h=snap(action.value);
+            w=fw??(lock==="ratio"?snap(h*target):lock==="mp"?snap(target/h):w);
+        }
+    }else if(kind==="swap"){
+        if(lock==="ratio"&&W!==H)return null;
+        [w,h]=[H,W];
+    }else if(kind==="ratio"){
+        if(!positive(action.value)||lock==="ratio"||lock==="all")return null;
+        wantRatio=action.value;
+        if(lock==="mp"){
+            const p=fit(target,wantRatio);if(!p)return null;[w,h]=p;
+        }else if(fw!==null||fh!==null){
+            [w,h]=shape(wantRatio);
+        }else{
+            const edge=snap(Math.max(W,H));
+            [w,h]=wantRatio>=1?[edge,snap(edge/wantRatio)]:[snap(edge*wantRatio),edge];
+        }
+    }else if(kind==="area"||kind==="area_ratio"){
+        if(lock==="mp"||lock==="all")return null;
+        wantArea=kind==="area"?action.value:action.area;
+        wantRatio=lock==="ratio"?target:kind==="area_ratio"?action.ratio:W/H;
+        if(!positive(wantArea)||!positive(wantRatio))return null;
+        if((fw!==null||fh!==null)&&lock!=="ratio"&&kind==="area"){
+            [w,h]=budget(wantArea);wantRatio=null;
+        }else{
+            const p=fit(wantArea,wantRatio);if(!p)return null;[w,h]=p;
+        }
+    }else if(["preset","pair","detect","resize"].includes(kind)){
+        if(!positive(action.width)||!positive(action.height))return null;
+        if(kind==="preset"){
+            if(action.width>MAX||action.height>MAX)return null;
+            [w,h]=[snap(action.width),snap(action.height)];
+        }else if(fw!==null&&fh!==null){
+            [w,h]=[fw,fh];
+        }else if(lock==="ratio"||lock==="mp"){
+            if(fw!==null||fh!==null){
+                [w,h]=lock==="ratio"?shape(target):budget(target);
+            }else{
+                const p=fit(lock==="mp"?target:action.width*action.height,lock==="ratio"?target:action.width/action.height);
+                if(!p)return null;[w,h]=p;
+            }
+        }else{
+            [w,h]=[fw??snap(action.width),fh??snap(action.height)];
+        }
+    }else return null;
+    if(!aligned(w,d)||!aligned(h,d)||(fw!==null&&w!==fw)||(fh!==null&&h!==fh))return null;
+    if(lock==="ratio"&&(!ratioFits(w,h,target,d)||
+        (axis==="width"&&Math.abs(h-w/target)>d/2+EPS)||(axis==="height"&&Math.abs(w-h*target)>d/2+EPS)))return null;
+    if(lock==="mp"&&!within(w*h,target,AREA))return null;
+    if(wantRatio!==null&&!ratioFits(w,h,wantRatio,d)||wantArea!==null&&!within(w*h,wantArea,AREA))return null;
+    return [w,h];
+}
+
+export {nearestGrid,resolveSize,nextLock,captureLock,legacyLockMode};
