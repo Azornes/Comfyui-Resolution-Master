@@ -2,7 +2,6 @@ import { glyphMarkup, setGlyph } from "../utils/semantic_glyphs.js";
 import { FORMAT_GROUPS, TABS, TAB_LABELS, parseRatio, ratioLabel, ratioFromGesture, mpPosition } from "../canvas/format_model.js";
 import { LABELS, BOOLEAN, RADIO, SLIDER, LOCK_BUTTONS, activateControl } from "../interaction/reference_controls.js";
 import { workspaceFeedback } from "../drawing/reference_status.js";
-import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
 import { workspaceLayout } from "../drawing/reference_layout.js";
 import { formatScaleFactor, formatScalingValue } from "../scaling/scaling_math.js";
@@ -23,7 +22,7 @@ const measure=(name,label,edit)=>{
 const quick=[.1,1,2,4,8,16,20,30];
 const handles=[["formatHandleX","x","right"],["formatHandleLeft","x","left"],["formatHandleY","y","top"],["formatHandleBottom","y","bottom"]];
 const scaling=[["upscaleRadio","Factor","Scale factor","scaleSlider","scaleValueArea","manual"],["megapixelsRadio","Megapixels","Output megapixels","megapixelsSlider","megapixelsValueArea","megapixels"],["resolutionRadio","Preset","Output preset","resolutionDropdown","resolutionValueArea","resolution"]];
-const rules=[["autoFitBtn","autoFitCheckbox"],["autoResizeBtn","autoResizeCheckbox"],["autoSnapBtn","autoSnapCheckbox"],["autoCalcBtn","customCalcCheckbox"]];
+const rules=[["autoFitBtn","autoFitCheckbox"],["autoResizeBtn","autoResizeCheckbox"]];
 const defaultPlot={x:0,y:0,w:340,h:210};
 const tpl=id=>[
     '<div class="rm-upper"><div class="rm-toolbar">',
@@ -45,9 +44,7 @@ const tpl=id=>[
     '<span class="rm-scale-note">Estimates use editor size; execution may change base size.</span></section>',
     '<section class="rm-panel" data-panel="automation" role="tabpanel" id="'+id+'-panel-automation" aria-labelledby="'+id+'-automation"><div class="rm-auto-heading">',checkbox("autoDetectToggle","Detect connected image"),btn("detectedInfo"),'</div><div class="rm-auto-heading"><span>Run now</span><span>Automatic</span></div>',
     ...rules.map(([run,check])=>'<div class="rm-rule">'+btn(run,LABELS[run])+checkbox(check,"")+'</div>'),
-    '<div class="rm-scale-settings">',checkbox("preserveScalingRatioCheckbox","Prioritize ratio"),checkbox("preserveScalingSnapCheckbox","Prioritize alignment"),btn("snapStepDropdown","",'class="rm-select"'),'</div>',
-    '<span>Automation replaces base dimensions and resets the MP budget.</span></section>',
-    '<div class="rm-model-info" data-value="modelInfo" role="status" hidden><span class="rm-model-info-glyph" aria-hidden="true"></span><span class="rm-model-info-message"></span></div>',
+    '<span>Automation respects active resolution locks and the native latent grid.</span></section>',
     '<footer class="rm-footer"><span class="rm-auto-summary">'+icon("bolt")+checkbox("compactAutoToggle","Auto")+'<span data-value="auto"></span></span>',btn("workspaceStatusBtn","","aria-live=\"polite\""),'</footer>',
     '<section class="rm-manual" hidden><div class="rm-toolbar">',btn("manualMenu","⋮"),btn("manualHelp","?"),'</div><label>Width <strong data-value="manualWidth"></strong>',range("widthSlider"),'</label><label>Height <strong data-value="manualHeight"></strong>',range("heightSlider"),'</label></section>'
 ].join("");
@@ -74,7 +71,7 @@ export function createWorkspaceView(controller,root){
     const show=(el,on)=>{el.hidden=!on;};
     const blocked=()=>controller._disposed||controller.workspaceSurface?.available===false||controller.hasLinkedParameter?.();
     const action=(key,el)=>{
-        if(blocked()||el.disabled||isManualControlDisabled(key,controller.node.properties)||controller.isResolutionControlDisabled?.(key))return;
+        if(blocked()||el.disabled||controller.isResolutionControlDisabled?.(key))return;
         const rect=el.getBoundingClientRect();
         activateControl(controller,key,{clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
     };
@@ -174,7 +171,7 @@ export function createWorkspaceView(controller,root){
         const scaleMode=scaleRows.has(p.rescaleMode)?p.rescaleMode:"resolution";
         for(const [mode,el] of scaleRows)show(el,mode===scaleMode);
         for(const [key,el] of controls){
-            el.disabled=isManualControlDisabled(key,p)||Boolean(controller.isResolutionControlDisabled?.(key)) ;
+            el.disabled=Boolean(controller.isResolutionControlDisabled?.(key)) ;
             if(BOOLEAN[key]){
                 if(el.tagName==="INPUT")el.checked=Boolean(p[BOOLEAN[key]]);
                 else pressed(key,Boolean(p[BOOLEAN[key]]));
@@ -257,7 +254,7 @@ export function createWorkspaceView(controller,root){
         control("presetDropdown").title=selection?selection.group+" / "+selection.name+" · nominal "+selection.width+"×"+selection.height+
             (selection.adjusted?" · actual "+width+"×"+height:""):"Choose a resolution preset";
         values.get("ratio").title="Target "+ratioLabel(state.ratio)+" · actual "+ratioLabel(state.actualRatio);
-        set("resolutionDropdown",p.targetResolution+"p equivalent");set("scaleValueArea",formatScalingValue(Number(p.upscaleValue),"×"));set("megapixelsValueArea",formatScalingValue(Number(p.targetMegapixels)," MP"));set("snapStepDropdown","Snap: "+p.snapValue+" px");
+        set("resolutionDropdown",p.targetResolution+"p equivalent");set("scaleValueArea",formatScalingValue(Number(p.upscaleValue),"×"));set("megapixelsValueArea",formatScalingValue(Number(p.targetMegapixels)," MP"));
         if(!manual&&!compact&&tab==="scaling"){
             const estimate=controller.calculateScalingPreview();
             set("outputResolution",estimate?estimate.width+" × "+estimate.height:"—");
@@ -270,14 +267,7 @@ export function createWorkspaceView(controller,root){
         set("manualWidth",width);set("manualHeight",height);
         controller.workspaceFeedback=feedback;
         show(control("compactAutoToggle").parentElement,compact);control("compactAutoToggle").checked=Boolean(p.autoDetect);set("auto",compact?feedback.auto.split(" · ").slice(1).join(" · "):feedback.auto);set("workspaceStatusBtn",feedback.short);control("workspaceStatusBtn").title=feedback.details;control("workspaceStatusBtn").setAttribute("aria-label","Workspace status details: "+feedback.short);control("workspaceStatusBtn").dataset.warning=String(feedback.warning);
-        const info=values.get("modelInfo");
-        show(info,!manual&&!compact&&p.showCalcInfo&&p.selectedCategory);
-        if(!info.hidden){
-            const {role,message}=controller.getCalcInfo();
-            setGlyph(info.firstElementChild,role,{size:14,after:3});
-            const text=info.lastElementChild;
-            if(text.textContent!==message)text.textContent=message;
-        }
+
     }
     return {render,cancelGesture:()=>finish(null)};
 }

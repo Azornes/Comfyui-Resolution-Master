@@ -1,4 +1,3 @@
-import { getModelInfoFeedback } from "../calculations/model_profiles.js";
 import { SCALING_LIMITS, normalizeScalingSetting } from "../calculations/calculation_settings.js";
 import { readResolutionIntent, legacyLockMode, captureLock, pairAction } from "../canvas/resolution_math.js";
 import { findInputIndex, isInputConnected } from "./graph_inputs.js";
@@ -12,11 +11,14 @@ const RESOLUTION_MASTER_AUX_ID = "Azornes/Comfyui-Resolution-Master";
 const OUTPUT_NAMES = ["width","height","rescale_factor","batch_size","latent"];
 const SETTINGS = Object.freeze({
     autoFitOnChange:"auto_fit_on_change",autoResizeOnChange:"auto_resize_on_change",
-    autoSnapOnChange:"auto_snap_on_change",smartFit:"smart_fit",useCustomCalc:"use_custom_calc",
-    preserveScalingRatio:"preserve_scaling_ratio",preserveScalingSnap:"preserve_scaling_snap",
-    selectedCategory:"selected_category",snapValue:"snap_value",upscaleValue:"upscale_value",
-    targetResolution:"target_resolution",targetMegapixels:"target_megapixels",autoDetectPresetsJSON:"auto_detect_presets_json"
+    upscaleValue:"upscale_value",targetResolution:"target_resolution",
+    targetMegapixels:"target_megapixels",autoDetectPresetsJSON:"auto_detect_presets_json"
 });
+// Positional workflows through workspace version 1 used this exact native
+// widget order. Map once by name before reading the restored widget state.
+const LEGACY_WIDGETS = ["mode","latent_type","width","height","auto_detect","auto_detect_source","auto_detect_width","auto_detect_height","auto_fit_on_change","auto_resize_on_change","auto_snap_on_change","smart_fit","use_custom_calc","preserve_scaling_ratio","selected_category","snap_value","upscale_value","target_resolution","target_megapixels","auto_detect_presets_json","rescale_mode","rescale_value","batch_size","preserve_scaling_snap","resolution_intent"];
+const RETIRED_WIDGETS = new Set(["auto_snap_on_change","smart_fit","use_custom_calc","preserve_scaling_ratio","selected_category","snap_value","preserve_scaling_snap"]);
+
 
 function chain(node,name,callback) {
     const previous = node[name];
@@ -51,9 +53,6 @@ export const nodeLifecycleMethods = {
         if (p.mode === "Manual Sliders") return 145;
         // Initial host estimate only; the DOM widget measures its intrinsic content.
         return this.isCompactWorkspace()?474:734;
-    },
-    getCalcInfo() {
-        return getModelInfoFeedback(this.node.properties.selectedCategory,{width:this.widthWidget?.value,height:this.heightWidget?.value});
     },
     bindBackendWidgets() {
         const widget = name => this.node.widgets?.find(w=>w.name===name);
@@ -208,13 +207,35 @@ export const nodeLifecycleMethods = {
         if(this.autoDetectWidthWidget?.value!=null)p.autoDetectWidth=this.autoDetectWidthWidget.value;
         if(this.autoDetectHeightWidget?.value!=null)p.autoDetectHeight=this.autoDetectHeightWidget.value;
     },
+    restoreLegacyResolutionWidgets(data){
+        const p=this.node.properties;
+        if(!data||Number(data.properties?.resolutionMasterWorkspaceVersion)>=2)return;
+        const values=data.widgets_values_named;
+        const positional=data.widgets_values;
+        const old=values&&typeof values==="object"?values:
+            Array.isArray(positional)&&positional.length>=23?
+                Object.fromEntries(LEGACY_WIDGETS.slice(0,positional.length).map((name,i)=>[name,positional[i]])):null;
+        if(old){
+            for(const w of this.node.widgets??[]){
+                if(!RETIRED_WIDGETS.has(w.name)&&Object.hasOwn(old,w.name))w.value=old[w.name];
+            }
+            if(this.resolutionIntentWidget&&!Object.hasOwn(old,"resolution_intent"))this.resolutionIntentWidget.value="";
+        }
+        // Native slot removal maintains link indices for the surviving slots.
+        for(let i=(this.node.inputs?.length??0)-1;i>=0;i--)
+            if(RETIRED_WIDGETS.has(this.node.inputs[i].name))this.node.removeInput?.(i);
+        if(!p.selectedPresetGroup)p.selectedPresetGroup=p.selectedCategory??"";
+        if(p.smartFit||p.useCustomCalc||p.autoSnapOnChange||p.preserveScalingRatio||p.preserveScalingSnap||p.baseAlignment)
+            this.formatNotice="Legacy model, alignment and scaling preferences were retired; resolution locks now govern sizing.";
+        for(const key of ["action_slider_snap_min","action_slider_snap_max","action_slider_snap_step","snapValue","preserveScalingRatio","preserveScalingSnap","autoSnapOnChange","smartFit","useCustomCalc","showCalcInfo","selectedCategory","dropdown_category_expanded"])delete p[key];
+    },
     restoreResolutionIntent(data=null){
         const widget=this.resolutionIntentWidget;
         if(!widget)return;
         const p=this.node.properties,current=[this.widthWidget.value,this.heightWidget.value];
         // Old workflows had explicit action-specific locks. Only their
         // persisted flags are migration input, never a second live state.
-        // Old positional arrays end before the appended intent widget.
+        // Old positional arrays were mapped by name before this hook.
         // On configure, an absent native field must not inherit the value
         // initialized in setupNode or a previously configured workflow.
         const named=data?.widgets_values_named;
@@ -312,8 +333,7 @@ export const nodeLifecycleMethods = {
         node.resolutionMaster=this;
         this.bindBackendWidgets();
         this.restoreNativeSlotNames();
-        // Keep extension defaults for a newly created node (notably Standard
-        // profile); actual saved widget values are read in onConfigure.
+        // Initialize visible preset data for a new node; restored values are read in onConfigure.
         this.syncBackendFallbackWidgets?.();
         this.restoreWidgetState();
         this.restoreResolutionIntent();
@@ -340,6 +360,7 @@ export const nodeLifecycleMethods = {
             this.initializeProperties();
             this.bindBackendWidgets();
             this.restoreNativeSlotNames();
+            this.restoreLegacyResolutionWidgets(data);
             // The host has restored native widget values before this hook.
             this.customPresetsManager?.loadCustomPresets();
             this.restoreWidgetState();
@@ -349,7 +370,8 @@ export const nodeLifecycleMethods = {
                 node.properties.mode=legacyMode;
                 if(this.modeWidget)this.modeWidget.value=legacyMode;
             }
-            node.properties.resolutionMasterWorkspaceVersion=1;
+            node.properties.resolutionMasterWorkspaceVersion=2;
+            if(!this.hasLinkedParameter())this.syncBackendFallbackWidgets?.();
             if(!this.hasLinkedParameter())this.updateRescaleValue?.();
             this.prepareAutoDetectWorkflowRestore?.();
             this.syncNativeWidgetVisibility();
@@ -377,7 +399,7 @@ export const nodeLifecycleMethods = {
         chain(node,"onResize",()=>this.workspaceSurface?.requestDraw());
         chain(node,"onSerialize",data=>{
             this.ensureCanonicalPackageMetadata(data);
-            if(data?.properties)data.properties.resolutionMasterWorkspaceVersion=1;
+            if(data?.properties)data.properties.resolutionMasterWorkspaceVersion=2;
         });
         // The DOM widget also chains onRemoved. Always clean our resources,
         // even if another extension's hook throws.

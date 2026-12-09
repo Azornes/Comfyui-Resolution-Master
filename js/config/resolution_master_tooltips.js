@@ -2,8 +2,6 @@ export const tooltips = {
     compactToggleBtn: "Switch between compact and expanded workspace without changing settings.",
     // Primary controls
     swapBtn: "Swap width and height.",
-    snapBtn: "Round the current size to the selected snap step.",
-    snapValueArea: "Click to enter a custom snap step.",
     
     // Output value areas (editable)
     widthValueArea: "Click to enter width manually.",
@@ -20,33 +18,25 @@ export const tooltips = {
     
     megapixelsRadio: "Use the megapixel target for the Rescale Factor output.",
     megapixelsValueArea: "Click to enter the target megapixels.",
-    preserveScalingRatioCheckbox: "Keep an exact aspect ratio when resizing. Also affects Smart Fit.",
-    preserveScalingSnapCheckbox: "Keep scaled dimensions divisible by the selected Snap step. With Prioritize ratio, keep exact proportions too; the resulting size may differ from the scaling target.",
     
     // Auto-detect controls
     autoDetectToggle: "Detect the size from the connected input image.",
     autoFitBtn: "Fit the current size to the closest preset now.",
     autoFitCheckbox: "When a new image is detected, fit it to the closest preset automatically.",
-    smartFitToggle: "Fit to the closest preset aspect ratio while keeping the size close to the current resolution.",
     autoResizeBtn: "Resize the current size using the selected scaling mode now.",
     autoResizeCheckbox: "When a new image is detected, resize it automatically using the selected scaling mode.",
-    autoSnapBtn: "Round the current size to the selected snap step now.",
-    autoSnapCheckbox: "When a new image is detected, round its size to the selected snap step.",
     detectedInfo: "Click to use the detected image size directly.",
     
     // Preset controls
-    categoryDropdown: "Choose a preset category.",
     presetDropdown: "Choose a resolution preset.",
     managePresetsBtn: "Open the preset manager to add, edit, hide, or delete presets.",
-    customCalcCheckbox: "When a new image is detected, apply the selected model or category size rules automatically.",
-    autoCalcBtn: "Apply the selected model or category size rules now.",
-    calcInfoToggle: "Show or hide information about the selected Calc rules.",
     compactHelpBtn: "Open shortcuts and the project link.",
     
     // Reference workspace
-    aspectLockBtn: "Keep the aspect ratio during numeric width/height edits only.",
-    megapixelLockBtn: "Keep the requested pixel budget when changing the aspect ratio. Unlocked keeps the requested long edge. Exact size edits and automation reset the budget.",
-    baseAlignmentDropdown: "Base alignment constrains requested pixels. Auto latent uses provisional 8px until execution; manual latent uses its known divisor. Incompatible target requests retain their dimensions.",
+    widthLockBtn: "Keep the exact current width across all sizing operations.",
+    heightLockBtn: "Keep the exact current height across all sizing operations.",
+    aspectLockBtn: "Keep the requested aspect ratio across all sizing operations, within the native grid tolerance.",
+    megapixelLockBtn: "Keep the requested pixel budget across all sizing operations, within the native grid tolerance.",
     baseMPValueArea: "Enter the base resolution target (0.1–30 MP). This does not change the scaling target.",
     baseMPSlider: "Adjust the base pixel count independently of aspect ratio.",
     formatCustomBtn: "Enter a custom aspect ratio, for example 5:4.",
@@ -54,9 +44,8 @@ export const tooltips = {
     formatHandleLeft: "Drag horizontally to change aspect ratio.",
     formatHandleY: "Drag vertically to change aspect ratio.",
     formatHandleBottom: "Drag vertically to change aspect ratio.",
-    snapStepDropdown: "Choose the snap step or apply snapping now.",
-    menuBtn: "Open preset management, model rules, focus mode and help.",
-    headerLatValueArea: "Choose manual 4x8, Flux.2 128x16 or Auto (native MODEL at execution; 4x8 without MODEL). Tensor geometry may floor requested dimensions; Width and Height outputs keep the requested size.",
+    menuBtn: "Open preset management, resolution locks, focus mode and help.",
+    headerLatValueArea: "Choose manual 4x8, Flux.2 128x16 or Auto (native MODEL at execution; 4x8 without MODEL). Native execution resolves the original sizing request on the effective grid. Width, Height and latent geometry agree.",
     liveHeaderBtn: "Apply detected dimensions."
 };
 

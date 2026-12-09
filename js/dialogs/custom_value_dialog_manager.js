@@ -47,12 +47,6 @@ export class CustomValueDialogManager {
             currentValue = this.rm.node.properties.targetMegapixels;
             propertyName = 'targetMegapixels';
             minValue = 0;
-        } else if (valueAreaKey === 'snapValueArea') {
-            valueType = 'Snap Value';
-            currentValue = this.rm.node.properties.snapValue;
-            propertyName = 'snapValue';
-            minValue = 1;
-            integerOnly = true;
         } else if (valueAreaKey === 'widthValueArea') {
             valueType = 'Width';
             currentValue = this.rm.widthWidget ? this.rm.widthWidget.value : this.rm.node.properties.valueX;
@@ -271,7 +265,7 @@ export class CustomValueDialogManager {
         
         if(propertyName==="baseTargetMegapixels"){
             this.rm.setBaseTargetMP(value);
-        } else if (["upscaleValue", "targetMegapixels", "snapValue"].includes(propertyName)) {
+        } else if (["upscaleValue", "targetMegapixels"].includes(propertyName)) {
             this.rm.commitScalingSetting(propertyName,value);
             this.closeCustomInputDialog();
             return;

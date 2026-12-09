@@ -1,7 +1,6 @@
 import { formatEditorMethods } from "./format_editor_methods.js";
 import { mpFromPosition } from "../canvas/format_model.js";
 import { resolveSize } from "../canvas/resolution_math.js";
-import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { glyphMarkup } from "../utils/semantic_glyphs.js";
 import { roundSliderValue } from "../utils/slider_precision.js";
@@ -16,7 +15,7 @@ export const interactionMethods = {
     },
 
     handleButtonClick(buttonName) {
-        if (isManualControlDisabled(buttonName, this.node.properties)||this.isResolutionControlDisabled?.(buttonName)) return;
+        if (this.isResolutionControlDisabled?.(buttonName)) return;
         const actions = {
             swapBtn: () => this.swapFormat(),
             megapixelLockBtn: () => this.toggleMegapixelLock(),
@@ -24,11 +23,8 @@ export const interactionMethods = {
             widthLockBtn: () => this.toggleResolutionLock("width"),
             heightLockBtn: () => this.toggleResolutionLock("height"),
             liveHeaderBtn: () => this.handleDetectedClick(),
-            snapBtn: () => this.handleSnap(),
             autoFitBtn: () => this.handleAutoFit(),
             autoResizeBtn: () => this.handleAutoResize(),
-            autoSnapBtn: () => this.handleSnap(),
-            autoCalcBtn: () => this.handleAutoCalc(),
             detectedInfo: () => this.handleDetectedClick(),
             managePresetsBtn: () => this.handleManagePresets(),
             compactHelpBtn: () => this.showHelpDialog()
@@ -91,7 +87,7 @@ export const interactionMethods = {
                 <section style="margin-bottom:30px;font-size:18px;line-height:1.55;">
                     <h2>Format editor</h2>
                     <p>Drag any colored handle to change only the requested aspect ratio. Choose Landscape or Portrait pills, Custom for a numeric ratio, or Swap to rotate the format.</p>
-                    <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the requested long edge when possible. Exact size edits and automation reset the budget even while locked. The Resolution tab sets 0.1–30 MP. Base alignment uses the manual latent divisor or provisional 8px in Auto mode and is separate from scaling/automation snap. Incompatible target requests retain the previous dimensions.</p>
+                    <p>Lock width, height, aspect ratio or megapixels to constrain all sizing operations. A second different lock freezes every dimension; unlock one to keep its complementary lock. The selected latent format is the only pixel grid (Auto is provisional until native evaluation). Incompatible requests retain the previous dimensions. The megapixel slider spans 0.1–30 MP; larger presets retain their nominal sizes.</p>
                     <p>Output Scaling configures the downstream factor without changing the base dimensions. Use Resize using scaling in Automation to apply the selected mode to the base size.</p>
                     <p>Use Tab to focus controls and Enter or Space to activate them; use arrow keys to adjust sliders.</p>
                 </section>
@@ -130,7 +126,6 @@ export const interactionMethods = {
 
     handleToggleClick(toggleName) {
         const props = this.node.properties;
-        if (isManualControlDisabled(toggleName, props)) return;
         if (toggleName === 'autoDetectToggle') {
             props.autoDetect = !props.autoDetect;
             if (props.autoDetect) {
@@ -141,39 +136,16 @@ export const interactionMethods = {
             if (widget) widget.value = props.autoDetect;
             this.syncBackendFallbackWidgets();
             this.requestCanvasUpdate(true);
-        } else if (toggleName === 'smartFitToggle' && props.selectedCategory) {
-            this.cancelBackendCalculation?.();
-            props.smartFit = !props.smartFit;
-            this.syncBackendFallbackWidgets();
-            this.requestCanvasUpdate(true);
-        } else if (toggleName === 'calcInfoToggle' && props.selectedCategory) {
-            this.withWorkspaceChange(()=>{
-                if(this.isCompactWorkspace()||props.mode==="Manual Sliders"){
-                    props.showCalcInfo=true;
-                    if(props.mode==="Manual Sliders")this.setWorkspaceMode("Manual");
-                    if(this.isCompactWorkspace())this.setFocusMode(false,{record:false});
-                    else this.resizeWorkspace(true);
-                }else{props.showCalcInfo=!props.showCalcInfo;this.resizeWorkspace(true,true);}
-            });
         }
     },
 
     handleCheckboxClick(checkboxName) {
         const props = this.node.properties;
-        if (isManualControlDisabled(checkboxName, props)) return;
         this.cancelBackendCalculation?.();
-        if (checkboxName === 'autoFitCheckbox' && props.selectedCategory) {
+        if (checkboxName === 'autoFitCheckbox') {
             props.autoFitOnChange = !props.autoFitOnChange;
         } else if (checkboxName === 'autoResizeCheckbox') {
             props.autoResizeOnChange = !props.autoResizeOnChange;
-        } else if (checkboxName === 'autoSnapCheckbox') {
-            props.autoSnapOnChange = !props.autoSnapOnChange;
-        } else if (checkboxName === 'customCalcCheckbox') {
-            props.useCustomCalc = !props.useCustomCalc;
-        } else if (checkboxName === 'preserveScalingRatioCheckbox') {
-            props.preserveScalingRatio = !props.preserveScalingRatio;
-        } else if (checkboxName === 'preserveScalingSnapCheckbox') {
-            props.preserveScalingSnap = !props.preserveScalingSnap;
         }
         this.syncBackendFallbackWidgets();
         this.updateRescaleValue();
@@ -213,27 +185,11 @@ export const interactionMethods = {
         return false;
     },
 
-    showReferenceSnapMenu(e) {
-        const p=this.node.properties;
-        const steps=[1,8,16,32,64,128,256,512,1024];
-        const items=[...new Set([...steps,Number(p.snapValue)||64])].sort((a,b)=>a-b).map(String);
-        items.push("Custom…","Apply snap now");
-        this.searchableDropdown.show(items,{event:e,title:"Snap step (px)",callback:value=>{
-            if(value==="Custom…")this.customValueDialogManager.showCustomValueDialog("snapValueArea",e);
-            else if(value==="Apply snap now")this.handleSnap();
-            else this.commitScalingSetting("snapValue",value);
-        }});
-    },
-
     showReferenceMenu(e) {
         const p=this.node.properties;
         const commands=new Map([
             ["Manage presets",()=>this.handleManagePresets()],
             ...["width","height","ratio","mp"].map(axis=>[(this.getResolutionIntent()?.lock===axis||this.getResolutionIntent()?.lock==="all"?"Unlock ":"Lock ")+axis,()=>this.toggleResolutionLock(axis)]),
-            ["Apply snap now",()=>this.handleSnap()],
-            ["Scaling / automation snap step",()=>this.showReferenceSnapMenu(e)],
-            [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
-            [this.isCompactWorkspace()||p.mode==="Manual Sliders"?"Show model info (Expand)":p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
             ...(p.mode==="Manual Sliders"?[]:[[this.isCompactWorkspace()?"Expand workspace":"Compact workspace",()=>this.toggleWorkspaceView()]]),
             ...["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].filter(mode=>mode!==p.mode).map(mode=>["Mode: "+mode,()=>this.setWorkspaceMode(mode)]),
             ["Help",()=>this.showHelpDialog()]
@@ -255,7 +211,6 @@ export const interactionMethods = {
             return this.setReferenceDimension(axis,d+value*(max-d));
         }
         const sliderConfig = {
-            snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
             scaleSlider: { prop: 'upscaleValue', min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step },
             megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step }
         };

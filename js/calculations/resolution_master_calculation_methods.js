@@ -10,8 +10,7 @@ import { finiteNumber, normalizeCalculationDimension, normalizeCalculationSettin
 const log = createModuleLogger('resolution_master_calculation_methods');
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
 const validCalculationResult = result => positiveInteger(result?.width) && positiveInteger(result?.height) &&
-    Number.isFinite(result.rescale_factor) && result.rescale_factor >= 0 &&
-    (result.selected_preset == null || typeof result.selected_preset === "string");
+    Number.isFinite(result.rescale_factor) && result.rescale_factor >= 0;
 
 export const calculationMethods = {
     getAllPresets() {
@@ -148,7 +147,7 @@ export const calculationMethods = {
     },
 
     getSelectedPreset(name=this.node.properties.selectedPreset){
-        const p=this.node.properties,group=p.selectedCategory;
+        const p=this.node.properties,group=p.selectedPresetGroup;
         const preset=name&&group&&this.getAllPresets?.()?.[group]?.[name];
         if(!preset||preset.isHidden)return null;
         const w=this.widthWidget?.value,h=this.heightWidget?.value;
@@ -178,7 +177,7 @@ export const calculationMethods = {
         if(!this.commitResolution(result.resolution_action,{expected:[result.width,result.height]}))return false;
         const identity=result.selected_preset_identity;
         if(Array.isArray(identity)&&identity.length===2){
-            this.node.properties.selectedCategory=identity[0];
+            this.node.properties.selectedPresetGroup=identity[0];
             this.reconcileExactPreset(identity[1]);
         }
         if(Array.isArray(result.skipped)&&result.skipped.length)
@@ -209,7 +208,7 @@ export const calculationMethods = {
         if(!preset||preset.isHidden||!this.widthWidget||!this.heightWidget)return false;
         // A preset is a nominal pair, not a model-profile sizing policy.
         if(this.setDimensions(preset.width,preset.height,{actionKind:"preset"})===false)return false;
-        this.node.properties.selectedCategory=category;
+        this.node.properties.selectedPresetGroup=category;
         this.reconcileExactPreset(presetName);
         this.syncBackendFallbackWidgets();
         this.requestCanvasUpdate(true);

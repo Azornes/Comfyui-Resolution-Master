@@ -218,13 +218,6 @@ export const autoDetectMethods = {
 
         this.setBackendFallbackWidgetValue('autoFitOnChange', settings.autoFitOnChange);
         this.setBackendFallbackWidgetValue('autoResizeOnChange', settings.autoResizeOnChange);
-        this.setBackendFallbackWidgetValue('autoSnapOnChange', settings.autoSnapOnChange);
-        this.setBackendFallbackWidgetValue('smartFit', settings.smartFit);
-        this.setBackendFallbackWidgetValue('useCustomCalc', settings.useCustomCalc);
-        this.setBackendFallbackWidgetValue('preserveScalingRatio', settings.preserveScalingRatio);
-        this.setBackendFallbackWidgetValue('preserveScalingSnap', settings.preserveScalingSnap);
-        this.setBackendFallbackWidgetValue('selectedCategory', settings.selectedCategory);
-        this.setBackendFallbackWidgetValue('snapValue', settings.snapValue);
         this.setBackendFallbackWidgetValue('upscaleValue', settings.upscaleValue);
         this.setBackendFallbackWidgetValue('targetResolution', settings.targetResolution);
         this.setBackendFallbackWidgetValue('targetMegapixels', settings.targetMegapixels);
