@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { assertOwnedRendering, exerciseRenderingGuard } from "./nmr-rendering-contract.mjs";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
-import { assertWorkspaceGeometry } from "./workspace-geometry.mjs";
+import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 import { mkdir } from "node:fs/promises";
 const browser=await chromium.launch({headless:true});
 try {
@@ -136,6 +136,7 @@ try {
  const modeGroup=root.getByRole("radiogroup",{name:"Scaling method",exact:true});
  const radios=modeGroup.getByRole("radio");
  assert.equal(await radios.count(),3);
+ await assertScalingMethodGeometry(modeGroup);
  assert.deepEqual(await radios.evaluateAll(els=>els.map(el=>el.value)),["manual","megapixels","resolution"]);
  assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
  assert.ok(await radios.evaluateAll(els=>!!els[0].name&&els.every(el=>el.name===els[0].name)));

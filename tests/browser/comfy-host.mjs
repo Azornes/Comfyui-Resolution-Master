@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
 import { captureTextProbe } from "./nmr-text-probe.mjs";
-import { assertWorkspaceGeometry } from "./workspace-geometry.mjs";
+import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 import { probeWwrNativeFeedback } from "./wwr-native-feedback.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -262,6 +262,7 @@ try {
                 const panelHeights=[];
                 const modeGroup=surface.getByRole("radiogroup",{name:"Scaling method",exact:true});
                 assert.equal(await modeGroup.getByRole("radio").count(),3);
+                await assertScalingMethodGeometry(modeGroup);
                 await activate("Factor");
                 await modeGroup.getByRole("radio",{name:"Factor",exact:true}).press("ArrowRight");
                 await surface.locator('[data-control="megapixelsSlider"]').waitFor({state:"visible"});
