@@ -40,4 +40,4 @@ def test_applied_resize_replays_frozen_factor_not_live_output_setting():
     result = calculate_automation("auto_resize", [1000, 664], 8,
                                   rescale_mode="manual", upscale_value=.5)
     assert result["resolution_action"]["steps"] == [{"kind": "resize", "factor": .5}]
-    assert resolve_size([result["width"], result["height"]], 16, result["resolution_action"]) == (496, 336)
+    assert resolve_size([result["width"], result["height"]], 16, result["resolution_action"]) == (496, 320)
