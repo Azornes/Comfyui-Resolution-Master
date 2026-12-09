@@ -199,6 +199,30 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 await surface.locator('[data-control="compactToggleBtn"]').click();
                 await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.isCompactWorkspace());
                 await submit("cached",128,16,{cached:true});
+                // URC-M01: observe the public native prompt serialization
+                // hook through the real queue and backend, preserving the
+                // current widget value. This does not implement URC sizing.
+                record.urcIntentTransport=await page.evaluate(async()=>{
+                    const app=window.app,s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
+                    const w=c.widthWidget;
+                    s.urcIntentRestore={dimensions:[w.value,c.heightWidget.value],serializeValue:w.serializeValue};
+                    if(!c.setDimensions(1000,c.heightWidget.value))throw Error("URC transport fixture setup failed");
+                    w.serializeValue=()=>1003;
+                    const {workflow,output}=await app.graphToPrompt();
+                    const saved=workflow.nodes.find(n=>String(n.id)===String(s.rm.id));
+                    return {widget:w.value,inputs:output[String(s.rm.id)].inputs,workflowValues:saved.widgets_values,
+                        named:saved.widgets_values_named??null};
+                });
+                await save();
+                try{
+                    await submit("urc-raw-intent-transport",128,16,{cached:false});
+                }finally{
+                    await page.evaluate(()=>{
+                        const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster,restore=s.urcIntentRestore;
+                        c.widthWidget.serializeValue=restore.serializeValue;
+                        if(!c.setDimensions(...restore.dimensions))throw Error("URC intent fixture restore failed");
+                    });
+                }
                 // URC-M01: equal upstream API prompt inputs do NOT imply equal
                 // native MODEL output. The fixture uses the host's supported
                 // IS_CHANGED mechanism to alternate effective latent formats.
