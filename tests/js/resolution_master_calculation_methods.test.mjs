@@ -70,40 +70,28 @@ test("applyPreset rejects a hidden preset referenced by stale UI state", async (
 });
 
 
-test("handleScaleMode requests backend for each active scaling mode and updates rescale value", async () => {
-    const requests = [];
-    let rescaleValueUpdated = 0;
-    const context = {
-        node: {
-            id: 7,
-            properties: {
-                rescaleMode: "resolution"
-            }
+test("manual Automation Resize requests the active mode without a second apply path", async () => {
+    const requests=[];
+    const context={
+        node:{id:7,properties:{rescaleMode:"manual"}},
+        widthWidget:{value:640},heightWidget:{value:480},
+        async requestBackendCalculation(action,payload){
+            requests.push({action,payload});
+            return {ok:true,width:960,height:720,rescale_factor:1.5};
         },
-        async requestBackendCalculation(action, payload) {
-            requests.push({ action, payload });
-            return { ok: true, width: 960, height: 540, rescale_factor: 1.5 };
-        },
-        applyBackendCalculationResult(result, options) {
-            assert.deepEqual(options, { updatePreset: false, applyRescale: false });
+        applyBackendCalculationResult(result,options){
+            assert.equal(result.width,960);
+            assert.deepEqual(options,{updatePreset:false});
             return true;
-        },
-        updateRescaleValue() {
-            rescaleValueUpdated += 1;
         }
     };
-
-    await calculationMethods.handleScaleMode.call(context, "manual");
-    await calculationMethods.handleScaleMode.call(context, "resolution");
-    await calculationMethods.handleScaleMode.call(context, "megapixels");
-
-    assert.equal(requests.length, 3);
-    assert.equal(requests[0].payload.rescale_mode, "manual");
-    assert.equal(requests[1].payload.rescale_mode, "resolution");
-    assert.equal(requests[2].payload.rescale_mode, "megapixels");
-    assert.equal(rescaleValueUpdated, 3);
+    for(const mode of ["manual","resolution","megapixels"]){
+        context.node.properties.rescaleMode=mode;
+        await calculationMethods.handleAutoResize.call(context);
+    }
+    assert.deepEqual(requests,["manual","resolution","megapixels"].map(rescale_mode=>({action:"auto_resize",payload:{rescale_mode}})));
+    assert.equal(calculationMethods.handleScaleMode,undefined);
 });
-
 
 test("buildCalculationPayload normalizes properties, clamp values, and applies snake and camel overrides", () => {
     const context = {
@@ -266,8 +254,8 @@ test("local and backend rescale share widget projection without accepting a miss
     c.applyRescaleResult({rescale_factor: null});
     assert.equal(c.rescaleValueWidget.value, 1.5);
     c.applyRescaleResult({rescale_factor: 200});
-    assert.equal(c.rescaleValueWidget.value, 100);
-    assert.equal(c.node.properties.rescaleValue, 100);
+    assert.equal(c.rescaleValueWidget.value, 200);
+    assert.equal(c.node.properties.rescaleValue, 200);
     assert.equal(c.rescaleModeWidget.value, "manual");
 });
 

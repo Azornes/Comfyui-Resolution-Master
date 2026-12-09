@@ -23,9 +23,6 @@ export const interactionMethods = {
             aspectLockBtn: () => {this.cancelBackendCalculation?.();const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
             liveHeaderBtn: () => this.handleDetectedClick(),
             snapBtn: () => this.handleSnap(),
-            scaleBtn: () => this.handleScaleMode('manual'),
-            resolutionBtn: () => this.handleScaleMode('resolution'),
-            megapixelsBtn: () => this.handleScaleMode('megapixels'),
             autoFitBtn: () => this.handleAutoFit(),
             autoResizeBtn: () => this.handleAutoResize(),
             autoSnapBtn: () => this.handleSnap(),
@@ -93,7 +90,7 @@ export const interactionMethods = {
                     <h2>Format editor</h2>
                     <p>Drag any colored handle to change only the requested aspect ratio. Choose Landscape or Portrait pills, Custom for a numeric ratio, or Swap to rotate the format.</p>
                     <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the requested long edge when possible. Exact size edits and automation reset the budget even while locked. The Resolution tab sets 0.1–30 MP. Base alignment uses the manual latent divisor or provisional 8px in Auto mode and is separate from scaling/automation snap. Incompatible target requests retain the previous dimensions.</p>
-                    <p>Scaling controls the separate rescale factor. Apply explicitly changes base dimensions. Automation and exact presets may replace the base dimensions.</p>
+                    <p>Output Scaling configures the downstream factor without changing the base dimensions. Use Resize using scaling in Automation to apply the selected mode to the base size.</p>
                     <p>Use Tab to focus controls and Enter or Space to activate them; use arrow keys to adjust sliders.</p>
                 </section>
 
@@ -345,7 +342,7 @@ export const interactionMethods = {
             return;
         } else if (dropdownName === 'resolutionDropdown') {
             items = this.resolutions;
-            title = 'Select Resolution';
+            title = 'Output preset (16:9 equivalent)';
             propertyKey = 'dropdown_resolution_expanded';
             callback = (value) => {
                 const resolutionValue = value.trim();

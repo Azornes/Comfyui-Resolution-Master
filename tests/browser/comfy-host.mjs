@@ -237,7 +237,7 @@ try {
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
         const visible=await inspect();
         assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
-        const activate=async name=>{const button=surface.getByRole(["Resolution","Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await button.focus();await button.press("Enter");};
+        const activate=async name=>{const button=surface.getByRole(["Resolution","Output Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await button.focus();await button.press("Enter");};
         await activate("Lock megapixels");
         await activate("Set base target 20 megapixels");
         await activate("Aspect ratio 9:16");
@@ -246,11 +246,36 @@ try {
         await activate("Swap dimensions");
         const landscape=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
         assert.equal(landscape.ratio,16/9);assert.equal(landscape.targetMP,20);
-        for(const tab of ["Resolution","Scaling","Automation"]){
+        for(const tab of ["Resolution","Output Scaling","Automation"]){
             await activate(tab);
-            const marker={Resolution:"baseMPSlider",Scaling:"scaleSlider",Automation:"autoDetectToggle"}[tab];
+            const marker={Resolution:"baseMPSlider","Output Scaling":"upscaleRadio",Automation:"autoDetectToggle"}[tab];
             await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="'+key+'"]')?.getClientRects().length,{id:nodeId,key:marker});
-            await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-"+tab.toLowerCase()+".png"});
+            const osrPrefix="host-artifacts/osr-"+(mode?"vue":"classic");
+            if(tab==="Output Scaling"){
+                const snapshot=()=>page.evaluate(id=>{
+                    const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.node.properties;
+                    return {width:c.widthWidget.value,height:c.heightWidget.value,manual:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,
+                        mode:p.rescaleMode,factor:c.rescaleValueWidget.value};
+                },nodeId);
+                const before=await snapshot();
+                const settings=s=>[s.width,s.height,s.manual,s.mp,s.preset];
+                for(const [name,key,internal] of [["Factor","scaleSlider","manual"],["Megapixels","megapixelsSlider","megapixels"],["Preset","resolutionDropdown","resolution"]]){
+                    await activate(name);
+                    assert.ok(await surface.locator('[data-control="'+key+'"]').isVisible());
+                    assert.equal(await surface.locator("[data-scale-mode]:visible").count(),1);
+                    const current=await snapshot();
+                    assert.deepEqual(settings(current),settings(before),"Mode selection must not resize or overwrite other settings");
+                    assert.equal(current.mode,internal);
+                    const expected=internal==="manual"?current.manual:Math.sqrt((internal==="megapixels"?current.mp*1e6:current.preset*(16/9)*current.preset)/(current.width*current.height));
+                    assert.ok(Math.abs(current.factor-expected)<1e-9);
+                    assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),expected.toFixed(2)+"×");
+                    assert.equal(await surface.locator('[data-value="outputResolution"]').textContent(),Math.round(current.width*expected)+" × "+Math.round(current.height*expected));
+                    await surface.screenshot({path:osrPrefix+"-"+name.toLowerCase()+".png",animations:"disabled"});
+                }
+                await activate({manual:"Factor",megapixels:"Megapixels",resolution:"Preset"}[before.mode]||"Preset");
+            }else{
+                await surface.screenshot({path:tab==="Automation"?osrPrefix+"-automation.png":"host-artifacts/"+(mode?"vue":"classic")+"-resolution.png",animations:"disabled"});
+            }
         }
         // Fresh, matched screenshots from the actual ComfyUI page, not the
         // standalone renderer fixture. Both views use identical node state.
@@ -289,6 +314,7 @@ try {
         await page.screenshot({path:prefix+"-compact.png",animations:"disabled"});
         await checkMetricActions();
         await surface.screenshot({path:prefix+"-compact-workspace.png",animations:"disabled"});
+        await surface.screenshot({path:"host-artifacts/osr-"+(mode?"vue":"classic")+"-compact.png",animations:"disabled"});
         await writeFile(prefix+"-evidence.json",JSON.stringify({
             capturedAt:new Date().toISOString(),url:page.url(),browser:browser.version(),
             commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,renderer:mode?"Vue":"Classic",
@@ -1397,7 +1423,7 @@ try {
         const c=window.app.graph.getNodeById(id).resolutionMaster;
         const input=(key,value)=>{const el=c.workspaceSurface.root.querySelector('[data-control="'+key+'"]');el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));};
         c.setFocusMode(false);c.selectWorkspaceTab("scaling");c.handleRadioClick("upscaleRadio");
-        input("scaleSlider",2);input("megapixelsSlider",3);
+        input("scaleSlider",2);c.handleRadioClick("megapixelsRadio");input("megapixelsSlider",3);c.handleRadioClick("upscaleRadio");
         return {scale:c.backendFallbackWidgets.upscaleValue.value,mp:c.backendFallbackWidgets.targetMegapixels.value,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
     },nodeId);
     assert.deepEqual(scalingState,{scale:2,mp:3,factor:2,mode:"manual"});

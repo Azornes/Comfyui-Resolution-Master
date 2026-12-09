@@ -36,7 +36,7 @@
 - **Manual Scale**: Direct multiplier control (ex. 2.0x)
 - **Resolution Targeting**: Scale to standard resolutions (ex. 480p, 720p, 1080p, 2160p)
 - **Megapixel Targeting**: Scale to specific megapixel counts (ex. 5 MP)
-- **Live Preview**: See resulting dimensions before applying changes
+- **Live Output Preview**: Estimate downstream dimensions without changing the base size
 
 ### 🎨 Preset Categories
 Extensive preset library organized by use case:
@@ -160,19 +160,17 @@ New nodes open in **Compact** mode by default. Use **Compact** above the aspect 
 
 ### Scaling and output factor
 
-The radio buttons select the **downstream `rescale_factor`**, not a change to the current base dimensions. The factor expresses scaling intent, not the ratio between the connected image and the current base size.
+The **Output Scaling** tab configures the downstream `rescale_factor` independently of the current base dimensions. Only the active mode's controls are shown; switching modes retains the other settings. The factor expresses scaling intent, not the ratio between the connected image and the current base size.
 
-- **Multiplier**: direct factor (default slider range 0.1–4.0).
-- **Target resolution (16:9 equivalent)**: calculate the factor from the area of a 16:9 image of the selected height; this is not a short-edge target.
-- **Target megapixels**: calculate the factor from the requested pixel count (default slider range 0.1–30 MP).
+- **Factor**: direct multiplier (default slider range 0.1–4.0); enter a custom numeric value by clicking the value.
+- **Megapixels**: factor from the requested pixel count (default slider range 0.1–30 MP); click the value to enter a custom target.
+- **Preset**: factor from the area of a 16:9 image of the selected height, not a short-edge target. A square image targeting 1080p equivalent therefore estimates 1440×1440. The selector supports custom p-values; **Set via factor** converts a multiplier into an equivalent p-value.
 
-Each row previews the resulting size and has an **Apply** button. Apply requests a backend calculation for that row and updates the base dimensions only when a current, valid result is accepted; a failed or superseded request does not apply the result. The selected downstream mode remains separate.
+**Output resolution** estimates the rounded dimensions from the current base size and calculated **Output factor**, without applying Automation's ratio, snap or model constraints. A zero factor has no positive theoretical resolution. Downstream nodes may round or constrain dimensions differently; the estimate does not guarantee their output size. The viewport's Scale metric remains the compact summary.
 
-**Prioritize ratio** preserves the exact integer aspect ratio; **Prioritize alignment** requires both dimensions to be divisible by the selected Snap step. Both are off by default. With alignment only, independent rounding can change the aspect ratio (1000×600 at 0.5× with 64px snap becomes 512×320). With ratio priority, especially when both constraints are enabled, the nearest valid dimensions can differ substantially from the target (1001×1000 at 0.1× with exact ratio alone remains 1001×1000).
+For example, with automatic resizing and other automatic rules disabled, detecting a 512×512 image with Preset set to 1080p equivalent gives a factor of about 2.81×. A 1024×1024 image gives about 1.41×. The preset target stays unchanged; the factor is recalculated from the new base size. Factor mode retains its selected multiplier when the base changes.
 
-The **Snap** dropdown (also available from the workspace menu) offers 1, 8, 16, 32, 64, 128, 256, 512 and 1024 px, the current step, and **Custom…**. **Apply snap now** requests a calculation that rounds the base dimensions to the selected step, with a minimum of one step per axis. This step is independent of base alignment.
-
-For example, with automatic resizing and other automatic rules disabled, detecting a 512×512 image with the resolution radio set to 1080p gives a factor of about 2.81×. A 1024×1024 image gives about 1.41×. The resolution target stays unchanged; the factor is recalculated from the new base size. Manual mode retains its selected multiplier when the base changes.
+To change the base dimensions using any selected mode, use **Resize using scaling** in Automation.
 
 ### Automation – Detection and model rules
 
@@ -184,6 +182,10 @@ Use the **Run now** buttons for the current dimensions. The adjacent **Automatic
 2. **Resize using scaling** — apply the selected scaling mode and its priority settings.
 3. **Snap to alignment** — use the configured Snap step.
 4. **Apply model rules** — apply the selected model/category constraints.
+
+**Prioritize ratio** preserves the exact integer aspect ratio when resizing and also affects Smart Fit; **Prioritize alignment** requires both scaled dimensions to be divisible by the selected Snap step. Both are off by default. Alignment only can change the aspect ratio (1000×600 at 0.5× with 64px snap becomes 512×320). Exact ratio can differ substantially from the target (1001×1000 at 0.1× with exact ratio alone remains 1001×1000). The output factor is independent of these preferences.
+
+The **Snap** dropdown (also available from the workspace menu) offers 1, 8, 16, 32, 64, 128, 256, 512 and 1024 px, the current step, and **Custom…**. **Apply snap now** rounds the base dimensions to the selected step, with a minimum of one step per axis. This step is independent of base alignment. After a successful current Resize result, the output factor is recalculated for the new base size, not reset or treated as the applied resize ratio.
 
 Fit and model-rule controls require a selected category, not an already detected image; automatic detection can be configured before it is enabled. Automation replaces the base dimensions and establishes a new MP budget. **Model info** in the menu shows the selected profile information without toggling automatic calculation.
 
@@ -375,7 +377,7 @@ Advanced users can directly edit the preset configuration as JSON:
 - **height** (INT): Selected height in pixels
 - **rescale_factor** (FLOAT): Calculated scaling factor for external upscaling nodes
   - This value is used when you want to upscale/downscale your image using external nodes
-  - Changes based on selected scaling mode (manual scale, resolution target, or megapixels target)
+  - Changes based on selected Output Scaling mode (Factor, Preset or Megapixels)
   - Connect this output to upscaling nodes in your workflow for resolution-independent scaling
 - **batch_size** (INT): Number of latent images in the batch
   - Configurable via the batch_size input parameter (default: 1, range: 1-4096)
