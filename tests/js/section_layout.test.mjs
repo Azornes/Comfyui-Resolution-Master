@@ -4,6 +4,7 @@ import { latentLabel } from "../../js/drawing/reference_layout.js";
 import { workspaceStatus,isManualControlDisabled } from "../../js/drawing/section_layout.js";
 const {interactionMethods}=await import("../../js/interaction/resolution_master_interaction_methods.js");
 const {nodeLifecycleMethods}=await import("../../js/node/resolution_master_node_lifecycle.js");
+const {canvasMethods}=await import("../../js/canvas/resolution_master_canvas_methods.js");
 
 test("status uses real output state and automation guard",()=>{
     const props={rescaleMode:"resolution",rescaleValue:1.62,autoDetect:true,selectedCategory:"SDXL",autoResizeOnChange:true};
@@ -12,19 +13,18 @@ test("status uses real output state and automation guard",()=>{
     assert.equal(isManualControlDisabled("customCalcCheckbox",props),false);
     assert.equal(latentLabel("latent_128x16"),"LAT 128×16");
 });
-test("ratio lock, stepper, unlock and bounds operate on real dimension values",()=>{
-    const c=Object.assign({},interactionMethods,{
-        node:{properties:{valueX:1024,valueY:768,snapValue:64,aspectLock:false}},
-        widthWidget:{value:1024},heightWidget:{value:768},
-        requestCanvasUpdate(){},
-        setDimensions(w,h){this.widthWidget.value=w;this.heightWidget.value=h;}
+test("ratio lock, stepper, unlock and bounds operate on native grid values",()=>{
+    const c=Object.assign({},canvasMethods,interactionMethods,{
+        node:{properties:{valueX:1024,valueY:768}},
+        widthWidget:{value:1024},heightWidget:{value:768},resolutionIntentWidget:{value:""},requestCanvasUpdate(){}
     });
     c.handleButtonClick("aspectLockBtn");
-    assert.equal(c.node.properties.aspectLock,true);
+    assert.equal(c.getResolutionIntent().lock,"ratio");
     c.setReferenceDimension("width",1280);
-    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1280,960]);
+    assert.deepEqual(c.currentResolution(),[1280,960]);
     c.setReferenceDimension("height",1024);
-    assert.equal(c.widthWidget.value*3,c.heightWidget.value*4);
+    assert.equal(c.widthWidget.value,1368);
+    assert.ok(Math.abs(c.widthWidget.value-1024*4/3)<=4);
     c.handleButtonClick("aspectLockBtn");
     c.setReferenceDimension("height",400);
     assert.equal(c.heightWidget.value,400);
@@ -42,15 +42,15 @@ test("legacy slot migration repairs names without changing links or slot indexes
     assert.ok(outputs.every(o=>!o.pos));
 });
 
-test("coprime sizes can grow under persistent lock without ratio drift",async()=>{
-    const {editDimensions}=await import("../../js/canvas/reference_dimensions.js");
-    const ratio=1025/769;
-    const next=editDimensions({width:1025,height:769,axis:"width",value:1089,locked:true,ratio});
-    assert.equal(next.width,1089);
-    assert.ok(Math.abs(next.height-next.width/ratio)<=0.5);
-    const bounded=editDimensions({...next,axis:"width",value:40000,locked:true,ratio});
-    assert.ok(bounded.width<=32768&&bounded.height<=32768);
-    assert.ok(Math.abs(bounded.height-bounded.width/ratio)<=1);
+test("coprime sizes grow on native grid without ratio target drift",()=>{
+    const c=Object.assign({},canvasMethods,interactionMethods,{node:{properties:{valueX:1000,valueY:1008}},
+        widthWidget:{value:1000},heightWidget:{value:1008},resolutionIntentWidget:{value:""},requestCanvasUpdate(){}});
+    c.toggleResolutionLock("ratio");
+    for(const w of [1100,1203,1240,1311]){
+        assert.equal(c.setReferenceDimension("width",w),true);
+        assert.equal(c.getResolutionIntent().target,125/126);
+        assert.ok(Math.abs(c.heightWidget.value-c.widthWidget.value/(125/126))<=4);
+    }
 });
 test("status is not ready for stale detection or unverified connected model",async()=>{
     const {referenceStatus}=await import("../../js/drawing/reference_status.js");
@@ -66,15 +66,14 @@ test("status is not ready for stale detection or unverified connected model",asy
     assert.equal(referenceStatus(c,1024,768).available,false);
 });
 
-test("odd image dimensions keep their output values but report latent flooring",async()=>{
+test("restored off-grid preview reports normalization rather than a false ready claim",async()=>{
     const {referenceStatus}=await import("../../js/drawing/reference_status.js");
     const c={node:{properties:{autoDetect:false,rescaleValue:1},inputs:[]},latentTypeWidget:{value:"latent_128x16"}};
-    assert.match(referenceStatus(c,1025,769).latent.details.join(" "),/rounded down/);
-    assert.equal(referenceStatus(c,1025,769).footer,"Size configured");
+    assert.match(referenceStatus(c,1025,769).latent.details.join(" "),/execution resolves/);
     assert.equal(referenceStatus(c,1025,769).green,false);
-    assert.equal(referenceStatus(c,8,8).valid,false);
+    assert.equal(referenceStatus(c,1024,768).green,true);
+    assert.equal(referenceStatus(c,8,8).needsNormalization,true);
 });
-
 test("semantic control actions do not require mouse coordinates or hit testing",async()=>{
     const {activateControl}=await import("../../js/interaction/reference_controls.js");
     const calls=[];
@@ -122,22 +121,19 @@ test("tab changes cancel active gesture without changing dimensions",()=>{
     assert.deepEqual([p.valueX,p.valueY,c.widthWidget.value,c.heightWidget.value],[1024,768,1024,768]);
 });
 
-test("Auto status leaves the effective connected minimum to native execution",async()=>{
+test("Auto status distinguishes a provisional connected MODEL from unaligned fallback preview",async()=>{
     const {referenceStatus}=await import("../../js/drawing/reference_status.js");
     const c={node:{properties:{autoDetect:false,rescaleValue:1},inputs:[{name:"model",link:0}]},latentTypeWidget:{value:"latent_auto"}};
     const connected=referenceStatus(c,4,32);
     assert.equal(connected.valid,true);
     assert.equal(connected.latent.label,"LAT Auto · pending");
-    assert.equal(connected.footer,"Size configured");
+    assert.equal(connected.awaitingBound,true);
     assert.equal(connected.green,false);
     assert.equal(referenceStatus(c,0,32).valid,false);
     c.node.inputs=[];
-    assert.equal(referenceStatus(c,4,32).valid,false);
-    c.node.properties.autoDetect=true;
-    c.node.properties.autoDetectSource="frontend-automated";
+    assert.equal(referenceStatus(c,4,32).needsNormalization,true);
     assert.equal(referenceStatus(c,1,1).latent.label,"LAT Auto · no MODEL");
-    assert.match(referenceStatus(c,1,1).latent.details.join(" "),/bounded by the effective latent divisor/);
     assert.equal(referenceStatus(c,1,1).green,false);
     c.latentTypeWidget.value="latent_4x8";
-    assert.equal(referenceStatus(c,4,32).valid,false);
+    assert.equal(referenceStatus(c,4,32).needsNormalization,true);
 });

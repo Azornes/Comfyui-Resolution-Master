@@ -191,27 +191,23 @@ test("backend calculation discards out-of-order results and changed live state",
     assert.equal(await fourth,STALE_CALCULATION);
 });
 
-test("preset application commits only after its model rules complete",{timeout:2000},async()=>{
-    let finish;
-    const c=Object.assign({},calculationMethods,{
-        node:{properties:{selectedCategory:"Standard",selectedPreset:"old",useCustomCalc:true}},
-        widthWidget:{value:640},heightWidget:{value:480},
-        getAllPresets:()=>({Standard:{new:{width:1024,height:768}}}),
-        requestBackendCalculation:()=>new Promise(resolve=>{finish=resolve;}),
-        setDimensions(w,h){this.widthWidget.value=w;this.heightWidget.value=h;return true;},
+test("preset uses nominal dimensions without retired model rules and rejects incompatible locks",async()=>{
+    const c=Object.assign({},canvasMethods,calculationMethods,formatEditorMethods,{
+        node:{properties:{selectedCategory:"Standard",selectedPreset:"old",useCustomCalc:true,valueX:640,valueY:480}},
+        widthWidget:{value:640},heightWidget:{value:480},latentTypeWidget:{value:"latent_128x16"},resolutionIntentWidget:{value:""},
+        getAllPresets:()=>({Standard:{new:{width:1920,height:1080}}}),
+        requestBackendCalculation(){assert.fail("preset must not execute model heuristics");},
         syncBackendFallbackWidgets(){},requestCanvasUpdate(){}
     });
-    const first=c.applyPreset("Standard","new");
-    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[640,480]);
-    assert.equal(c.node.properties.selectedPreset,"old");
-    finish(STALE_CALCULATION);
-    assert.equal(await first,false);
-    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[640,480]);
-    const second=c.applyPreset("Standard","new");
-    finish({width:1152,height:896,rescale_factor:1});
-    assert.equal(await second,true);
-    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1152,896]);
-    assert.equal(c.node.properties.selectedPreset,null);
+    c.toggleResolutionLock("width");
+    const before=c.resolutionIntentWidget.value;
+    assert.equal(await c.applyPreset("Standard","new"),false);
+    assert.deepEqual(c.currentResolution(),[640,480]);
+    assert.equal(c.resolutionIntentWidget.value,before);
+    c.toggleResolutionLock("width");
+    assert.equal(await c.applyPreset("Standard","new"),true);
+    assert.deepEqual(c.currentResolution(),[1920,1072]);
+    assert.deepEqual(c.getResolutionIntent().action,{kind:"preset",width:1920,height:1080});
 });
 
 test("obsolete rejected transport cannot trigger dimension fallback; current rejection still can", async t => {
@@ -338,7 +334,7 @@ test("response validation rejects coerced success fields and preserves zero fact
 test("exact latent edits and equal-payload restore invalidate pending requests", {timeout:2000}, async t => {
     const pending=[];
     t.mock.method(globalThis,"fetch",()=>new Promise((resolve,reject)=>pending.push({resolve,reject})));
-    const c=Object.assign({},nodeLifecycleMethods,calculationMethods,formatEditorMethods,{
+    const c=Object.assign({},nodeLifecycleMethods,calculationMethods,canvasMethods,formatEditorMethods,{
         node:{properties:{selectedCategory:"",formatSizing:"exact",rescaleMode:"manual",upscaleValue:1},inputs:[]},
         widthWidget:{value:512},heightWidget:{value:512},latentTypeWidget:{value:"latent_4x8"},requestCanvasUpdate(){}
     });

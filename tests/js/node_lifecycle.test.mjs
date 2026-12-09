@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
+import { canvasMethods } from "../../js/canvas/resolution_master_canvas_methods.js";
+import { formatEditorMethods } from "../../js/interaction/format_editor_methods.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 import { presetCategories } from "../../js/presets/preset_categories.js";
@@ -355,4 +357,40 @@ test("restoring an old corrected built-in keeps exact widget geometry without a 
     assert.equal(c.node.properties.selectedPreset, null);
     assert.deepEqual([c.node.properties.valueX, c.node.properties.valueY], [915, 1144]);
     assert.deepEqual([c.widthWidget.value, c.heightWidget.value], [915, 1144]);
+});
+
+test("legacy positional and named workflows migrate locks rather than inherit setup intent",()=>{
+    for(const named of [false,true])for(const mp of [false,true])for(const ratio of [false,true]){
+        const c=fixture();
+        Object.assign(c,canvasMethods,formatEditorMethods,{requestCanvasUpdate(){},updateRescaleValue(){}});
+        c.node.widgets.push({name:"resolution_intent",value:""},{name:"latent_type",value:"latent_4x8"});
+        c.bindBackendWidgets();
+        // Native host provides the restored values before onConfigure.
+        c.restoreResolutionIntent();
+        c.widthWidget.value=1000;c.heightWidget.value=1008;
+        Object.assign(c.node.properties,{valueX:1000,valueY:1008,megapixelLock:mp,aspectLock:ratio,
+            aspectLockRatio:125/126,baseTargetMegapixels:1,baseAlignment:64});
+        c.restoreResolutionIntent(named?{widgets_values_named:{width:1000,height:1008}}:{widgets_values:[1000,1008,"Manual",false,720]});
+        const intent=c.getResolutionIntent();
+        assert.equal(intent.lock,mp?"mp":ratio?"ratio":"none");
+        assert.deepEqual(intent.action,{kind:"pair",width:1000,height:1008});
+        assert.equal(c.node.properties.baseAlignment,undefined);
+        assert.equal(c.node.properties.megapixelLock,undefined);
+        assert.equal(c.node.properties.aspectLock,undefined);
+    }
+});
+test("native numeric callback receives raw input and resolves actual preview",()=>{
+    const c=fixture();
+    Object.assign(c,canvasMethods,formatEditorMethods,{requestCanvasUpdate(){},updateRescaleValue(){}});
+    c.node.widgets.push({name:"resolution_intent",value:""},{name:"latent_type",value:"latent_128x16"});
+    for(const widget of c.node.widgets.slice(0,2))widget.options={step2:16};
+    c.bindBackendWidgets();c.restoreWidgetState();c.restoreResolutionIntent();
+    c.widthWidget.callback(1000);
+    assert.deepEqual(c.currentResolution(),[992,768]);
+    assert.equal(c.getResolutionIntent().action.value,1000);
+    c.toggleResolutionLock("ratio");
+    c.widthWidget.callback(1103);
+    assert.equal(c.widthWidget.value%16,0);
+    assert.equal(c.heightWidget.value%16,0);
+    assert.equal(c.getResolutionIntent().target,992/768);
 });

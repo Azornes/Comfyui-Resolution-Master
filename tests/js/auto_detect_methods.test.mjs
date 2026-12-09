@@ -208,21 +208,21 @@ test("raw geometry beyond serialized schema remains backend-authoritative",async
 
 // Exercise the real calculation and canvas commit methods, not a simulated
 // successful acknowledgment, for the observed tiny-image boundary.
-test("Auto exact detection preserves raw dimensions and acknowledges only an exact commit",async()=>{
+test("Detection preserves raw source and original request while acknowledging grid-normalized commits",async()=>{
     for(const [latent,raw,result,expected,marker] of [
-        ["latent_auto",[4,32],[4,32],[4,32],"frontend"],
+        ["latent_auto",[4,32],[4,32],[8,32],"frontend"],
         ["latent_auto",[80,48],[80,48],[80,48],"frontend"],
-        ["latent_auto",[80,48],[1,1],[1,1],"frontend-automated"],
-        ["latent_auto",[64,48],[16,12],[16,12],"frontend-automated"],
+        ["latent_auto",[80,48],[1,1],[8,8],"frontend-automated"],
+        ["latent_auto",[64,48],[16,12],[16,8],"frontend-automated"],
         ["latent_auto",[64,48],[32,24],[32,24],"frontend-automated"],
-        ["latent_auto",[64,48],[40000,8],[32768,8],"backend"],
+        ["latent_auto",[64,48],[40000,8],[32768,8],"frontend-automated"],
         ["latent_4x8",[4,32],[4,32],[8,32],"frontend"],
         ["latent_128x16",[4,32],[4,32],[16,32],"frontend"],
         ["latent_auto",[40000,8],[40000,8],[32768,8],"backend"]
     ]){
         const {c}=fixture(layer(...raw));
         Object.assign(c,canvasMethods,calculationMethods,{
-            latentTypeWidget:{value:latent},
+            latentTypeWidget:{value:latent},resolutionIntentWidget:{value:""},
             requestBackendCalculation:async()=>({width:result[0],height:result[1],rescale_factor:1}),
             requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
             updateRescaleValue(){}
@@ -230,6 +230,8 @@ test("Auto exact detection preserves raw dimensions and acknowledges only an exa
         await c.checkForImageDimensions();
         assert.deepEqual([c.widthWidget.value,c.heightWidget.value],expected,latent+" "+raw+" "+result);
         assert.equal(c.node.properties.autoDetectSource,marker);
+        assert.deepEqual(c.getResolutionIntent().action,{kind:"detect",width:result[0],height:result[1]});
+        if(raw.every(v=>v<=32768))assert.deepEqual([c.node.properties.autoDetectWidth,c.node.properties.autoDetectHeight],raw);
     }
     const {c}=fixture(layer(4,32));
     Object.assign(c,canvasMethods,calculationMethods,{
@@ -238,13 +240,14 @@ test("Auto exact detection preserves raw dimensions and acknowledges only an exa
         requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
         updateRescaleValue(){}
     });
-    // If a host ever normalizes the widget anyway, do not claim the raw
-    // requested size was committed; the native backend remains authoritative.
+    // The projected value can equal the host's lower grid bound while
+    // the source acknowledgment still records the original geometry.
     let width=512;
     c.widthWidget={get value(){return width;},set value(v){width=Math.max(8,v);}};
     await c.checkForImageDimensions();
     assert.equal(c.widthWidget.value,8);
-    assert.equal(c.node.properties.autoDetectSource,"backend");
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    assert.equal(c.node.properties.autoDetectWidth,4);
 });
 
 test("Auto committed origin survives restoration but not a same-value editor edit",async()=>{
