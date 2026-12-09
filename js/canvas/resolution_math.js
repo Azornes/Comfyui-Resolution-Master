@@ -204,6 +204,10 @@ function readResolutionIntent(value,current){
 function requestedPair(intent,current){
     const a=intent?.action;
     if(!a)return current;
+    if(a.kind==="automation"&&Array.isArray(a.steps)){
+        const last=a.steps[a.steps.length-1];
+        if(last?.kind==="preset"||last?.kind==="detect")return requestedPair({action:last},current);
+    }
     if(["pair","preset","detect","resize"].includes(a.kind)&&positive(a.width)&&positive(a.height))return [a.width,a.height];
     if(a.kind==="width"&&positive(a.value))return [a.value,positive(a.other)?a.other:current[1]];
     if(a.kind==="height"&&positive(a.value))return [positive(a.other)?a.other:current[0],a.value];

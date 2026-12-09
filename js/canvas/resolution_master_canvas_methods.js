@@ -123,6 +123,8 @@ export const canvasMethods = {
             if(action.kind==="ratio"&&action.edge==null)action={...action,edge:Math.max(...current)};
             const pair=resolveSize({current,lock,target,divisor,action});
             if(!pair)return fail("Incompatible resolution / "+lock+" lock on "+divisor+"px latent grid");
+            if(options.expected&&(pair[0]!==options.expected[0]||pair[1]!==options.expected[1]))
+                return fail("Automation result does not match the native sizing contract");
             const [width,height]=pair,p=this.node.properties;
             // Swap is an operation, not a replay command: serialize its
             // resolved nominal pair, otherwise execution would swap again.

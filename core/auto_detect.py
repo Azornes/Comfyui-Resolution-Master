@@ -761,3 +761,38 @@ def calculate_automation(action, current, divisor, lock="none", target=None, lin
             "selected_preset_identity": selected, "skipped": skipped,
             "rescale_factor": calculate_rescale_factor(*pair, rescale_mode, upscale_value,
                                                        target_resolution, target_megapixels)}
+
+
+def visible_presets(presets_json):
+    try:
+        value = json.loads(presets_json or "[]")
+    except (TypeError, ValueError):
+        return []
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict):
+        # Old native literal prompts may carry a flat catalogue or versioned
+        # envelope. Retired model policy is deliberately never read.
+        entries = value.get("__resolutionMasterPresets", value)
+        if isinstance(entries, dict):
+            return [{**preset, "name": name, "group": ""} for name, preset in entries.items()
+                    if isinstance(preset, dict)]
+    return []
+
+
+def resolve_detected_automation(width, height, divisor, intent_json, linked, detected,
+                                fit, resize, presets_json, rescale_mode, upscale_value,
+                                target_resolution, target_megapixels):
+    from .resolution_math import resolve_native_size
+    # Actual tensor dimensions supersede a stale source acknowledgment;
+    # if detection cannot satisfy a lock, resolve the previously valid intent.
+    base = resolve_native_size(width, height, divisor, intent_json, linked, detected)
+    intent = json.loads(intent_json) if intent_json else {}
+    result = calculate_automation("auto_detect", base, divisor,
+                                  intent.get("lock", "none"), intent.get("target"), linked,
+                                  fit=fit, resize=resize, presets=visible_presets(presets_json),
+                                  rescale_mode=rescale_mode, upscale_value=upscale_value,
+                                  target_resolution=target_resolution, target_megapixels=target_megapixels)
+    if result["skipped"]:
+        log.info("Skipped incompatible automatic operations", result["skipped"])
+    return result["width"], result["height"]

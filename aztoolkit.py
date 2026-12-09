@@ -10,7 +10,7 @@ from comfy_api.latest import io
 
 try:
     from .core.auto_detect import (
-        apply_backend_auto_detect_fallback,
+        resolve_detected_automation,
         calculate_rescale_factor,
         safe_int,
     )
@@ -19,7 +19,7 @@ try:
     from .core.log_system import create_module_logger
 except ImportError:
     from core.auto_detect import (
-        apply_backend_auto_detect_fallback,
+        resolve_detected_automation,
         calculate_rescale_factor,
         safe_int,
     )
@@ -355,32 +355,18 @@ class ResolutionMaster(io.ComfyNode):
                     and safe_int(auto_detect_height) == detected_height
                 )
                 if not frontend_matches_tensor:
-                    fallback_dimensions = apply_backend_auto_detect_fallback(
-                        detected_width,
-                        detected_height,
-                        auto_fit_on_change,
-                        auto_resize_on_change,
-                        auto_snap_on_change,
-                        smart_fit,
-                        use_custom_calc,
-                        preserve_scaling_ratio,
-                        selected_category,
-                        snap_value,
-                        upscale_value,
-                        target_resolution,
-                        target_megapixels,
-                        rescale_mode,
-                        auto_detect_presets_json,
-                        preserve_scaling_snap=preserve_scaling_snap,
+                    fallback_dimensions = resolve_detected_automation(
+                        requested_width, requested_height, spec.downscale, resolution_intent,
+                        linked, detected_dimensions, auto_fit_on_change, auto_resize_on_change,
+                        auto_detect_presets_json, rescale_mode, upscale_value,
+                        target_resolution, target_megapixels,
                     )
                     log.info("Backend auto-detect candidate", fallback_dimensions)
 
-        # One final native grid resolution for literals, restored acknowledgments,
-        # serialized intent and fallback candidates. M04 replaces the legacy
-        # Fit/Resize candidate producer above, not this final sizing authority.
-        width, height = resolve_native_size(
-            requested_width, requested_height, spec.downscale, resolution_intent,
-            linked, fallback_dimensions,
+        # A tensor fallback is already resolved with the effective divisor and
+        # locks; reapplying detection or resize here would change its intent.
+        width, height = fallback_dimensions if fallback_dimensions is not None else resolve_native_size(
+            requested_width, requested_height, spec.downscale, resolution_intent, linked,
         )
         requested = list(fallback_dimensions) if fallback_dimensions is not None else [requested_width, requested_height]
         if requested != [width, height]:

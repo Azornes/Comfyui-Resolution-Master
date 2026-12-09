@@ -213,7 +213,7 @@ export const autoDetectMethods = {
         const settings = normalizeCalculationSettings(
             this.node.properties,
             {},
-            (cat) => this.getCategoryPresetsJSON(cat)
+            () => this.getVisiblePresetsJSON()
         );
 
         this.setBackendFallbackWidgetValue('autoFitOnChange', settings.autoFitOnChange);

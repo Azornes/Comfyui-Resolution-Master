@@ -4,7 +4,6 @@ import {
     calculateScaleFactor as calculateScaleFactorForDimensions,
     calculateOutputDimensions
 } from "../scaling/scaling_math.js";
-import { createCalculationConfig } from "./model_profiles.js";
 import { requestedPair } from "../canvas/resolution_math.js";
 import { finiteNumber, normalizeCalculationDimension, normalizeCalculationSettings, normalizeScalingSetting } from "./calculation_settings.js";
 
@@ -19,17 +18,10 @@ export const calculationMethods = {
         return this.customPresetsManager.getMergedPresets(this.presetCategories);
     },
 
-    getCategoryPresetsJSON(category = this.node.properties.selectedCategory) {
-        const categoryPresets = category ? (this.getAllPresets()[category] || {}) : {};
-        const activePresets = Object.fromEntries(
-            Object.entries(categoryPresets).filter(([, preset]) => !preset?.isHidden)
-        );
-        try {
-            return JSON.stringify(createCalculationConfig(category, activePresets));
-        } catch (error) {
-            log.warn('Failed to serialize calculation presets:', error);
-            return JSON.stringify(createCalculationConfig(category, {}));
-        }
+    getVisiblePresetsJSON() {
+        return JSON.stringify(Object.entries(this.getAllPresets()).flatMap(([group, entries])=>
+            Object.entries(entries).filter(([, preset])=>!preset.isHidden).map(([name,preset])=>
+                ({group,name,width:preset.width,height:preset.height}))));
     },
 
     buildCalculationPayload(action, overrides = {}) {
@@ -39,23 +31,19 @@ export const calculationMethods = {
         const settings = normalizeCalculationSettings(
             props,
             overrides,
-            (cat) => this.getCategoryPresetsJSON(cat)
+            () => this.getVisiblePresetsJSON()
         );
 
         return {
             action,
+            current:[this.widthWidget?.value??props.valueX??512,this.heightWidget?.value??props.valueY??512],
+            divisor:this.getResolutionGrid(),
+            resolution_intent:this.resolutionIntentWidget?.value??"",
             ...(overrides.file_source?{file_source:overrides.file_source}:{}),
             width: normalizeCalculationDimension(get('width', 'width', this.widthWidget?.value ?? props.valueX ?? 512)),
             height: normalizeCalculationDimension(get('height', 'height', this.heightWidget?.value ?? props.valueY ?? 512)),
             auto_fit_on_change: settings.autoFitOnChange,
             auto_resize_on_change: settings.autoResizeOnChange,
-            auto_snap_on_change: settings.autoSnapOnChange,
-            smart_fit: settings.smartFit,
-            use_custom_calc: settings.useCustomCalc,
-            preserve_scaling_ratio: settings.preserveScalingRatio,
-            preserve_scaling_snap: settings.preserveScalingSnap,
-            selected_category: settings.selectedCategory,
-            snap_value: settings.snapValue,
             upscale_value: settings.upscaleValue,
             target_resolution: settings.targetResolution,
             target_megapixels: settings.targetMegapixels,
@@ -110,7 +98,7 @@ export const calculationMethods = {
             if (!response.ok || data?.ok !== true) {
                 throw new Error(data?.error || `Calculation request failed with HTTP ${response.status}`);
             }
-            if (!validCalculationResult(data)) {
+            if (!validCalculationResult(data) || (["auto_detect","auto_fit","auto_resize"].includes(action) && data.resolution_action?.kind!=="automation")) {
                 throw new Error("Calculation response violates the result contract");
             }
             if (overrides.file_source && (!positiveInteger(data.source_width) || !positiveInteger(data.source_height))) {
@@ -123,6 +111,7 @@ export const calculationMethods = {
         } catch (error) {
             if (!isCurrent()) return STALE_CALCULATION;
             if (!options.silent) log.error(`Backend calculation failed for ${action}:`, error);
+            if(!options.autoDetection&&!options.silent){this.formatNotice=error.message;this.requestCanvasUpdate?.(true);}
             return null;
         } finally {
             if (this._calculationRequest === request) this._calculationRequest = null;
@@ -183,121 +172,34 @@ export const calculationMethods = {
         return true;
     },
 
-    commitCalculatedDimensions(result, applyRescale = true, preserveDetected = false) {
-        if (!validCalculationResult(result) || this.setDimensions(result.width,result.height,{updateBackend:false,preserveDetected})===false) return false;
-        if (applyRescale) this.projectCalculatedRescale(result);
-        return true;
-    },
-
-    projectCalculatedRescale(result) {
-        // Host/latent bounds can change the dimensions returned by the calculator.
-        if (result.width !== this.widthWidget?.value || result.height !== this.heightWidget?.value || !this.applyRescaleResult(result)) {
-            this.updateRescaleValue();
+    applyBackendCalculationResult(result) {
+        if (!validCalculationResult(result) || this._disposed || this.hasLinkedParameter?.() ||
+            result.resolution_action?.kind !== "automation") return false;
+        if(!this.commitResolution(result.resolution_action,{expected:[result.width,result.height]}))return false;
+        const identity=result.selected_preset_identity;
+        if(Array.isArray(identity)&&identity.length===2){
+            this.node.properties.selectedCategory=identity[0];
+            this.reconcileExactPreset(identity[1]);
         }
-    },
-
-    applyBackendCalculationResult(result, options = {}) {
-        if (!validCalculationResult(result) || this._disposed || this.hasLinkedParameter?.()) return false;
-
-        if (options.applyDimensions !== false && !this.commitCalculatedDimensions(result, options.applyRescale !== false, options.preserveDetected === true)) return false;
-        if (options.updatePreset !== false && result.selected_preset) {
-            this.reconcileExactPreset(result.selected_preset);
-        }
-        if (options.applyDimensions === false && options.applyRescale !== false && !this.applyRescaleResult(result)) this.updateRescaleValue();
+        if(Array.isArray(result.skipped)&&result.skipped.length)
+            this.formatNotice="Skipped incompatible automatic operations: "+result.skipped.join(", ");
         this.syncBackendFallbackWidgets();
-        this.requestCanvasUpdate();
+        this.requestCanvasUpdate(true);
         return true;
-    },
-
-    async handleSnap() {
-        if (!this.validateWidgets()) return;
-        log.info('Auto-snap requested', {
-            nodeId: this.node?.id ?? null,
-            width: this.widthWidget.value,
-            height: this.heightWidget.value
-        });
-        const result = await this.requestBackendCalculation('auto_snap');
-        this.applyBackendCalculationResult(result, { updatePreset: false });
     },
 
     async handleAutoFit() {
-        const props = this.node.properties;
-        const category = props.selectedCategory;
-        if (!category) return;
-
-        if (!this.widthWidget || !this.heightWidget) {
-            log.debug("Auto-fit: Width or height widget not found");
-            return;
-        }
-        log.info('Auto-fit requested', {
-            nodeId: this.node?.id ?? null,
-            category,
-            width: this.widthWidget.value,
-            height: this.heightWidget.value
-        });
-        const result = await this.requestBackendCalculation('auto_fit', {
-            width: this.widthWidget.value,
-            height: this.heightWidget.value,
-            selected_category: category,
-            smart_fit: props.smartFit
-        });
-        this.applyBackendCalculationResult(result);
-    },
-
-    async handleAutoCalc() {
-        const props = this.node.properties;
-
-        if (!props.selectedCategory) {
-            log.debug("Auto-calc: Category not selected");
-            return;
-        }
-
-        if (!this.widthWidget || !this.heightWidget) {
-            log.debug("Auto-calc: Width or height widget not found");
-            return;
-        }
-        log.info('Custom calculation requested', {
-            nodeId: this.node?.id ?? null,
-            category: props.selectedCategory,
-            width: this.widthWidget.value,
-            height: this.heightWidget.value
-        });
-        const result = await this.requestBackendCalculation('custom_calc', {
-            width: this.widthWidget.value,
-            height: this.heightWidget.value,
-            selected_category: props.selectedCategory
-        });
-        this.applyBackendCalculationResult(result, { updatePreset: false });
+        if (!this.validateWidgets()) return;
+        this.applyBackendCalculationResult(await this.requestBackendCalculation("auto_fit"));
     },
 
     async handleAutoResize() {
-        const props = this.node.properties;
-
-        if (!this.widthWidget || !this.heightWidget) {
-            log.debug("Auto-Resize: Width or height widget not found");
-            return;
-        }
-        log.info('Auto-resize requested', {
-            nodeId: this.node?.id ?? null,
-            rescaleMode: props.rescaleMode,
-            width: this.widthWidget.value,
-            height: this.heightWidget.value
-        });
-        const result = await this.requestBackendCalculation('auto_resize', {
-            rescale_mode: props.rescaleMode
-        });
-        this.applyBackendCalculationResult(result, { updatePreset: false });
+        if (!this.validateWidgets()) return;
+        this.applyBackendCalculationResult(await this.requestBackendCalculation("auto_resize"));
     },
 
-    async applyDimensionChange(width = this.widthWidget?.value, height = this.heightWidget?.value, category = this.node.properties.selectedCategory) {
+    async applyDimensionChange(width = this.widthWidget?.value, height = this.heightWidget?.value) {
         if(this._disposed||this.hasLinkedParameter?.())return false;
-        const props=this.node.properties;
-        let result=null;
-        if(props.useCustomCalc&&category) {
-            result=await this.requestBackendCalculation("custom_calc",{width,height,selected_category:category});
-            if(result===STALE_CALCULATION)return false;
-            if(result)return this.commitCalculatedDimensions(result);
-        }
         return this.setDimensions(width,height)!==false;
     },
 
