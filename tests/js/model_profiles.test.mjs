@@ -9,33 +9,10 @@ import {
 } from "../../js/calculations/model_profiles.js";
 import { presetCategories } from "../../js/presets/preset_categories.js";
 
-const SUPPORTED_CALCULATION_STRATEGIES = Object.freeze([
-    "closest_aspect",
-    "closest_preset",
-    "flux_like",
-    "pixel_range",
-    "wan_pixel_range"
-]);
 
-
-test("every built-in preset category has a complete calculation profile", () => {
-    assert.deepEqual(
-        Object.keys(modelProfiles).sort(),
-        Object.keys(presetCategories).sort()
-    );
-
-    for (const category of Object.keys(presetCategories)) {
-        const profile = getSerializableModelProfile(category);
-        assert.ok(profile, `${category} is missing a calculation profile`);
-        assert.ok(
-            SUPPORTED_CALCULATION_STRATEGIES.includes(profile.strategy),
-            `${category} uses unsupported strategy ${profile.strategy}`
-        );
-        assert.equal(typeof profile.options, "object");
-        assert.ok(
-            getModelInfoMessage(category, { width: 1024, height: 1024 }),
-            `${category} is missing an info message`
-        );
+test("the replacement common catalogue has no requirement for a model profile", () => {
+    for (const group of Object.keys(presetCategories)) {
+        if (group !== "Social Media") assert.equal(getSerializableModelProfile(group), null, group);
     }
 });
 
@@ -68,23 +45,7 @@ test("inherited object keys are not model profiles", () => {
     }
 });
 
-test("model built-in presets honor their native or project calculation grids", () => {
-    const grids = {"SDXL": 8, "Flux": 32, "Flux.2": 16, "WAN": 16,
-        "HiDream Dev": 16, "Qwen-Image": 16, "ZImageTurbo": 16,
-        "Krea 2 Turbo": 16, "Krea 2 RAW": 16};
-    for (const [category, grid] of Object.entries(grids)) {
-        for (const [name, {width, height}] of Object.entries(presetCategories[category])) {
-            assert.ok(Number.isInteger(width) && width > 0 && width % grid === 0, category+" / "+name+" width");
-            assert.ok(Number.isInteger(height) && height > 0 && height % grid === 0, category+" / "+name+" height");
-        }
-    }
-    for (const [category, name, x, y] of [
-        ["SDXL", "4:5 Portrait", 4, 5], ["SDXL", "3:2 Landscape", 3, 2],
-        ["Flux", "9:21 Portrait", 9, 21],
-        ["WAN", "2:3 Portrait", 2, 3], ["WAN", "9:21 Portrait", 9, 21],
-        ["WAN", "3:2 Landscape", 3, 2]
-    ]) {
-        const {width, height} = presetCategories[category][name];
-        assert.equal(width*y, height*x, category+" / "+name);
-    }
+test("nominal common sizes do not impose an independent model grid", () => {
+    assert.equal(presetCategories["Display & Video"]["Full HD"].height, 1080);
+    assert.equal(presetCategories["Social Media"]["Instagram Portrait"].height, 1350);
 });

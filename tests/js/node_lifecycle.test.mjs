@@ -347,11 +347,12 @@ test("native dimension callbacks revoke automated origin only on a changed commi
     assert.equal(c.node.properties.autoDetectSource,"frontend");
 });
 
-test("restoring an old corrected built-in keeps exact widget geometry without a false preset match", () => {
+test("restoring a retired built-in keeps exact widget geometry without a false preset match", () => {
     const c = fixture({properties: {selectedCategory: "SDXL", selectedPreset: "4:5 Portrait"}});
     c.widthWidget = {value: 915};
     c.heightWidget = {value: 1144};
     c.getAllPresets = () => presetCategories;
+    c.getSelectedPreset = calculationMethods.getSelectedPreset;
     c.reconcileExactPreset = calculationMethods.reconcileExactPreset;
     c.restoreWidgetState();
     assert.equal(c.node.properties.selectedPreset, null);

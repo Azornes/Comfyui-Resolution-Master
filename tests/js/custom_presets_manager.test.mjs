@@ -399,15 +399,16 @@ test("rejected category drop retains persisted order and reports storage failure
     }
 });
 
-test("corrected built-ins retain saved override identity, dimensions, order and hidden state", () => {
+test("retired built-ins leave custom overrides intact and surviving built-ins retain visibility", () => {
     const saved = JSON.stringify({customPresets: {SDXL: {
         "4:5 Portrait": {width: 915, height: 1144}, "Custom": {width: 800, height: 1200}}},
-        hiddenBuiltInPresets: {SDXL: ["3:2 Landscape"]}});
+        hiddenBuiltInPresets: {SDXL: ["3:2 Landscape"], "Social Media": ["Instagram Portrait"]}});
     const {rm, manager} = createManager(saved);
-    const merged = manager.getMergedPresets(presetCategories).SDXL;
-    assert.equal(merged["4:5 Portrait"].isCustom, true);
-    assert.deepEqual([merged["4:5 Portrait"].width, merged["4:5 Portrait"].height], [915, 1144]);
-    assert.equal(merged["3:2 Landscape"].isHidden, true);
+    const merged = manager.getMergedPresets(presetCategories);
+    assert.equal(merged.SDXL["4:5 Portrait"].isCustom, true);
+    assert.deepEqual([merged.SDXL["4:5 Portrait"].width, merged.SDXL["4:5 Portrait"].height], [915, 1144]);
+    assert.equal(merged.SDXL["3:2 Landscape"], undefined);
+    assert.equal(merged["Social Media"]["Instagram Portrait"].isHidden, true);
     assert.deepEqual(Object.keys(manager.getCustomPresets().SDXL), ["4:5 Portrait", "Custom"]);
     assert.equal(rm.node.properties.customPresetsJSON, saved);
 });
