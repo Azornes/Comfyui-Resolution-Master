@@ -1,6 +1,6 @@
 # URC — Unified Resolution Control
 
-Status: PLANNED — planning only, no product work started.
+Status: IN_PROGRESS — M01 reconstruction started; no product code changed; M01 gate remains open.
 Planning baseline: main `1081d647f570fbb36e099473f8ceeca5887ac38d`, tree `b9ef556a0e290aab5b0f8e9b8b5100dfcf92f9a6` (recheck at implementation entry).
 Authority: owner instructions of 2026-12-09 and [permanent Development and CI rules](../README.md#development-and-ci). This is the single active plan after integration; no parallel roadmap. Planning PR does not authorize implementation, integration or release. Proposed details below are explicit implementation assumptions, not claims of owner approval or verified feasibility.
 
@@ -203,9 +203,11 @@ Target megapixels (disabled)
 
 No extra internal header, no new theme, gradients, decorative SVG, CSS framework or duplicated latent label. Follow native design tokens and existing glyph exceptions. Preserve shared status/details; actual ratio/MP and requested-vs-realized dimensions truthful, pending native format explicit. Use actual host screenshots not schematic as acceptance evidence.
 
-## 9. Ordered implementation milestones (all PLANNED)
+## 9. Ordered implementation milestones (M01 IN_PROGRESS; M02–M05 PLANNED)
 
 ### URC-M01 — Architecture, inventory and feasibility
+
+Implementation entry (2026-12-09): main `1aa4b25dbc66e6a7f35c8689b9b8ebbb1e2737e3`, tree `380bbd561d229b730bb6dbe2861932865526de1f`; #37 integrated the plan, #36 is preserved, no open implementation PR at entry. Actual source inspection confirms the independent schema/latent grid, full prompt receipt, linked-widget fallback and post-restore hook boundaries. CI pins core `4ff9e8438fef74e5953a852e9ce22b738f0c837a` and frontend `v1.62.0`. The existing manual workflow is required for draft host probes when a local host is unavailable; draft PR regression checks are deliberately skipped. Preliminary arithmetic checks cover the 24 transitions and illustrative rounding/ratio/MP cases, not the product solver. See implementation PR for exact evidence and execution limitation. T02–T06 and G01 are not accepted: inventory and native host/transport/migration proofs remain incomplete. No architecture rewrite before these prerequisites are proven.
 
 IST: actual main has independent policies in both runtimes, serialized schema and host fallback. DANN: complete source inventory and proven minimal contract before semantic rewrite.
 - URC-M01-T01: reconstruct actual main/tree, open PRs, relevant RCR/MLI/WWR/scaling history, permanent rules and current CI selection. Preserve integrated #36 descriptive automation labels, wrapping, accessibility and clipping regressions; don't touch unrelated work.
