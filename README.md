@@ -133,9 +133,9 @@ If you want to resize an input image using Resolution Master:
 
 #### Example 2: Generation Workflow
 For new image generation:
-1. Connect Resolution Master's `width`/`height` to your sampler/checkpoint nodes.
-2. Use `rescale_factor` with upscaling nodes if needed.
-3. Enable Auto-Detect to size the editor from a directly connected, supported source before execution. LoadImage and LoadImageOutput use their native file selection; LocalImageGallery uses its serialized selection and configured source folder. The server reads supported still-image geometry with Pillow, including EXIF orientation, without downloading the image solely for sizing. EmptyImage uses literal unlinked dimensions and LayerForge uses its actual output bounds. Unknown, linked/dynamic, ambiguous, unsupported or inaccessible sources wait for the real tensor at execution. A local 250 ms source comparison makes no HTTP requests for unchanged selections. Toggle detection off/on to retry or refresh a file replaced under the same name; silent replacements have no guaranteed live notification. Runtime tensor geometry remains authoritative, and execution never asynchronously overwrites the editor.
+1. Connect a native `MODEL` output to Resolution Master's optional `model` input and select **Auto** in the latent selector. Connect Resolution Master's `latent` output to a compatible sampler's latent input; connect the same model to the sampler. For fixed legacy geometry, keep a manual latent type instead.
+2. Set the requested resolution. Use the `width`/`height` outputs for other sizing nodes and `rescale_factor` for downstream upscaling if needed.
+3. Optionally enable Auto-Detect to size the editor from a directly connected, supported source before execution. LoadImage and LoadImageOutput use their native file selection; LocalImageGallery uses its serialized selection and configured source folder. The server reads supported still-image geometry with Pillow, including EXIF orientation, without downloading the image solely for sizing. EmptyImage uses literal unlinked dimensions and LayerForge uses its actual output bounds. Unknown, linked/dynamic, ambiguous, unsupported or inaccessible sources wait for the real tensor at execution. A local 250 ms source comparison makes no HTTP requests for unchanged selections. Toggle detection off/on to retry or refresh a file replaced under the same name; silent replacements have no guaranteed live notification. Runtime tensor geometry remains authoritative, and execution never asynchronously overwrites the editor.
 
 ---
 
@@ -385,11 +385,12 @@ Advanced users can directly edit the preset configuration as JSON:
   - Automatically created based on width, height, batch_size, and latent_type
   - `latent_4x8`: `[batch_size, 4, floor(height/8), floor(width/8)]` for SD/SDXL-style latents
   - `latent_128x16`: `[batch_size, 128, floor(height/16), floor(width/16)]` for Flux.2-style latents
-  - Connect directly to KSampler or other sampling nodes
+  - Connect to a compatible KSampler or other rank-aware sampling nodes
   - `latent_auto`: resolves the connected native MODEL's effective latent format at execution, including active format patches. Without MODEL it produces standard 4x8 (downstream compatibility is unverified). Unknown or unsupported connected model roles/formats are rejected; the historical manual default is unchanged.
   - A successful changed image automation retains its requested candidate until execution, where the effective latent divisor bounds it if the acknowledged source still matches. Explicit workspace dimension commits, changed native dimensions and dimension links restore exact-size behavior. The native fallback's unchanged numeric confirmation without a notification is a no-op; use the workspace or a dimension link for exact-size intent.
-  - Auto supports the approved native image formats and Qwen-Image/Krea 2 single-frame latents (`[B,C,1,H//D,W//D]`); rank-aware consumers are required, and native LatentComposite is not compatible with nonzero spatial offsets for this rank. Full video/audio/3D generation is not supported. Width/height and scale factor remain requested-pixel values; actual latent geometry floors to the effective divisor and warns when different.
-  - Eliminates the need for a separate "Empty Latent Image" node
+  - Auto supports native SD1.x/SD2.x, SDXL (including Refiner and Playground), SD3, Flux, Flux.2, HiDream, Lumina2/Z-Image and QwenImage21 image contracts, and native QwenImage/Krea 2 single-frame latents (`[B,C,1,H//D,W//D]`), subject to the supported effective native format. Rank-aware consumers are required; native LatentComposite is incompatible with nonzero spatial offsets for rank-3 latents. Video/audio/3D and unknown model roles are rejected.
+  - Width/height and scale factor remain requested-pixel values; actual latent geometry floors to the effective divisor and warns when different. Exact dimensions below that divisor are rejected. Auto base alignment is provisional until execution. Allocation checks actual tensor shape and estimated bytes against resource limits; free memory is a snapshot, not an inference guarantee. Compatibility with arbitrary model patches, consumers or full inference is not guaranteed.
+  - Replaces a separate empty latent node for supported workflows.
 
 Width, height, output multiplier and batch size are shown in the workspace metrics.
 
@@ -419,7 +420,7 @@ Choose Auto base alignment for the known manual divisor (8 or 16 px), or provisi
 1. Select "Flux" category
 2. Enable automatic Apply model rules in the Automation tab for automatic constraints
 3. Choose an active exact-size preset; enabled model rules are requested before dimensions are applied.
-4. Node enforces 32px increments and 4MP limit
+4. The enabled Flux calculation policy applies a 32px grid and a 4 MP cap; exact sizes without this policy remain available.
 
 ---
 
