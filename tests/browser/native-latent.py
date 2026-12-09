@@ -445,6 +445,19 @@ else:
     assert (result["width"], result["height"]) == (4, 32)
     assert result["spatial"] == 4 and result["shape"] == [2, 4, 8, 1]
 
+    # The editor's committed pixel target can be resolved against a different
+    # native base. Both native paths must emit the factor for the final base.
+    for marker in ("backend", "frontend-automated"):
+        prompt = graph("flux2", width=16, height=12, auto_detect=True,
+                       auto_detect_source=marker, auto_detect_width=64, auto_detect_height=48,
+                       auto_resize_on_change=True, rescale_mode="megapixels",
+                       target_megapixels=.000192, rescale_value=1.0)
+        prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
+        prompt["2"]["inputs"]["input_image"] = ["8", 2]
+        result,_ = submit("osr-provisional-factor-"+marker,prompt)
+        assert (result["width"],result["height"])==(16,16),result
+        assert math.isclose(result["factor"],math.sqrt(192/256)),result
+
     # Even a stale automated marker cannot authorize enlarging a linked input.
     for dimension, output in (("width", 0), ("height", 1)):
         prompt = graph("flux2", width=16, height=12, auto_detect=True,

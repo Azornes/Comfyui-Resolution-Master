@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { calculateScaleFactor, calculateOutputDimensions, formatScaleFactor } from "../../js/scaling/scaling_math.js";
+import { calculateScaleFactor, calculateOutputDimensions, formatScaleFactor, formatScalingValue } from "../../js/scaling/scaling_math.js";
 import { normalizeCalculationDimension } from "../../js/calculations/calculation_settings.js";
 import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
@@ -23,7 +23,14 @@ test("all output modes derive estimates from the selected factor and the current
     assert.deepEqual(calculateOutputDimensions(65,67,0.5),{width:32,height:34});
     assert.equal(formatScaleFactor(1.40625),"1.41×");
     assert.equal(formatScaleFactor(0),"0.00×");
-    assert.equal(formatScaleFactor(.001),"0.0010×");
+    assert.equal(formatScaleFactor(.001),"0.00100×");
+    assert.equal(formatScaleFactor(.014),"0.0140×");
+    assert.equal(formatScaleFactor(.014,true),"0.014×");
+    assert.equal(formatScalingValue(.004," MP"),"0.004 MP");
+    assert.equal(formatScalingValue(.123456,"×"),"0.123456×");
+    assert.equal(formatScalingValue(2," MP"),"2.00 MP");
+    assert.equal(formatScalingValue(1e-8," MP"),"1e-8 MP");
+    assert.equal(formatScalingValue(NaN," MP"),"—");
 });
 
 test("output preview ignores resize constraints while payload and saved widgets retain them", () => {

@@ -5,7 +5,7 @@ import { workspaceFeedback } from "../drawing/reference_status.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
 import { workspaceLayout } from "../drawing/reference_layout.js";
-import { formatScaleFactor } from "../scaling/scaling_math.js";
+import { formatScaleFactor, formatScalingValue } from "../scaling/scaling_math.js";
 
 let nextId=0;
 const icon=name=>glyphMarkup(name,{size:15,workspace:true});
@@ -41,7 +41,7 @@ const tpl=id=>[
     '<div class="rm-scale-modes" role="group" aria-label="Output scaling mode">',...scaling.map(([key,label])=>btn(key,label,"aria-pressed=\"false\"")),'</div>',
     ...scaling.map(([,,label,slider,value,mode])=>'<div class="rm-scale-row" data-scale-mode="'+mode+'" hidden><span class="rm-scale-label">'+label+'</span><div class="rm-scale-controls">'+(slider==="resolutionDropdown"?btn(slider,"",'class="rm-select"'):range(slider))+btn(value,mode==="resolution"?"Set via factor":"")+'</div></div>'),
     '<div class="rm-scale-result" aria-live="polite"><div><span>Output resolution</span><strong data-value="outputResolution"></strong></div><div><span>Output factor</span><strong data-value="outputFactor"></strong></div></div>',
-    '<span class="rm-scale-note">Estimated downstream size; base resolution unchanged.</span></section>',
+    '<span class="rm-scale-note">Estimates use editor size; execution may change base size.</span></section>',
     '<section class="rm-panel" data-panel="automation" role="tabpanel" id="'+id+'-panel-automation" aria-labelledby="'+id+'-automation"><div class="rm-auto-heading">',checkbox("autoDetectToggle","Detect connected image"),btn("detectedInfo"),'</div><div class="rm-auto-heading"><span>Run now</span><span>Automatic</span></div>',
     ...rules.map(([run,check,label])=>'<div class="rm-rule">'+btn(run,label)+checkbox(check,"")+'</div>'),
     '<div class="rm-scale-settings">',checkbox("preserveScalingRatioCheckbox","Prioritize ratio"),checkbox("preserveScalingSnapCheckbox","Prioritize alignment"),btn("snapStepDropdown","",'class="rm-select"'),'</div>',
@@ -208,7 +208,7 @@ export function createWorkspaceView(controller,root){
         const latentDetails=[controller.tooltips?.headerLatValueArea,...status.latent.details].filter(Boolean).join("\n");
         latentButton.title=latentDetails;
         latentButton.setAttribute("aria-description",latentDetails);
-        set("widthValueArea",width);set("heightValueArea",height);set("ratio",ratioLabel(state.ratio));set("size",state.actualMP.toFixed(2)+" MP");set("output",formatScaleFactor(Number(p.rescaleValue)));set("batchSizeValueArea",controller.batchSizeWidget?.value??p.batch_size??1);
+        set("widthValueArea",width);set("heightValueArea",height);set("ratio",ratioLabel(state.ratio));set("size",state.actualMP.toFixed(2)+" MP");set("output",formatScaleFactor(Number(p.rescaleValue),scaleMode==="manual"));set("batchSizeValueArea",controller.batchSizeWidget?.value??p.batch_size??1);
         setGlyph(control("megapixelLockBtn"),state.locked?"lock":"unlock",{size:15,workspace:true});
         const lock=control("megapixelLockBtn");
         lock.title=state.locked?"Locked: format changes keep target megapixels":"Unlocked: format changes keep the long edge";
@@ -245,11 +245,15 @@ export function createWorkspaceView(controller,root){
         set("baseMPValueArea",Number(state.targetMP.toFixed(2))+" MP");
         set("categoryDropdown",p.selectedCategory||"Choose profile");set("presetDropdown",p.selectedPreset||"Choose exact size");
         set("baseAlignmentDropdown",p.baseAlignment?p.baseAlignment+" px":(controller.latentTypeWidget?.value==="latent_auto"?"Provisional · ":"Auto · ")+alignmentFor(p,controller.latentTypeWidget?.value)+" px");
-        set("resolutionDropdown",p.targetResolution+"p equivalent");set("scaleValueArea",formatScaleFactor(Number(p.upscaleValue)));set("megapixelsValueArea",Number(p.targetMegapixels||0).toFixed(2)+" MP");set("snapStepDropdown","Snap: "+p.snapValue+" px");
+        set("resolutionDropdown",p.targetResolution+"p equivalent");set("scaleValueArea",formatScalingValue(Number(p.upscaleValue),"×"));set("megapixelsValueArea",formatScalingValue(Number(p.targetMegapixels)," MP"));set("snapStepDropdown","Snap: "+p.snapValue+" px");
         if(!manual&&!compact&&tab==="scaling"){
             const estimate=controller.calculateScalingPreview();
             set("outputResolution",estimate?estimate.width+" × "+estimate.height:"—");
-            set("outputFactor",formatScaleFactor(Number(p.rescaleValue)));
+            set("outputFactor",formatScaleFactor(Number(p.rescaleValue),scaleMode==="manual"));
+            values.get("outputFactor").title="Editor factor: "+String(p.rescaleValue);
+            for(const [key,value,unit] of [["scaleValueArea",p.upscaleValue,"×"],["megapixelsValueArea",p.targetMegapixels," MP"]]){
+                control(key).title=(controller.tooltips?.[key]??"")+" Current: "+formatScalingValue(Number(value),unit);
+            }
         }
         set("manualWidth",width);set("manualHeight",height);
         controller.workspaceFeedback=feedback;

@@ -70,7 +70,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             c.setWorkspaceMode(mode);c.setFocusMode(compact,{record:false});c.selectWorkspaceTab(tab);
         },{id:nodeId,mode,compact,tab});
         const marker=mode==="Manual Sliders"?"widthSlider":compact?"baseMPSlider":
-            {resolution:"baseMPSlider",scaling:"scaleSlider",automation:"autoDetectToggle"}[tab];
+            {resolution:"baseMPSlider",scaling:"upscaleRadio",automation:"autoDetectToggle"}[tab];
         await control(marker).waitFor({state:"visible",timeout:10000});
         const actual=await state();
         assert.equal(actual.mode,mode);assert.equal(actual.compact,compact);
@@ -123,6 +123,22 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             for(const tab of ["resolution","scaling","automation"]){
                 await setView("Manual",false,tab);
                 await capture(theme+"-tab-"+tab);
+                if(tab==="scaling"){
+                    const originalMode=await page.evaluate(id=>window.app.graph.getNodeById(id).properties.rescaleMode,nodeId);
+                    const modes=[["manual","upscaleRadio","scaleSlider"],["megapixels","megapixelsRadio","megapixelsSlider"],["resolution","resolutionRadio","resolutionDropdown"]];
+                    try{
+                        for(const [mode,button,marker] of modes){
+                            await control(button).click();
+                            await control(marker).waitFor({state:"visible"});
+                            assert.equal(await control(button).getAttribute("aria-pressed"),"true");
+                            assert.equal(await surface.locator("[data-scale-mode]:visible").count(),1);
+                            await capture(theme+"-tab-scaling-"+mode);
+                        }
+                    }finally{
+                        await page.evaluate(({id,button})=>window.app.graph.getNodeById(id).resolutionMaster.handleRadioClick(button),
+                            {id:nodeId,button:modes.find(([mode])=>mode===originalMode)?.[1]??"resolutionRadio"});
+                    }
+                }
             }
             await setView("Manual",false);
             const originalLock=(await state()).format.locked;

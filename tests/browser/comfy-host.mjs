@@ -272,7 +272,9 @@ try {
                     assert.equal(current.mode,internal);
                     const expected=internal==="manual"?current.manual:Math.sqrt((internal==="megapixels"?current.mp*1e6:current.preset*(16/9)*current.preset)/(current.width*current.height));
                     assert.ok(Math.abs(current.factor-expected)<1e-9);
-                    assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),expected.toFixed(2)+"×");
+                    const displayed=internal!=="manual"&&expected>0&&expected<.1?expected.toPrecision(3):expected.toFixed(2);
+                    assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),displayed+"×");
+                    assert.equal(await surface.locator('[data-value="outputFactor"]').getAttribute("title"),"Editor factor: "+String(current.factor));
                     assert.equal(await surface.locator('[data-value="outputResolution"]').textContent(),roundEven(current.width*expected)+" × "+roundEven(current.height*expected));
                     await surface.screenshot({path:osrPrefix+"-"+name.toLowerCase()+".png",animations:"disabled"});
                 }
@@ -1423,43 +1425,146 @@ try {
             console.log("MLI_F05_ORIGIN_PASS",diagnostic.map(x=>x.name).join(","));
         }
     }
-    // Use a separate real-host node for actual manual Automation and high-factor
-    // projection, so none of the established WWR/MLI fixture state is disturbed.
-    const osrAction=await page.evaluate(async()=>{
-        const graph=window.app.graph,node=window.LiteGraph.createNode("ResolutionMaster");
-        graph.add(node);
+    // Isolate actual UI actions from the established WWR/MLI fixtures.
+    const osrNode=await page.evaluate(()=>{
+        const app=window.app,node=window.LiteGraph.createNode("ResolutionMaster");
+        node.pos=[1800,100];app.graph.add(node);
         const c=node.resolutionMaster;
-        try{
-            c.setDimensions(64,64);
-            c.handleRadioClick("resolutionRadio");
-            c.commitScalingSetting("targetResolution",32768);
-            const high={factor:c.rescaleValueWidget.value,preview:c.calculateScalingPreview(),base:[c.widthWidget.value,c.heightWidget.value]};
-            c.setDimensions(1920,1080);
-            c.handleRadioClick("upscaleRadio");
-            c.commitScalingSetting("upscaleValue",.5);
-            c.handleCheckboxClick("preserveScalingRatioCheckbox");
-            c.handleCheckboxClick("preserveScalingSnapCheckbox");
-            c.commitScalingSetting("snapValue",64);
-            const before={base:[c.widthWidget.value,c.heightWidget.value],estimate:c.calculateScalingPreview(),factor:c.rescaleValueWidget.value};
-            await c.handleAutoResize();
-            return {high,before,after:{base:[c.widthWidget.value,c.heightWidget.value],estimate:c.calculateScalingPreview(),factor:c.rescaleValueWidget.value}};
-        }finally{graph.remove(node);}
+        c.workspaceSurface.root.dataset.osrFixture="true";
+        c.setDimensions(1920,1080);c.setFocusMode(false);c.selectWorkspaceTab("scaling");
+        const camera={scale:app.canvas.ds.scale,offset:[...app.canvas.ds.offset]};
+        app.canvas.ds.scale=.85;app.canvas.ds.offset=[-node.pos[0]+100,0];app.graph.setDirtyCanvas(true,true);
+        return {id:node.id,camera};
     });
-    assert.ok(Math.abs(osrAction.high.factor-32768*4/3/64)<1e-9);
-    assert.deepEqual(osrAction.high.base,[64,64]);
-    assert.deepEqual(osrAction.high.preview,{width:43691,height:43691});
-    assert.deepEqual(osrAction.before,{base:[1920,1080],estimate:{width:960,height:540},factor:.5});
-    assert.deepEqual(osrAction.after,{base:[1024,576],estimate:{width:512,height:288},factor:.5});
-    await writeFile("host-artifacts/osr-manual-resize.json",JSON.stringify({dpr,...osrAction},null,2));
+    const osrRoot=page.locator('[data-osr-fixture="true"]').filter({visible:true});
+    const osrControl=key=>osrRoot.locator('[data-control="'+key+'"]');
+    const osrDropdown=page.locator(".resolution-master-searchable-dropdown").filter({visible:true});
+    const osrDialog=page.locator(".litegraph-custom-input-dialog").filter({visible:true});
+    const osrState=()=>page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.node.properties;
+        return {base:[c.widthWidget.value,c.heightWidget.value],estimate:c.calculateScalingPreview(),factor:c.rescaleValueWidget.value,
+            mode:c.rescaleModeWidget.value,scale:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,
+            ratio:p.preserveScalingRatio,snap:p.preserveScalingSnap,step:p.snapValue,
+            native:[c.backendFallbackWidgets.upscaleValue.value,c.backendFallbackWidgets.targetMegapixels.value,c.backendFallbackWidgets.targetResolution.value,
+                c.backendFallbackWidgets.preserveScalingRatio.value,c.backendFallbackWidgets.preserveScalingSnap.value,c.backendFallbackWidgets.snapValue.value]};
+    },osrNode.id);
+    const osrWaitBase=async(width,height)=>page.waitForFunction(({id,width,height})=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        return c.widthWidget.value===width&&c.heightWidget.value===height;
+    },{id:osrNode.id,width,height});
+    const osrSetBase=async(width,height)=>{
+        await page.evaluate(({id,width,height})=>window.app.graph.getNodeById(id).resolutionMaster.setDimensions(width,height),{id:osrNode.id,width,height});
+        await osrWaitBase(width,height);
+    };
+    const osrEdit=async(key,value)=>{
+        await osrControl(key).click();
+        await osrDialog.waitFor({state:"visible"});
+        await osrDialog.locator("#customValueInput").fill(String(value));
+        await osrDialog.locator("#applyBtn").click();
+        await osrDialog.waitFor({state:"hidden"});
+    };
+    const osrSelect=async(key,value,custom=false)=>{
+        await osrControl(key).click();
+        await osrDropdown.waitFor({state:"visible"});
+        const search=osrDropdown.locator("input");
+        await search.fill(String(value));
+        if(custom)await osrDropdown.getByRole("button",{name:"Use Custom Value",exact:true}).click();
+        else await osrDropdown.getByText(String(value),{exact:true}).click();
+        await osrDropdown.waitFor({state:"hidden"});
+    };
+    try{
+        await osrRoot.waitFor({state:"visible"});
+        await osrControl("upscaleRadio").click();
+        await osrEdit("scaleValueArea",.014);
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.upscaleValue===.014,osrNode.id);
+        assert.equal(await osrControl("scaleValueArea").textContent(),"0.014×");
+        assert.equal(await osrRoot.locator('[data-value="outputFactor"]').textContent(),"0.014×");
+        await osrEdit("scaleValueArea",.5);
+        await osrControl("megapixelsRadio").click();
+        await osrEdit("megapixelsValueArea",.004);
+        await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.targetMegapixels===.004,osrNode.id);
+        assert.equal(await osrControl("megapixelsValueArea").textContent(),"0.004 MP");
+        await osrEdit("megapixelsValueArea",.5184);
+        await osrControl("resolutionRadio").click();
+        await osrSelect("resolutionDropdown","720p");
+        assert.equal((await osrState()).preset,720);
+        await osrSelect("resolutionDropdown","541p",true);
+        assert.equal((await osrState()).preset,541);
+        await osrEdit("resolutionValueArea",.5);
+        assert.equal((await osrState()).preset,540);
+        const configured=await osrState();
+        assert.deepEqual(configured.base,[1920,1080]);
+        assert.deepEqual(configured.native.slice(0,3),[.5,.5184,540]);
+        assert.deepEqual(configured.estimate,{width:960,height:540});
+        // A base edit recalculates pixel-target modes without mutating their intent.
+        await osrSetBase(960,540);
+        const recalculated=await osrState();
+        assert.equal(recalculated.factor,1);
+        assert.equal(recalculated.preset,540);
+        assert.deepEqual(recalculated.estimate,{width:960,height:540});
+        await osrSetBase(1920,1080);
+        await osrControl("tab_automation").click();
+        await osrControl("preserveScalingRatioCheckbox").check();
+        await osrControl("preserveScalingSnapCheckbox").check();
+        await osrSelect("snapStepDropdown","64");
+        assert.deepEqual((await osrState()).native.slice(3),[true,true,64]);
+        const actions=[];
+        for(const [button,mode] of [["upscaleRadio","manual"],["megapixelsRadio","megapixels"],["resolutionRadio","resolution"]]){
+            await osrSetBase(1920,1080);
+            await osrControl("tab_scaling").click();
+            await osrControl(button).click();
+            const before=await osrState();
+            assert.equal(before.mode,mode);
+            assert.deepEqual(before.estimate,{width:960,height:540});
+            assert.equal(before.factor,.5);
+            await osrControl("tab_automation").click();
+            await osrControl("autoResizeBtn").click();
+            await osrWaitBase(1024,576);
+            const after=await osrState();
+            assert.equal(after.factor,mode==="manual"?.5:.9375);
+            assert.deepEqual(after.estimate,mode==="manual"?{width:512,height:288}:{width:960,height:540});
+            assert.deepEqual(after.native,before.native);
+            actions.push({mode,before,after});
+        }
+        // Upscaling uses the same visible Automation action.
+        await osrSetBase(512,512);
+        await osrControl("tab_scaling").click();await osrControl("upscaleRadio").click();
+        await osrEdit("scaleValueArea",2);
+        await osrControl("tab_automation").click();await osrControl("autoResizeBtn").click();
+        await osrWaitBase(1024,1024);
+        const upscaled=await osrState();
+        assert.equal(upscaled.factor,2);
+        await osrSetBase(64,64);
+        await osrControl("tab_scaling").click();await osrControl("resolutionRadio").click();
+        await osrSelect("resolutionDropdown","32768p",true);
+        const high=await osrState();
+        assert.ok(Math.abs(high.factor-32768*4/3/64)<1e-9);
+        assert.deepEqual(high.base,[64,64]);
+        assert.deepEqual(high.estimate,{width:43691,height:43691});
+        await writeFile("host-artifacts/osr-manual-resize.json",JSON.stringify({dpr,configured,recalculated,actions,upscaled,high},null,2));
+    }finally{
+        await page.evaluate(({id,camera})=>{
+            const app=window.app,node=app.graph.getNodeById(id);
+            if(node)app.graph.remove(node);
+            app.canvas.ds.scale=camera.scale;app.canvas.ds.offset=camera.offset;app.graph.setDirtyCanvas(true,true);
+        },osrNode);
+        await osrRoot.waitFor({state:"hidden"});
+    }
     // Real workspace input must commit native execution widgets before serialization.
     const scalingState=await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
         const input=(key,value)=>{const el=c.workspaceSurface.root.querySelector('[data-control="'+key+'"]');el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));};
         c.setFocusMode(false);c.selectWorkspaceTab("scaling");c.handleRadioClick("upscaleRadio");
         input("scaleSlider",2);c.handleRadioClick("megapixelsRadio");input("megapixelsSlider",3);c.handleRadioClick("upscaleRadio");
-        return {scale:c.backendFallbackWidgets.upscaleValue.value,mp:c.backendFallbackWidgets.targetMegapixels.value,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+        c.commitScalingSetting("targetResolution",900);c.commitScalingSetting("snapValue",128);
+        for(const [property,control] of [["preserveScalingRatio","preserveScalingRatioCheckbox"],["preserveScalingSnap","preserveScalingSnapCheckbox"]]){
+            if(!c.node.properties[property])c.handleCheckboxClick(control);
+        }
+        const w=c.backendFallbackWidgets;
+        return {scale:w.upscaleValue.value,mp:w.targetMegapixels.value,preset:w.targetResolution.value,step:w.snapValue.value,
+            ratio:w.preserveScalingRatio.value,snap:w.preserveScalingSnap.value,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
     },nodeId);
-    assert.deepEqual(scalingState,{scale:2,mp:3,factor:2,mode:"manual"});
+    assert.deepEqual(scalingState,{scale:2,mp:3,preset:900,step:128,ratio:true,snap:true,factor:2,mode:"manual"});
     // Exercise actual modal close handlers with a deliberately delayed conversion.
     const cancelledConversions=await page.evaluate(async id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
@@ -1512,9 +1617,16 @@ try {
     assert.deepEqual(intent,saved);
     const restoredScaling=await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
-        return {scale:c.node.properties.upscaleValue,mp:c.node.properties.targetMegapixels,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+        const p=c.node.properties,w=c.backendFallbackWidgets;
+        const settings={scale:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,step:p.snapValue,ratio:p.preserveScalingRatio,snap:p.preserveScalingSnap,
+            factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+        return {settings,native:[w.upscaleValue.value,w.targetMegapixels.value,w.targetResolution.value,w.snapValue.value,w.preserveScalingRatio.value,w.preserveScalingSnap.value],
+            preview:c.calculateScalingPreview(),base:[c.widthWidget.value,c.heightWidget.value]};
     },nodeId);
-    assert.deepEqual(restoredScaling,scalingState);
+    assert.deepEqual(restoredScaling.settings,scalingState);
+    assert.deepEqual(restoredScaling.native,[2,3,900,128,true,true]);
+    assert.deepEqual(restoredScaling.preview,{width:restoredScaling.base[0]*2,height:restoredScaling.base[1]*2});
+    await writeFile("host-artifacts/osr-restored-scaling.json",JSON.stringify({dpr,...restoredScaling},null,2));
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);

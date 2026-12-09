@@ -47,7 +47,14 @@ export function calculateOutputDimensions(width, height, scale) {
     };
 }
 
-export function formatScaleFactor(factor) {
+// Editable values retain the stored decimal intent; only derived factors are rounded.
+export function formatScalingValue(value, unit) {
+    if (!Number.isFinite(value) || value < 0) return "—";
+    return (Number(value.toFixed(2))===value ? value.toFixed(2) : String(value))+unit;
+}
+
+export function formatScaleFactor(factor, exact = false) {
     if (!Number.isFinite(factor) || factor < 0) return "—";
-    return (factor > 0 && factor < 0.01 ? factor.toPrecision(2) : factor.toFixed(2)) + "×";
+    if (exact) return formatScalingValue(factor,"×");
+    return (factor > 0 && factor < 0.1 ? factor.toPrecision(3) : factor.toFixed(2)) + "×";
 }

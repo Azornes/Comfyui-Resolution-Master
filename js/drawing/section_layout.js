@@ -16,7 +16,7 @@ export function workspaceStatus(props) {
         props.useCustomCalc && props.selectedCategory && "Rules"
     ].filter(Boolean);
     return {
-        scale: `Output: ${mode} · ${formatScaleFactor(factor)}`,
+        scale: `Output: ${mode} · ${formatScaleFactor(factor,props.rescaleMode==="manual")}`,
         auto: `Auto ${props.autoDetect ? "on" : "off"} · ${rules.length ? rules.join(" → ") : "No actions"}`,
         autoEnabled: Boolean(props.autoDetect)
     };
