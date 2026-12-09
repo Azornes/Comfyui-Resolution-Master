@@ -329,7 +329,7 @@
       "divisor": 16,
       "action": {
         "kind": "width",
-        "value": 32768
+        "value": 25000
       },
       "expected": null
     },
