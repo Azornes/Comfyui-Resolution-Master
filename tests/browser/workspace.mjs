@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { assertOwnedRendering, exerciseRenderingGuard } from "./nmr-rendering-contract.mjs";
 import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
+import { assertWorkspaceGeometry } from "./workspace-geometry.mjs";
 import { mkdir } from "node:fs/promises";
 const browser=await chromium.launch({headless:true});
 try {
@@ -47,7 +48,7 @@ try {
  const geom=()=>root.locator(".rm-upper").boundingBox();
  assert.equal(await root.locator("canvas").count(),0);
  assert.equal(await root.locator("div.rm-frame").count(),1);
- assert.equal(await root.locator(".rm-plot svg").count(),0);
+ assert.equal(await root.locator(".rm-plot svg:not([data-rm-glyph])").count(),0);
  assert.equal(await root.locator(".rm-plot [role=slider]").count(),4);
  assert.equal(await root.getAttribute("data-compact"),"true");
  const metricActions=async()=>{
@@ -58,29 +59,7 @@ try {
         assert.equal(await swap.locator('[data-rm-glyph="swap"]').getAttribute("aria-hidden"),"true");
    assert.equal(await swap.getAttribute("aria-label"),"Swap dimensions");
    assert.ok(await swap.getAttribute("title"));
-   const result=await root.evaluate(el=>{
-     const inspect=(name,key)=>{
-       const value=el.querySelector('[data-value="'+name+'"]');
-       const button=el.querySelector('[data-control="'+key+'"]');
-       const group=value.parentElement,row=group.parentElement,label=row.querySelector(".rm-metric-label");
-       const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right};};
-       return {value:rect(value),button:rect(button),group:rect(group),row:rect(row),label:rect(label),
-         adjacent:value.nextElementSibling===button&&group.matches(".rm-metric-end"),
-         gap:parseFloat(getComputedStyle(group).columnGap),unclipped:value.scrollWidth<=value.clientWidth+1};
-     };
-     return [inspect("ratio","swapBtn"),inspect("size","megapixelLockBtn")];
-   });
-   const [r,m]=result;
-   for(const entry of result){
-     assert.ok(entry.adjacent&&entry.unclipped);
-     assert.ok(Math.abs(entry.button.x-entry.value.right-entry.gap)<.5,"Value and action must have a real layout gap");
-     assert.ok(entry.label.right<=entry.value.x+.5,"Label and value must not overlap");
-     assert.ok(Math.abs(entry.button.right-entry.row.right)<.5,"Action must align with the row edge");
-     assert.ok(Math.abs(entry.button.y+entry.button.height/2-entry.value.y-entry.value.height/2)<.5,"Value and button must be centered together");
-   }
-   assert.equal(r.button.x,m.button.x);assert.equal(r.button.width,m.button.width);assert.equal(r.button.height,m.button.height);
-   assert.ok(r.button.y<m.button.y);
-   return {a:r.button,b:m.button};
+   return assertWorkspaceGeometry(root);
  };
  await exerciseRenderingGuard(page);
  await assertOwnedRendering(root,"fixture compact");
@@ -119,6 +98,30 @@ try {
    const ratio=(await state()).ratio;assert.ok(ratio>1);results.push(ratio);
  }
  assert.ok(results.every(r=>Math.abs(r/results[0]-1)<.015),"drag must be zoom invariant");
+ // Use actual pointer hits, not direct calls to the drag controller:
+ // the inner edge of the remaining handle lies across the frame centerline.
+ for(const zoom of [.5,1,2,4]){
+   await root.evaluate((el,z)=>{el.style.transformOrigin="top left";el.style.transform="scale("+z+")";},zoom);
+   for(const [ratio,key,side,ox,oy,dx,dy] of [
+     [1/32,"formatHandleX",1,-9,0,20,0],
+     [32,"formatHandleY",-1,0,9,0,-20]
+   ]){
+     await page.evaluate(r=>{if(!ctrl.applyFormat(r,2))throw Error("Infeasible extreme-ratio fixture");render();},ratio);
+     const target=root.locator('[data-handle="'+key+'"]'),box=await target.boundingBox();
+     assert.ok(box);
+     const x=box.x+box.width/2+ox*zoom,y=box.y+box.height/2+oy*zoom;
+     await page.setViewportSize({width:Math.max(1100,Math.ceil(x+Math.max(0,dx*zoom)+50)),height:Math.max(1200,Math.ceil(y+Math.max(0,dy*zoom)+50))});
+     assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest("[data-handle]")?.dataset.handle,{x,y}),key);
+     await page.mouse.move(x,y);await page.mouse.down();
+     try{
+       assert.equal(await page.evaluate(()=>ctrl.formatDrag?.side),side);
+       await page.mouse.move(x+dx*zoom,y+dy*zoom,{steps:4});
+     }finally{await page.mouse.up();}
+     const changed=(await state()).ratio;
+     assert.ok(ratio<1?changed>ratio:changed<ratio,"outward drag must move away from the extreme");
+     assert.equal(await page.evaluate(()=>ctrl.formatDrag),null);
+   }
+ }
  await root.evaluate(el=>el.style.transform="");
  await page.setViewportSize({width:1100,height:1200});
  await page.evaluate(()=>{ctrl.node.properties.canvas_dots=false;render();});
@@ -128,9 +131,29 @@ try {
  await control("baseMPSlider").press("End");assert.equal((await state()).targetMP,30);
  await control("tab_resolution").press("ArrowRight");assert.equal(await control("tab_scaling").getAttribute("aria-selected"),"true");assert.ok(await control("scaleSlider").isVisible());
  await control("tab_automation").click();assert.ok(await control("autoDetectToggle").isVisible());
+ // A focused secondary handle must remain usable when the opposite
+ // hit targets become too close, and the opposite target must not overlap it.
+ for(const [secondary,primary,ratio] of [
+   ["formatHandleLeft","formatHandleX",1/32],
+   ["formatHandleBottom","formatHandleY",32]
+ ]){
+   await page.evaluate(()=>{ctrl.node.properties.formatRatio=4/3;render();});
+   const active=root.locator('[data-handle="'+secondary+'"]');
+   await active.focus();
+   await page.evaluate(r=>{ctrl.node.properties.formatRatio=r;render();},ratio);
+   assert.ok(await active.isVisible());
+   assert.ok(await active.evaluate(el=>el===el.ownerDocument.activeElement));
+   assert.ok(!(await root.locator('[data-handle="'+primary+'"]').isVisible()));
+   await metricActions();
+   await active.blur();
+ }
+ await page.evaluate(()=>{ctrl.node.properties.formatRatio=4/3;render();});
+ const ratios=["1:1",...await root.locator(".rm-format-row button").allTextContents(),
+   "1:11","1:12","1:13","1:14","19:1","20:1","21:1","22:1","23:1","24:1",
+   "32:1","1:32","31.987:1","1:31.987"];
  for(const width of [560,600,720]){
    await root.evaluate((el,w)=>el.style.width=w+"px",width);
-   for(const ratio of ["16:9","9:16","31.987:1","1:31.987"]){
+   for(const ratio of ratios){
      // Use actual rendered metric text, including the longest supported custom labels.
      await page.evaluate(label=>{const [a,b]=label.split(":").map(Number);ctrl.node.properties.formatRatio=a/b;render();},ratio);
      assert.equal(await root.locator('[data-value="ratio"]').textContent(),ratio);
@@ -138,6 +161,14 @@ try {
      await metricActions();
    }
  }
+ for(const zoom of [.5,2,4]){
+   await root.evaluate((el,z)=>{el.style.transformOrigin="top left";el.style.transform="scale("+z+")";},zoom);
+   for(const ratio of [4/3,1/32,32]){
+     await page.evaluate(r=>{ctrl.node.properties.formatRatio=r;render();},ratio);
+     await metricActions();
+   }
+ }
+ await root.evaluate(el=>el.style.transform="");
  await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"true");
  await mkdir("browser-artifacts",{recursive:true});
  // The real Linux host artifacts report Inter, sans-serif; exercise its

@@ -80,11 +80,13 @@ export const formatEditorMethods = {
         this.workspaceSurface?.cancelGesture?.();
         this.requestCanvasUpdate(true);
     },
-    beginFormatDrag(axis,x,y){
+    beginFormatDrag(axis,x,y,side){
         if(this._disposed||this.hasLinkedParameter?.()||!this.formatGeometry||this.formatDrag)return false;
         const {plot}=this.formatGeometry;
-        const cx=plot.x+plot.w/2,cy=plot.y+plot.h/2;
-        this.formatDrag={axis,plot:{...plot},sizing:this.node.properties.formatSizing,state:this.getFormatState(),edge:this.node.properties.formatLongEdge||Math.max(this.getFormatState().width,this.getFormatState().height),x,y,side:axis==="x"?(x>=cx?1:-1):(y>=cy?1:-1),moved:false};
+        // A thin frame's handle hit area may cross its centerline.
+        // Only the activated handle, not the click coordinates, determines direction.
+        if(side!==1&&side!==-1)return false;
+        this.formatDrag={axis,plot:{...plot},sizing:this.node.properties.formatSizing,state:this.getFormatState(),edge:this.node.properties.formatLongEdge||Math.max(this.getFormatState().width,this.getFormatState().height),x,y,side,moved:false};
         return true;
     },
     finishFormatDrag(){

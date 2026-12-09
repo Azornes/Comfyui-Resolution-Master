@@ -16,7 +16,7 @@ export async function inspectOwnedRendering(locator){
             const issue=message=>issues.push(where+": "+message);
             if(["canvas","img","image","foreignobject","use","object","embed","iframe"].includes(tag))issue("unexpected rendering element");
             if(tag==="svg"&&!vectorRoles.includes(role))issue("unregistered SVG");
-            if(tag==="svg"&&el.closest(".rm-plot,.resolution-master-ratio-silhouette"))issue("SVG geometry");
+            if(tag==="svg"&&(el.closest(".resolution-master-ratio-silhouette")||(el.closest(".rm-plot")&&!vectorRoles.includes(role))))issue("SVG geometry");
             if(role){
                 if(!roles.includes(role))issue("unknown glyph");
                 if(tag!==(vectorRoles.includes(role)?"svg":"span"))issue("wrong glyph element");
@@ -55,7 +55,7 @@ export async function assertOwnedRendering(locator,label){
 export async function exerciseRenderingGuard(page){
     const fixture=page.locator("#nmr-policy-fixture");
     await page.evaluate(markup=>{
-        const root=document.createElement("section");root.id="nmr-policy-fixture";
+        const root=document.createElement("section");root.id="nmr-policy-fixture";root.className="rm-plot";
         root.style.color="rgb(31, 92, 63)";
         root.innerHTML=markup;
         root.querySelector(".label").textContent="<img> 🔒 SVGA";
@@ -74,7 +74,7 @@ export async function exerciseRenderingGuard(page){
             el.append(css);
         });
         const errors=await inspectOwnedRendering(fixture);
-        for(const expected of ["effective SVG stroke","unexpected rendering element","unregistered SVG","mask","image ::before"]){
+        for(const expected of ["effective SVG stroke","unexpected rendering element","unregistered SVG","SVG geometry","mask","image ::before"]){
             assert.ok(errors.some(e=>e.includes(expected)),expected+": "+errors.join("; "));
         }
     }finally{await fixture.evaluate(el=>el.remove());}

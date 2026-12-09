@@ -30,7 +30,7 @@
 - **Smart Rescaling**: Automatic calculation of rescale factors for upscaling workflows
 - **Apply snap now**: Round current dimensions to the scaling/automation snap value (independent of base alignment)
 - **Real-time Info Display**: Shows width, height, target ratio, actual megapixels, output multiplier and batch size
-- **Visual Output Values**: Native workspace metrics with editable width, height and batch size
+- **Visual Output Values**: Native WYSIWYG viewport with editable width, height and batch size
 
 ### 📐 Advanced Scaling Options
 - **Manual Scale**: Direct multiplier control (ex. 2.0x)
@@ -145,7 +145,7 @@ The format-first workspace separates the requested aspect ratio, base pixel budg
 
 ### Compact workspace
 
-New nodes open in **Compact** mode by default. Use **Compact** above the aspect editor to keep the aspect frame, six output metrics, all 25 aspect ratios, numeric MP target, nonlinear MP slider, lock and automation status/toggle. Both modes use the same compact aspect editor, format catalogue and fixed six-row metrics table. The MP lock is beside Size and the only latent selector is above the aspect editor. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode. The status details button shows the full warning and automation status. Model info opens the expanded view when necessary.
+New nodes open in **Compact** mode by default. Use **Compact** above the aspect editor to keep the shared visual workspace, all 25 aspect ratios, numeric MP target, nonlinear MP slider, lock and automation status/toggle. Both views use the same viewport and format catalogue. Width and height sit immediately outside the exact-aspect frame; scale and batch sit at the lower corners. The ratio and Swap are grouped above actual megapixels and the MP lock. When an extreme format cannot contain these controls, they move together outside its frame without distorting it. The only latent selector is above the viewport. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode. The status details button shows the full warning and automation status. Model info opens the expanded view when necessary.
 
 ### Format editor
 - Drag the handles to change **only the requested aspect ratio**; hold Shift to snap to a standard ratio. The centered frame is normalized and does not grow with megapixels.
@@ -155,7 +155,7 @@ New nodes open in **Compact** mode by default. Use **Compact** above the aspect 
 
 ### Resolution
 - Base target: 0.1–30 MP, slider, numeric field and common quick values. Half the slider is reserved for 0.1–4 MP. The solver allows at most a 1.05× ratio and 1.10× pixel-count deviation in either multiplicative direction; incompatible requests leave the previous dimensions unchanged.
-- Choose model profile, exact-size preset and base alignment (Auto base alignment uses the manual latent divisor or provisional 8px in Auto latent mode). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the metrics; latent type remains editable above the aspect editor.
+- Choose model profile, exact-size preset and base alignment (Auto base alignment uses the manual latent divisor or provisional 8px in Auto latent mode). Scaling/automation snap remains independent. Exact sizes retain the native dimension contract and report any alignment mismatch. Width, height and batch remain editable in the viewport; latent type remains editable above it.
 - Ratio lock for numeric width/height edits is separate from MP lock; the menu retains snap, preset manager and help.
 
 ### Scaling and output factor
@@ -386,13 +386,13 @@ Advanced users can directly edit the preset configuration as JSON:
   - `latent_4x8`: `[batch_size, 4, floor(height/8), floor(width/8)]` for SD/SDXL-style latents
   - `latent_128x16`: `[batch_size, 128, floor(height/16), floor(width/16)]` for Flux.2-style latents
   - Connect to a compatible KSampler or other rank-aware sampling nodes
-  - `latent_auto`: resolves the connected native MODEL's effective latent format at execution, including active format patches. Without MODEL it produces standard 4x8 (downstream compatibility is unverified). Unknown or unsupported connected model roles/formats are rejected; the historical manual default is unchanged.
+  - `latent_auto`: resolves the connected native MODEL's effective latent format at execution, including active format patches. Without MODEL it produces standard 4x8 (downstream compatibility is unverified). Unknown or unsupported connected model roles/formats are rejected; the historical manual default is unchanged. The workspace latent selector distinguishes configuration, pending evaluation, missing MODEL, failed/stale runs and a successfully evaluated format. Its tooltip reports the actual native model and effective format, spatial/temporal properties and requested/represented dimensions. Success is based on actual post-allocation metadata from the matching native job, never a loader name or editor preset. The receipt is evaluated after native job completion; a later downstream failure does not undo a successfully emitted latent result. A changed native ResolutionMaster prompt or upstream dependency, replaced workflow or disconnected execution stream invalidates the receipt; equivalent presentation-only edits and unrelated downstream changes retain it after native prompt comparison. Feedback is transient and is not saved into workflows. Native API execution outputs remain unchanged.
   - A successful changed image automation retains its requested candidate until execution, where the effective latent divisor bounds it if the acknowledged source still matches. Explicit workspace dimension commits, changed native dimensions and dimension links restore exact-size behavior. The native fallback's unchanged numeric confirmation without a notification is a no-op; use the workspace or a dimension link for exact-size intent.
   - Auto supports native SD1.x/SD2.x, SDXL (including Refiner and Playground), SD3, Flux, Flux.2, HiDream, Lumina2/Z-Image and QwenImage21 image contracts, and native QwenImage/Krea 2 single-frame latents (`[B,C,1,H//D,W//D]`), subject to the supported effective native format. Rank-aware consumers are required; native LatentComposite is incompatible with nonzero spatial offsets for rank-3 latents. Video/audio/3D and unknown model roles are rejected.
   - Width/height and scale factor remain requested-pixel values; actual latent geometry floors to the effective divisor and warns when different. Exact dimensions below that divisor are rejected. Auto base alignment is provisional until execution. Allocation checks actual tensor shape and estimated bytes against resource limits; free memory is a snapshot, not an inference guarantee. Compatibility with arbitrary model patches, consumers or full inference is not guaranteed.
   - Replaces a separate empty latent node for supported workflows.
 
-Width, height, output multiplier and batch size are shown in the workspace metrics.
+Width, height, output multiplier and batch size are shown directly in the visual workspace.
 
 For mode selection, previews, constraints and examples of downstream scaling intent, see [Scaling and output factor](#scaling-and-output-factor).
 

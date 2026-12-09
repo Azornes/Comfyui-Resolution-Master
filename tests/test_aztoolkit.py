@@ -118,6 +118,11 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(result.values[-1]["samples"]["dtype"], "float16")
         self.assertEqual(result.values[-1]["downscale_ratio_spacial"], 8)
         self.assertNotIn("downscale_ratio_temporal", result.values[-1])
+        self.assertEqual(result.ui, {"resolution_master_latent": [{
+            "connected": False, "model_family": None, "format_family": None,
+            "channels": 4, "spatial": 8, "dimensions": 2, "temporal": 1,
+            "requested": [1025, 769], "represented": [1024, 768], "batch": 2,
+        }]})
 
     def test_auto_warning_and_factor_use_requested_vs_represented_geometry(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
@@ -129,9 +134,25 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(result.values[:2], (1048, 792))
         self.assertAlmostEqual(result.values[2], (2_000_000 / (1048 * 792)) ** 0.5)
         self.assertEqual(result.values[-1]["samples"]["shape"], [2, 128, 49, 65])
+        self.assertEqual(result.ui["resolution_master_latent"][0]["represented"], [1040, 784])
+        self.assertEqual(result.ui["resolution_master_latent"][0]["requested"], [1048, 792])
         self.assertEqual(len(warning.records), 1)
         self.assertEqual(warning.records[0].getMessage(),
             "Resolution Master: latent dimensions are rounded down: requested 1048x792, represented 1040x784, divisor 16")
+
+    def test_auto_feedback_uses_single_resolved_native_contract_after_allocation(self):
+        spec = self.aztoolkit.LatentSpec(16, 8, 3, 4, False, "QwenImage", "Wan21")
+        model = object()
+        with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec) as resolve:
+            result = self.node_class.execute(**self.execute_kwargs(
+                latent_type="latent_auto", model=model, width=65, height=49))
+            resolve.assert_called_once_with(model)
+        self.assertEqual(result.values[-1]["samples"]["shape"], [2, 16, 1, 6, 8])
+        self.assertEqual(result.ui, {"resolution_master_latent": [{
+            "connected": True, "model_family": "QwenImage", "format_family": "Wan21",
+            "channels": 16, "spatial": 8, "dimensions": 3, "temporal": 4,
+            "requested": [65, 49], "represented": [64, 48], "batch": 2,
+        }]})
 
     def test_auto_detection_without_size_change_rejects_below_actual_divisor(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)

@@ -16,7 +16,6 @@ const TEXT = Object.freeze({
 const VECTOR = Object.freeze({
     "width": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 5H20V19H4Z M1 12H23 M1 12L4 9 M1 12L4 15 M23 12L20 9 M23 12L20 15\"/></svg>",
     "height": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 2V22 M12 2L8 6 M12 2L16 6 M12 22L8 18 M12 22L16 18\"/></svg>",
-    "ratio": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 9V4H9 M15 4H21V9 M21 15V20H15 M9 20H3V15\"/></svg>",
     "size": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 4H21V20H3Z M3 16L9 10L14 15L17 12L21 16\"/></svg>",
     "output": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14 3H21V10 M21 3L13 11 M10 21H3V14 M3 21L11 13\"/></svg>",
     "batch": "<svg viewBox=\"0 0 24 24\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 3L22 8L12 13L2 8Z M2 12L12 17L22 12 M2 16L12 21L22 16\"/></svg>",

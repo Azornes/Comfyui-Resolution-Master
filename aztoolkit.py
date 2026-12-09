@@ -51,6 +51,8 @@ class LatentSpec(NamedTuple):
     rank: int
     temporal: int
     default_dtype: bool
+    model_family: str | None = None
+    format_family: str | None = None
 
 
 def resolve_auto_latent(model):
@@ -87,11 +89,18 @@ def resolve_auto_latent(model):
     if not ((rank == dimensions == 2 and temporal == 1 and type(fmt) in image_formats)
             or (rank == dimensions == 3 and type(fmt) is lf.Wan21)):
         raise ValueError("Resolution Master: Auto latent received an unsupported native format or model role/rank combination.")
-    return LatentSpec(channels, downscale, rank, temporal, type(fmt) in (lf.Flux2, lf.QwenImage21))
+    # Report the native model configuration and the effective, patch-aware
+    # format already accepted by this resolver. Do not resolve the model twice.
+    config = getattr(native, "model_config", None)
+    family = type(config).__name__ if config is not None else type(native).__name__
+    return LatentSpec(channels, downscale, rank, temporal,
+                      type(fmt) in (lf.Flux2, lf.QwenImage21), family, type(fmt).__name__)
 
 
 def allocate_empty_latent(width, height, batch_size, spec, device):
-    channels, downscale, rank, temporal, default_dtype = spec
+    channels, downscale, rank, temporal, default_dtype = (
+        spec.channels, spec.downscale, spec.rank, spec.temporal, spec.default_dtype
+    )
     for name, value, minimum, maximum in (
         ("width", width, downscale, MAX_DIMENSION),
         ("height", height, downscale, MAX_DIMENSION),
@@ -191,6 +200,7 @@ class ResolutionMaster(io.ComfyNode):
                 io.Latent.Output("latent", tooltip="Empty latent created with the selected size, batch size, and latent type."),
             ],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt],
+            has_intermediate_output=True,
         )
 
     @staticmethod
@@ -406,7 +416,27 @@ class ResolutionMaster(io.ComfyNode):
             "batch_size=",
             batch_size,
         )
-        return io.NodeOutput(width, height, rescale_factor, batch_size, latent)
+        # The native UI output is published only after the actual allocation
+        # and calculation succeed. It changes neither the five result ports
+        # nor the requested-pixel contract.
+        ui = None
+        if latent_type == "latent_auto":
+            ui = {"resolution_master_latent": [{
+                "connected": model is not None,
+                "model_family": spec.model_family,
+                "format_family": spec.format_family,
+                "channels": spec.channels,
+                "spatial": spec.downscale,
+                "dimensions": spec.rank,
+                "temporal": spec.temporal,
+                "requested": [width, height],
+                "represented": [
+                    width // spec.downscale * spec.downscale,
+                    height // spec.downscale * spec.downscale,
+                ],
+                "batch": batch_size,
+            }]}
+        return io.NodeOutput(width, height, rescale_factor, batch_size, latent, ui=ui)
 
 
 register_calculation_routes()

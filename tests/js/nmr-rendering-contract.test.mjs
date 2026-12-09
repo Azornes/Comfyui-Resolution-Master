@@ -64,7 +64,7 @@ test("source guard distinguishes native geometry, labels and forbidden sinks",()
     ])assert.ok(violations("js/example.js",source).includes(expected),source);
 });
 test("SVG roles are explicitly limited and monochrome",()=>{
-    const allowedRoles=["width","height","ratio","size","output","batch","lock","unlock","bolt","custom","delete","edit","settings","duplicate","tip","github"];
+    const allowedRoles=["width","height","size","output","batch","lock","unlock","bolt","custom","delete","edit","settings","duplicate","tip","github"];
     assert.deepEqual([...allowedRoles].sort(),[...SVG_GLYPH_ROLES].sort());
     assert.equal(new Set(allowedRoles).size,allowedRoles.length);
     for(const role of GLYPH_ROLES){

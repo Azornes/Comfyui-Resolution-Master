@@ -3,6 +3,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
 import { captureTextProbe } from "./nmr-text-probe.mjs";
+import { assertWorkspaceGeometry } from "./workspace-geometry.mjs";
+import { probeWwrNativeFeedback } from "./wwr-native-feedback.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -75,6 +77,7 @@ try {
     };
     await page.waitForTimeout(1800);
     await dismissTemplates();
+    await probeWwrNativeFeedback(page,dpr,dismissTemplates);
     let nodeId=await page.evaluate(()=>{
         const app=window.app,lg=window.LiteGraph;
         app.graph.clear();
@@ -119,24 +122,7 @@ try {
         assert.equal(await swap.textContent(),"⇄");
         assert.equal(await swap.locator('[data-rm-glyph="swap"]').getAttribute("aria-hidden"),"true");
         assert.equal(await surface.locator(".rm-format-heading [data-control=swapBtn]").count(),0);
-        const metrics=await surface.evaluate(root=>["ratio","size"].map((name,i)=>{
-            const value=root.querySelector('[data-value="'+name+'"]');
-            const button=root.querySelector('[data-control="'+(i?"megapixelLockBtn":"swapBtn")+'"]');
-            const group=value.parentElement,row=group.parentElement;
-            const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right};};
-            return {value:rect(value),button:rect(button),row:rect(row),label:rect(row.querySelector(".rm-metric-label")),
-                adjacent:value.nextElementSibling===button&&group.matches(".rm-metric-end"),
-                gap:parseFloat(getComputedStyle(group).columnGap)*group.getBoundingClientRect().width/group.offsetWidth,
-                unclipped:value.scrollWidth<=value.clientWidth+1};
-        }));
-        const [a,b]=metrics;
-        for(const m of metrics){
-            assert.ok(m.adjacent&&m.unclipped);
-            assert.ok(m.button.x-m.value.right>0&&Math.abs(m.button.x-m.value.right-m.gap)<.5,"Value and action must have a real layout gap");
-            assert.ok(m.label.right<=m.value.x+.5&&Math.abs(m.button.right-m.row.right)<.5);
-            assert.ok(Math.abs(m.button.y+m.button.h/2-m.value.y-m.value.h/2)<.5);
-        }
-        assert.ok(Math.abs(a.button.x-b.button.x)<.5&&Math.abs(a.button.w-b.button.w)<.5&&Math.abs(a.button.h-b.button.h)<.5&&a.button.y<b.button.y,"Metric actions must share the same alignment and dimensions");
+        await assertWorkspaceGeometry(surface);
     };
     for(const mode of [false,true]){
         await page.evaluate(async enabled=>{
@@ -235,7 +221,7 @@ try {
         assert.equal(transparent,"rgba(0, 0, 0, 0)","host node background must remain visible");
         assert.equal(await surface.locator("canvas").count(),0);
         assert.equal(await surface.locator("div.rm-frame").count(),1);
-         assert.equal(await surface.locator(".rm-plot svg").count(),0);
+         assert.equal(await surface.locator(".rm-plot svg:not([data-rm-glyph])").count(),0);
         const s=await inspect();
         assert.deepEqual(s.outputs,["width","height","rescale_factor","batch_size","latent"]);
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
@@ -367,6 +353,7 @@ try {
             await page.waitForTimeout(400);
             const actual=await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth);
             assert.ok(Math.abs(actual-zoom)<.06,"Graph zoom must actually transform the DOM: "+actual+" vs "+zoom);
+            await assertWorkspaceGeometry(surface);
             const glyphs=await surface.evaluate(root=>[...root.querySelectorAll(".rm-icon[data-rm-glyph]")].filter(el=>el.getClientRects().length).map(el=>{
                 const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
                 return {role:el.dataset.rmGlyph,w:rect.width,h:rect.height,color:style.color,parentColor:getComputedStyle(el.parentElement).color,mask:style.maskImage};
@@ -413,6 +400,24 @@ try {
             };
             if(mode&&zoom===4){
                 const heightLabel=surface.locator(".rm-metric-label").filter({hasText:/^Height$/}).first();
+                // The two labels are now separated by the actual format frame.
+                // Pan the height text independently; do not clip it at 400%.
+                const h=await heightLabel.evaluate(el=>{
+                    const range=document.createRange();range.selectNodeContents(el);
+                    const b=range.getBoundingClientRect();return {x:b.x,y:b.y};
+                });
+                await page.evaluate(({x,y,zoom})=>{
+                    const app=window.app,offset=app.canvas.ds.offset;
+                    app.canvas.ds.offset=[offset[0]+(200-x)/zoom,offset[1]+(250-y)/zoom];
+                    app.graph.setDirtyCanvas(true,true);
+                },{...h,zoom});
+                await page.waitForFunction(id=>{
+                    const root=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root;
+                    const el=[...(root?.querySelectorAll(".rm-metric-label")??[])].find(el=>el.textContent==="Height");
+                    if(!el)return false;
+                    const range=document.createRange();range.selectNodeContents(el);const b=range.getBoundingClientRect();
+                    return Math.abs(b.x-200)<3&&Math.abs(b.y-250)<3;
+                },nodeId);
                 ownedHeightProbe=await captureTextProbe({page,label:heightLabel,clip:await cropText(heightLabel),zoom,prefix:prefix+"-owned-height",dpr,includeScaled:true});
             }
             const reference=await page.evaluate(zoom=>{
