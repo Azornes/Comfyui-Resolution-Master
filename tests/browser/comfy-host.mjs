@@ -78,6 +78,11 @@ try {
     await page.waitForTimeout(1800);
     await dismissTemplates();
     await probeWwrNativeFeedback(page,dpr,dismissTemplates);
+    // Focused development diagnosis only; formal/default CI runs all checks.
+    if(process.argv.includes("--native-feedback-only")){
+        assert.deepEqual(errors.filter(isOwnedPageError),[]);
+        console.log("URC_FOCUSED_NATIVE_FEEDBACK_PASS");
+    } else {
     let nodeId=await page.evaluate(()=>{
         const app=window.app,lg=window.LiteGraph;
         app.graph.clear();
@@ -2273,4 +2278,5 @@ try {
     if(otherErrors.length)console.warn("Unattributed/non-extension host page errors:",JSON.stringify(otherErrors,null,2));
     assert.deepEqual(ownedErrors,[],"Resolution Master must not cause uncaught page errors");
     console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
+    }
 } finally {await browser.close();}
