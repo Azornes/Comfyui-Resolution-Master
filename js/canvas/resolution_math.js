@@ -27,6 +27,8 @@ function ratioFits(w,h,r,d){
 
 function closestPair(area,ratio,d,fw=null,fh=null){
     if(!positive(area)||!positive(ratio)||!validGrid(d))return null;
+    const maxRatio=MAX/d*SHAPE;
+    if(area<d*d/AREA||area>MAX*MAX*AREA||ratio<1/maxRatio||ratio>maxRatio)return null;
     const iw=Math.sqrt(area*ratio),ih=Math.sqrt(area/ratio);
     if(!positive(iw)||!positive(ih))return null;
     const range=Math.sqrt(AREA*SHAPE);
@@ -114,7 +116,7 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
         }else if(fw!==null||fh!==null){
             [w,h]=shape(wantRatio);
         }else{
-            const edge=snap(Math.max(W,H));
+            const edge=snap(action.edge??Math.max(W,H));if(edge===null)return null;
             [w,h]=wantRatio>=1?[edge,snap(edge/wantRatio)]:[snap(edge*wantRatio),edge];
         }
     }else if(kind==="area"||kind==="area_ratio"){

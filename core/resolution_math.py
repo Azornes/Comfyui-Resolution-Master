@@ -2,6 +2,7 @@
 
 Area targets use pixels, ratio targets use width/height. No host state.
 """
+import json
 import math
 
 MAX = 32768
@@ -50,6 +51,11 @@ def ratio_fits(width, height, ratio, divisor):
 
 def closest_pair(area, ratio, divisor, fixed_width=None, fixed_height=None):
     if not positive(area) or not positive(ratio) or not valid_grid(divisor):
+        return None
+    # No feasible bounded grid pair can lie outside these ranges. Check
+    # before products/square roots so extreme JSON numbers cannot overflow.
+    max_ratio = MAX / divisor * SHAPE
+    if not divisor ** 2 / AREA <= area <= MAX ** 2 * AREA or not 1 / max_ratio <= ratio <= max_ratio:
         return None
     iw, ih = math.sqrt(area * ratio), math.sqrt(area / ratio)
     if not positive(iw) or not positive(ih):
@@ -151,7 +157,9 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
         elif fw is not None or fh is not None:
             w, h = shape(want_ratio)
         else:
-            edge = snap(max(W, H))
+            edge = snap(action.get("edge", max(W, H)))
+            if edge is None:
+                return None
             w, h = (edge, snap(edge / want_ratio)) if want_ratio >= 1 else (snap(edge * want_ratio), edge)
     elif kind in ("area", "area_ratio"):
         if lock in ("mp", "all"):
@@ -201,3 +209,63 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
     if (want_ratio is not None and not ratio_fits(w, h, want_ratio, d)) or (want_area is not None and not within(w * h, want_area, AREA)):
         return None
     return w, h
+
+
+def resolve_native_size(width, height, divisor, intent_json="", linked=None, detected=None):
+    """Project one native request onto the effective grid.
+
+    The optional declared string carries a lock and original sizing action.
+    Width/height are the submitted preview or raw API values. Native links
+    have independent exact authority. A missing intent is the old literal
+    API contract, not an instruction to run any old model policy.
+    """
+    linked = {} if linked is None else linked
+    if not valid_grid(divisor):
+        raise ValueError("Resolution Master: invalid native latent divisor.")
+    for name, value in linked.items():
+        if not aligned(value, divisor):
+            raise ValueError(f"Resolution Master: linked {name} {value!r} must be a positive integer multiple of native divisor {divisor}.")
+
+    lock, target, action = "none", None, {"kind": "pair", "width": width, "height": height}
+    if intent_json:
+        try:
+            intent = json.loads(intent_json)
+            if (not isinstance(intent, dict) or type(intent.get("v")) is not int or intent["v"] != 1
+                    or intent.get("lock") not in LOCKS or not isinstance(intent.get("action"), dict)):
+                raise ValueError("invalid intent")
+            lock, target, action = intent["lock"], intent.get("target"), intent["action"]
+        except (TypeError, ValueError, RecursionError) as error:
+            raise ValueError("Resolution Master: invalid serialized resolution intent.") from error
+
+    current = [width, height]
+    # Fixed locks retain their captured values even if a native link
+    # overwrites the corresponding prompt widget. Do not silently unlock.
+    if lock in ("width", "height", "all"):
+        fixed = {"width": target} if lock == "width" else {"height": target} if lock == "height" else (
+            dict(zip(("width", "height"), target)) if isinstance(target, list) and len(target) == 2 else {})
+        if not fixed or not all(map(valid_dimension, fixed.values())):
+            raise ValueError("Resolution Master: invalid fixed resolution lock.")
+        for axis, value in fixed.items():
+            index = 0 if axis == "width" else 1
+            if current[index] != value:
+                raise ValueError(f"Resolution Master: {axis} conflicts with its fixed resolution lock.")
+    if not all(map(valid_dimension, current)):
+        # Preserve native detection authority when the incoming literal is
+        # invalid but a valid detected candidate will replace it.
+        if detected is None or lock != "none" or not all(positive(v) for v in detected):
+            raise ValueError("Resolution Master: width and height must be integers from 1 to 32768.")
+        current = [nearest_grid(v, divisor) for v in detected]
+
+    # A new upstream link supersedes an old local edit to that same axis.
+    # The other axis still participates in the active ratio/area constraint.
+    if action.get("kind") in linked:
+        action = {"kind": "pair", "width": width, "height": height}
+    if detected is not None:
+        candidate = resolve_size(current, divisor, {"kind": "detect", "width": detected[0], "height": detected[1]},
+                                 lock, target, linked)
+        if candidate is not None:
+            return candidate
+    pair = resolve_size(current, divisor, action, lock, target, linked)
+    if pair is None:
+        raise ValueError(f"Resolution Master: no feasible resolution for {lock} lock on native {divisor}px grid; check dimensions, targets and linked inputs.")
+    return pair
