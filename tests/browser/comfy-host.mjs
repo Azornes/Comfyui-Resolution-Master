@@ -27,7 +27,10 @@ await mkdir("host-artifacts",{recursive:true});
 try {
     const dpr=Number(process.env.NMR_DPR||1);
     assert.ok([1,2].includes(dpr));
-    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr});
+    // Native numeric parsing uses navigator.languages and Intl.NumberFormat.
+    // Pin the browser locale via Playwright's supported context option, not a
+    // host/parser override. The previous diagnostic failed before widget commit.
+    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr,locale:"en-US"});
     const errors=[];
     page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
@@ -45,9 +48,20 @@ try {
     assert.ok(system.ok());
     const observed=await system.json();
     assert.equal(observed.system.comfyui_version,"0.47.0");
-    await writeFile("host-artifacts/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,
+    const numericLocale=await page.evaluate(()=>{
+        const languages=[...navigator.languages];
+        const formats=languages.map(locale=>{
+            try{return {locale,resolved:new Intl.NumberFormat(locale).resolvedOptions().locale};}
+            catch(error){return {locale,error:String(error)};}
+        });
+        return {language:navigator.language,languages,formats};
+    });
+    console.log("MLI_NATIVE_NUMERIC_LOCALE",JSON.stringify(numericLocale));
+    await writeFile("host-artifacts/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,numericLocale,
         frontendRelease:"1.62.0",frontendDigest,browser:browser.version(),dpr,platform:process.platform,
         checkout:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),prHead:process.env.NMR_PR_HEAD||null,runId:process.env.GITHUB_RUN_ID},null,2));
+    assert.equal(numericLocale.language,"en-US","deterministic native numeric input locale");
+    assert.ok(numericLocale.languages.length>0&&numericLocale.formats.every(f=>!f.error),"each browser locale must be accepted by native Intl.NumberFormat");
     const dismissTemplates=async()=>{
         await page.keyboard.press("Escape");
         const close=page.getByRole("button",{name:/^close$/i});
