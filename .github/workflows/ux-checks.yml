@@ -215,6 +215,8 @@ jobs:
           ln -s "$GITHUB_WORKSPACE" .host/ComfyUI/custom_nodes/ResolutionMaster
           mkdir -p .host/ComfyUI/custom_nodes/MLIContractFixture
           cp tests/browser/native-latent.py .host/ComfyUI/custom_nodes/MLIContractFixture/__init__.py
+          mkdir -p .host/ComfyUI/custom_nodes/WWRFeedbackFixture
+          cp tests/browser/wwr-native-feedback.py .host/ComfyUI/custom_nodes/WWRFeedbackFixture/__init__.py
           (cd .host/ComfyUI && exec python main.py --cpu --front-end-root "$GITHUB_WORKSPACE/.host/frontend" --listen 127.0.0.1 --port 8188) > /tmp/comfy-host.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; tail -100 /tmp/comfy-host.log' EXIT

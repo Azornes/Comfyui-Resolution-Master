@@ -4,6 +4,7 @@ import { chromium } from "playwright";
 import { captureNmrBaseline } from "./nmr-baseline.mjs";
 import { captureTextProbe } from "./nmr-text-probe.mjs";
 import { assertWorkspaceGeometry } from "./workspace-geometry.mjs";
+import { probeWwrNativeFeedback } from "./wwr-native-feedback.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -76,6 +77,7 @@ try {
     };
     await page.waitForTimeout(1800);
     await dismissTemplates();
+    await probeWwrNativeFeedback(page,dpr,dismissTemplates);
     let nodeId=await page.evaluate(()=>{
         const app=window.app,lg=window.LiteGraph;
         app.graph.clear();
