@@ -92,6 +92,28 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
     if((fw!==null&&!aligned(fw,d))||(fh!==null&&!aligned(fh,d))||
         (lockW!==null&&fw!==lockW)||(lockH!==null&&fh!==lockH)||
         (Object.hasOwn(linked,"width")&&fw===null)||(Object.hasOwn(linked,"height")&&fh===null))return null;
+    if(action.kind==="automation"){
+        // Replay one committed automatic/manual operation, not a history.
+        const {base,steps,automatic}=action,order=["detect","preset","resize"];
+        if(!Array.isArray(base)||base.length!==2||!base.every(positive)||!Array.isArray(steps)||steps.length>3||typeof automatic!=="boolean")return null;
+        const kinds=steps.map(s=>s?.kind);
+        if(kinds.some((k,i)=>!order.includes(k)||(i>0&&order.indexOf(k)<=order.indexOf(kinds[i-1]))))return null;
+        let pair=resolveSize({current,divisor:d,lock,target,linked,action:pairAction(...base)});
+        if(lock==="all")return pair;
+        for(const step of steps){
+            let candidate=step;
+            if(step.kind==="resize"){
+                if(!pair)return null;
+                const scale=Object.hasOwn(step,"area")?(positive(step.area)?Math.sqrt(step.area/(pair[0]*pair[1])):null):step.factor;
+                if(!positive(scale)){if(!automatic)return null;continue;}
+                candidate={kind:"resize",width:pair[0]*scale,height:pair[1]*scale};
+            }
+            const resolved=resolveSize({current:pair??current,divisor:d,lock,target,linked,action:candidate});
+            if(!resolved&&!automatic)return null;
+            if(resolved)pair=resolved;
+        }
+        return pair;
+    }
     const snap=v=>nearestGrid(v,d);
     let w=snap(W),h=snap(H),wantRatio=null,wantArea=null,axis=null;
     const shape=ratio=>fw!==null?[fw,fh??snap(fw/ratio)]:fh!==null?[snap(fh*ratio),fh]:null;

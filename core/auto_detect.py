@@ -662,3 +662,102 @@ def calculate_resolution(
         )
     log.debug("Calculation result", result)
     return result
+
+
+def calculate_automation(action, current, divisor, lock="none", target=None, linked=None,
+                         detected=None, fit=False, resize=False, presets=(),
+                         rescale_mode="resolution", upscale_value=1.0,
+                         target_resolution=1080, target_megapixels=2.0):
+    """Choose feasible operations once; replay nominal intent on the effective grid.
+
+    The existing calculation endpoint and native tensor fallback share this
+    function. Fit searches visible entries across all groups, without policy.
+    """
+    from .resolution_math import resolve_size, valid_dimension
+
+    if action not in ("auto_detect", "auto_fit", "auto_resize"):
+        raise ValueError(f"Unsupported automation action: {action}")
+    automatic = action == "auto_detect"
+    if not isinstance(current, (list, tuple)) or len(current) != 2 or not all(map(valid_dimension, current)):
+        raise ValueError("Invalid automation base dimensions")
+    linked = linked or {}
+    replay = {"kind": "automation", "base": list(current), "automatic": automatic, "steps": []}
+    skipped = []
+    selected = None
+
+    def project(steps):
+        return resolve_size(current, divisor, {**replay, "steps": steps}, lock, target, linked)
+
+    pair = project([])
+    if lock == "all":
+        if pair is None:
+            raise ValueError("Locked dimensions conflict with the effective latent grid")
+    else:
+        if automatic and detected is not None:
+            step = {"kind": "detect", "width": detected[0], "height": detected[1]}
+            candidate = resolve_size(pair or current, divisor, step, lock, target, linked)
+            if candidate is None:
+                skipped.append("Detect")
+            else:
+                replay["steps"].append(step)
+                pair = candidate
+        if pair is None:
+            raise ValueError("Current dimensions conflict with resolution lock or effective latent grid")
+        if action == "auto_fit" or automatic and fit:
+            candidates = []
+            for index, preset in enumerate(presets):
+                if not isinstance(preset, dict) or preset.get("isHidden"):
+                    continue
+                w, h = preset.get("width"), preset.get("height")
+                if not valid_dimension(w) or not valid_dimension(h):
+                    continue
+                for flip, (pw, ph) in enumerate(((w, h), (h, w))):
+                    step = {"kind": "preset", "width": pw, "height": ph}
+                    result = resolve_size(pair, divisor, step, lock, target, linked)
+                    if result is None:
+                        continue
+                    rw, rh = result
+                    diff = abs(pair[0] / pair[1] - rw / rh)
+                    area_diff = abs(math.log((rw * rh) / (pair[0] * pair[1])))
+                    candidates.append((diff, area_diff, flip, index, step, result, preset))
+            if candidates:
+                minimum = min(c[0] for c in candidates)
+                _, _, flip, _, step, pair, preset = min(
+                    (c for c in candidates if c[0] <= minimum + ASPECT_RATIO_TOLERANCE),
+                    key=lambda c: (c[1], c[0], c[2], c[3]),
+                )
+                replay["steps"].append(step)
+                if not flip:
+                    selected = [preset.get("group"), preset.get("name")]
+            elif automatic:
+                skipped.append("Fit")
+            else:
+                raise ValueError("No visible preset satisfies the resolution lock and native grid")
+        if action == "auto_resize" or automatic and resize:
+            if rescale_mode == "manual":
+                step = {"kind": "resize", "factor": normalize_scaling_setting("upscale_value", upscale_value)}
+            elif rescale_mode == "megapixels":
+                step = {"kind": "resize", "area": normalize_scaling_setting("target_megapixels", target_megapixels) * 1_000_000}
+            else:
+                p = normalize_scaling_setting("target_resolution", target_resolution)
+                step = {"kind": "resize", "area": p * p * (16 / 9)}
+            scale = step.get("factor")
+            if "area" in step:
+                scale = math.sqrt(step["area"] / (pair[0] * pair[1]))
+            candidate = resolve_size(pair, divisor, {"kind": "resize", "width": pair[0] * scale, "height": pair[1] * scale}, lock, target, linked)
+            if candidate is None:
+                if not automatic:
+                    raise ValueError("Resize conflicts with the resolution lock or native grid")
+                skipped.append("Resize")
+            else:
+                replay["steps"].append(step)
+                if candidate != pair:
+                    selected = None
+                pair = candidate
+    # Guard the transport contract itself before publishing any result.
+    if project(replay["steps"]) != pair:
+        raise ValueError("Automation replay does not reproduce its committed geometry")
+    return {"width": pair[0], "height": pair[1], "resolution_action": replay,
+            "selected_preset_identity": selected, "skipped": skipped,
+            "rescale_factor": calculate_rescale_factor(*pair, rescale_mode, upscale_value,
+                                                       target_resolution, target_megapixels)}

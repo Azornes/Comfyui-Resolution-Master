@@ -699,6 +699,234 @@
         "height": 1080
       },
       "expected": null
+    },
+    {
+      "name": "automatic detection then fit then resize",
+      "current": [
+        512,
+        512
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          512,
+          512
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 1900,
+            "height": 1070
+          },
+          {
+            "kind": "preset",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "kind": "resize",
+            "factor": 0.5
+          }
+        ]
+      },
+      "expected": [
+        960,
+        536
+      ]
+    },
+    {
+      "name": "automation replays nominal steps at final divisor",
+      "current": [
+        960,
+        536
+      ],
+      "divisor": 16,
+      "action": {
+        "kind": "automation",
+        "base": [
+          512,
+          512
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 1900,
+            "height": 1070
+          },
+          {
+            "kind": "preset",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "kind": "resize",
+            "factor": 0.5
+          }
+        ]
+      },
+      "expected": [
+        960,
+        528
+      ]
+    },
+    {
+      "name": "auto fit conflict skips and continues resize",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "width",
+      "target": 1000,
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1000,
+          800
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 1900,
+            "height": 1080
+          },
+          {
+            "kind": "preset",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "kind": "resize",
+            "factor": 0.5
+          }
+        ]
+      },
+      "expected": [
+        1000,
+        536
+      ]
+    },
+    {
+      "name": "manual fit conflict rejects atomically",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "width",
+      "target": 1000,
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1000,
+          800
+        ],
+        "automatic": false,
+        "steps": [
+          {
+            "kind": "preset",
+            "width": 1920,
+            "height": 1080
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "automatic all lock no-op",
+      "current": [
+        1024,
+        768
+      ],
+      "lock": "all",
+      "target": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1024,
+          768
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "kind": "resize",
+            "factor": 2
+          }
+        ]
+      },
+      "expected": [
+        1024,
+        768
+      ]
+    },
+    {
+      "name": "invalid automation cannot replay nested history",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1024,
+          768
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "automation",
+            "base": [
+              1024,
+              768
+            ],
+            "automatic": true,
+            "steps": []
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "automation MP lock keeps area on uniform resize",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "mp",
+      "target": 1048576,
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1024,
+          1024
+        ],
+        "automatic": false,
+        "steps": [
+          {
+            "kind": "resize",
+            "factor": 2
+          }
+        ]
+      },
+      "expected": [
+        1024,
+        1024
+      ]
     }
   ],
   "migration": [

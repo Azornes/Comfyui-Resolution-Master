@@ -128,6 +128,43 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
     def fit(area, ratio):
         return closest_pair(area, ratio, d, fw, fh)
 
+    if action.get("kind") == "automation":
+        # A bounded replay of one committed operation, not an operation history.
+        # The same nominal steps resolve on the actual native grid.
+        base, steps = action.get("base"), action.get("steps")
+        if (not isinstance(base, list) or len(base) != 2 or not all(map(positive, base))
+                or not isinstance(steps, list) or len(steps) > 3
+                or type(action.get("automatic")) is not bool):
+            return None
+        order = ["detect", "preset", "resize"]
+        kinds = [step.get("kind") if isinstance(step, dict) else None for step in steps]
+        if any(kind not in order for kind in kinds) or len(set(kinds)) != len(kinds) or kinds != sorted(kinds, key=order.index):
+            return None
+        pair = resolve_size(current, d, {"kind": "pair", "width": base[0], "height": base[1]}, lock, target, linked)
+        if lock == "all":
+            return pair
+        for step in steps:
+            origin = pair or current
+            candidate = step
+            if step["kind"] == "resize":
+                if pair is None:
+                    return None
+                scale = step.get("factor")
+                if "area" in step:
+                    area = step["area"]
+                    scale = math.sqrt(area / (pair[0] * pair[1])) if positive(area) else None
+                if not positive(scale):
+                    if not action["automatic"]:
+                        return None
+                    continue
+                candidate = {"kind": "resize", "width": pair[0] * scale, "height": pair[1] * scale}
+            resolved = resolve_size(origin, d, candidate, lock, target, linked)
+            if resolved is None and not action["automatic"]:
+                return None
+            if resolved is not None:
+                pair = resolved
+        return pair
+
     w, h = snap(W), snap(H)
     want_ratio = want_area = axis = None
     kind = action.get("kind")
