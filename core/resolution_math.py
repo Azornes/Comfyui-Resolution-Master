@@ -253,7 +253,8 @@ def resolve_native_size(width, height, divisor, intent_json="", linked=None, det
         # Preserve native detection authority when the incoming literal is
         # invalid but a valid detected candidate will replace it.
         if detected is None or lock != "none" or not all(positive(v) for v in detected):
-            raise ValueError("Resolution Master: width and height must be integers from 1 to 32768.")
+            axis = "width" if not valid_dimension(width) else "height"
+            raise ValueError(f"Resolution Master: {axis} must be an integer from 1 to 32768.")
         current = [nearest_grid(v, divisor) for v in detected]
 
     # A new upstream link supersedes an old local edit to that same axis.
