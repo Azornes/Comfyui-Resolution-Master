@@ -140,7 +140,8 @@ try {
  assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
  assert.ok(await radios.evaluateAll(els=>!!els[0].name&&els.every(el=>el.name===els[0].name)));
  // The browser owns the mutually exclusive selection, focus and arrow keys.
- await modeGroup.getByRole("radio",{name:"Factor",exact:true}).click();
+ await modeGroup.getByText("Factor",{exact:true}).click();
+ assert.ok(await control("upscaleRadio").isChecked());
  await control("upscaleRadio").press("ArrowRight");
  assert.ok(await control("megapixelsRadio").isChecked());
  assert.ok(await control("megapixelsRadio").evaluate(el=>el===document.activeElement));

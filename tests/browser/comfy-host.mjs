@@ -1505,17 +1505,22 @@ try {
     };
     try{
         await osrRoot.waitFor({state:"visible"});
-        const otherRadioGroups=await osrRoot.evaluate(root=>{
-            const own=root.querySelector('input[type="radio"]').name;
-            return [...root.ownerDocument.querySelectorAll('[data-resolution-master-workspace] .rm-scale-modes input[type="radio"]:checked')]
-                .filter(el=>!root.contains(el)).map(el=>({name:el.name,value:el.value,sameName:el.name===own}));
-        });
-        assert.ok(otherRadioGroups.length>0,"A second Resolution Master must coexist with the scaling fixture");
-        assert.ok(otherRadioGroups.every(g=>!g.sameName),"Native radio names must be scoped to each workspace");
+        // Resolve the established node by its graph identity, not its visibility:
+        // the host may detach an off-screen DOM widget when the camera moves.
+        const groupState=id=>page.evaluate(id=>{
+            const c=window.app.graph.getNodeById(id).resolutionMaster;
+            const group=c.workspaceSurface.root.querySelector(".rm-scale-modes");
+            return {name:group.querySelector('input[type="radio"]').name,
+                selected:[...group.querySelectorAll('input[type="radio"]:checked')].map(el=>el.value),
+                mode:c.rescaleModeWidget.value};
+        },id);
+        const otherGroup=await groupState(nodeId),ownGroup=await groupState(osrNode.id);
+        assert.equal(otherGroup.selected.length,1);
+        assert.equal(ownGroup.selected.length,1);
+        assert.notEqual(ownGroup.name,otherGroup.name,"Native radio names must be scoped to each workspace");
         await osrControl("upscaleRadio").click();
         assert.ok(await osrControl("upscaleRadio").isChecked());
-        assert.deepEqual(await osrRoot.evaluate(root=>[...root.ownerDocument.querySelectorAll('[data-resolution-master-workspace] .rm-scale-modes input[type="radio"]:checked')]
-            .filter(el=>!root.contains(el)).map(el=>({name:el.name,value:el.value,sameName:false}))),otherRadioGroups);
+        assert.deepEqual(await groupState(nodeId),otherGroup);
         await osrEdit("scaleValueArea",.014);
         // The property commit is synchronous; workspace drawing is intentionally scheduled on animation frames.
         await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.upscaleValue===.014,osrNode.id);
