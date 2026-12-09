@@ -14,7 +14,8 @@ export function referenceStatus(controller,width,height){
     const autoLatent=controller.latentTypeWidget?.value==="latent_auto";
     const downscale=controller.latentTypeWidget?.value==="latent_128x16"?16:8;
     const awaitingBound=autoLatent&&p.autoDetect&&p.autoDetectSource==="frontend-automated";
-    const minimum=awaitingBound?1:downscale;
+    // With a connected MODEL, even the minimum is unresolved until execution.
+    const minimum=awaitingBound||(autoLatent&&modelConnected)?1:downscale;
     const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>=minimum&&height>=minimum&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
     const latentFloored=valid&&!awaitingBound&&!(autoLatent&&modelConnected)&&(width%downscale!==0||height%downscale!==0);
     const footer=!valid?"Invalid size":awaitingBound?"Auto at execution":modelConnected?(autoLatent?"Auto at execution":"Model unchecked"):p.autoDetect&&!available?"Waiting":latentFloored?"Latent floor":"Configured";

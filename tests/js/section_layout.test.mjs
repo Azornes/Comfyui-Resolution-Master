@@ -118,3 +118,21 @@ test("tab changes cancel active gesture without changing dimensions",()=>{
     assert.equal(c.redraws,1);
     assert.deepEqual([p.valueX,p.valueY,c.widthWidget.value,c.heightWidget.value],[1024,768,1024,768]);
 });
+
+test("Auto status leaves the effective connected minimum to native execution",async()=>{
+    const {referenceStatus}=await import("../../js/drawing/reference_status.js");
+    const c={node:{properties:{autoDetect:false,rescaleValue:1},inputs:[{name:"model",link:0}]},latentTypeWidget:{value:"latent_auto"}};
+    const connected=referenceStatus(c,4,32);
+    assert.equal(connected.valid,true);
+    assert.equal(connected.footer,"Auto at execution");
+    assert.equal(connected.green,false);
+    assert.equal(referenceStatus(c,0,32).valid,false);
+    c.node.inputs=[];
+    assert.equal(referenceStatus(c,4,32).valid,false);
+    c.node.properties.autoDetect=true;
+    c.node.properties.autoDetectSource="frontend-automated";
+    assert.equal(referenceStatus(c,1,1).footer,"Auto at execution");
+    assert.equal(referenceStatus(c,1,1).green,false);
+    c.latentTypeWidget.value="latent_4x8";
+    assert.equal(referenceStatus(c,4,32).valid,false);
+});

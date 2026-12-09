@@ -392,6 +392,15 @@ else:
         assert (result["width"], result["height"]) == (4, 4)
         assert result["spatial"] == 4 and result["shape"] == [2, 4, 1, 1]
 
+    # Exact observed 4px geometry is also valid for this actual patched model.
+    prompt = graph("sd15", kind="sd15-d4", width=4, height=32, auto_detect=True,
+                   auto_detect_source="frontend", auto_detect_width=4, auto_detect_height=32)
+    prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 4, "height": 32}}
+    prompt["2"]["inputs"]["input_image"] = ["8", 2]
+    result, _ = submit("patched-d4-exact", prompt)
+    assert (result["width"], result["height"]) == (4, 32)
+    assert result["spatial"] == 4 and result["shape"] == [2, 4, 8, 1]
+
     # Even a stale automated marker cannot authorize enlarging a linked input.
     for dimension, output in (("width", 0), ("height", 1)):
         prompt = graph("flux2", width=16, height=12, auto_detect=True,
