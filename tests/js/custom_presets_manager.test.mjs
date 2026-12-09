@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { CustomPresetsManager, parsePresetDimension } from "../../js/presets/custom_presets_manager.js";
 import { PresetListRenderer } from "../../js/presets/preset_manager/preset_list_renderer.js";
+import { presetCategories } from "../../js/presets/preset_categories.js";
 
 
 function createManager(customPresetsJSON = "") {
@@ -396,4 +397,17 @@ test("rejected category drop retains persisted order and reports storage failure
         if (previousAlert === undefined) delete globalThis.alert;
         else globalThis.alert = previousAlert;
     }
+});
+
+test("corrected built-ins retain saved override identity, dimensions, order and hidden state", () => {
+    const saved = JSON.stringify({customPresets: {SDXL: {
+        "4:5 Portrait": {width: 915, height: 1144}, "Custom": {width: 800, height: 1200}}},
+        hiddenBuiltInPresets: {SDXL: ["3:2 Landscape"]}});
+    const {rm, manager} = createManager(saved);
+    const merged = manager.getMergedPresets(presetCategories).SDXL;
+    assert.equal(merged["4:5 Portrait"].isCustom, true);
+    assert.deepEqual([merged["4:5 Portrait"].width, merged["4:5 Portrait"].height], [915, 1144]);
+    assert.equal(merged["3:2 Landscape"].isHidden, true);
+    assert.deepEqual(Object.keys(manager.getCustomPresets().SDXL), ["4:5 Portrait", "Custom"]);
+    assert.equal(rm.node.properties.customPresetsJSON, saved);
 });

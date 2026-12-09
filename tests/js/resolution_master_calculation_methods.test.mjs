@@ -521,3 +521,20 @@ test("native connection notifications resample only the effective input",async t
     const changed=c.checkForImageDimensions();assert.equal(pending.length,2);reply(1,640);await changed;
     assert.deepEqual(commits,[640,640]);
 });
+
+test("new frontend serializes an explicit absent profile and never falls back to legacy JSON on serialization failure", () => {
+    const cyclic = {width: 1024, height: 1024};
+    cyclic.self = cyclic;
+    const context = {
+        node: {properties: {selectedCategory: "Custom"}},
+        getAllPresets: () => ({Custom: {Visible: {width: 640, height: 480}}, Flux: {Broken: cyclic}})
+    };
+    const custom = JSON.parse(calculationMethods.getCategoryPresetsJSON.call(context));
+    assert.equal(custom[CALCULATION_CONFIG_KEYS.version], 1);
+    assert.equal(custom[CALCULATION_CONFIG_KEYS.profile], null);
+    assert.deepEqual(custom[CALCULATION_CONFIG_KEYS.presets], {Visible: {width: 640, height: 480}});
+    const failed = JSON.parse(calculationMethods.getCategoryPresetsJSON.call(context, "Flux"));
+    assert.equal(failed[CALCULATION_CONFIG_KEYS.version], 1);
+    assert.equal(failed[CALCULATION_CONFIG_KEYS.profile].strategy, "flux_like");
+    assert.deepEqual(failed[CALCULATION_CONFIG_KEYS.presets], {});
+});

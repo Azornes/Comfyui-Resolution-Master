@@ -22,12 +22,12 @@ export const presetCategories = {
     'SDXL': {
         '1:1 Square': { width: 1024, height: 1024 },
         '3:4 Portrait': { width: 768, height: 1024 },
-        '4:5 Portrait': { width: 915, height: 1144 },
+        '4:5 Portrait': { width: 928, height: 1160 },
         '5:12 Portrait': { width: 640, height: 1536 },
         '7:9 Portrait': { width: 896, height: 1152 },
         '9:16 Portrait': { width: 768, height: 1344 },
         '13:19 Portrait': { width: 832, height: 1216 },
-        '3:2 Landscape': { width: 1254, height: 836 }
+        '3:2 Landscape': { width: 1248, height: 832 }
     },
     'Flux': {
         '1:1 Square (Standard)': { width: 1024, height: 1024 },
@@ -37,7 +37,7 @@ export const presetCategories = {
         '3:4 Portrait': { width: 896, height: 1184 },
         '4:5 Portrait': { width: 928, height: 1152 },
         '9:16 Portrait': { width: 768, height: 1344 },
-        '9:21 Portrait': { width: 672, height: 1440 },
+        '9:21 Portrait': { width: 672, height: 1568 },
     },
     'Flux.2': {
         '1:1 Square': { width: 2048, height: 2048 },
@@ -61,10 +61,10 @@ export const presetCategories = {
        '1:1 Square-768': { width: 768, height: 768 },
        // Original Presets
        '1:1 Square-720': { width: 720, height: 720 },
-       '2:3 Portrait': { width: 588, height: 882 },
+       '2:3 Portrait': { width: 576, height: 864 },
        '3:4 Portrait': { width: 624, height: 832 },
-       '9:21 Portrait': { width: 549, height: 1280 },
-       '3:2 Landscape': { width: 1080, height: 720 },
+       '9:21 Portrait': { width: 528, height: 1232 },
+       '3:2 Landscape': { width: 1056, height: 704 },
        '4:3 Landscape': { width: 960, height: 720 },
        '21:9 Landscape': { width: 1680, height: 720 }
     },
@@ -126,7 +126,7 @@ export const presetCategories = {
         '9:21 Ultra Portrait (1536)': { width: 864, height: 2016 },
     },
     'Krea 2 Turbo': {
-        // === Base 1024 (official Krea aspect ratios) ===
+        // === Base 1024 (project aspect presets) ===
         '1:1 Square (1024)': { width: 1024, height: 1024 },
         '4:3 Landscape (1024)': { width: 1184, height: 896 },
         '3:2 Landscape (1024)': { width: 1248, height: 832 },
@@ -136,7 +136,7 @@ export const presetCategories = {
         '3:4 Portrait (1024)': { width: 896, height: 1184 },
         '2:3 Portrait (1024)': { width: 832, height: 1248 },
         '9:16 Portrait (1024)': { width: 768, height: 1376 },
-        // === Base 1536 (official ratios x1.5) ===
+        // === Base 1536 (project ratios x1.5) ===
         '1:1 Square (1536)': { width: 1536, height: 1536 },
         '4:3 Landscape (1536)': { width: 1776, height: 1344 },
         '3:2 Landscape (1536)': { width: 1872, height: 1248 },
@@ -146,7 +146,7 @@ export const presetCategories = {
         '3:4 Portrait (1536)': { width: 1344, height: 1776 },
         '2:3 Portrait (1536)': { width: 1248, height: 1872 },
         '9:16 Portrait (1536)': { width: 1152, height: 2064 },
-        // === Base 2048 (official ratios x2, ~4.2 MP) ===
+        // === Base 2048 (project ratios x2, ~4.2 MP) ===
         '1:1 Square (2048)': { width: 2048, height: 2048 },
         '4:3 Landscape (2048)': { width: 2368, height: 1792 },
         '3:2 Landscape (2048)': { width: 2496, height: 1664 },
@@ -158,7 +158,7 @@ export const presetCategories = {
         '9:16 Portrait (2048)': { width: 1536, height: 2752 },
     },
     'Krea 2 RAW': {
-        // Trained up to 1K - official aspect ratios only
+        // Trained up to nominal 1K; project aspect presets
         '1:1 Square': { width: 1024, height: 1024 },
         '4:3 Landscape': { width: 1184, height: 896 },
         '3:2 Landscape': { width: 1248, height: 832 },

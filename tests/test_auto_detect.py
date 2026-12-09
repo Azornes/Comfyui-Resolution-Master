@@ -182,9 +182,10 @@ class PresetLoadingTests(unittest.TestCase):
     def test_load_calculation_config_accepts_only_json_objects(self):
         self.assertEqual(
             load_calculation_config('{"square": {"width": 512, "height": 512}}'),
-            ({"square": {"width": 512, "height": 512}}, {}),
+            ({"square": {"width": 512, "height": 512}}, None),
         )
-        for invalid in ("[]", "not-json", None):
+        self.assertEqual(load_calculation_config(None), ({}, None))
+        for invalid in ("[]", "not-json"):
             with self.subTest(invalid=invalid):
                 self.assertEqual(load_calculation_config(invalid), ({}, {}))
 
@@ -209,6 +210,48 @@ class PresetLoadingTests(unittest.TestCase):
 
 
 class CalculationStrategyRegistryTests(unittest.TestCase):
+    def test_versioned_missing_invalid_or_unknown_profile_never_uses_legacy(self):
+        for profile in (None, {}, {"strategy": ""}, {"strategy": "unknown"}, "bad", []):
+            for action in ("custom_calc", "auto_detect"):
+                with self.subTest(profile=profile, action=action):
+                    config = json.dumps({CALCULATION_CONFIG_VERSION_KEY: 1,
+                        CALCULATION_PROFILE_KEY: profile, CALCULATION_PRESETS_KEY: {}})
+                    result = calculate_resolution(action, 100, 100,
+                        selected_category="Flux", use_custom_calc=True, presets_json=config)
+                    self.assertEqual((result["width"], result["height"]), (100, 100))
+        for invalid in (True, 2, "1", None, {"invalid": True}):
+            config = json.dumps({CALCULATION_CONFIG_VERSION_KEY: invalid,
+                CALCULATION_PROFILE_KEY: LEGACY_MODEL_PROFILES["Flux"]})
+            self.assertEqual(load_calculation_config(config), ({}, {}))
+        for malformed in ("[]", "not-json", json.dumps({CALCULATION_CONFIG_VERSION_KEY: 1})):
+            result = calculate_resolution("custom_calc", 100, 100,
+                selected_category="Flux", presets_json=malformed)
+            self.assertEqual((result["width"], result["height"]), (100, 100))
+
+    def test_legacy_named_preset_and_saved_exact_versioned_dimensions_are_preserved(self):
+        presets = {CALCULATION_CONFIG_VERSION_KEY: {"width": 915, "height": 1144}}
+        self.assertEqual(load_calculation_config(json.dumps(presets)), (presets, None))
+        for config in (presets, {CALCULATION_CONFIG_VERSION_KEY: 1,
+                CALCULATION_PROFILE_KEY: {"strategy": "closest_preset", "options": {}},
+                CALCULATION_PRESETS_KEY: presets}):
+            result = calculate_resolution("custom_calc", 915, 1144,
+                selected_category="SDXL", presets_json=json.dumps(config))
+            self.assertEqual((result["width"], result["height"]), (915, 1144))
+
+    def test_current_profile_and_legacy_rules_use_same_shared_strategy(self):
+        presets = {"wide": {"width": 1216, "height": 832},
+                   "square": {"width": 1024, "height": 1024},
+                   "hidden": {"width": 100, "height": 100, "isHidden": True}}
+        for category, profile in LEGACY_MODEL_PROFILES.items():
+            current = json.dumps({CALCULATION_CONFIG_VERSION_KEY: 1,
+                CALCULATION_PROFILE_KEY: profile, CALCULATION_PRESETS_KEY: presets})
+            for action in ("custom_calc", "auto_detect"):
+                for w, h in ((100, 100), (1623, 2464), (800, 1200), (6000, 4000)):
+                    with self.subTest(category=category, action=action, size=(w, h)):
+                        params = dict(selected_category=category, use_custom_calc=True)
+                        self.assertEqual(calculate_resolution(action, w, h, presets_json=current, **params),
+                            calculate_resolution(action, w, h, presets_json=json.dumps(presets), **params))
+
     def test_every_legacy_profile_uses_a_registered_strategy(self):
         for category, profile in LEGACY_MODEL_PROFILES.items():
             with self.subTest(category=category):
@@ -304,7 +347,29 @@ class ModelCalculationTests(unittest.TestCase):
         self.assertGreaterEqual(min(result.values()), 320)
         self.assertEqual(result["width"] % 16, 0)
         self.assertEqual(result["height"] % 16, 0)
-        self.assertLessEqual(result["width"] * result["height"], 6_100_000)
+        self.assertLessEqual(result["width"] * result["height"], 6_000_000)
+
+    def test_flux_grid_rounding_never_exceeds_built_in_pixel_caps(self):
+        for category, cap, multiple, maximum, examples in (
+            ("Flux", 4_000_000, 32, 2560, ((1560, 2564), (1588, 2518), (1623, 2464))),
+            ("Flux.2", 6_000_000, 16, 3840, ((1581, 3795), (1595, 3761), (1609, 3729))),
+        ):
+            for w, h in (*examples, (100, 100), (1, 32768), (32768, 32768)):
+                with self.subTest(category=category, size=(w, h)):
+                    result = apply_custom_calculation(w, h, category, {})
+                    flipped = apply_custom_calculation(h, w, category, {})
+                    self.assertEqual((result["width"], result["height"]), (flipped["height"], flipped["width"]))
+                    self.assertTrue(all(320 <= value <= maximum and value % multiple == 0 for value in result.values()))
+                    self.assertLessEqual(result["width"] * result["height"], cap)
+
+    def test_flux_custom_cap_with_minimum_edge(self):
+        profile = {"strategy": "flux_like", "options": {"max_megapixels": 0.12,
+            "min_dimension": 320, "max_dimension": 2560, "multiple": 32}}
+        for w, h, expected in ((320, 480, (320, 352)), (480, 320, (352, 320))):
+            with self.subTest(size=(w, h)):
+                result = apply_custom_calculation(w, h, "Flux", {}, profile)
+                self.assertEqual((result["width"], result["height"]), expected)
+                self.assertLessEqual(result["width"] * result["height"], 120000)
 
     def test_wan_clamps_small_inputs_and_uses_multiples_of_sixteen(self):
         result = apply_custom_calculation(100, 100, "WAN", {})

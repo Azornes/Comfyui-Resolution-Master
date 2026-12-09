@@ -60,12 +60,12 @@ Extensive preset library organized by use case:
 | Mode | Best For | Optimization Rules |
 |------|----------|--------------------|
 | **SDXL** | Stable Diffusion XL generation | Selects the closest active SDXL preset size |
-| **Flux** | Flux image workflows | Uses 32px increments, keeps dimensions between 320px and 2560px, and limits output to 4.0 MP |
-| **Flux.2** | Flux.2 workflows | Uses 16px increments, edges from 320px to 3840px, up to 6 MP, and supports the `latent_128x16` latent type |
-| **Krea 2** | Krea 2 Turbo/RAW workflows | Finds the closest Krea 2 preset by dimensions and aspect ratio (multiples of 16, 1K–2K for Turbo, 1K for RAW) |
-| **WAN** | Video generation | Supports 320p to 820p, uses 16px increments, keeps video-friendly ratios, and recommends 480p or 720p |
+| **Flux** | Flux image workflows | Project calculation policy: 32px increments, 320–2560px edges and a 4.0 MP cap |
+| **Flux.2** | Flux.2 workflows | Local project calculation policy: 16px increments, 320–3840px edges and a 6 MP cap; sizes above the vendor's 4 MP recommendation are exploratory, not guaranteed |
+| **Krea 2** | Krea 2 Turbo/RAW workflows | Finds the closest active preset; built-ins use a 16px grid and nominal 1K (RAW), 1K–2K (Turbo) pixel budgets. Some wide/tall project presets exceed recommended per-side ranges |
+| **WAN** | Video workflow resolution suggestions | Targets ~0.18–1.20 MP before 16px grid rounding; suggests 480p or 720p. This is not a native video MODEL Auto support claim |
 | **HiDream Dev** | HiDream preset matching | Finds the closest HiDream Dev preset by dimensions and aspect ratio, including flipped orientations |
-| **Qwen-Image** | Qwen-Image workflows | Keeps images in the ~0.6 MP to 4.2 MP range, preserving valid inputs and scaling out-of-range inputs |
+| **Qwen-Image** | Qwen-Image workflows | Project target area ~0.6–4.2 MP; leaves in-range requested sizes unchanged, scaling other inputs toward the range |
 | **ZImageTurbo** | Z-Image-Turbo workflows | Selects the closest active category resolution by aspect ratio and pixel count while preserving orientation; the built-in list uses official resolutions |
 
 ### Adding a Model Profile
@@ -77,7 +77,7 @@ a model that uses an existing calculation strategy:
 2. Add one profile containing its strategy, options, and information message.
 3. Add focused tests for the model's expected resolutions.
 
-The frontend includes the profile in the existing preset JSON sent to Python, so
+Model calculation profiles are opt-in project sizing policies, not model capability validation. Exact requested dimensions and user presets remain available; the native latent format determines represented geometry independently. Built-in recommendations are not inference guarantees. The frontend includes the profile in the existing preset JSON sent to Python, so
 no backend category branch or workflow schema change is required. If a model
 needs a genuinely new algorithm, register one reusable strategy in
 `core/auto_detect.py` and add its name to the frontend strategy contract. The
