@@ -59,8 +59,8 @@ export function workspaceFeedback(controller,width,height,state){
     const actual="Actual "+ratioLabel(width/Math.max(1,height))+" · "+state.actualMP.toFixed(3)+" MP";
     const selection=controller.getSelectedPreset?.();
     const warnings=[];
-    if(selection?.adjusted)warnings.push({short:"Rounded preset",detail:selection.name+" · nominal "+selection.width+"×"+selection.height+" · actual "+width+"×"+height});
     if(controller.formatNotice)warnings.push({short:"Target rejected",detail:controller.formatNotice});
+    if(selection?.adjusted)warnings.push({short:"Rounded preset",detail:selection.name+" · nominal "+selection.width+"×"+selection.height+" · actual "+width+"×"+height});
     if(width%step!==0||height%step!==0)warnings.push({short:"Preview needs native normalization",detail:actual+" · execution uses the original request on "+step+"px grid"});
     else if(err.shape>.005||err.area>.005)warnings.push({short:"Rounded output",detail:actual+" · rounded"});
     if(!host.valid)warnings.push({short:"Invalid size",detail:"Output dimensions or scaling factor are invalid."});

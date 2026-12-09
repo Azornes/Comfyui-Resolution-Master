@@ -284,16 +284,8 @@ export class CustomValueDialogManager {
             }
             this.closeCustomInputDialog();
             return;
-        } else if (propertyName === 'width') {
-            const newWidth = Math.round(value);
-            const currentHeight = this.rm.heightWidget ? this.rm.heightWidget.value : props.valueY;
-            if(this.rm.setReferenceDimension) this.rm.setReferenceDimension("width",newWidth);
-            else this.rm.setDimensions(newWidth,currentHeight);
-        } else if (propertyName === 'height') {
-            const newHeight = Math.round(value);
-            const currentWidth = this.rm.widthWidget ? this.rm.widthWidget.value : props.valueX;
-            if(this.rm.setReferenceDimension) this.rm.setReferenceDimension("height",newHeight);
-            else this.rm.setDimensions(currentWidth,newHeight);
+        } else if (propertyName === 'width' || propertyName === 'height') {
+            this.rm.setReferenceDimension(propertyName,Math.round(value));
         } else if (propertyName === 'batch_size') {
             const newBatchSize = Math.max(1, Math.min(4096, Math.round(value)));
             props.batch_size = newBatchSize;

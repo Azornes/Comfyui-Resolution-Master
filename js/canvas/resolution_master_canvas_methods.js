@@ -132,10 +132,14 @@ export const canvasMethods = {
             const serialized=JSON.stringify({v:1,lock,target,action:committedAction});
             this.cancelBackendCalculation?.();
             if(options.latent!==undefined&&this.latentTypeWidget)this.latentTypeWidget.value=options.latent;
+            const selected=p.selectedPreset;
             if(width!==p.valueX||height!==p.valueY)p.selectedPreset=null;
             p.valueX=width;p.valueY=height;
             this.widthWidget.value=width;this.heightWidget.value=height;
             if(this.resolutionIntentWidget)this.resolutionIntentWidget.value=serialized;
+            // Reprojection on another latent grid must keep a preset whose
+            // nominal intent still matches. Other edits invalidate its identity.
+            this.reconcileExactPreset?.(selected);
             this.formatNotice=null;
             this.endAutomatedOrigin?.();
             this.syncNativeResolutionStep();

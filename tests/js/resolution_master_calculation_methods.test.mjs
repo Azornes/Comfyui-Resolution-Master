@@ -138,6 +138,16 @@ test("preset uses nominal dimensions without retired model rules and rejects inc
     assert.equal(await c.applyPreset("Standard","new"),true);
     assert.deepEqual(c.currentResolution(),[1920,1072]);
     assert.deepEqual(c.getResolutionIntent().action,{kind:"preset",width:1920,height:1080});
+    assert.deepEqual(c.getSelectedPreset(),{group:"Standard",name:"new",width:1920,height:1080,adjusted:true});
+    assert.equal(c.changeLatentFormat("latent_4x8"),true);
+    assert.deepEqual(c.currentResolution(),[1920,1080]);
+    assert.deepEqual(c.getSelectedPreset(),{group:"Standard",name:"new",width:1920,height:1080,adjusted:false});
+    assert.equal(c.changeLatentFormat("latent_128x16"),true);
+    assert.deepEqual(c.currentResolution(),[1920,1072]);
+    assert.equal(c.getSelectedPreset().adjusted,true);
+    assert.equal(c.commitResolution({kind:"height",value:1200}),true);
+    assert.equal(c.getSelectedPreset(),null);
+    assert.equal(c.node.properties.selectedPreset,null);
 });
 
 test("obsolete rejected transport cannot trigger dimension fallback; current rejection still can", async t => {
