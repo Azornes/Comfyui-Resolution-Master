@@ -28,7 +28,14 @@ export async function assertWorkspaceGeometry(surface){
         check(Number.isFinite(ratio)&&Math.abs(frame.width/frame.height/ratio-1)<.01,"incorrect frame ratio");
         check(inside(frame,viewport),"frame outside viewport");
         const entries=Object.entries(measures);
-        const handles=[...plane.querySelectorAll("[data-handle]")].filter(el=>el.getClientRects().length).map(rect);
+        const handles=[...plane.querySelectorAll("[data-handle]")].filter(el=>el.getClientRects().length).map(el=>({...rect(el),name:el.dataset.handle}));
+        for(let i=0;i<handles.length;i++){
+            const handle=handles[i];
+            check(inside(handle,viewport),handle.name+" outside viewport");
+            for(const other of handles.slice(i+1))check(!overlap(handle,other),handle.name+" overlaps "+other.name);
+        }
+        check(handles.some(h=>["formatHandleX","formatHandleLeft"].includes(h.name)),"missing horizontal handle");
+        check(handles.some(h=>["formatHandleY","formatHandleBottom"].includes(h.name)),"missing vertical handle");
         for(let i=0;i<entries.length;i++){
             const [key,box]=entries[i];
             check(inside(box,viewport),key+" outside viewport");

@@ -107,7 +107,26 @@ try {
  await control("baseMPSlider").press("End");assert.equal((await state()).targetMP,30);
  await control("tab_resolution").press("ArrowRight");assert.equal(await control("tab_scaling").getAttribute("aria-selected"),"true");assert.ok(await control("scaleSlider").isVisible());
  await control("tab_automation").click();assert.ok(await control("autoDetectToggle").isVisible());
- const ratios=["1:1",...await root.locator(".rm-format-row button").allTextContents(),"32:1","1:32","31.987:1","1:31.987"];
+ // A focused secondary handle must remain usable when the opposite
+ // hit targets become too close, and the opposite target must not overlap it.
+ for(const [secondary,primary,ratio] of [
+   ["formatHandleLeft","formatHandleX",1/32],
+   ["formatHandleBottom","formatHandleY",32]
+ ]){
+   await page.evaluate(()=>{ctrl.node.properties.formatRatio=4/3;render();});
+   const active=root.locator('[data-handle="'+secondary+'"]');
+   await active.focus();
+   await page.evaluate(r=>{ctrl.node.properties.formatRatio=r;render();},ratio);
+   assert.ok(await active.isVisible());
+   assert.ok(await active.evaluate(el=>el===el.ownerDocument.activeElement));
+   assert.ok(!(await root.locator('[data-handle="'+primary+'"]').isVisible()));
+   await metricActions();
+   await active.blur();
+ }
+ await page.evaluate(()=>{ctrl.node.properties.formatRatio=4/3;render();});
+ const ratios=["1:1",...await root.locator(".rm-format-row button").allTextContents(),
+   "1:11","1:12","1:13","1:14","19:1","20:1","21:1","22:1","23:1","24:1",
+   "32:1","1:32","31.987:1","1:31.987"];
  for(const width of [560,600,720]){
    await root.evaluate((el,w)=>el.style.width=w+"px",width);
    for(const ratio of ratios){

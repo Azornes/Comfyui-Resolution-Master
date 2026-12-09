@@ -206,10 +206,16 @@ export function createWorkspaceView(controller,root){
         position(measures.height,layout.height);
         const cx=f.x+f.w/2,cy=f.y+f.h/2;
         plane.dataset.dots=String(p.canvas_dots!==false);
+        // Opposite hit areas are 22px wide/high (workspace.css). When
+        // they would overlap, retain the focused or captured side so both
+        // pointer gestures and keyboard adjustment can finish uninterrupted.
+        const activeHandle=gesture?.el??plane.ownerDocument.activeElement;
+        const preferLeft=activeHandle===handleElements.get("formatHandleLeft");
+        const preferBottom=activeHandle===handleElements.get("formatHandleBottom");
         for(const [key,axis,side] of handles){
             const el=handleElements.get(key);
-            // Preserve a captured handle until the gesture completes.
-            const visible=gesture?.el===el||!(side==="left"&&f.w<20)&&!(side==="bottom"&&f.h<20);
+            const visible=!(f.w<22&&side===(preferLeft?"right":"left"))
+                &&!(f.h<22&&side===(preferBottom?"top":"bottom"));
             el.hidden=!visible;el.tabIndex=visible?0:-1;
             el.style.left=percent(side==="left"?f.x:side==="right"?f.x+f.w:cx,plot.w);
             el.style.top=percent(side==="top"?f.y:side==="bottom"?f.y+f.h:cy,plot.h);
