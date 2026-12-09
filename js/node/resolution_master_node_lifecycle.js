@@ -224,7 +224,7 @@ export const nodeLifecycleMethods = {
         // Native slot removal maintains link indices for the surviving slots.
         for(let i=(this.node.inputs?.length??0)-1;i>=0;i--)
             if(RETIRED_WIDGETS.has(this.node.inputs[i].name))this.node.removeInput?.(i);
-        if(!p.selectedPresetGroup)p.selectedPresetGroup=p.selectedCategory??"";
+        if(!p.selectedPresetGroup)p.selectedPresetGroup=p.selectedCategory??old?.selected_category??"";
         if(p.smartFit||p.useCustomCalc||p.autoSnapOnChange||p.preserveScalingRatio||p.preserveScalingSnap||p.baseAlignment)
             this.formatNotice="Legacy model, alignment and scaling preferences were retired; resolution locks now govern sizing.";
         for(const key of ["action_slider_snap_min","action_slider_snap_max","action_slider_snap_step","snapValue","preserveScalingRatio","preserveScalingSnap","autoSnapOnChange","smartFit","useCustomCalc","showCalcInfo","selectedCategory","dropdown_category_expanded"])delete p[key];

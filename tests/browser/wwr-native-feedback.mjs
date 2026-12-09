@@ -387,127 +387,58 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 assert.deepEqual(record.urcLegacyWorkflow.after,record.urcLegacyWorkflow.before.inputs,"legacy positional workflow restores native prompt values");
                 console.log("URC_PRODUCT_POSITIONAL_WORKFLOW",JSON.stringify(record.urcLegacyWorkflow));
                 await dismissTemplates();
-                // M01: prove actual post-configure positional ingress on a
-                // deliberately reordered/reduced V3 schema. Then execute a
-                // single representative serialized lock/intent case through
-                // the native MODEL and downstream tensor consumer.
-                const probe=await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe,lg=window.LiteGraph;
-                    const old=s.rm.serialize();
-                    const names=s.rm.widgets.filter(w=>w.serialize!==false).map(w=>w.name);
-                    const n=lg.createNode("URCContractTransport"),sink=lg.createNode("MLIContractSink");
-                    const source=lg.createNode("MLIContractDimensions");
-                    if(!n||!sink||!source)throw Error("Missing URC schema probe");
-                    for(const node of [n,sink,source])s.graph.add(node);
-                    const native=n.serialize(),previous=n.onConfigure;
-                    const snapshots=[];
-                    const restore=data=>{
-                        const values=data.widgets_values_named??Object.fromEntries(names.map((name,i)=>[name,data.widgets_values[i]]));
-                        snapshots.push({positional:[...data.widgets_values],named:data.widgets_values_named??null});
-                        for(const w of n.widgets){
-                            if(Object.hasOwn(values,w.name))w.value=values[w.name];
-                        }
+                // Load the historical v1 native widget order into the actual
+                // reduced ResolutionMaster schema in each host renderer.
+                record.urcSchema=await page.evaluate(async()=>{
+                    const app=window.app,s=window.__wwrNativeProbe;
+                    const {workflow}=await app.graphToPrompt();
+                    const ids=Object.fromEntries(["model","patch","rm","sink"].map(key=>[key,s[key].id]));
+                    const previous=structuredClone(workflow);
+                    const oldNames=["mode","latent_type","width","height","auto_detect","auto_detect_source","auto_detect_width","auto_detect_height","auto_fit_on_change","auto_resize_on_change","auto_snap_on_change","smart_fit","use_custom_calc","preserve_scaling_ratio","selected_category","snap_value","upscale_value","target_resolution","target_megapixels","auto_detect_presets_json","rescale_mode","rescale_value","batch_size","preserve_scaling_snap"];
+                    const oldValues=["Manual","latent_auto",1000,664,false,"backend",0,0,false,false,true,true,true,true,"Flux",64,.5,720,2,"{}","megapixels",.5,2,true];
+                    const old=Object.fromEntries(oldNames.map((name,i)=>[name,oldValues[i]]));
+                    const retired=["auto_snap_on_change","smart_fit","use_custom_calc","preserve_scaling_ratio","selected_category","snap_value","preserve_scaling_snap"];
+                    const migrate=async(named,mp,ratio)=>{
+                        const saved=structuredClone(previous),node=saved.nodes.find(n=>String(n.id)===String(ids.rm));
+                        Object.assign(node.properties,{resolutionMasterWorkspaceVersion:1,megapixelLock:mp,aspectLock:ratio,
+                            aspectLockRatio:1000/664,baseTargetMegapixels:.664,baseAlignment:64,selectedCategory:"Flux",smartFit:true,
+                            customPresetsJSON:JSON.stringify({customPresets:{Personal:{Example:{width:1024,height:768}}},hiddenBuiltInPresets:{}})});
+                        delete node.properties.selectedPresetGroup;
+                        node.widgets_values=[...oldValues];
+                        if(named)node.widgets_values_named=old;else delete node.widgets_values_named;
+                        await app.loadGraphData(saved);
+                        s.graph=app.rootGraph;
+                        for(const [key,id] of Object.entries(ids))s[key]=s.graph.getNodeById(id);
+                        const restored=await app.graphToPrompt(),inputs=restored.output[String(ids.rm)].inputs;
+                        const actual=s.rm.resolutionMaster,props=s.rm.properties;
+                        return {inputs,intent:JSON.parse(inputs.resolution_intent),group:props.selectedPresetGroup,
+                            retired:retired.filter(name=>Object.hasOwn(inputs,name)),version:props.resolutionMasterWorkspaceVersion,
+                            custom:JSON.parse(props.customPresetsJSON),model:inputs.model};
                     };
-                    n.onConfigure=function(data){previous?.call(this,data);restore(data);};
-                    const expected=Object.fromEntries(["width","height","latent_type","batch_size","target_megapixels"]
-                        .map(name=>[name,old.widgets_values[names.indexOf(name)]]));
-                    n.configure({...native,widgets_values:old.widgets_values,widgets_values_named:undefined});
-                    const migrated=Object.fromEntries(Object.keys(expected).map(name=>[name,n.widgets.find(w=>w.name===name).value]));
-                    n.configure({...native,widgets_values:old.widgets_values,widgets_values_named:old.widgets_values_named});
-                    const migratedNamed=Object.fromEntries(Object.keys(expected).map(name=>[name,n.widgets.find(w=>w.name===name).value]));
-                    n.onConfigure=previous;
-                    // Current schema retains actual width/height; only intent
-                    // information not already present in native inputs travels
-                    // in the optional declared string.
-                    s.set(n,"width",1000);s.set(n,"height",664);s.set(n,"latent_type","latent_auto");
-                    s.set(n,"batch_size",1);s.set(n,"target_megapixels",2);
-                    const intent={v:1,lock:"ratio",target:1.5,axis:"width",request:[1003,1003/1.5]};
-                    s.set(n,"resolution_intent",JSON.stringify(intent));
-                    s.set(s.patch,"kind","flux2");
-                    s.patch.connect(0,n,n.inputs.findIndex(i=>i.name==="model"));
-                    for(const [i,name] of ["width","height","factor","batch","latent"].entries())
-                        n.connect(i,sink,sink.inputs.findIndex(x=>x.name===name));
-                    s.urcProbe={n,sink,source};
-                    return {expected,migrated,migratedNamed,oldPositional:old.widgets_values,
-                        oldNames:names,observed:snapshots,intent,ids:{node:String(n.id),sink:String(sink.id)}};
+                    const positional=await migrate(false,true,true),named=await migrate(true,false,true);
+                    // Restore the original native workflow for the subsequent
+                    // asynchronous/obsolete receipt regression cases.
+                    await app.loadGraphData(previous);
+                    s.graph=app.rootGraph;
+                    for(const [key,id] of Object.entries(ids))s[key]=s.graph.getNodeById(id);
+                    return {positional,named,ids};
                 });
-                record.urcSchema=probe;
                 await save();
-                assert.deepEqual(probe.migrated,probe.expected,"post-configure restores legacy positional values by name");
-                assert.deepEqual(probe.migratedNamed,probe.expected,"named old schema remains authoritative");
-                assert.deepEqual(probe.observed[0].positional,probe.oldPositional,"native hook exposes original positional values");
-                const runUrcSchema=async label=>{
-                    const waiting=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname.endsWith("/prompt"));
-                    assert.equal(await page.evaluate(()=>window.app.queuePrompt(0,1,[String(window.__wwrNativeProbe.urcProbe.sink.id)])),true);
-                    const response=await waiting;assert.ok(response.ok());
-                    const submitted=response.request().postDataJSON().prompt,{prompt_id:id}=await response.json();
-                    await page.waitForFunction(id=>window.__wwrNativeProbe.completions.some(e=>e.terminal.promptId===id),id,{timeout:120000});
-                    const completion=await page.evaluate(id=>window.__wwrNativeProbe.completions.find(e=>e.terminal.promptId===id),id);
-                    const job=completion.job;
-                    assert.ok(job,label);
-                    return {label,inputs:submitted[probe.ids.node].inputs,status:job.status,
-                        result:job.outputs?.[probe.ids.sink]?.mli?.map(JSON.parse)??null,
-                        terminal:completion.terminal.kind};
-                };
-                try{
-                    const actual=await runUrcSchema("ratio intent");
-                    record.urcSchema.actual=actual;await save();
-                    assert.equal(actual.status,"completed");
-                    assert.equal(actual.inputs.width,1000);assert.equal(actual.inputs.height,664);
-                    assert.deepEqual(JSON.parse(actual.inputs.resolution_intent),probe.intent);
-                    assert.equal(actual.result[0].width,1008);assert.equal(actual.result[0].height,672);
-                    assert.deepEqual(actual.result[0].shape,[1,128,42,63]);
-                    assert.ok(Math.abs(actual.result[0].factor-Math.sqrt(2e6/(1008*672)))<1e-10);
-                    await page.evaluate(()=>{
-                        const s=window.__wwrNativeProbe,{n,source}=s.urcProbe;
-                        if(n.inputs.findIndex(i=>i.name==="width")<0)n.addInput("width","INT",{widget:{name:"width"}});
-                        s.set(source,"width",1008);s.set(source,"height",16);
-                        source.connect(0,n,n.inputs.findIndex(i=>i.name==="width"));
-                    });
-                    const linked=await runUrcSchema("compatible fixed link");
-                    record.urcSchema.linked=linked;await save();
-                    assert.equal(linked.status,"completed");assert.ok(Array.isArray(linked.inputs.width));
-                    assert.equal(linked.result[0].width,1008);assert.equal(linked.result[0].height,672);
-                    await page.evaluate(()=>{const s=window.__wwrNativeProbe;s.set(s.urcProbe.source,"width",1000);});
-                    const incompatible=await runUrcSchema("incompatible fixed link");
-                    record.urcSchema.incompatible=incompatible;await save();
-                    assert.equal(incompatible.status,"failed");assert.equal(incompatible.result,null);
-                    // An old literal API payload with no new intent field
-                    // must not require retired schema inputs to execute.
-                    const oldApi=await page.evaluate(async()=>{
-                        const s=window.__wwrNativeProbe,{n,sink}=s.urcProbe;
-                        n.disconnectInput(n.inputs.findIndex(i=>i.name==="width"));
-                        const {output}=await window.app.graphToPrompt();
-                        const prompt=Object.fromEntries(Object.entries(output).filter(([id])=>[n.id,sink.id,s.model.id,s.patch.id].some(x=>String(x)===id)));
-                        const inputs=prompt[String(n.id)].inputs;
-                        delete inputs.resolution_intent;
-                        Object.assign(inputs,{width:1003,height:792,snap_value:64,use_custom_calc:true,selected_category:"Flux",smart_fit:true});
-                        return prompt;
-                    });
-                    const response=await page.request.post("http://127.0.0.1:8188/prompt",{data:{prompt:oldApi}});
-                    assert.ok(response.ok(),"old literal API ingress must accept absent optional intent");
-                    const {prompt_id:pid}=await response.json();
-                    // Test-only bounded observation; product code never polls.
-                    await page.waitForFunction(async pid=>{
-                        const r=await fetch("/history/"+pid);return !!(await r.json())[pid];
-                    },pid,{timeout:120000});
-                    const history=await (await page.request.get("http://127.0.0.1:8188/history/"+pid)).json();
-                    const entry=history[pid];
-                    assert.equal(entry.status.status_str,"success");
-                    const result=JSON.parse(entry.outputs[probe.ids.sink].mli[0]);
-                    assert.deepEqual([result.width,result.height],[1008,784]);
-                    record.urcSchema.oldApi={result,status:entry.status.status_str};
-                    console.log("URC_M01_SCHEMA_TRANSPORT",JSON.stringify({
-                        renderer:record.renderer,dpr,migrated:probe.migrated,migratedNamed:probe.migratedNamed,
-                        actual:actual.result[0],linked:linked.result[0],incompatible:incompatible.status,oldApi:result}));
-                }finally{
-                    await page.evaluate(()=>{
-                        const s=window.__wwrNativeProbe;
-                        for(const node of Object.values(s.urcProbe))if(node.graph===s.graph)s.graph.remove(node);
-                        delete s.urcProbe;s.set(s.patch,"kind","flux");
-                    });
-                    await save();
+                for(const migrated of [record.urcSchema.positional,record.urcSchema.named]){
+                    assert.deepEqual([migrated.inputs.width,migrated.inputs.height,migrated.inputs.batch_size],[1000,664,2]);
+                    assert.deepEqual([migrated.inputs.upscale_value,migrated.inputs.target_resolution,migrated.inputs.target_megapixels],[.5,720,2]);
+                    assert.equal(migrated.inputs.latent_type,"latent_auto");
+                    assert.equal(migrated.inputs.rescale_mode,"megapixels");
+                    assert.equal(migrated.version,2);
+                    assert.deepEqual(migrated.retired,[]);
+                    assert.equal(migrated.group,"Flux");
+                    assert.equal(String(migrated.model[0]),String(record.urcSchema.ids.patch));
+                    assert.deepEqual(migrated.custom.customPresets.Personal.Example,{width:1024,height:768});
                 }
+                assert.equal(record.urcSchema.positional.intent.lock,"mp","old explicit MP lock wins over old ratio flag");
+                assert.equal(record.urcSchema.named.intent.lock,"ratio");
+                console.log("URC_PRODUCT_SCHEMA_MIGRATION",JSON.stringify(record.urcSchema));
+                await dismissTemplates();
                 // Change the real editor after native prompt serialization
                 // but before its original POST reaches the backend. The old
                 // execution remains real, while the current patch is different.

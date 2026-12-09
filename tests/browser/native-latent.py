@@ -18,7 +18,6 @@ if __name__ != "__main__":
 
     import torch
     import nodes
-    from comfy_api.latest import io
     from comfy import latent_formats as lf, model_base as mb, supported_models as sm
     from comfy import model_management as mm, sample, samplers
     from comfy.model_patcher import ModelPatcher
@@ -111,58 +110,6 @@ if __name__ != "__main__":
             cls.next_flux2 = not cls.next_flux2
             model.add_object_patch("latent_format", fmt)
             return (model,)
-
-    class URCContractTransport(io.ComfyNode):
-        """One discriminating V3 schema/intent probe, not the URC solver."""
-        @classmethod
-        def define_schema(cls):
-            return io.Schema(node_id="URCContractTransport", display_name="URC transport probe",
-                category="testing", inputs=[
-                    io.Int.Input("width", default=512, min=0, max=32768, step=8),
-                    io.Int.Input("height", default=512, min=0, max=32768, step=8),
-                    io.Combo.Input("latent_type", options=["latent_4x8", "latent_128x16", "latent_auto"]),
-                    io.Int.Input("batch_size", default=1, min=1, max=4096),
-                    io.Float.Input("target_megapixels", default=2.0, min=0, max=1000),
-                    io.String.Input("resolution_intent", default="", optional=True),
-                    io.Model.Input("model", optional=True),
-                ], outputs=[io.Int.Output("width"), io.Int.Output("height"),
-                    io.Float.Output("factor"), io.Int.Output("batch"), io.Latent.Output("latent")],
-                hidden=[io.Hidden.prompt, io.Hidden.unique_id])
-
-        @classmethod
-        def execute(cls, width, height, latent_type, batch_size, target_megapixels,
-                    resolution_intent="", model=None):
-            module = sys.modules[nodes.NODE_CLASS_MAPPINGS["ResolutionMaster"].__module__]
-            spec = module.resolve_auto_latent(model)
-            d = spec.downscale
-            inputs = cls.hidden.prompt[str(cls.hidden.unique_id)]["inputs"]
-            linked = {axis: isinstance(inputs.get(axis), list) for axis in ("width", "height")}
-
-            def nearest(value):
-                lo = math.floor(value / d) * d
-                hi = lo + d
-                return lo if value - lo <= hi - value else hi
-
-            for axis, value in (("width", width), ("height", height)):
-                if linked[axis] and value % d:
-                    raise ValueError("URC probe: incompatible linked " + axis)
-            if resolution_intent:
-                intent = json.loads(resolution_intent)
-                # Exactly one representative axis/ratio case. No general
-                # resolution policy here; the production solver is M02.
-                assert intent["v"] == 1 and intent["lock"] == "ratio" and intent["axis"] == "width"
-                if not linked["width"]:
-                    width = nearest(intent["request"][0])
-                if not linked["height"]:
-                    height = nearest(width / intent["target"])
-            else:
-                if not linked["width"]:
-                    width = nearest(width)
-                if not linked["height"]:
-                    height = nearest(height)
-            latent = module.allocate_empty_latent(width, height, batch_size, spec, mm.intermediate_device())
-            factor = math.sqrt(target_megapixels * 1_000_000 / (width * height))
-            return io.NodeOutput(width, height, factor, batch_size, latent)
 
     class MLIContractDimensions:
         @classmethod
@@ -308,7 +255,7 @@ if __name__ != "__main__":
             return (latent,)
 
     NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (
-        MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, URCContractTransport, MLIContractDimensions, MLIContractSink,
+        MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, MLIContractDimensions, MLIContractSink,
         MLIContractLatentSink, MLIContractFill)}
 else:
     root = Path("host-artifacts/mli-native")
@@ -323,10 +270,9 @@ else:
     def graph(family=None, kind="none", latent_type="latent_auto", width=1048, height=792, **overrides):
         inputs = dict(mode="Manual", latent_type=latent_type, width=width, height=height,
             auto_detect=False, auto_detect_source="backend", auto_detect_width=0, auto_detect_height=0,
-            auto_fit_on_change=False, auto_resize_on_change=False, auto_snap_on_change=False,
-            smart_fit=False, use_custom_calc=False, preserve_scaling_ratio=False, selected_category="",
-            snap_value=64, upscale_value=1.0, target_resolution=1080, target_megapixels=2.0,
-            auto_detect_presets_json="{}", rescale_mode="megapixels", rescale_value=1.0, batch_size=2)
+            auto_fit_on_change=False, auto_resize_on_change=False,
+            upscale_value=1.0, target_resolution=1080, target_megapixels=2.0,
+            auto_detect_presets_json="[]", rescale_mode="megapixels", rescale_value=1.0, batch_size=2)
         inputs.update(overrides)
         result = {"2": {"class_type": "ResolutionMaster", "inputs": inputs},
                   "3": {"class_type": "MLIContractSink", "inputs": {
@@ -485,8 +431,7 @@ else:
     # serialized display factor, for all three modes.
     for mode in ("manual", "megapixels", "resolution"):
         settings = dict(rescale_mode=mode, upscale_value=.5, target_megapixels=.5184,
-                        target_resolution=540, preserve_scaling_ratio=True,
-                        preserve_scaling_snap=True, snap_value=64, rescale_value=.5)
+                        target_resolution=540, rescale_value=.5)
         prompt = graph(width=1920,height=1080,latent_type="latent_4x8",**settings)
         result,_ = submit("osr-output-"+mode,prompt)
         assert (result["width"],result["height"]) == (1920,1080),result
@@ -494,8 +439,8 @@ else:
         prompt["2"]["inputs"].update(auto_detect=True,auto_resize_on_change=True,input_image=["8",2])
         prompt["8"] = {"class_type":"MLIContractDimensions","inputs":{"width":1920,"height":1080}}
         result,_ = submit("osr-auto-"+mode,prompt)
-        assert (result["width"],result["height"]) == (1024,576),result
-        assert math.isclose(result["factor"],.5 if mode=="manual" else .9375),result
+        assert (result["width"],result["height"]) == (960,536),result
+        assert math.isclose(result["factor"],.5 if mode=="manual" else math.sqrt(518400/(960*536))),result
     high_factor=32768*4/3/64
     result,_=submit("osr-high-derived-factor",graph(width=64,height=64,
         latent_type="latent_4x8",rescale_mode="resolution",target_resolution=32768,rescale_value=high_factor))
@@ -523,8 +468,8 @@ else:
     prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
     prompt["2"]["inputs"]["input_image"] = ["8", 2]
     result, _ = submit("auto-automation-clamp", prompt)
-    assert (result["width"], result["height"]) == (16, 16)
-    assert result["shape"] == [2, 128, 1, 1]
+    assert (result["width"], result["height"]) == (64, 48)
+    assert result["shape"] == [2, 128, 3, 4]
 
     # A supported active object patch must bound the committed 1px candidate
     # directly, not inherit the editor's provisional 8px minimum.
@@ -535,8 +480,9 @@ else:
         prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
         prompt["2"]["inputs"]["input_image"] = ["8", 2]
         result, _ = submit("patched-d4-" + marker, prompt)
-        assert (result["width"], result["height"]) == (4, 4)
-        assert result["spatial"] == 4 and result["shape"] == [2, 4, 1, 1]
+        expected = (64,48) if marker == "backend" else (4,4)
+        assert (result["width"], result["height"]) == expected
+        assert result["spatial"] == 4 and result["shape"] == [2, 4, expected[1]//4, expected[0]//4]
 
     # Exact observed 4px geometry is also valid for this actual patched model.
     prompt = graph("sd15", kind="sd15-d4", width=4, height=32, auto_detect=True,
@@ -572,6 +518,15 @@ else:
         else:
             result,_ = submit("automated-stale-linked-" + dimension,prompt)
             assert (result["width"],result["height"]) == (16,16)
+
+    # Old literal native API clients can omit the new intent and submit
+    # retired fields; the removed policies must have no execution authority.
+    prompt = graph("flux2", width=1003, height=792, snap_value=64,
+                   auto_snap_on_change=True, use_custom_calc=True,
+                   selected_category="Flux", smart_fit=True)
+    result, _ = submit("urc-legacy-literal-api", prompt)
+    assert (result["width"],result["height"]) == (1008,784)
+    assert result["shape"] == [2,128,49,63]
 
     # Actual native nonzero-offset composite, positive 4D control and 5D limitation.
     for rank, expected in ((4, 3840.0), (5, 0.0)):
