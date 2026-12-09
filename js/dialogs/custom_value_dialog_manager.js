@@ -31,7 +31,7 @@ export class CustomValueDialogManager {
         if(valueAreaKey==="baseMPValueArea"){
             valueType="Base Megapixels";
             currentValue=this.rm.getFormatState().targetMP;
-            propertyName="baseTargetMegapixels";
+            propertyName="baseMP";
             minValue=0.1;
         } else if (valueAreaKey === 'scaleValueArea') {
             valueType = 'Scale Factor';
@@ -263,7 +263,7 @@ export class CustomValueDialogManager {
         const props = this.rm.node.properties;
         if (this.rm._disposed || this.rm.hasLinkedParameter?.()) return;
         
-        if(propertyName==="baseTargetMegapixels"){
+        if(propertyName==="baseMP"){
             this.rm.setBaseTargetMP(value);
         } else if (["upscaleValue", "targetMegapixels"].includes(propertyName)) {
             this.rm.commitScalingSetting(propertyName,value);

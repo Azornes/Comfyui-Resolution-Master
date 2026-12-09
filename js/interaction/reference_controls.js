@@ -19,9 +19,9 @@ export const LABELS=Object.freeze({
 export const LOCK_BUTTONS=Object.freeze({widthLockBtn:"width",heightLockBtn:"height",aspectLockBtn:"ratio",megapixelLockBtn:"mp"});
 export const BOOLEAN={autoDetectToggle:"autoDetect",autoFitCheckbox:"autoFitOnChange",autoResizeCheckbox:"autoResizeOnChange"};
 export const RADIO={upscaleRadio:"manual",resolutionRadio:"resolution",megapixelsRadio:"megapixels"};
-export const SLIDER={baseMPSlider:["baseTargetMegapixels","base_mp_min","base_mp_max","base_mp_step"],scaleSlider:["upscaleValue","scaling_slider_min","scaling_slider_max","scaling_slider_step"],megapixelsSlider:["targetMegapixels","megapixels_slider_min","megapixels_slider_max","megapixels_slider_step"],
-    widthSlider:["valueX","manual_slider_min_w","manual_slider_max_w"],
-    heightSlider:["valueY","manual_slider_min_h","manual_slider_max_h"]};
+export const SLIDER={baseMPSlider:[],scaleSlider:["upscaleValue","scaling_slider_min","scaling_slider_max","scaling_slider_step"],megapixelsSlider:["targetMegapixels","megapixels_slider_min","megapixels_slider_max","megapixels_slider_step"],
+    widthSlider:["valueX",null,"manual_slider_max_w"],
+    heightSlider:["valueY",null,"manual_slider_max_h"]};
 
 const ACTIONS = Object.freeze({
     menuBtn: ["showReferenceMenu"],

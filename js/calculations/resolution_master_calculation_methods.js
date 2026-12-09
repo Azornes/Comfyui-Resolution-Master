@@ -198,11 +198,6 @@ export const calculationMethods = {
         this.applyBackendCalculationResult(await this.requestBackendCalculation("auto_resize"));
     },
 
-    async applyDimensionChange(width = this.widthWidget?.value, height = this.heightWidget?.value) {
-        if(this._disposed||this.hasLinkedParameter?.())return false;
-        return this.setDimensions(width,height)!==false;
-    },
-
     async applyPreset(category,presetName) {
         if(this._disposed||this.hasLinkedParameter?.())return false;
         const preset=this.getAllPresets()[category]?.[presetName];

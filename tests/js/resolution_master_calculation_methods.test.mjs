@@ -35,7 +35,7 @@ test("applyPreset rejects a hidden preset referenced by stale UI state", async (
                 }
             };
         },
-        async applyDimensionChange() {
+        setDimensions() {
             assert.fail("hidden preset must not trigger dimension calculation");
         },
         updateCanvasFromWidgets() {

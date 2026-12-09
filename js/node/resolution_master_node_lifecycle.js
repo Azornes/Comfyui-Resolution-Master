@@ -202,7 +202,6 @@ export const nodeLifecycleMethods = {
         this.syncNativeResolutionStep?.();
         // Old saved slider limits are migrated to the new supported range.
         if(p.megapixels_slider_min===.5&&p.megapixels_slider_max===6){p.megapixels_slider_min=.1;p.megapixels_slider_max=30;}
-        p.base_mp_min=.1;p.base_mp_max=30;p.base_mp_step=.1;
         if(this.autoDetectSourceWidget?.value!=null)p.autoDetectSource=this.autoDetectSourceWidget.value;
         if(this.autoDetectWidthWidget?.value!=null)p.autoDetectWidth=this.autoDetectWidthWidget.value;
         if(this.autoDetectHeightWidget?.value!=null)p.autoDetectHeight=this.autoDetectHeightWidget.value;
@@ -227,7 +226,7 @@ export const nodeLifecycleMethods = {
         if(!p.selectedPresetGroup)p.selectedPresetGroup=p.selectedCategory??old?.selected_category??"";
         if(p.smartFit||p.useCustomCalc||p.autoSnapOnChange||p.preserveScalingRatio||p.preserveScalingSnap||p.baseAlignment)
             this.formatNotice="Legacy model, alignment and scaling preferences were retired; resolution locks now govern sizing.";
-        for(const key of ["action_slider_snap_min","action_slider_snap_max","action_slider_snap_step","snapValue","preserveScalingRatio","preserveScalingSnap","autoSnapOnChange","smartFit","useCustomCalc","showCalcInfo","selectedCategory","dropdown_category_expanded"])delete p[key];
+        for(const key of ["action_slider_snap_min","action_slider_snap_max","action_slider_snap_step","snapValue","preserveScalingRatio","preserveScalingSnap","autoSnapOnChange","smartFit","useCustomCalc","showCalcInfo","selectedCategory","dropdown_category_expanded","manual_slider_min_w","manual_slider_min_h","manual_slider_step_w","manual_slider_step_h","base_mp_min","base_mp_max","base_mp_step"])delete p[key];
     },
     restoreResolutionIntent(data=null){
         const widget=this.resolutionIntentWidget;

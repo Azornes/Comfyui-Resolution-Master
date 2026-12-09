@@ -1,5 +1,5 @@
 import { glyphMarkup, setGlyph } from "../utils/semantic_glyphs.js";
-import { FORMAT_GROUPS, TABS, TAB_LABELS, parseRatio, ratioLabel, ratioFromGesture, mpPosition } from "../canvas/format_model.js";
+import { FORMAT_GROUPS, TABS, TAB_LABELS, parseRatio, ratioLabel, ratioFromGesture, mpPosition, MP_MIN, MP_MAX, MP_STEP } from "../canvas/format_model.js";
 import { LABELS, BOOLEAN, RADIO, SLIDER, LOCK_BUTTONS, activateControl } from "../interaction/reference_controls.js";
 import { workspaceFeedback } from "../drawing/reference_status.js";
 import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
@@ -86,8 +86,8 @@ export function createWorkspaceView(controller,root){
                 controller.updateSliderValue(key,Number(el.value)-min,max-min);
             });
             if(key==="baseMPSlider")el.addEventListener("keydown",event=>{
-                const state=controller.getFormatState(),delta=Number(controller.node.properties.base_mp_step)||.1;
-                const value=event.key==="Home"?0.1:event.key==="End"?30:["ArrowRight","ArrowUp"].includes(event.key)?state.targetMP+delta:["ArrowLeft","ArrowDown"].includes(event.key)?state.targetMP-delta:null;
+                const state=controller.getFormatState();
+                const value=event.key==="Home"?MP_MIN:event.key==="End"?MP_MAX:["ArrowRight","ArrowUp"].includes(event.key)?state.targetMP+MP_STEP:["ArrowLeft","ArrowDown"].includes(event.key)?state.targetMP-MP_STEP:null;
                 if(value===null||blocked()||el.disabled)return;
                 event.preventDefault();controller.setBaseTargetMP(value);
             });
