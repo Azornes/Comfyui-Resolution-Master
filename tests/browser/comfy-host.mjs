@@ -653,12 +653,28 @@ try {
                         return {x:x+box.left,y:y+box.top};
                     });
                     await page.mouse.click(point.x,point.y);
-                    const input=page.locator(".graphdialog input.value").filter({visible:true});
+                    const dialog=page.locator(".graphdialog").filter({has:page.locator("input.value"),visible:true});
+                    const input=dialog.locator("input.value");
                     await input.waitFor({state:"visible",timeout:30000});
                     assert.equal(await input.count(),1,"exactly one native number prompt");
+                    assert.equal(Number(await input.inputValue()),(await read()).width,"prompt must belong to native width");
                     await input.fill(text);
                     assert.equal(await input.inputValue(),text,"native numeric draft entered");
-                    await input.press(cancel?"Escape":"Enter");
+                    // Pinned LGraphCanvas.prompt has a separate native OK click
+                    // handler. The prior keyboard route left the prompt open.
+                    if(cancel){
+                        const outside=await page.evaluate(()=>{
+                            const canvas=window.app.canvas.canvas,box=canvas.getBoundingClientRect();
+                            const x=Math.min(box.right-20,innerWidth-20),y=Math.min(box.bottom-20,innerHeight-20);
+                            if(document.elementFromPoint(x,y)!==canvas)throw Error("Native cancellation needs an unobstructed canvas point");
+                            return {x,y};
+                        });
+                        // Native prompt ignores outside clicks for the first 256ms.
+                        await page.waitForTimeout(300);
+                        await page.mouse.click(outside.x,outside.y);
+                    }else{
+                        await dialog.getByRole("button",{name:"OK",exact:true}).click();
+                    }
                     await input.waitFor({state:"hidden",timeout:30000});
                 }
                 await settle();
@@ -681,6 +697,10 @@ try {
                 assert.equal(changed.width,128,"positive control must reach native widget");
                 assert.ok(changed.events.length>0,"positive control must observe a native notification");
                 console.log("MLI_F05_NATIVE_COMMIT_OBSERVED",JSON.stringify(observations));
+            }catch(error){
+                observations.failure={message:String(error),state:await read(),pageErrors:[...errors]};
+                await page.screenshot({path:"host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+"-failure.png"});
+                throw error;
             }finally{
                 await save();
                 await nativeCommitProbe.evaluate(p=>{
