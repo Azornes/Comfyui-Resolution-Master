@@ -1,4 +1,5 @@
 import { FORMAT_PRESETS, TABS, TAB_LABELS, parseRatio } from "../canvas/format_model.js";
+import { tooltips } from "../config/resolution_master_tooltips.js";
 export const LABELS=Object.freeze({
     ...Object.fromEntries(FORMAT_PRESETS.map(r=>["format_"+r,"Aspect ratio "+r])),
     ...Object.fromEntries(TABS.map(t=>["tab_"+t,TAB_LABELS[t]])),
@@ -14,7 +15,7 @@ export const LABELS=Object.freeze({
     scaleSlider:"Scale factor",megapixelsSlider:"Output megapixels",resolutionDropdown:"Output preset (16:9 equivalent)",scaleValueArea:"Edit scale factor",resolutionValueArea:"Set preset via factor",megapixelsValueArea:"Edit output megapixels",
     preserveScalingRatioCheckbox:"Prioritize ratio during scaling",preserveScalingSnapCheckbox:"Prioritize snap during scaling",
     autoDetectToggle:"Detect connected image",detectedInfo:"Apply detected dimensions",
-    autoFitBtn:"Fit to preset now",autoFitCheckbox:"Automatically fit to preset",autoResizeBtn:"Resize now",autoResizeCheckbox:"Automatically resize",autoSnapBtn:"Snap now",autoSnapCheckbox:"Automatically snap",autoCalcBtn:"Apply model rules now",customCalcCheckbox:"Automatically apply model rules"
+    autoFitBtn:tooltips.autoFitBtn,autoFitCheckbox:"Automatically fit to preset",autoResizeBtn:tooltips.autoResizeBtn,autoResizeCheckbox:"Automatically resize",autoSnapBtn:tooltips.autoSnapBtn,autoSnapCheckbox:"Automatically snap",autoCalcBtn:tooltips.autoCalcBtn,customCalcCheckbox:"Automatically apply model rules"
 });
 export const BOOLEAN={megapixelLockBtn:"megapixelLock",aspectLockBtn:"aspectLock",preserveScalingRatioCheckbox:"preserveScalingRatio",preserveScalingSnapCheckbox:"preserveScalingSnap",autoDetectToggle:"autoDetect",autoFitCheckbox:"autoFitOnChange",autoResizeCheckbox:"autoResizeOnChange",autoSnapCheckbox:"autoSnapOnChange",customCalcCheckbox:"useCustomCalc"};
 export const RADIO={upscaleRadio:"manual",resolutionRadio:"resolution",megapixelsRadio:"megapixels"};

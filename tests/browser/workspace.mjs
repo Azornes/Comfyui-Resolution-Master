@@ -174,6 +174,18 @@ try {
  for(const key of ["scaleBtn","resolutionBtn","megapixelsBtn"])assert.equal(await control(key).count(),0);
  assert.ok(!(await control("preserveScalingRatioCheckbox").isVisible()));
  await control("tab_automation").click();assert.ok(await control("autoDetectToggle").isVisible());
+  for(const [key,expected] of [
+    ["autoFitBtn","Fit the current size to the closest preset now."],
+    ["autoResizeBtn","Resize the current size using the selected scaling mode now."],
+    ["autoSnapBtn","Round the current size to the selected snap step now."],
+    ["autoCalcBtn","Apply the selected model or category size rules now."]
+  ]){
+    const button=control(key);
+    assert.equal(await button.textContent(),expected);
+    assert.equal(await button.getAttribute("title"),expected);
+    assert.equal(await button.getAttribute("aria-label"),expected);
+    assert.ok(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),key+" label must not be clipped");
+  }
  for(const key of ["preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","snapStepDropdown","autoResizeBtn"])assert.ok(await control(key).isVisible());
  // A focused secondary handle must remain usable when the opposite
  // hit targets become too close, and the opposite target must not overlap it.

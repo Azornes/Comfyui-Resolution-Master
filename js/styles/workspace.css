@@ -150,7 +150,7 @@
 [data-resolution-master-workspace] .rm-scale-settings {display:flex;align-items:center;justify-content:space-between;gap:var(--rm-gap);flex-wrap:wrap;}
 [data-resolution-master-workspace] .rm-auto-heading {justify-content:space-between;}
 [data-resolution-master-workspace] .rm-rule {display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:center;gap:var(--rm-gap);}
-[data-resolution-master-workspace] .rm-rule>button {text-align:left;}
+[data-resolution-master-workspace] .rm-rule>button {text-align:left;white-space:normal;overflow-wrap:anywhere;}
 [data-resolution-master-workspace] .rm-footer {display:flex;justify-content:space-between;align-items:center;gap:var(--rm-gap);border-top:1px solid var(--rm-border);padding-top:var(--rm-gap);}
 [data-resolution-master-workspace] .rm-auto-summary {display:flex;align-items:center;gap:var(--rm-small-gap);min-width:0;}
 [data-resolution-master-workspace] .rm-footer button {border-color:var(--rm-success);}
