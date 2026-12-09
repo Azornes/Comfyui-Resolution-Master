@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
+import { calculationMethods } from "../../js/calculations/resolution_master_calculation_methods.js";
+import { presetCategories } from "../../js/presets/preset_categories.js";
 
 function fixture(overrides={}) {
     const node={id:5,size:[600,800],pos:[0,0],properties:{},flags:{},inputs:[],outputs:[],
@@ -341,4 +343,16 @@ test("native dimension callbacks revoke automated origin only on a changed commi
     c.latentTypeWidget.value="latent_4x8";
     c.latentTypeWidget.callback("latent_4x8");
     assert.equal(c.node.properties.autoDetectSource,"frontend");
+});
+
+test("restoring an old corrected built-in keeps exact widget geometry without a false preset match", () => {
+    const c = fixture({properties: {selectedCategory: "SDXL", selectedPreset: "4:5 Portrait"}});
+    c.widthWidget = {value: 915};
+    c.heightWidget = {value: 1144};
+    c.getAllPresets = () => presetCategories;
+    c.reconcileExactPreset = calculationMethods.reconcileExactPreset;
+    c.restoreWidgetState();
+    assert.equal(c.node.properties.selectedPreset, null);
+    assert.deepEqual([c.node.properties.valueX, c.node.properties.valueY], [915, 1144]);
+    assert.deepEqual([c.widthWidget.value, c.heightWidget.value], [915, 1144]);
 });

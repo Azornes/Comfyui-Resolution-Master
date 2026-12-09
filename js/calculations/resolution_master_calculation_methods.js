@@ -35,7 +35,7 @@ export const calculationMethods = {
             return JSON.stringify(createCalculationConfig(category, activePresets));
         } catch (error) {
             log.warn('Failed to serialize calculation presets:', error);
-            return "{}";
+            return JSON.stringify(createCalculationConfig(category, {}));
         }
     },
 

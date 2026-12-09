@@ -117,7 +117,14 @@ def load_calculation_config(presets_json):
             log.warning("Ignoring presets JSON because decoded value is not an object")
             return {}, {}
 
-        if decoded.get(CALCULATION_CONFIG_VERSION_KEY) == CALCULATION_CONFIG_VERSION:
+        version = decoded.get(CALCULATION_CONFIG_VERSION_KEY)
+        # A legacy preset may itself have the reserved-looking name. Only a
+        # version envelope, not a named width/height preset, owns this key.
+        legacy_named_preset = isinstance(version, dict) and {"width", "height"} <= version.keys()
+        if CALCULATION_CONFIG_VERSION_KEY in decoded and not legacy_named_preset:
+            if isinstance(version, bool) or version != CALCULATION_CONFIG_VERSION:
+                log.warning("Unsupported calculation config version", version)
+                return {}, {}
             presets = decoded.get(CALCULATION_PRESETS_KEY)
             profile = decoded.get(CALCULATION_PROFILE_KEY)
             if not isinstance(presets, dict):
@@ -127,7 +134,9 @@ def load_calculation_config(presets_json):
                 profile = {}
             return presets, profile
 
-        return decoded, {}
+        # None alone grants historical category-based fallback. A versioned
+        # absent or malformed profile is an explicit no-profile contract.
+        return decoded, None
     except (TypeError, ValueError) as error:
         log.warning("Failed to parse presets JSON", error)
         return {}, {}
@@ -229,10 +238,16 @@ def apply_flux_like_calculation(width, height, max_mp, max_dim, min_dim, multipl
         w *= scale
         h *= scale
 
-    return {
-        "width": max(min_dim, min(max_dim, round(w / multiple) * multiple)),
-        "height": max(min_dim, min(max_dim, round(h / multiple) * multiple)),
-    }
+    w = max(min_dim, min(max_dim, round(w / multiple) * multiple))
+    h = max(min_dim, min(max_dim, round(h / multiple) * multiple))
+    # Nearest-grid rounding can exceed the advertised pixel cap. Only
+    # correct an overshoot; preserve the ordinary nearest-grid result.
+    max_pixels = max_mp * 1000000
+    if w * h > max_pixels:
+        scale = math.sqrt(max_pixels / (w * h))
+        w = max(min_dim, math.floor(w * scale / multiple) * multiple)
+        h = max(min_dim, math.floor(h * scale / multiple) * multiple)
+    return {"width": w, "height": h}
 
 
 def _unchanged_dimensions(width, height):
@@ -308,10 +323,10 @@ CALCULATION_STRATEGIES = {
 
 
 def apply_custom_calculation(width, height, category, presets, profile=None):
-    resolved_profile = profile if isinstance(profile, dict) and profile.get("strategy") else None
-    if resolved_profile is None:
+    resolved_profile = profile
+    if profile is None:
         resolved_profile = LEGACY_MODEL_PROFILES.get(category) if isinstance(category, str) else None
-    if not resolved_profile:
+    if not isinstance(resolved_profile, dict) or not resolved_profile.get("strategy"):
         return _unchanged_dimensions(width, height)
 
     strategy_name = resolved_profile.get("strategy")
