@@ -4,7 +4,7 @@ import { LABELS, BOOLEAN, RADIO, SLIDER, activateControl } from "../interaction/
 import { workspaceFeedback } from "../drawing/reference_status.js";
 import { isManualControlDisabled } from "../drawing/section_layout.js";
 import { resolveCanvasTheme } from "../drawing/canvas_theme.js";
-import { latentLabel, workspaceLayout } from "../drawing/reference_layout.js";
+import { workspaceLayout } from "../drawing/reference_layout.js";
 
 let nextId=0;
 const icon=name=>glyphMarkup(name,{size:15,workspace:true});
@@ -186,7 +186,11 @@ export function createWorkspaceView(controller,root){
         const status=feedback.host,detected=controller.detectedDimensions;
         const detection=status.available?status.label+": "+detected.width+" × "+detected.height:status.label;
         for(const key of ["liveHeaderBtn","detectedInfo"]){set(key,detection);control(key).disabled=!status.available;}
-        set("headerLatValueArea",latentLabel(controller.latentTypeWidget?.value));
+        const latentButton=control("headerLatValueArea");
+        set("headerLatValueArea",status.latent.label);
+        const latentDetails=[controller.tooltips?.headerLatValueArea,...status.latent.details].filter(Boolean).join("\n");
+        latentButton.title=latentDetails;
+        latentButton.setAttribute("aria-description",latentDetails);
         set("widthValueArea",width);set("heightValueArea",height);set("ratio",ratioLabel(state.ratio));set("size",state.actualMP.toFixed(2)+" MP");set("output",Number(p.rescaleValue||0).toFixed(2)+"×");set("batchSizeValueArea",controller.batchSizeWidget?.value??p.batch_size??1);
         setGlyph(control("megapixelLockBtn"),state.locked?"lock":"unlock",{size:15,workspace:true});
         const lock=control("megapixelLockBtn");

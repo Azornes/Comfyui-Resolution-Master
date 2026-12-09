@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 
-// Diagnostic, not product acceptance: exercise the native V3 intermediate
-// output transport and observe callback ownership/arguments on the real host.
-// The actual model, patch, ResolutionMaster and latent sink are existing MLI fixtures.
+// The earlier diagnostic proved V3 UI transport. Exercise the real product
+// metadata now, and discriminate the native job-snapshot correlation path.
+// No production listeners, private stores, polling or second backend node.
 export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
     const observations=[];
     const save=()=>writeFile("host-artifacts/wwr-native-feedback.json",JSON.stringify({
@@ -25,36 +25,42 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
             const record={renderer:mode?"Vue":"Classic",cases:[]};
             observations.push(record);
             try{
-                await page.evaluate(async marker=>{
+                await page.evaluate(async dimensions=>{
                     const {api}=await import("/scripts/api.js");
-                    const app=window.app,g=app.graph,lg=window.LiteGraph;
-                    const state={events:[],callbacks:[],starts:[],listeners:[],graph:g};
+                    const app=window.app,g=app.rootGraph,lg=window.LiteGraph;
+                    const state={events:[],completions:[],listeners:[],graph:g,terminal:null};
                     window.__wwrNativeProbe=state;
                     const kinds=["execution_start","executing","execution_cached","executed","execution_error","execution_interrupted","execution_success"];
                     for(const kind of kinds){
-                        const listener=({detail:d})=>state.events.push({
-                            kind,promptId:d?.prompt_id,node:d?.node??d?.node_id,displayNode:d?.display_node,
-                            nodes:d?.nodes??null,payload:d?.output?.wwr_probe??null,error:d?.exception_message
-                        });
+                        const listener=async({detail:d})=>{
+                            state.events.push({kind,promptId:d?.prompt_id,workflowId:d?.workflow_id,
+                                node:kind==="executing"?d:d?.node??d?.node_id,displayNode:d?.display_node,
+                                nodes:d?.nodes??null,payload:d?.output?.resolution_master_latent??null});
+                            if(["execution_success","execution_error","execution_interrupted"].includes(kind))
+                                state.terminal={promptId:d.prompt_id,workflowId:d.workflow_id,kind};
+                            // Pinned host main.py emits this native end marker only
+                            // after task_done stores the completed prompt/history.
+                            // The frontend's executing event projects just node/null,
+                            // so pair it with the preceding stamped terminal event.
+                            if(kind==="executing"&&d===null&&state.terminal){
+                                const terminal=state.terminal;state.terminal=null;
+                                try{
+                                    const job=await api.getJobDetail(terminal.promptId);
+                                    const current=await app.graphToPrompt(app.rootGraph);
+                                    state.completions.push({terminal,job:job&&{id:job.id,status:job.status,
+                                        workflowId:job.workflow_id,prompt:job.workflow?.prompt,
+                                        outputs:job.outputs,meta:job.execution_meta},
+                                        current:{workflowId:current.workflow?.id,prompt:current.output}});
+                                }catch(error){state.completions.push({terminal,error:String(error)});}
+                            }
+                        };
                         api.addEventListener(kind,listener);state.listeners.push([kind,listener]);
                     }
                     state.dispose=()=>{for(const [kind,listener] of state.listeners)api.removeEventListener(kind,listener);};
-                    state.attach=node=>{
-                        const start=node.onExecutionStart,executed=node.onExecuted;
-                        node.onExecutionStart=function(...args){
-                            state.starts.push({node:String(this.id),argCount:args.length});
-                            return start?.apply(this,args);
-                        };
-                        node.onExecuted=function(...args){
-                            state.callbacks.push({node:String(this.id),argCount:args.length,payload:args[0]?.wwr_probe??null});
-                            return executed?.apply(this,args);
-                        };
-                    };
                     g.clear();
                     const model=lg.createNode("MLIContractModel"),patch=lg.createNode("MLIContractPatch"),
-                        rm=lg.createNode("ResolutionMaster"),probe=lg.createNode("WWRFeedbackProbe"),
-                        sink=lg.createNode("MLIContractLatentSink");
-                    for(const node of [model,patch,rm,probe,sink]){
+                        rm=lg.createNode("ResolutionMaster"),sink=lg.createNode("MLIContractLatentSink");
+                    for(const node of [model,patch,rm,sink]){
                         if(!node)throw Error("Missing native feedback fixture");g.add(node);
                     }
                     state.set=(node,key,value)=>{
@@ -62,78 +68,103 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         if(!w)throw Error("Missing fixture widget "+key);
                         w.value=value;w.callback?.(value);
                     };
-                    state.set(model,"family","sd15");state.set(patch,"kind","flux2");state.set(probe,"marker",marker);
+                    state.set(model,"family","sd15");state.set(patch,"kind","flux2");
                     const c=rm.resolutionMaster;
-                    if(!c.changeLatentFormat("latent_auto")||!c.setDimensions(64,48))throw Error("Cannot configure the real ResolutionMaster");
+                    if(!c.changeLatentFormat("latent_auto")||!c.setDimensions(...dimensions))throw Error("Cannot configure the real ResolutionMaster");
                     model.connect(0,patch,patch.inputs.findIndex(s=>s.name==="model"));
                     patch.connect(0,rm,rm.inputs.findIndex(s=>s.name==="model"));
-                    rm.connect(4,probe,probe.inputs.findIndex(s=>s.name==="latent"));
-                    probe.connect(0,sink,sink.inputs.findIndex(s=>s.name==="samples"));
-                    Object.assign(state,{model,patch,rm,probe,sink});state.attach(probe);
-                },mode?200:100);
-                const submit=async(label,shape,spatial,{cached=false,error=false}={})=>{
-                    const cursors=await page.evaluate(()=>{const s=window.__wwrNativeProbe;return {callbacks:s.callbacks.length,starts:s.starts.length};});
+                    rm.connect(4,sink,sink.inputs.findIndex(s=>s.name==="samples"));
+                    Object.assign(state,{model,patch,rm,sink});
+                },mode?[1064,808]:[1048,792]);
+                const submit=async(label,channels,spatial,{cached,error=false,changed=false}={})=>{
                     const pending=page.waitForResponse(response=>response.request().method()==="POST"&&new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
                     assert.equal(await page.evaluate(async()=>await window.app.queuePrompt(0,1,[String(window.__wwrNativeProbe.sink.id)])),true,label);
                     const response=await pending;assert.ok(response.ok(),label);
-                    const prompt=response.request().postDataJSON().prompt;
-                    const probeEntries=Object.entries(prompt).filter(([,n])=>n.class_type==="WWRFeedbackProbe");
+                    const body=response.request().postDataJSON(),prompt=body.prompt;
                     const rmEntries=Object.entries(prompt).filter(([,n])=>n.class_type==="ResolutionMaster");
-                    assert.equal(probeEntries.length,1,label);assert.equal(rmEntries.length,1,label);
-                    const [probeId,probe]=probeEntries[0],rmId=rmEntries[0][0];
-                    const {prompt_id:promptId}=await response.json();
-                    const evidence={label,promptId,probeId,rmId,marker:probe.inputs.marker};
+                    assert.equal(rmEntries.length,1,label);
+                    const [rmId,rm]=rmEntries[0],{prompt_id:promptId}=await response.json();
+                    const evidence={label,promptId,rmId,submittedWorkflowId:body.extra_data?.extra_pnginfo?.workflow?.id,
+                        submitted:prompt};
                     record.cases.push(evidence);
                     try{
-                        await page.waitForFunction(id=>window.__wwrNativeProbe.events.some(e=>e.promptId===id&&["execution_success","execution_error","execution_interrupted"].includes(e.kind)),promptId,{timeout:120000});
+                        await page.waitForFunction(id=>window.__wwrNativeProbe.completions.some(e=>e.terminal.promptId===id),promptId,{timeout:120000});
                     }finally{
-                        Object.assign(evidence,await page.evaluate(({id,cursors})=>{
+                        Object.assign(evidence,await page.evaluate(id=>{
                             const s=window.__wwrNativeProbe;
-                            return {events:s.events.filter(e=>e.promptId===id),callbacks:s.callbacks.slice(cursors.callbacks),starts:s.starts.slice(cursors.starts)};
-                        },{id:promptId,cursors}));
+                            return {events:s.events.filter(e=>e.promptId===id),completion:s.completions.find(e=>e.terminal.promptId===id)};
+                        },promptId));
                         await save();
                     }
-                    const messages=evidence.events;
-                    const terminal=messages.find(e=>["execution_success","execution_error","execution_interrupted"].includes(e.kind));
-                    const delivered=messages.filter(e=>e.kind==="executed"&&String(e.node)===probeId&&e.payload!==null);
-                    const cacheIds=messages.filter(e=>e.kind==="execution_cached").flatMap(e=>e.nodes??[]).map(String);
+                    const completion=evidence.completion,job=completion?.job;
+                    assert.ok(job,JSON.stringify(completion));
+                    assert.equal(job.id,promptId,label);
+                    assert.deepEqual(job.prompt,prompt,label+" native queued snapshot");
+                    assert.ok(evidence.submittedWorkflowId,label+" missing serialized workflow identity");
+                    assert.equal(job.workflowId,evidence.submittedWorkflowId,label);
+                    assert.equal(completion.terminal.workflowId,job.workflowId,label);
+                    assert.equal(completion.current.workflowId,job.workflowId,label);
+                    // Ignore descriptive _meta. Native prompt inputs/class_type
+                    // are the actual execution contract, not screen coordinates.
+                    const project=p=>Object.fromEntries(Object.entries(p).map(([id,node])=>[id,{class_type:node.class_type,inputs:node.inputs}]));
+                    const queued=project(job.prompt),current=project(completion.current.prompt);
+                    if(changed)assert.notDeepEqual(current,queued,label+" obsolete queued graph must be distinguishable");
+                    else assert.deepEqual(current,queued,label+" unchanged current graph");
+                    const payload=job.outputs?.[rmId]?.resolution_master_latent;
+                    const delivered=evidence.events.filter(e=>e.kind==="executed"&&String(e.node)===rmId&&e.payload!==null);
+                    const cacheIds=evidence.events.filter(e=>e.kind==="execution_cached").flatMap(e=>e.nodes??[]).map(String);
                     if(error){
-                        assert.equal(terminal?.kind,"execution_error",label);
-                        assert.equal(String(terminal.node),rmId,label);
-                        assert.equal(delivered.length,0,label+" must not report a new successful allocation");
-                        assert.ok(!evidence.callbacks.some(c=>c.payload!==null),label+" must not deliver successful probe metadata");
+                        assert.equal(job.status,"failed",label);
+                        assert.equal(completion.terminal.kind,"execution_error",label);
+                        assert.equal(delivered.length,0,label);
+                        assert.equal(payload,undefined,label);
                     }else{
-                        assert.equal(terminal?.kind,"execution_success",label);
-                        assert.ok(delivered.length>0,label+" native intermediate metadata missing");
-                        for(const e of delivered)assert.deepEqual(e.payload,[{marker:probe.inputs.marker,shape,spatial,temporal:null}],label);
-                        assert.equal(cacheIds.includes(probeId),cached,label+" cache classification");
-                        // Callback delivery and start arguments are observations,
-                        // not assumptions about sufficient prompt correlation.
-                        evidence.callbackMatches=evidence.callbacks.some(c=>JSON.stringify(c.payload)===JSON.stringify(delivered[0].payload));
+                        assert.equal(job.status,"completed",label);
+                        assert.equal(completion.terminal.kind,"execution_success",label);
+                        const connected=rm.inputs.model!==undefined;
+                        const expected=[{connected,model_family:connected?"SD15":null,
+                            format_family:connected?(channels===128?"Flux2":"Flux"):null,
+                            channels,spatial,dimensions:2,temporal:1,
+                            requested:[rm.inputs.width,rm.inputs.height],
+                            represented:[Math.floor(rm.inputs.width/spatial)*spatial,Math.floor(rm.inputs.height/spatial)*spatial],
+                            batch:rm.inputs.batch_size}];
+                        assert.deepEqual(payload,expected,label+" authoritative allocation metadata");
+                        assert.ok(delivered.length>0,label+" native metadata event missing");
+                        for(const e of delivered)assert.deepEqual(e.payload,payload,label);
+                        if(cached!==undefined)assert.equal(cacheIds.includes(rmId),cached,label+" cache classification");
                     }
                     await save();
                 };
-                await submit("fresh",[1,128,3,4],16);
-                await submit("cached",[1,128,3,4],16,{cached:true});
+                await submit("fresh",128,16);
+                await submit("cached",128,16,{cached:true});
                 await page.evaluate(()=>{const s=window.__wwrNativeProbe;s.set(s.patch,"kind","flux");});
-                await submit("effective-patch",[1,16,6,8],8);
+                await submit("effective-patch",16,8,{cached:false});
+                // Change the real editor after native prompt serialization
+                // but before its original POST reaches the backend. The old
+                // execution remains real, while the current patch is different.
+                await page.route("**/prompt",async route=>{
+                    try{
+                        await page.evaluate(()=>{const s=window.__wwrNativeProbe;s.set(s.patch,"kind","flux2");});
+                        await route.continue();
+                    }catch(error){await route.abort();throw error;}
+                },{times:1});
+                await submit("obsolete-queued-patch",16,8,{changed:true});
                 await page.evaluate(()=>{const s=window.__wwrNativeProbe;s.set(s.patch,"kind","throw");});
                 await submit("resolver-error",null,null,{error:true});
                 await page.evaluate(()=>{
                     const s=window.__wwrNativeProbe;s.set(s.patch,"kind","flux2");
                     s.rm.disconnectInput(s.rm.inputs.findIndex(i=>i.name==="model"));
                 });
-                await submit("disconnected-fallback",[1,4,6,8],8);
+                await submit("disconnected-fallback",4,8);
                 await page.evaluate(()=>{
                     const s=window.__wwrNativeProbe;
                     s.patch.connect(0,s.rm,s.rm.inputs.findIndex(i=>i.name==="model"));
-                    const result=s.graph.convertToSubgraph(new Set([s.rm,s.probe]));
-                    const inner=result.subgraph.nodes.find(n=>n.type==="WWRFeedbackProbe");
-                    if(!inner)throw Error("Missing native subgraph probe");
-                    s.set(inner,"marker",Number(inner.widgets.find(w=>w.name==="marker").value)+1);
-                    s.attach(inner);s.probe=inner;
+                    const result=s.graph.convertToSubgraph(new Set([s.rm]));
+                    const inner=result.subgraph.nodes.find(n=>n.type==="ResolutionMaster");
+                    if(!inner)throw Error("Missing native subgraph ResolutionMaster");
+                    s.rm=inner;
                 });
-                await submit("subgraph",[1,128,3,4],16);
+                await submit("subgraph",128,16);
             }catch(error){
                 record.error=String(error?.stack??error);throw error;
             }finally{

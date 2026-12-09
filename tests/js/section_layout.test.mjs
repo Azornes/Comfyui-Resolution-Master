@@ -57,7 +57,9 @@ test("status is not ready for stale detection or unverified connected model",asy
     const c={node:{properties:{autoDetect:true,rescaleValue:1},inputs:[]},detectedDimensions:{width:1024,height:768},getAutoDetectLiveStatus:()=>({code:"disconnected",text:"irrelevant"})};
     assert.equal(referenceStatus(c,1024,768).available,false);
     c.node.inputs=[{name:"model",link:0}];
-    assert.equal(referenceStatus(c,1024,768).footer,"Model unchecked");
+    assert.match(referenceStatus(c,1024,768).latent.label,/unchecked/);
+    assert.match(referenceStatus(c,1024,768).latent.details.join(" "),/compatibility is checked by the backend/);
+    assert.equal(referenceStatus(c,1024,768).footer,"Waiting for image");
     c.node.inputs=[{name:"input_image",link:0}];c.getAutoDetectLiveStatus=()=>({code:"waiting",text:"localized label"});
     assert.equal(referenceStatus(c,1024,768).label,"Waiting for image");
     assert.equal(referenceStatus(c,1024,768).live,false);
@@ -67,7 +69,8 @@ test("status is not ready for stale detection or unverified connected model",asy
 test("odd image dimensions keep their output values but report latent flooring",async()=>{
     const {referenceStatus}=await import("../../js/drawing/reference_status.js");
     const c={node:{properties:{autoDetect:false,rescaleValue:1},inputs:[]},latentTypeWidget:{value:"latent_128x16"}};
-    assert.equal(referenceStatus(c,1025,769).footer,"Latent floor");
+    assert.match(referenceStatus(c,1025,769).latent.details.join(" "),/rounded down/);
+    assert.equal(referenceStatus(c,1025,769).footer,"Size configured");
     assert.equal(referenceStatus(c,1025,769).green,false);
     assert.equal(referenceStatus(c,8,8).valid,false);
 });
@@ -124,14 +127,16 @@ test("Auto status leaves the effective connected minimum to native execution",as
     const c={node:{properties:{autoDetect:false,rescaleValue:1},inputs:[{name:"model",link:0}]},latentTypeWidget:{value:"latent_auto"}};
     const connected=referenceStatus(c,4,32);
     assert.equal(connected.valid,true);
-    assert.equal(connected.footer,"Auto at execution");
+    assert.equal(connected.latent.label,"LAT Auto · pending");
+    assert.equal(connected.footer,"Size configured");
     assert.equal(connected.green,false);
     assert.equal(referenceStatus(c,0,32).valid,false);
     c.node.inputs=[];
     assert.equal(referenceStatus(c,4,32).valid,false);
     c.node.properties.autoDetect=true;
     c.node.properties.autoDetectSource="frontend-automated";
-    assert.equal(referenceStatus(c,1,1).footer,"Auto at execution");
+    assert.equal(referenceStatus(c,1,1).latent.label,"LAT Auto · no MODEL");
+    assert.match(referenceStatus(c,1,1).latent.details.join(" "),/bounded by the effective latent divisor/);
     assert.equal(referenceStatus(c,1,1).green,false);
     c.latentTypeWidget.value="latent_4x8";
     assert.equal(referenceStatus(c,4,32).valid,false);

@@ -275,6 +275,7 @@ else:
             assert entry["status"]["status_str"] == "error", (name, entry["status"])
             failures = [v for k, v in entry["status"]["messages"] if k == "execution_error"]
             assert any(str(v["node_id"]) == "2" and error in v["exception_message"] for v in failures), failures
+            assert not entry["outputs"].get("2", {}).get("resolution_master_latent"), entry
             return None, entry
         assert entry["status"]["status_str"] == "success", (name, entry["status"])
         result = json.loads(entry["outputs"]["3"]["mli"][0])
@@ -297,6 +298,25 @@ else:
         assert result["shape"] == [2, channels] + ([1] if rank == 3 else []) + [h//divisor, w//divisor]
         assert result["spatial"] == divisor and result["temporal"] == (4 if rank == 3 else None)
         assert result["device"] == "cpu" and result["empty"]
+        feedback = entry["outputs"].get("2", {}).get("resolution_master_latent")
+        if kwargs.get("latent_type", "latent_auto") == "latent_auto":
+            assert isinstance(feedback, list) and len(feedback) == 1, (name, feedback)
+            actual = feedback[0]
+            assert actual["connected"] is (family is not None), (name, actual)
+            assert [actual[k] for k in ("channels", "spatial", "dimensions", "temporal")] == [
+                channels, divisor, rank, 4 if rank == 3 else 1], (name, actual)
+            assert actual["requested"] == [w, h] and actual["represented"] == [
+                w//divisor*divisor, h//divisor*divisor], (name, actual)
+            assert actual["batch"] == result["batch"], (name, actual)
+            if family is None:
+                assert actual["model_family"] is None and actual["format_family"] is None
+            else:
+                assert actual["model_family"] and actual["format_family"], (name, actual)
+            if kind in ("flux2", "flux"):
+                assert actual["model_family"] == "SD15" and actual["format_family"] == (
+                    "Flux2" if kind == "flux2" else "Flux"), (name, actual)
+        else:
+            assert feedback is None, (name, feedback)
         if family is not None and kwargs.get("latent_type", "latent_auto") == "latent_auto":
             assert result["native_sampler_preparation"] is True
             if allocator:
