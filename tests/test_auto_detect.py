@@ -315,7 +315,7 @@ class ScalingTests(unittest.TestCase):
             self.assertEqual(resized["width"] % 64,0)
             self.assertEqual(resized["height"] % 64,0)
             self.assertEqual(resized["rescale_factor"],calculate_rescale_factor(resized["width"],resized["height"],mode,factor,target,mp))
-        self.assertEqual(calculate_rescale_factor(64,64,"resolution",1,32768,2),32768*4/3/64)
+        self.assertAlmostEqual(calculate_rescale_factor(64,64,"resolution",1,32768,2),32768*4/3/64)
 
     def test_auto_resize_supports_each_mode(self):
         self.assertEqual(apply_auto_resize(640, 480, "manual", 1.5, 1080, 2.0, False), {"width": 960, "height": 720})

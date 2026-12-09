@@ -246,9 +246,11 @@ export function createWorkspaceView(controller,root){
         set("categoryDropdown",p.selectedCategory||"Choose profile");set("presetDropdown",p.selectedPreset||"Choose exact size");
         set("baseAlignmentDropdown",p.baseAlignment?p.baseAlignment+" px":(controller.latentTypeWidget?.value==="latent_auto"?"Provisional · ":"Auto · ")+alignmentFor(p,controller.latentTypeWidget?.value)+" px");
         set("resolutionDropdown",p.targetResolution+"p equivalent");set("scaleValueArea",formatScaleFactor(Number(p.upscaleValue)));set("megapixelsValueArea",Number(p.targetMegapixels||0).toFixed(2)+" MP");set("snapStepDropdown","Snap: "+p.snapValue+" px");
-        const estimate=controller.calculateScalingPreview(scaleMode);
-        set("outputResolution",estimate?estimate.width+" × "+estimate.height:"—");
-        set("outputFactor",formatScaleFactor(Number(p.rescaleValue)));
+        if(!manual&&!compact&&tab==="scaling"){
+            const estimate=controller.calculateScalingPreview();
+            set("outputResolution",estimate?estimate.width+" × "+estimate.height:"—");
+            set("outputFactor",formatScaleFactor(Number(p.rescaleValue)));
+        }
         set("manualWidth",width);set("manualHeight",height);
         controller.workspaceFeedback=feedback;
         show(control("compactAutoToggle").parentElement,compact);control("compactAutoToggle").checked=Boolean(p.autoDetect);set("auto",compact?feedback.auto.split(" · ").slice(1).join(" · "):feedback.auto);set("workspaceStatusBtn",feedback.short);control("workspaceStatusBtn").title=feedback.details;control("workspaceStatusBtn").setAttribute("aria-label","Workspace status details: "+feedback.short);control("workspaceStatusBtn").dataset.warning=String(feedback.warning);

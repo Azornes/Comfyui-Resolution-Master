@@ -381,6 +381,27 @@ else:
         assert (result["width"], result["height"]) == (1048, 792) and result["shape"] == [2, 128, 49, 65]
         assert math.isclose(result["factor"], math.sqrt(2_000_000 / (1048*792)))
 
+    # OSR: verify the actual native output and headless automation, not the
+    # serialized display factor, for all three modes.
+    for mode in ("manual", "megapixels", "resolution"):
+        settings = dict(rescale_mode=mode, upscale_value=.5, target_megapixels=.5184,
+                        target_resolution=540, preserve_scaling_ratio=True,
+                        preserve_scaling_snap=True, snap_value=64, rescale_value=.5)
+        prompt = graph(width=1920,height=1080,latent_type="latent_4x8",**settings)
+        result,_ = submit("osr-output-"+mode,prompt)
+        assert (result["width"],result["height"]) == (1920,1080),result
+        assert math.isclose(result["factor"],.5),result
+        prompt["2"]["inputs"].update(auto_detect=True,auto_resize_on_change=True,input_image=["8",2])
+        prompt["8"] = {"class_type":"MLIContractDimensions","inputs":{"width":1920,"height":1080}}
+        result,_ = submit("osr-auto-"+mode,prompt)
+        assert (result["width"],result["height"]) == (1024,576),result
+        assert math.isclose(result["factor"],.5 if mode=="manual" else .9375),result
+    high_factor=32768*4/3/64
+    result,_=submit("osr-high-derived-factor",graph(width=64,height=64,
+        latent_type="latent_4x8",rescale_mode="resolution",target_resolution=32768,rescale_value=high_factor))
+    assert (result["width"],result["height"])==(64,64),result
+    assert math.isclose(result["factor"],high_factor) and result["factor"]>100,result
+
     # Pure detection must not silently expand the requested size to a model
     # divisor. The headless and acknowledged frontend paths agree.
     for marker in ("backend", "frontend"):

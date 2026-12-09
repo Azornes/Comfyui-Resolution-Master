@@ -259,9 +259,13 @@ try {
                 },nodeId);
                 const before=await snapshot();
                 const settings=s=>[s.width,s.height,s.manual,s.mp,s.preset];
+                const panelHeights=[];
+                const roundEven=v=>Math.floor(v)+(v-Math.floor(v)===.5?Math.floor(v)%2:v-Math.floor(v)>.5?1:0);
                 for(const [name,key,internal] of [["Factor","scaleSlider","manual"],["Megapixels","megapixelsSlider","megapixels"],["Preset","resolutionDropdown","resolution"]]){
                     await activate(name);
+                    await surface.locator('[data-control="'+key+'"]').waitFor({state:"visible"});
                     assert.ok(await surface.locator('[data-control="'+key+'"]').isVisible());
+                    panelHeights.push(await surface.locator('[data-panel="scaling"]').evaluate(el=>el.offsetHeight));
                     assert.equal(await surface.locator("[data-scale-mode]:visible").count(),1);
                     const current=await snapshot();
                     assert.deepEqual(settings(current),settings(before),"Mode selection must not resize or overwrite other settings");
@@ -269,9 +273,10 @@ try {
                     const expected=internal==="manual"?current.manual:Math.sqrt((internal==="megapixels"?current.mp*1e6:current.preset*(16/9)*current.preset)/(current.width*current.height));
                     assert.ok(Math.abs(current.factor-expected)<1e-9);
                     assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),expected.toFixed(2)+"×");
-                    assert.equal(await surface.locator('[data-value="outputResolution"]').textContent(),Math.round(current.width*expected)+" × "+Math.round(current.height*expected));
+                    assert.equal(await surface.locator('[data-value="outputResolution"]').textContent(),roundEven(current.width*expected)+" × "+roundEven(current.height*expected));
                     await surface.screenshot({path:osrPrefix+"-"+name.toLowerCase()+".png",animations:"disabled"});
                 }
+                assert.ok(Math.max(...panelHeights)-Math.min(...panelHeights)<=1,"Scaling mode changes must preserve panel height");
                 await activate({manual:"Factor",megapixels:"Megapixels",resolution:"Preset"}[before.mode]||"Preset");
             }else{
                 await surface.screenshot({path:tab==="Automation"?osrPrefix+"-automation.png":"host-artifacts/"+(mode?"vue":"classic")+"-resolution.png",animations:"disabled"});
@@ -1418,6 +1423,34 @@ try {
             console.log("MLI_F05_ORIGIN_PASS",diagnostic.map(x=>x.name).join(","));
         }
     }
+    // Use a separate real-host node for actual manual Automation and high-factor
+    // projection, so none of the established WWR/MLI fixture state is disturbed.
+    const osrAction=await page.evaluate(async()=>{
+        const graph=window.app.graph,node=window.LiteGraph.createNode("ResolutionMaster");
+        graph.add(node);
+        const c=node.resolutionMaster;
+        try{
+            c.setDimensions(64,64);
+            c.handleRadioClick("resolutionRadio");
+            c.commitScalingSetting("targetResolution",32768);
+            const high={factor:c.rescaleValueWidget.value,preview:c.calculateScalingPreview(),base:[c.widthWidget.value,c.heightWidget.value]};
+            c.setDimensions(1920,1080);
+            c.handleRadioClick("upscaleRadio");
+            c.commitScalingSetting("upscaleValue",.5);
+            c.handleCheckboxClick("preserveScalingRatioCheckbox");
+            c.handleCheckboxClick("preserveScalingSnapCheckbox");
+            c.commitScalingSetting("snapValue",64);
+            const before={base:[c.widthWidget.value,c.heightWidget.value],estimate:c.calculateScalingPreview(),factor:c.rescaleValueWidget.value};
+            await c.handleAutoResize();
+            return {high,before,after:{base:[c.widthWidget.value,c.heightWidget.value],estimate:c.calculateScalingPreview(),factor:c.rescaleValueWidget.value}};
+        }finally{graph.remove(node);}
+    });
+    assert.ok(Math.abs(osrAction.high.factor-32768*4/3/64)<1e-9);
+    assert.deepEqual(osrAction.high.base,[64,64]);
+    assert.deepEqual(osrAction.high.preview,{width:43691,height:43691});
+    assert.deepEqual(osrAction.before,{base:[1920,1080],estimate:{width:960,height:540},factor:.5});
+    assert.deepEqual(osrAction.after,{base:[1024,576],estimate:{width:512,height:288},factor:.5});
+    await writeFile("host-artifacts/osr-manual-resize.json",JSON.stringify({dpr,...osrAction},null,2));
     // Real workspace input must commit native execution widgets before serialization.
     const scalingState=await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;

@@ -34,7 +34,9 @@ test("output preview ignores resize constraints while payload and saved widgets 
         getCategoryPresetsJSON() { return "{}"; },
         setBackendFallbackWidgetValue: autoDetectMethods.setBackendFallbackWidgetValue
     });
+    context.updateRescaleValue();
     assert.deepEqual(context.calculateScalingPreview(),{width:960,height:540});
+    assert.equal(context.node.properties.rescaleValue,.5);
     assert.equal(context.buildCalculationPayload("auto_resize").preserve_scaling_snap,true);
     assert.equal(context.buildCalculationPayload("auto_resize").preserve_scaling_ratio,true);
     autoDetectMethods.syncBackendFallbackWidgets.call(context);
@@ -43,6 +45,7 @@ test("output preview ignores resize constraints while payload and saved widgets 
     context.node.properties.preserveScalingSnap=false;
     assert.deepEqual(context.calculateScalingPreview(),{width:960,height:540});
     context.widthWidget.value=1280;
+    context.updateRescaleValue();
     assert.deepEqual(context.calculateScalingPreview(),{width:640,height:540});
 });
 

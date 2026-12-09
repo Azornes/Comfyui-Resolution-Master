@@ -153,9 +153,9 @@ export const calculationMethods = {
         return calculateScaleFactorForDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, props, mode);
     },
 
-    calculateScalingPreview(mode = this.node.properties.rescaleMode) {
+    calculateScalingPreview() {
         const props = this.node.properties;
-        return calculateOutputDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, this.calculateScaleFactor(mode));
+        return calculateOutputDimensions(this.widthWidget?.value ?? props.valueX, this.heightWidget?.value ?? props.valueY, props.rescaleValue);
     },
 
     reconcileExactPreset(name=this.node.properties.selectedPreset) {
