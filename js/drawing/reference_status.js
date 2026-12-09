@@ -34,13 +34,13 @@ export function referenceStatus(controller,width,height){
         details:[],phase:autoLatent?(modelConnected?"pending":"disconnected"):"manual"
     };
     if(autoLatent){
-        if(current?.phase==="evaluated"&&current.data.connected===modelConnected){
+        if(current?.phase==="evaluated"&&(!current.data.connected||modelConnected)){
             const data=current.data;
-            latent.phase=modelConnected?"success":"disconnected";
-            if(modelConnected)latent.label="LAT Auto · "+data.channels+"×"+data.spatial;
-            latent.details.push(modelConnected
+            latent.phase=data.connected?"success":"disconnected";
+            latent.label=data.connected?"LAT Auto · "+data.channels+"×"+data.spatial:"LAT Auto · no MODEL";
+            latent.details.push(data.connected
                 ?"Evaluated native model: "+data.model_family+" · effective latent: "+data.format_family
-                :"No MODEL connected. Native execution created the standard fallback; downstream compatibility is unverified.",
+                :(modelConnected?"The connected input yielded no MODEL. ":"No MODEL connected. ")+"Native execution created the standard fallback; downstream compatibility is unverified.",
                 "Actual latent: "+data.channels+" channels · spatial divisor "+data.spatial+" · "+data.dimensions+"D · temporal divisor "+data.temporal,
                 "Requested "+data.requested.join("×")+" · represented "+data.represented.join("×")+" · batch "+data.batch);
         }else if(current?.phase==="failed"){

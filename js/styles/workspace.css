@@ -92,7 +92,7 @@
     display:flex;flex-direction:column;align-items:center;gap:var(--rm-small-gap);
 }
 [data-resolution-master-workspace] .rm-center-row {display:flex;align-items:center;justify-content:center;gap:var(--rm-small-gap);}
-[data-resolution-master-workspace] .rm-ratio-label {font-size:1.65em;font-weight:600;}
+[data-resolution-master-workspace] .rm-ratio-label {font-size:2.25em;font-weight:600;}
 [data-resolution-master-workspace] .rm-mp-summary {
     background:var(--rm-field);border:1px solid var(--rm-border);border-radius:var(--rm-radius);padding:2px 4px;
 }
@@ -105,6 +105,7 @@
 [data-resolution-master-workspace] .rm-measure[data-metric="output"] {bottom:8px;left:8px;}
 [data-resolution-master-workspace] .rm-measure[data-metric="batch"] {bottom:8px;right:8px;}
 [data-resolution-master-workspace] .rm-value {font-weight:600;font-size:1.15em;font-variant-numeric:tabular-nums;}
+[data-resolution-master-workspace] .rm-mp-summary .rm-value {font-size:1.25em;}
 [data-resolution-master-workspace] button.rm-value {background:transparent;border-color:transparent;padding:0 2px;}
 [data-resolution-master-workspace] .rm-metric-action {
     flex:none;display:grid;place-items:center;padding:0;width:var(--rm-control-height);height:var(--rm-control-height);

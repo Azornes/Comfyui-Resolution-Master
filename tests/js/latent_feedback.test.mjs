@@ -88,3 +88,20 @@ test("replacement, reset and duplicate end event do not deliver an obsolete rece
     const count=f.api.lookups;await f.emit("executing",null);
     assert.equal(f.api.lookups,count);
 });
+
+test("in-flight native job lookup cannot publish after graph reset",async()=>{
+    const f=fixture();await f.start();
+    const original=f.api.getJobDetail;
+    let release,entered;
+    const gate=new Promise(resolve=>{release=resolve;});
+    const begun=new Promise(resolve=>{entered=resolve;});
+    f.api.getJobDetail=async()=>{entered();await gate;return original();};
+    const finishing=f.finish();await begun;
+    f.runtime.reset();release();await finishing;
+    assert.notEqual(f.status().phase,"success");
+});
+
+test("upstream closure rather than the whole queued prompt determines freshness",async()=>{
+    const f=fixture();await f.start();f.edit(p=>p["4"].inputs.seed++);
+    await f.finish();assert.equal(f.status().phase,"success");
+});

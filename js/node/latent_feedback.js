@@ -24,13 +24,14 @@ export function promptSignature(prompt,rootId){
     }
     return JSON.stringify(canonical(relevant));
 }
-function controllers(graph,result=new Set(),visited=new Set()){
-    if(!graph||visited.has(graph))return result;
-    visited.add(graph);
+function controllers(graph,result=new Map(),ancestors=new Set()){
+    if(!graph||ancestors.has(graph))return result;
+    ancestors.add(graph);
     for(const node of graph.nodes??[]){
-        if(node.resolutionMaster)result.add(node.resolutionMaster);
-        if(node.subgraph)controllers(node.subgraph,result,visited);
+        if(node.resolutionMaster)result.set(node.resolutionMaster,(result.get(node.resolutionMaster)??0)+1);
+        if(node.subgraph)controllers(node.subgraph,result,ancestors);
     }
+    ancestors.delete(graph);
     return result;
 }
 function resolveController(graph,id){
@@ -80,8 +81,9 @@ export function installLatentFeedback(app,api){
         }catch{/* Unsupported/unavailable native snapshot: do not claim success. */}
         if(ticket!==revision||receipt!==candidate)return;
         if(root()!==candidate.root||current?.workflow?.id!==candidate.workflowId){discard();return;}
+        const liveControllers=controllers(candidate.root);
         for(const [controller,entry] of candidate.entries){
-            if(resolveController(candidate.root,entry.id)===controller&&!controller._disposed&&
+            if(liveControllers.get(controller)===1&&resolveController(candidate.root,entry.id)===controller&&!controller._disposed&&
                 promptSignature(current.output,entry.id)===entry.signature)update(controller,entry.result);
             else candidate.entries.delete(controller);
         }
@@ -91,7 +93,7 @@ export function installLatentFeedback(app,api){
         generation++;run=null;discard();
         const graph=root();
         scope=graph?{root:graph,controllers:controllers(graph)}:null;
-        for(const controller of scope?.controllers??[])update(controller,null);
+        for(const controller of scope?.controllers.keys()??[])update(controller,null);
     });
     api.addEventListener("execution_start",({detail})=>{
         generation++;discard();run=null;
@@ -119,9 +121,11 @@ export function installLatentFeedback(app,api){
                 if(node.class_type!=="ResolutionMaster"||node.inputs?.latent_type!=="latent_auto")continue;
                 const controller=resolveController(graph,id);
                 if(!controller||!finished.scope.controllers.has(controller)||controller._disposed)continue;
-                // A shared subgraph definition can represent several distinct
-                // execution paths in one prompt. Never pick an arbitrary one.
-                if(entries.has(controller)){ambiguous.add(controller);continue;}
+                // Shared definitions can have multiple editor instances even
+                // if only one path is executable. Do not select one arbitrarily.
+                if(finished.scope.controllers.get(controller)!==1||entries.has(controller)){
+                    ambiguous.add(controller);continue;
+                }
                 const payload=job.outputs?.[id]?.resolution_master_latent;
                 const data=Array.isArray(payload)&&payload.length===1&&validPayload(payload[0])?payload[0]:null;
                 const success=finished.terminal==="execution_success"&&job.status==="completed";
@@ -140,7 +144,7 @@ export function installLatentFeedback(app,api){
     });
     api.addEventListener("graphChanged",()=>{
         if(scope&&scope.root!==root()){reset();return;}
-        if(receipt)void reconcile(receipt);
+        if(receipt)return reconcile(receipt);
     });
     api.addEventListener("graphCleared",reset);
     api.addEventListener("reconnecting",reset);

@@ -68,6 +68,8 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         w.value=value;w.callback?.(value);
                     };
                     state.set(model,"family","sd15");state.set(patch,"kind","flux2");
+                    model.pos=[40,100];patch.pos=[40,350];rm.pos=[430,100];sink.pos=[1150,100];
+                    app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];
                     const c=rm.resolutionMaster;
                     if(!c.changeLatentFormat("latent_auto")||!c.setDimensions(...dimensions))throw Error("Cannot configure the real ResolutionMaster");
                     model.connect(0,patch,patch.inputs.findIndex(s=>s.name==="model"));
@@ -153,6 +155,40 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     await save();
                 };
                 await submit("fresh",128,16);
+                // Capture the actually evaluated Auto state, not a mockup or
+                // manual selector. Preserve state while changing only the view.
+                await page.evaluate(async()=>{
+                    const app=window.app;
+                    if(app.extensionManager?.setting?.set)await app.extensionManager.setting.set("Comfy.ColorPalette","dark");
+                    else await app.ui.settings.setSettingValue("Comfy.ColorPalette","dark");
+                });
+                const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
+                const selector=surface.locator('[data-control="headerLatValueArea"]');
+                const autoSnapshot=()=>page.evaluate(()=>{
+                    const c=window.__wwrNativeProbe.rm.resolutionMaster;
+                    return {format:c.getFormatState(),latent:c.latentTypeWidget.value,
+                        result:c.latentExecutionFeedback?.data,label:c.workspaceSurface.root.querySelector('[data-control="headerLatValueArea"]').dataset.latentLabel,
+                        batch:c.batchSizeWidget.value,scale:c.node.properties.rescaleValue};
+                });
+                const prefix="host-artifacts/wwr-auto-"+(mode?"vue":"classic");
+                const before=await autoSnapshot();
+                assert.equal(before.label,"LAT Auto · 128×16");
+                await page.mouse.move(1500,1250);
+                await surface.screenshot({path:prefix+"-compact.png",animations:"disabled"});
+                await surface.locator('[data-control="compactToggleBtn"]').click();
+                await page.waitForFunction(()=>!window.__wwrNativeProbe.rm.resolutionMaster.isCompactWorkspace());
+                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                    .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
+                await page.mouse.move(1500,1250);
+                await surface.screenshot({path:prefix+"-expanded.png",animations:"disabled"});
+                const after=await autoSnapshot();
+                assert.deepEqual(after,before,"Auto screenshot pair changed execution settings");
+                await writeFile(prefix+"-evidence.json",JSON.stringify({
+                    commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,dpr,renderer:record.renderer,
+                    before,after,promptId:record.cases[0].promptId
+                },null,2));
+                await surface.locator('[data-control="compactToggleBtn"]').click();
+                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.isCompactWorkspace());
                 await submit("cached",128,16,{cached:true});
                 // A real native graph transaction that changes only the
                 // presentation must keep a matching successful receipt.
@@ -181,6 +217,26 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="stale");
                 await submit("effective-patch",16,8,{cached:false});
+                // A native workflow load must clear transient feedback even
+                // when the saved node IDs and execution inputs are identical.
+                await page.evaluate(async()=>{
+                    const app=window.app,s=window.__wwrNativeProbe;
+                    const old=s.rm.resolutionMaster,ids=Object.fromEntries(
+                        ["model","patch","rm","sink"].map(key=>[key,s[key].id]));
+                    const workflow=structuredClone(app.rootGraph.serialize());
+                    await app.loadGraphData(workflow);
+                    s.graph=app.rootGraph;
+                    for(const [key,id] of Object.entries(ids)){
+                        s[key]=s.graph.getNodeById(id);
+                        if(!s[key])throw Error("Native reload lost "+key);
+                    }
+                    if(s.rm.resolutionMaster===old)throw Error("Native reload did not replace the node instance");
+                });
+                await dismissTemplates();
+                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                    .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="pending");
+                assert.equal(await page.evaluate(()=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback??null),null);
+                await submit("reloaded-workflow",16,8);
                 // Change the real editor after native prompt serialization
                 // but before its original POST reaches the backend. The old
                 // execution remains real, while the current patch is different.
