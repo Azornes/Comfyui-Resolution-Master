@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 
-// The earlier diagnostic proved V3 UI transport. Exercise the real product
-// metadata now, and discriminate the native job-snapshot correlation path.
-// No production listeners, private stores, polling or second backend node.
+// Real host regression: the native job snapshot is independent evidence
+// for the actual product selector and its stale-result rejection.
 export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
     const observations=[];
     const save=()=>writeFile("host-artifacts/wwr-native-feedback.json",JSON.stringify({
@@ -133,11 +132,42 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         for(const e of delivered)assert.deepEqual(e.payload,payload,label);
                         if(cached!==undefined)assert.equal(cacheIds.includes(rmId),cached,label+" cache classification");
                     }
+                    const expectedPhase=changed?"stale":error?"failed":payload[0].connected?"evaluated":"evaluated";
+                    await page.waitForFunction(phase=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback?.phase===phase,expectedPhase);
+                    if(label!=="subgraph"){
+                        const expectedLabel=changed?"LAT Auto · stale":error?"LAT Auto · run failed":payload[0].connected
+                            ?"LAT Auto · "+channels+"×"+spatial:"LAT Auto · no MODEL";
+                        await page.waitForFunction(label=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                            .querySelector('[data-control="headerLatValueArea"]').dataset.latentLabel===label,expectedLabel);
+                        evidence.selector=await page.evaluate(()=>{
+                            const button=window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root.querySelector('[data-control="headerLatValueArea"]');
+                            return {label:button.dataset.latentLabel,phase:button.dataset.latentState,tooltip:button.title,
+                                glyph:button.querySelector("[data-rm-glyph]")?.dataset.rmGlyph??null};
+                        });
+                        if(!changed&&!error&&payload[0].connected){
+                            assert.equal(evidence.selector.glyph,"success",label);
+                            assert.ok(evidence.selector.tooltip.includes(payload[0].model_family),label);
+                            assert.ok(evidence.selector.tooltip.includes(payload[0].represented.join("×")),label);
+                        }else assert.notEqual(evidence.selector.glyph,"success",label);
+                    }
                     await save();
                 };
                 await submit("fresh",128,16);
                 await submit("cached",128,16,{cached:true});
-                await page.evaluate(()=>{const s=window.__wwrNativeProbe;s.set(s.patch,"kind","flux");});
+                // A real native graph transaction that changes only the
+                // presentation must keep a matching successful receipt.
+                await page.evaluate(()=>{
+                    const c=window.__wwrNativeProbe.rm.resolutionMaster;
+                    c.setFocusMode(!c.isCompactWorkspace());
+                });
+                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                    .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
+                await page.evaluate(()=>{
+                    const s=window.__wwrNativeProbe;
+                    s.rm.resolutionMaster.withWorkspaceChange(()=>s.set(s.patch,"kind","flux"));
+                });
+                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                    .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="stale");
                 await submit("effective-patch",16,8,{cached:false});
                 // Change the real editor after native prompt serialization
                 // but before its original POST reaches the backend. The old

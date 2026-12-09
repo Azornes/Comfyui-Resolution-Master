@@ -1,4 +1,6 @@
 import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
+import { installLatentFeedback } from "./node/latent_feedback.js";
 import { createModuleLogger } from "./log_system/log_funcs.js";
 import { tooltips } from "./config/resolution_master_tooltips.js";
 import { presetCategories } from "./presets/preset_categories.js";
@@ -67,8 +69,11 @@ class ResolutionMasterCanvas {
 
 Object.assign(ResolutionMasterCanvas.prototype, nodeLifecycleMethods, canvasMethods, calculationMethods, autoDetectMethods, interactionMethods);
 
+let latentFeedback;
 app.registerExtension({
     name: "azResolutionMaster",
+    setup(){latentFeedback=installLatentFeedback(app,api);},
+    beforeConfigureGraph(){latentFeedback?.reset();},
     nodeCreated(node) {
         if ((node.comfyClass === "ResolutionMaster" || node.type === "ResolutionMaster") && !node.resolutionMaster) {
             node.resolutionMaster = new ResolutionMasterCanvas(node);

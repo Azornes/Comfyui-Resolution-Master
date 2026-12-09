@@ -287,6 +287,7 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onConfigure",data=>{
+            this.latentExecutionFeedback=null;
             this.presetManagerDialog?.hide();
             this.workspaceSurface?.cancelGesture?.();
             this.finishFormatDrag?.();
@@ -309,6 +310,7 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onConnectionsChange",()=>{
+            if(this.latentExecutionFeedback)this.latentExecutionFeedback={root:this.latentExecutionFeedback.root,phase:"stale"};
             this.endOriginForDimensionLinks();
             this.syncNativeWidgetVisibility();
             this.requestCanvasUpdate?.(true);
@@ -342,6 +344,7 @@ export const nodeLifecycleMethods = {
     disposeWorkspace() {
         if(this._disposed)return;
         this._disposed=true;
+        this.latentExecutionFeedback=null;
         this.stopAutoDetect?.({cancelAll:true});
         if(this._canvasUpdateFrame!=null)globalThis.cancelAnimationFrame?.(this._canvasUpdateFrame);
         this._canvasUpdateFrame=null;

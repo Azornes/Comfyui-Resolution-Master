@@ -19,18 +19,40 @@ export function referenceStatus(controller,width,height){
     const minimum=awaitingBound||(autoLatent&&modelConnected)?1:downscale;
     const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>=minimum&&height>=minimum&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
     const latentFloored=valid&&!awaitingBound&&!(autoLatent&&modelConnected)&&(width%downscale!==0||height%downscale!==0);
-    // Configuration is not proof of actual model evaluation. Until the
-    // native execution result can be associated with the current request,
-    // the selector deliberately makes no successful-detection claim.
+    // The runtime receipt is authoritative only for this editor and its
+    // still-matching native inputs. Literal local edits must not briefly
+    // display the old success while the host captures its graph transaction.
+    const result=controller.latentExecutionFeedback;
+    const localInputs={width:controller.widthWidget?.value,height:controller.heightWidget?.value,
+        batch_size:controller.batchSizeWidget?.value,latent_type:controller.latentTypeWidget?.value};
+    const localMatch=Object.entries(localInputs).every(([key,value])=>
+        value===undefined||result?.inputs?.[key]===undefined||Array.isArray(result.inputs[key])||result.inputs[key]===value);
+    const current=result&&result.root===controller.app?.rootGraph&&localMatch?result:null;
     const latent={
         label:latentLabel(controller.latentTypeWidget?.value)+(autoLatent
             ?modelConnected?" · pending":" · no MODEL":modelConnected?" · unchecked":""),
-        details:[]
+        details:[],phase:autoLatent?(modelConnected?"pending":"disconnected"):"manual"
     };
-    if(autoLatent)latent.details.push(modelConnected
-        ?"Waiting for actual native MODEL evaluation. Editor alignment describes requested pixels only."
-        :"No MODEL connected. Auto uses standard 4×8; downstream compatibility is unverified.");
-    else if(modelConnected)latent.details.push("Connected model compatibility is checked by the backend, not this preview.");
+    if(autoLatent){
+        if(current?.phase==="evaluated"&&current.data.connected===modelConnected){
+            const data=current.data;
+            latent.phase=modelConnected?"success":"disconnected";
+            if(modelConnected)latent.label="LAT Auto · "+data.channels+"×"+data.spatial;
+            latent.details.push(modelConnected
+                ?"Evaluated native model: "+data.model_family+" · effective latent: "+data.format_family
+                :"No MODEL connected. Native execution created the standard fallback; downstream compatibility is unverified.",
+                "Actual latent: "+data.channels+" channels · spatial divisor "+data.spatial+" · "+data.dimensions+"D · temporal divisor "+data.temporal,
+                "Requested "+data.requested.join("×")+" · represented "+data.represented.join("×")+" · batch "+data.batch);
+        }else if(modelConnected&&current?.phase==="failed"){
+            latent.label="LAT Auto · run failed";latent.phase="failed";
+            latent.details.push("The matching workflow execution failed. No current successful latent result is confirmed.");
+        }else if(modelConnected&&(result?.phase==="stale"||result&&!current)){
+            latent.label="LAT Auto · stale";latent.phase="stale";
+            latent.details.push("The previous execution is not verified for the current editor state. Run again to evaluate the model.");
+        }else latent.details.push(modelConnected
+            ?"Waiting for actual native MODEL evaluation. Editor alignment describes requested pixels only."
+            :"No MODEL connected. Auto uses standard 4×8; downstream compatibility is unverified.");
+    }else if(modelConnected)latent.details.push("Connected model compatibility is checked by the backend, not this preview.");
     if(awaitingBound)latent.details.push("A committed automatic candidate is bounded by the effective latent divisor at execution if its source acknowledgment still matches.");
     if(latentFloored)latent.details.push("Latent dimensions are rounded down by the selected latent divisor.");
     const footer=!valid?"Invalid size":p.autoDetect&&!available?"Waiting for image":"Size configured";
