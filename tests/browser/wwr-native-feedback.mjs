@@ -132,7 +132,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         for(const e of delivered)assert.deepEqual(e.payload,payload,label);
                         if(cached!==undefined)assert.equal(cacheIds.includes(rmId),cached,label+" cache classification");
                     }
-                    const expectedPhase=changed?"stale":error?"failed":payload[0].connected?"evaluated":"evaluated";
+                    const expectedPhase=changed?"stale":error?"failed":"evaluated";
                     await page.waitForFunction(phase=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback?.phase===phase,expectedPhase);
                     if(label!=="subgraph"){
                         const expectedLabel=changed?"LAT Auto · stale":error?"LAT Auto · run failed":payload[0].connected
@@ -159,6 +159,18 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 await page.evaluate(()=>{
                     const c=window.__wwrNativeProbe.rm.resolutionMaster;
                     c.setFocusMode(!c.isCompactWorkspace());
+                });
+                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                    .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
+                // Unrelated native prompt changes must not invalidate an
+                // upstream model receipt (e.g. sampler control-after-generate).
+                await page.evaluate(()=>{
+                    const s=window.__wwrNativeProbe,app=window.app;
+                    s.rm.resolutionMaster.withWorkspaceChange(()=>{
+                        const n=window.LiteGraph.createNode("MLIContractModel");
+                        if(!n)throw Error("Missing independent model fixture");
+                        s.graph.add(n);s.set(n,"family","flux");s.unrelated=n;
+                    });
                 });
                 await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");

@@ -43,8 +43,9 @@ export function referenceStatus(controller,width,height){
                 :"No MODEL connected. Native execution created the standard fallback; downstream compatibility is unverified.",
                 "Actual latent: "+data.channels+" channels · spatial divisor "+data.spatial+" · "+data.dimensions+"D · temporal divisor "+data.temporal,
                 "Requested "+data.requested.join("×")+" · represented "+data.represented.join("×")+" · batch "+data.batch);
-        }else if(modelConnected&&current?.phase==="failed"){
-            latent.label="LAT Auto · run failed";latent.phase="failed";
+        }else if(current?.phase==="failed"){
+            latent.label=modelConnected?"LAT Auto · run failed":"LAT Auto · no MODEL";
+            latent.phase="failed";
             latent.details.push("The matching workflow execution failed. No current successful latent result is confirmed.");
         }else if(modelConnected&&(result?.phase==="stale"||result&&!current)){
             latent.label="LAT Auto · stale";latent.phase="stale";

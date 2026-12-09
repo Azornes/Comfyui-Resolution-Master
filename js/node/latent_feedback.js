@@ -6,9 +6,23 @@ function canonical(value){
         Object.keys(value).sort().map(key=>[key,canonical(value[key])]));
     return value;
 }
-export function promptSignature(prompt){
-    return JSON.stringify(canonical(Object.fromEntries(Object.entries(prompt).map(
-        ([id,node])=>[id,{class_type:node.class_type,inputs:node.inputs}]))));
+export function promptSignature(prompt,rootId){
+    if(!prompt||!Object.hasOwn(prompt,rootId))return null;
+    // Use the native API prompt's own resolved links. Unrelated downstream
+    // controls (including auto-incremented sampler seeds) cannot affect
+    // the ResolutionMaster result. Native literal arrays are wrapped.
+    const relevant=Object.create(null),pending=[rootId];
+    while(pending.length){
+        const id=String(pending.pop());
+        if(Object.hasOwn(relevant,id)||!Object.hasOwn(prompt,id))continue;
+        const {class_type,inputs}=prompt[id];
+        relevant[id]={class_type,inputs};
+        for(const value of Object.values(inputs??{})){
+            if(Array.isArray(value)&&value.length===2&&Number.isInteger(value[1])&&Object.hasOwn(prompt,String(value[0])))
+                pending.push(String(value[0]));
+        }
+    }
+    return JSON.stringify(canonical(relevant));
 }
 function controllers(graph,result=new Set(),visited=new Set()){
     if(!graph||visited.has(graph))return result;
@@ -60,20 +74,18 @@ export function installLatentFeedback(app,api){
     const reconcile=async candidate=>{
         const ticket=++revision;
         for(const controller of candidate.entries.keys())update(controller,{root:candidate.root,phase:"stale"});
-        let matches=false;
+        let current=null;
         try{
-            if(root()===candidate.root){
-                const current=await app.graphToPrompt(candidate.root);
-                matches=root()===candidate.root&&current.workflow?.id===candidate.workflowId&&
-                    promptSignature(current.output)===candidate.signature;
-            }
+            if(root()===candidate.root)current=await app.graphToPrompt(candidate.root);
         }catch{/* Unsupported/unavailable native snapshot: do not claim success. */}
         if(ticket!==revision||receipt!==candidate)return;
-        if(!matches){discard();return;}
+        if(root()!==candidate.root||current?.workflow?.id!==candidate.workflowId){discard();return;}
         for(const [controller,entry] of candidate.entries){
-            if(resolveController(candidate.root,entry.id)===controller&&!controller._disposed)
-                update(controller,entry.result);
+            if(resolveController(candidate.root,entry.id)===controller&&!controller._disposed&&
+                promptSignature(current.output,entry.id)===entry.signature)update(controller,entry.result);
+            else candidate.entries.delete(controller);
         }
+        if(!candidate.entries.size)receipt=null;
     };
     api.addEventListener("promptQueueing",()=>{
         generation++;run=null;discard();
@@ -115,14 +127,14 @@ export function installLatentFeedback(app,api){
                 const success=finished.terminal==="execution_success"&&job.status==="completed";
                 const failed=finished.terminal!=="execution_success"&&["failed","cancelled"].includes(job.status);
                 const phase=success&&data?"evaluated":failed?"failed":"stale";
-                entries.set(controller,{id,result:{root:graph,phase,data:phase==="evaluated"?data:null,
-                    inputs:node.inputs}});
+                entries.set(controller,{id,signature:promptSignature(prompt,id),
+                    result:{root:graph,phase,data:phase==="evaluated"?data:null,inputs:node.inputs}});
             }
             for(const controller of ambiguous){
                 entries.delete(controller);update(controller,{root:graph,phase:"stale"});
             }
             if(!entries.size)return;
-            receipt={root:graph,workflowId:finished.workflowId,signature:promptSignature(prompt),entries};
+            receipt={root:graph,workflowId:finished.workflowId,entries};
             await reconcile(receipt);
         }catch{/* No reliable ownership/evaluation evidence: leave pending or stale. */}
     });
