@@ -258,8 +258,11 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 for(const delta of [16,32]){
                     await page.evaluate(delta=>{
                         const s=window.__wwrNativeProbe;
-                        if(!s.rm.resolutionMaster.setDimensions(s.urcDimensions[0]+delta,s.urcDimensions[1]))
-                            throw Error("URC dimension edit failed");
+                        const c=s.rm.resolutionMaster;
+                        c.withWorkspaceChange(()=>{
+                            if(!c.setDimensions(s.urcDimensions[0]+delta,s.urcDimensions[1]))
+                                throw Error("URC dimension edit failed");
+                        });
                     },delta);
                     await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback?.phase==="stale");
                     const snapshot=await modelIdentity();
