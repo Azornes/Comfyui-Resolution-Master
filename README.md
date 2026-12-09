@@ -170,7 +170,7 @@ The **Output Scaling** tab configures the downstream `rescale_factor` independen
 
 For example, with automatic resizing and other automatic rules disabled, detecting a 512×512 image with Preset set to 1080p equivalent gives a factor of about 2.81×. A 1024×1024 image gives about 1.41×. The preset target stays unchanged; the factor is recalculated from the new base size. Factor mode retains its selected multiplier when the base changes.
 
-To change the base dimensions using any selected mode, use **Resize using scaling** in Automation.
+To change the base dimensions using any selected mode, use **Resize the current size using the selected scaling mode now.** in Automation.
 
 ### Automation – Detection and model rules
 
@@ -178,10 +178,10 @@ Enable **Detect connected image** to observe the connected source while the work
 
 Use the **Run now** buttons for the current dimensions. The adjacent **Automatic** checkboxes configure which actions run for newly detected dimensions, in this order:
 
-1. **Fit to preset** — find the closest active preset for the selected category using ratio and pixel count, including flipped orientations. **Smart fit** in the menu instead targets the closest preset aspect ratio while keeping the size near the current resolution, subject to the selected rules.
-2. **Resize using scaling** — apply the selected scaling mode and its priority settings.
-3. **Snap to alignment** — use the configured Snap step.
-4. **Apply model rules** — apply the selected model/category constraints.
+1. **Fit the current size to the closest preset now.** — find the closest active preset for the selected category using ratio and pixel count, including flipped orientations. **Smart fit** in the menu instead targets the closest preset aspect ratio while keeping the size near the current resolution, subject to the selected rules.
+2. **Resize the current size using the selected scaling mode now.** — apply the selected scaling mode and its priority settings.
+3. **Round the current size to the selected snap step now.** — use the configured Snap step.
+4. **Apply the selected model or category size rules now.** — apply the selected model/category constraints.
 
 **Prioritize ratio** preserves the exact integer aspect ratio when resizing and also affects Smart Fit; **Prioritize alignment** requires both scaled dimensions to be divisible by the selected Snap step. Both are off by default. Alignment only can change the aspect ratio (1000×600 at 0.5× with 64px snap becomes 512×320). Exact ratio can differ substantially from the target (1001×1000 at 0.1× with exact ratio alone remains 1001×1000). The output factor is independent of these preferences.
 
@@ -218,7 +218,7 @@ You can customize various parameters by accessing the node's Properties panel in
 
 ### Working with Presets
 
-In the Resolution tab, select the model profile/category. If model-specific rules should apply on preset selection, enable the automatic **Apply model rules** checkbox in Automation before choosing the exact-size preset. Otherwise choose the preset directly; hidden presets are excluded.
+In the Resolution tab, select the model profile/category. If model-specific rules should apply on preset selection, enable the automatic **Apply the selected model or category size rules now.** checkbox in Automation before choosing the exact-size preset. Otherwise choose the preset directly; hidden presets are excluded.
 
 The base MP target is limited to 30 MP. Larger exact sizes can be entered through width/height or exact-size presets, up to 32768 pixels per axis. This does not guarantee model support or sufficient VRAM.
 
@@ -408,7 +408,7 @@ Choose Auto base alignment for the known manual divisor (8 or 16 px), or provisi
 
 ### Example 2: SDXL Portrait Generation
 1. Select "SDXL" category
-2. Enable automatic **Apply model rules** in Automation if desired.
+2. Enable automatic **Apply the selected model or category size rules now.** in Automation if desired.
 3. Choose "3:4 Portrait (768×1024)" in Resolution.
 4. Connect to your SDXL workflow
 
@@ -420,7 +420,7 @@ Choose Auto base alignment for the known manual divisor (8 or 16 px), or provisi
 
 ### Example 4: Flux Model Generation
 1. Select "Flux" category
-2. Enable automatic Apply model rules in the Automation tab for automatic constraints
+2. Enable the automatic model-rules checkbox in the Automation tab for automatic constraints
 3. Choose an active exact-size preset; enabled model rules are requested before dimensions are applied.
 4. The enabled Flux calculation policy applies a 32px grid and a 4 MP cap; exact sizes without this policy remain available.
 
@@ -429,7 +429,7 @@ Choose Auto base alignment for the known manual divisor (8 or 16 px), or provisi
 ## Tips & Best Practices
 
 1. **Start with Presets**: Use category presets as starting points, then fine-tune
-2. **Enable Apply model rules** in Automation: use the selected model profile for category-specific dimensions
+2. **Enable the automatic model-rules checkbox** in Automation: use the selected model profile for category-specific dimensions
 3. **Use Snap for Clean Values**: Helps avoid odd dimensions that may cause issues
 4. **Monitor Info Messages**: Pay attention to mode-specific recommendations
 5. **Leverage Rescale Factor**: Connect to upscaling nodes for resolution-independent workflows

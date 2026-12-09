@@ -22,7 +22,7 @@ const measure=(name,label,edit)=>{
 const quick=[.1,1,2,4,8,16,20,30];
 const handles=[["formatHandleX","x","right"],["formatHandleLeft","x","left"],["formatHandleY","y","top"],["formatHandleBottom","y","bottom"]];
 const scaling=[["upscaleRadio","Factor","Scale factor","scaleSlider","scaleValueArea","manual"],["megapixelsRadio","Megapixels","Output megapixels","megapixelsSlider","megapixelsValueArea","megapixels"],["resolutionRadio","Preset","Output preset","resolutionDropdown","resolutionValueArea","resolution"]];
-const rules=[["autoFitBtn","autoFitCheckbox","Fit to preset"],["autoResizeBtn","autoResizeCheckbox","Resize using scaling"],["autoSnapBtn","autoSnapCheckbox","Snap to alignment"],["autoCalcBtn","customCalcCheckbox","Apply model rules"]];
+const rules=[["autoFitBtn","autoFitCheckbox"],["autoResizeBtn","autoResizeCheckbox"],["autoSnapBtn","autoSnapCheckbox"],["autoCalcBtn","customCalcCheckbox"]];
 const defaultPlot={x:0,y:0,w:340,h:210};
 const tpl=id=>[
     '<div class="rm-upper"><div class="rm-toolbar">',
@@ -43,7 +43,7 @@ const tpl=id=>[
     '<div class="rm-scale-result" aria-live="polite"><div><span>Output resolution</span><strong data-value="outputResolution"></strong></div><div><span>Output factor</span><strong data-value="outputFactor"></strong></div></div>',
     '<span class="rm-scale-note">Estimates use editor size; execution may change base size.</span></section>',
     '<section class="rm-panel" data-panel="automation" role="tabpanel" id="'+id+'-panel-automation" aria-labelledby="'+id+'-automation"><div class="rm-auto-heading">',checkbox("autoDetectToggle","Detect connected image"),btn("detectedInfo"),'</div><div class="rm-auto-heading"><span>Run now</span><span>Automatic</span></div>',
-    ...rules.map(([run,check,label])=>'<div class="rm-rule">'+btn(run,label)+checkbox(check,"")+'</div>'),
+    ...rules.map(([run,check])=>'<div class="rm-rule">'+btn(run,LABELS[run])+checkbox(check,"")+'</div>'),
     '<div class="rm-scale-settings">',checkbox("preserveScalingRatioCheckbox","Prioritize ratio"),checkbox("preserveScalingSnapCheckbox","Prioritize alignment"),btn("snapStepDropdown","",'class="rm-select"'),'</div>',
     '<span>Automation replaces base dimensions and resets the MP budget.</span></section>',
     '<div class="rm-model-info" data-value="modelInfo" role="status" hidden><span class="rm-model-info-glyph" aria-hidden="true"></span><span class="rm-model-info-message"></span></div>',
