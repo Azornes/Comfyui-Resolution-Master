@@ -1325,6 +1325,25 @@ try {
                     // acknowledgment ownership marker. No fake model/tensor.
                     backend[String(fixture.rm)].inputs.auto_detect_source="backend";
                     await submit("same-prompt-backend",backend,test.backend,test.backendError);
+                    if(test.name==="auto-half"){
+                        const observed=await page.evaluate(({rm})=>{
+                            const g=window.app.graph, n=g.getNodeById(rm), c=n.resolutionMaster;
+                            const source=window.LiteGraph.createNode("MLIContractDimensions");
+                            g.add(source);
+                            try {
+                                if(n.inputs.findIndex(s=>s.name==="width")<0)n.addInput("width","INT",{widget:{name:"width"}});
+                                const slot=n.inputs.findIndex(s=>s.name==="width");
+                                source.connect(0,n,slot);
+                                const connected={linked:c.hasLinkedParameter(),origin:n.properties.autoDetectSource};
+                                n.disconnectInput(slot);
+                                return {connected,disconnected:n.properties.autoDetectSource};
+                            }finally{g.remove(source);}
+                        },fixture);
+                        assert.deepEqual(observed,{connected:{linked:true,origin:"frontend"},disconnected:"frontend"});
+                        await waitObserved([32,24],"frontend");
+                        record.dimensionLink=observed;
+                        await save();
+                    }
                     if(test.name==="auto-quarter"){
                         const edit=async dimensions=>page.evaluate(({rm,dimensions})=>{
                             const c=window.app.graph.getNodeById(rm).resolutionMaster;

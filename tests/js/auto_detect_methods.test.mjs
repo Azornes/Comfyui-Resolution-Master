@@ -247,7 +247,7 @@ test("Auto exact detection preserves raw dimensions and acknowledges only an exa
     assert.equal(c.node.properties.autoDetectSource,"backend");
 });
 
-test("Auto committed origin survives restoration and explicit refresh but not a same-value editor edit",async()=>{
+test("Auto committed origin survives restoration but not a same-value editor edit",async()=>{
     const {c,source}=fixture(layer(64,48));
     Object.assign(c,canvasMethods,calculationMethods,{
         latentTypeWidget:{value:"latent_auto"},
@@ -284,4 +284,33 @@ test("automated origin is not inferred from old or invalid acknowledgments",()=>
     c.setAutoDetectSource("frontend");
     c.endAutomatedOrigin();
     assert.equal(c.node.properties.autoDetectSource,"frontend");
+});
+
+test("Auto file refresh and suspension preserve a committed candidate; a different file cannot inherit it",async()=>{
+    const {c,source}=fixture();
+    let result={width:160,height:120,source_width:640,source_height:480,rescale_factor:.25},calls=0;
+    Object.assign(c,canvasMethods,calculationMethods,{
+        latentTypeWidget:{value:"latent_auto"},
+        requestBackendCalculation:async()=>{calls++;return result;},
+        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
+        updateRescaleValue(){}
+    });
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    c.node.properties.autoDetect=false;
+    await c.checkForImageDimensions();
+    c.node.properties.upscaleValue=.5;
+    c.node.properties.autoDetect=true;
+    c.startAutoDetect({refresh:true});
+    try{
+        for(let i=0;i<10;i++)await Promise.resolve();
+        assert.equal(calls,2);
+        assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+        assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[160,120]);
+    }finally{c.stopAutoDetect();}
+    source.widgets[0].value="different.png";
+    result=null;
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"backend");
+    assert.equal(c.node.properties.autoDetectWidth,0);
 });

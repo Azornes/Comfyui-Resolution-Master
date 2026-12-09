@@ -65,7 +65,7 @@ if __name__ != "__main__":
         @classmethod
         def INPUT_TYPES(cls):
             return {"required": {"model": ("MODEL",),
-                "kind": (["none", "flux", "flux2", "missing", "invalid", "throw", "unknown-format"],)}}
+                "kind": (["none", "flux", "flux2", "sd15-d4", "missing", "invalid", "throw", "unknown-format"],)}}
         RETURN_TYPES = ("MODEL",)
         FUNCTION = "run"
         CATEGORY = "testing"
@@ -76,6 +76,10 @@ if __name__ != "__main__":
                 def fail(name):
                     raise AttributeError("fixture getter failure")
                 model.get_model_object = fail
+            elif kind == "sd15-d4":
+                fmt = lf.SD15()
+                fmt.spacial_downscale_ratio = 4
+                model.add_object_patch("latent_format", fmt)
             elif kind != "none":
                 formats = {"flux": lf.Flux, "flux2": lf.Flux2, "missing": lambda: None,
                     "invalid": lambda: SimpleNamespace(latent_channels=True, spacial_downscale_ratio=0,
@@ -375,6 +379,27 @@ else:
     result, _ = submit("auto-automation-clamp", prompt)
     assert (result["width"], result["height"]) == (16, 16)
     assert result["shape"] == [2, 128, 1, 1]
+
+    # A supported active object patch must bound the committed 1px candidate
+    # directly, not inherit the editor's provisional 8px minimum.
+    for marker in ("backend", "frontend-automated"):
+        prompt = graph("sd15", kind="sd15-d4", width=1, height=1, auto_detect=True,
+                       auto_detect_source=marker, auto_detect_width=64, auto_detect_height=48,
+                       auto_resize_on_change=True, rescale_mode="manual", upscale_value=0.0)
+        prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
+        prompt["2"]["inputs"]["input_image"] = ["8", 2]
+        result, _ = submit("patched-d4-" + marker, prompt)
+        assert (result["width"], result["height"]) == (4, 4)
+        assert result["spatial"] == 4 and result["shape"] == [2, 4, 1, 1]
+
+    # Even a stale automated marker cannot authorize enlarging a linked input.
+    for dimension, output in (("width", 0), ("height", 1)):
+        prompt = graph("flux2", width=16, height=12, auto_detect=True,
+                       auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48)
+        prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
+        prompt["9"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 16, "height": 12}}
+        prompt["2"]["inputs"].update(input_image=["8", 2], **{dimension: ["9", output]})
+        submit("automated-stale-linked-" + dimension, prompt, "height must be an integer from 16")
 
     # Actual native nonzero-offset composite, positive 4D control and 5D limitation.
     for rank, expected in ((4, 3840.0), (5, 0.0)):
