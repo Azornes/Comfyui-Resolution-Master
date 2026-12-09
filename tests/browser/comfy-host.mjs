@@ -247,6 +247,12 @@ try {
         const activate=async name=>{const radio=["Factor","Megapixels","Preset"].includes(name);const control=surface.getByRole(radio?"radio":["Resolution","Output Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await control.focus();await control.press(radio?"Space":"Enter");};
         await activate("Set base target 20 megapixels");
         await activate("Lock megapixels");
+        const waitLock=async(mode,disabled,enabled=[])=>page.waitForFunction(({id,mode,disabled,enabled})=>{
+            const c=window.app.graph.getNodeById(id)?.resolutionMaster,root=c?.workspaceSurface?.root;
+            return c?.getFormatState().lockMode===mode&&disabled.every(key=>root.querySelector('[data-control="'+key+'"]')?.disabled===true)&&
+                enabled.every(key=>root.querySelector('[data-control="'+key+'"]')?.disabled===false);
+        },{id:nodeId,mode,disabled,enabled});
+        await waitLock("mp",["baseMP_20","baseMPSlider"],["widthValueArea","heightValueArea"]);
         assert.ok(await surface.locator('[data-control="baseMP_20"]').isDisabled(),"MP lock disables pixel-budget editing");
         await activate("Aspect ratio 9:16");
         const portrait=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
@@ -257,6 +263,7 @@ try {
         assert.equal(landscape.targetMP,20);assert.equal(landscape.lockMode,"mp");
         await activate("Unlock megapixels");
         await activate("Lock width");await activate("Lock height");
+        await waitLock("all",["widthValueArea","heightValueArea","swapBtn","baseMPSlider"],["batchSizeValueArea","widthLockBtn","heightLockBtn","aspectLockBtn","megapixelLockBtn"]);
         const frozen=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
         assert.equal(frozen.lockMode,"all");
         assert.ok(await surface.locator('[data-control="widthValueArea"]').isDisabled());
@@ -267,6 +274,7 @@ try {
         await activate("Unlock width");
         assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().lockMode,nodeId),"height");
         await activate("Unlock height");
+        await waitLock("none",[],["widthValueArea","heightValueArea","baseMPSlider"]);
         for(const tab of ["Resolution","Output Scaling","Automation"]){
             await activate(tab);
             const marker={Resolution:"baseMPSlider","Output Scaling":"upscaleRadio",Automation:"autoDetectToggle"}[tab];
