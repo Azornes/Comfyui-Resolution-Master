@@ -323,11 +323,30 @@ class ResolutionMaster(io.ComfyNode):
                     unique_id,
                 )
 
+                # The new marker is an acknowledgment of a committed automatic
+                # candidate, not an instruction to rerun the calculation.
+                automated = (
+                    auto_detect_source == "frontend-automated"
+                    and all(type(value) is int and 0 < value <= MAX_DIMENSION
+                            for value in (auto_detect_width, auto_detect_height))
+                    and all(axis > 0 for axis in input_image.shape)
+                )
                 frontend_matches_tensor = (
-                    auto_detect_source == "frontend"
+                    (auto_detect_source == "frontend" or automated)
                     and safe_int(auto_detect_width) == detected_width
                     and safe_int(auto_detect_height) == detected_height
                 )
+                bound_automation = False
+                if frontend_matches_tensor and automated and latent_type == "latent_auto":
+                    # The execution values alone cannot distinguish a native
+                    # dimension link from a literal committed candidate.
+                    current = (prompt.get(str(unique_id)) or prompt.get(unique_id)) if isinstance(prompt, dict) else None
+                    inputs = current.get("inputs", {}) if isinstance(current, dict) else {}
+                    bound_automation = all(
+                        type(inputs.get(name)) is int and inputs[name] == value
+                        and type(value) is int and value > 0
+                        for name, value in (("width", width), ("height", height))
+                    )
 
                 if not frontend_matches_tensor:
                     previous_width, previous_height = width, height
@@ -352,10 +371,12 @@ class ResolutionMaster(io.ComfyNode):
                     # Preserve the legacy commit bounds and the existing clamp
                     # for actual automation changes. Unchanged Auto detection is
                     # an exact request: an incompatible model must reject it.
-                    if latent_type != "latent_auto" or (width, height) != detected_dimensions:
-                        downscale = spec.downscale
-                        width = max(downscale, min(MAX_DIMENSION, width))
-                        height = max(downscale, min(MAX_DIMENSION, height))
+                    bound_automation = latent_type != "latent_auto" or (width, height) != detected_dimensions
+
+                if bound_automation:
+                    width = max(spec.downscale, min(MAX_DIMENSION, width))
+                    height = max(spec.downscale, min(MAX_DIMENSION, height))
+                if not frontend_matches_tensor:
                     log.info(
                         "Applied backend auto-detect fallback",
                         f"{previous_width}x{previous_height}",

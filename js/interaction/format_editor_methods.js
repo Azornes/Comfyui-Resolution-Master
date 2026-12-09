@@ -44,7 +44,9 @@ export const formatEditorMethods = {
         // Exact presets and externally supplied dimensions retain their native contract.
         if(Math.min(state.width,state.height)<(value==="latent_128x16"?16:8))return this.formatFailure("Exact dimensions too small for selected latent format");
         if(this.latentTypeWidget.value!==value)this.cancelBackendCalculation?.();
-        this.latentTypeWidget.value=value;this.formatNotice=null;this.requestCanvasUpdate(true);return true;
+        this.latentTypeWidget.value=value;
+        if(value!=="latent_auto")this.endAutomatedOrigin?.();
+        this.formatNotice=null;this.requestCanvasUpdate(true);return true;
     },
     toggleMegapixelLock(){
         if(this.hasLinkedParameter?.())return;

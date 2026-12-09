@@ -212,7 +212,10 @@ test("Auto exact detection preserves raw dimensions and acknowledges only an exa
     for(const [latent,raw,result,expected,marker] of [
         ["latent_auto",[4,32],[4,32],[4,32],"frontend"],
         ["latent_auto",[80,48],[80,48],[80,48],"frontend"],
-        ["latent_auto",[80,48],[1,1],[8,8],"frontend"],
+        ["latent_auto",[80,48],[1,1],[1,1],"frontend-automated"],
+        ["latent_auto",[64,48],[16,12],[16,12],"frontend-automated"],
+        ["latent_auto",[64,48],[32,24],[32,24],"frontend-automated"],
+        ["latent_auto",[64,48],[40000,8],[32768,8],"backend"],
         ["latent_4x8",[4,32],[4,32],[8,32],"frontend"],
         ["latent_128x16",[4,32],[4,32],[16,32],"frontend"],
         ["latent_auto",[40000,8],[40000,8],[32768,8],"backend"]
@@ -242,4 +245,43 @@ test("Auto exact detection preserves raw dimensions and acknowledges only an exa
     await c.checkForImageDimensions();
     assert.equal(c.widthWidget.value,8);
     assert.equal(c.node.properties.autoDetectSource,"backend");
+});
+
+test("Auto committed origin survives restoration and explicit refresh but not a same-value editor edit",async()=>{
+    const {c,source}=fixture(layer(64,48));
+    Object.assign(c,canvasMethods,calculationMethods,{
+        latentTypeWidget:{value:"latent_auto"},
+        requestBackendCalculation:async()=>({width:16,height:12,rescale_factor:.25}),
+        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
+        updateRescaleValue(){}
+    });
+    c.autoDetectSourceWidget={value:"backend"};
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    assert.equal(c.autoDetectSourceWidget.value,"frontend-automated");
+    c.prepareAutoDetectWorkflowRestore();
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    c.setDimensions(16,12);
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    assert.equal(c.autoDetectSourceWidget.value,"frontend");
+    assert.deepEqual([c.node.properties.autoDetectWidth,c.node.properties.autoDetectHeight],[64,48]);
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+    source.canvasWidget.canvas.outputAreaBounds.width=80;
+    await c.checkForImageDimensions();
+    assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
+    c.endAutomatedOrigin();
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
+});
+
+test("automated origin is not inferred from old or invalid acknowledgments",()=>{
+    const {c}=fixture();
+    Object.assign(c.node.properties,{autoDetectSource:"frontend-automated",autoDetectWidth:0,autoDetectHeight:48});
+    c.endAutomatedOrigin();
+    assert.equal(c.node.properties.autoDetectSource,"backend");
+    assert.equal(c.node.properties.autoDetectHeight,0);
+    c.setAutoDetectSource("frontend");
+    c.endAutomatedOrigin();
+    assert.equal(c.node.properties.autoDetectSource,"frontend");
 });

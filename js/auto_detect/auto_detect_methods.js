@@ -55,7 +55,19 @@ export const autoDetectMethods = {
     },
     matchesAcknowledgment(size) {
         const p=this.node.properties;
-        return p.autoDetectSource==="frontend"&&p.autoDetectWidth===size.width&&p.autoDetectHeight===size.height;
+        return ["frontend","frontend-automated"].includes(p.autoDetectSource)&&
+            p.autoDetectWidth===size.width&&p.autoDetectHeight===size.height&&
+            [size.width,size.height].every(v=>Number.isSafeInteger(v)&&v>0&&v<=MAX_ACK_DIMENSION);
+    },
+    endAutomatedOrigin() {
+        const p=this.node.properties;
+        if(p.autoDetectSource!=="frontend-automated")return;
+        if(this.matchesAcknowledgment({width:p.autoDetectWidth,height:p.autoDetectHeight})){
+            this.setAutoDetectSource("frontend");
+        }else{
+            this.autoDetectRestore=null;
+            this.clearSourceAcknowledgment();
+        }
     },
     // Restored editor dimensions remain intentional until the observed raw
     // geometry changes. An ordinary new source with equal size still runs automation.
@@ -70,7 +82,8 @@ export const autoDetectMethods = {
         const serializable=this.setRawAutoDetectDimensions(size);
         const acknowledged=serializable&&(matches||Boolean(restored?.acknowledged));
         this.autoDetectRestore={...size,acknowledged};
-        this.setAutoDetectSource(acknowledged?"frontend":"backend");
+        this.setAutoDetectSource(acknowledged?
+            (matches&&this.node.properties.autoDetectSource==="frontend-automated"?"frontend-automated":"frontend"):"backend");
         return true;
     },
     observeSource() {
@@ -83,6 +96,9 @@ export const autoDetectMethods = {
         this._sourceObservation=current;
         this.detectedDimensions=null;
         if(descriptor.kind==="known"){
+            // A new observation can retain the historical restore geometry,
+            // but cannot transfer an automated commit to another source.
+            if(!initial)this.endAutomatedOrigin();
             this.detectedDimensions=descriptor.value;
             if(!this.preserveRestoredGeometry(descriptor.value,initial)){
                 this.setAutoDetectSource("backend");
@@ -145,12 +161,13 @@ export const autoDetectMethods = {
         if(!unchangedRefresh&&!this.preserveRestoredGeometry(size,current.initial)){
             const serializable=this.setRawAutoDetectDimensions(size);
             this.setAutoDetectSource("backend");
-            // Unchanged Auto detection is an exact requested size, not a
-            // model-aligned edit. Only acknowledge the actual committed size.
-            const preserveDetected=this.latentTypeWidget?.value==="latent_auto"&&sameSize(result,size);
-            if(this.applyBackendCalculationResult(result,{preserveDetected})===true&&serializable&&
-                (!preserveDetected||sameSize({width:this.widthWidget?.value,height:this.heightWidget?.value},size)))
-                this.setAutoDetectSource("frontend");
+            // Auto retains the actual positive candidate, even below the
+            // provisional editor divisor. Execution owns the effective bound.
+            const auto=this.latentTypeWidget?.value==="latent_auto";
+            const committed=this.applyBackendCalculationResult(result,{preserveDetected:auto})===true;
+            const actual={width:this.widthWidget?.value,height:this.heightWidget?.value};
+            if(committed&&serializable&&(!auto||sameSize(actual,result)))
+                this.setAutoDetectSource(auto&&!sameSize(result,size)?"frontend-automated":"frontend");
         }
         this.requestCanvasUpdate(true);
     },
@@ -162,7 +179,7 @@ export const autoDetectMethods = {
     },
 
     setAutoDetectSource(source) {
-        const normalizedSource = ['frontend', 'frontend-empty'].includes(source) ? source : 'backend';
+        const normalizedSource = ['frontend', 'frontend-empty', 'frontend-automated'].includes(source) ? source : 'backend';
         this.node.properties.autoDetectSource = normalizedSource;
         if (this.autoDetectSourceWidget) {
             this.autoDetectSourceWidget.value = normalizedSource;

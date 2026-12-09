@@ -13,10 +13,12 @@ export function referenceStatus(controller,width,height){
     const label=!p.autoDetect?"Manual":!hasImage?"No image input":source==="empty"?"No selection":!available?"Waiting for image":"Live";
     const autoLatent=controller.latentTypeWidget?.value==="latent_auto";
     const downscale=controller.latentTypeWidget?.value==="latent_128x16"?16:8;
-    const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>=downscale&&height>=downscale&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
-    const latentFloored=valid&&!(autoLatent&&modelConnected)&&(width%downscale!==0||height%downscale!==0);
-    const footer=!valid?"Invalid size":modelConnected?(autoLatent?"Auto at execution":"Model unchecked"):p.autoDetect&&!available?"Waiting":latentFloored?"Latent floor":"Configured";
-    return {available,label,modelConnected,autoLatent,footer,valid,latentFloored,green:valid&&!latentFloored&&!modelConnected&&(!p.autoDetect||available),live:available&&label==="Live"};
+    const awaitingBound=autoLatent&&p.autoDetect&&p.autoDetectSource==="frontend-automated";
+    const minimum=awaitingBound?1:downscale;
+    const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>=minimum&&height>=minimum&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
+    const latentFloored=valid&&!awaitingBound&&!(autoLatent&&modelConnected)&&(width%downscale!==0||height%downscale!==0);
+    const footer=!valid?"Invalid size":awaitingBound?"Auto at execution":modelConnected?(autoLatent?"Auto at execution":"Model unchecked"):p.autoDetect&&!available?"Waiting":latentFloored?"Latent floor":"Configured";
+    return {available,label,modelConnected,autoLatent,awaitingBound,footer,valid,latentFloored,green:valid&&!awaitingBound&&!latentFloored&&!modelConnected&&(!p.autoDetect||available),live:available&&label==="Live"};
 }
 
 export function workspaceFeedback(controller,width,height,state){
@@ -29,6 +31,7 @@ export function workspaceFeedback(controller,width,height,state){
     if(!step||width%step!==0||height%step!==0)warnings.push({short:"Alignment mismatch",detail:actual+" · not aligned"});
     else if(err.shape>.005||err.area>.005)warnings.push({short:"Rounded output",detail:actual+" · rounded"});
     if(!host.valid)warnings.push({short:"Invalid size",detail:"Output dimensions or scaling factor are invalid."});
+    if(host.awaitingBound)warnings.push({short:"Auto at execution",detail:"A committed automatic candidate is bounded by the effective latent divisor at execution if its source acknowledgment still matches."});
     if(host.latentFloored)warnings.push({short:"Latent floor",detail:"Latent dimensions are rounded down by the selected latent divisor."});
     if(host.modelConnected)warnings.push(host.autoLatent
         ?{short:"Auto at execution",detail:"The connected MODEL determines the actual latent format at execution. Editor alignment describes requested pixels only."}

@@ -160,6 +160,58 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(result.values[:2], (16,16))
         self.assertEqual(result.values[-1]["samples"]["shape"], [1,128,1,1])
 
+    def test_committed_automation_uses_actual_bound_without_recalculation(self):
+        for divisor in (4, 8, 16):
+            spec = self.aztoolkit.LatentSpec(4, divisor, 2, 1, False)
+            for width, height in ((1, 1), (16, 12), (32, 24)):
+                with self.subTest(divisor=divisor, candidate=(width, height)):
+                    self.node_class.hidden.prompt = {"node-1": {"inputs": {"width": width, "height": height}}}
+                    with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
+                         patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
+                        result = self.node_class.execute(**self.execute_kwargs(
+                            latent_type="latent_auto", width=width, height=height, auto_detect=True,
+                            auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
+                            input_image=FakeImage((1,48,64,3)), batch_size=1))
+                        fallback.assert_not_called()
+                    expected = (max(divisor, width), max(divisor, height))
+                    self.assertEqual(result.values[:2], expected)
+                    self.assertEqual(result.values[-1]["samples"]["shape"],
+                        [1,4,expected[1]//divisor,expected[0]//divisor])
+
+    def test_committed_automation_cannot_bound_exact_linked_disabled_or_manual_dimensions(self):
+        spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
+        base = dict(latent_type="latent_auto", width=16, height=12, auto_detect=True,
+                    auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
+                    input_image=FakeImage((1,48,64,3)), batch_size=1)
+        for label, inputs, changes in (
+            ("linked width", {"width":["source",0],"height":12}, {}),
+            ("linked height", {"width":16,"height":["source",1]}, {}),
+            ("unknown prompt", {}, {}),
+            ("disabled", {"width":16,"height":12}, {"auto_detect":False}),
+            ("no image", {"width":16,"height":12}, {"input_image":None}),
+            ("legacy manual", {"width":16,"height":12}, {"latent_type":"latent_128x16"}),
+            ("exact acknowledgment", {"width":16,"height":12}, {"auto_detect_source":"frontend"}),
+        ):
+            with self.subTest(label=label):
+                self.node_class.hidden.prompt = {"node-1":{"inputs":inputs}}
+                with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
+                     patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
+                    with self.assertRaisesRegex(ValueError, "height must be an integer from 16"):
+                        self.node_class.execute(**self.execute_kwargs(**(base | changes)))
+                    fallback.assert_not_called()
+
+    def test_committed_automation_raw_mismatch_retains_backend_fallback(self):
+        spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
+        self.node_class.hidden.prompt = {"node-1":{"inputs":{"width":16,"height":12}}}
+        with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
+             patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback", return_value=(32,24)) as fallback:
+            result = self.node_class.execute(**self.execute_kwargs(
+                latent_type="latent_auto", width=16, height=12, auto_detect=True,
+                auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
+                input_image=FakeImage((1,96,128,3)), batch_size=1))
+            fallback.assert_called_once()
+        self.assertEqual(result.values[:2], (32,24))
+
     def test_shared_allocator_single_frame_and_actual_dtype_guard(self):
         spec = self.aztoolkit.LatentSpec(16, 8, 3, 4, False)
         result = self.aztoolkit.allocate_empty_latent(1048, 792, 2, spec, "test-device")

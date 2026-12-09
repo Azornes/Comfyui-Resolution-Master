@@ -387,6 +387,7 @@ Advanced users can directly edit the preset configuration as JSON:
   - `latent_128x16`: `[batch_size, 128, floor(height/16), floor(width/16)]` for Flux.2-style latents
   - Connect directly to KSampler or other sampling nodes
   - `latent_auto`: resolves the connected native MODEL's effective latent format at execution, including active format patches. Without MODEL it produces standard 4x8 (downstream compatibility is unverified). Unknown or unsupported connected model roles/formats are rejected; the historical manual default is unchanged.
+  - A successful changed image automation retains its requested candidate until execution, where the effective latent divisor bounds it if the acknowledged source still matches. Explicit workspace dimension commits, changed native dimensions and dimension links restore exact-size behavior. The native fallback's unchanged numeric confirmation without a notification is a no-op; use the workspace or a dimension link for exact-size intent.
   - Auto supports the approved native image formats and Qwen-Image/Krea 2 single-frame latents (`[B,C,1,H//D,W//D]`); rank-aware consumers are required, and native LatentComposite is not compatible with nonzero spatial offsets for this rank. Full video/audio/3D generation is not supported. Width/height and scale factor remain requested-pixel values; actual latent geometry floors to the effective divisor and warns when different.
   - Eliminates the need for a separate "Empty Latent Image" node
 

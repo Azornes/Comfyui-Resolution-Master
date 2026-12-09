@@ -610,20 +610,28 @@ try {
             await clone.dispose();
             await cloneRoot.waitFor({state:"hidden",timeout:30000});
         }
-        // F05/A05 diagnosis: observe actual native numeric commits, not a forced
-        // widget callback. A non-dimension link exposes the existing native fallback.
+        // A genuine committed automatic source survives native same-value and
+        // canceled edits, but a changed native dimension ends its provenance.
+        // A non-dimension link exposes the existing native fallback.
         {
             const nativeCommitProbe=await page.evaluateHandle(id=>{
-                const app=window.app,n=window.LiteGraph.createNode("ResolutionMaster");
-                n.pos=[1800,100];app.graph.add(n);
+                const app=window.app,n=window.LiteGraph.createNode("ResolutionMaster"),image=window.LiteGraph.createNode("EmptyImage");
+                n.pos=[1800,100];image.pos=[1300,100];app.graph.add(image);app.graph.add(n);
                 const c=n.resolutionMaster;
                 if(c.node.properties.autoDetect)c.handleToggleClick("autoDetectToggle");
-                if(!c.setDimensions(64,64))throw Error("Native commit probe setup failed");
+                for(const name of ["width","height"]){
+                    const w=image.widgets.find(w=>w.name===name);w.value=128;w.callback?.(128);
+                }
+                if(!c.changeLatentFormat("latent_auto"))throw Error("Native commit probe Auto selection failed");
+                c.handleRadioClick("upscaleRadio");
+                c.setBackendFallbackWidgetValue("autoResizeOnChange",true);
+                if(!c.commitScalingSetting("upscaleValue",.5))throw Error("Native commit probe scale failed");
+                image.connect(0,n,n.inputs.findIndex(s=>s.name==="input_image"));
+                c.handleToggleClick("autoDetectToggle");
                 if(n.inputs.findIndex(s=>s.name==="batch_size")<0)n.addInput("batch_size","INT",{widget:{name:"batch_size"}});
                 const source=app.graph.getNodeById(id);
                 const output=source.outputs.findIndex(s=>s.name==="batch_size");
                 if(output<0)throw Error("Missing native batch output");
-                source.connect(output,n,n.inputs.findIndex(s=>s.name==="batch_size"));
                 const events=[];
                 const widget=c.widthWidget,callback=widget.callback,hook=n.onWidgetChanged;
                 widget.callback=function(...args){
@@ -636,13 +644,15 @@ try {
                 };
                 app.canvas.ds.scale=.85;app.canvas.ds.offset=[-n.pos[0]+100,0];
                 app.graph.setDirtyCanvas(true,true);
-                return {n,events,callback,hook,widget};
+                return {n,image,source,output,events,callback,hook,widget};
             },nodeId);
             const probeId=await nativeCommitProbe.evaluate(p=>p.n.id);
             const observations={dpr,renderer:mode?"Vue":"Classic",scope:"native numeric widget commit with non-dimension link",nodeId:probeId,cases:[]};
             const save=()=>writeFile("host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+".json",JSON.stringify(observations,null,2));
             const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-            const read=()=>nativeCommitProbe.evaluate(p=>({width:p.widget.value,events:[...p.events]}));
+            const read=()=>nativeCommitProbe.evaluate(p=>({width:p.widget.value,events:[...p.events],
+                origin:p.n.resolutionMaster.autoDetectSourceWidget.value,
+                raw:[p.n.resolutionMaster.autoDetectWidthWidget.value,p.n.resolutionMaster.autoDetectHeightWidget.value]}));
             const commit=async(text,cancel=false)=>{
                 await nativeCommitProbe.evaluate(p=>{p.events.length=0;});
                 if(mode){
@@ -695,20 +705,32 @@ try {
             try{
                 await page.waitForFunction(id=>{
                     const c=window.app.graph.getNodeById(id)?.resolutionMaster;
+                    return c?.autoDetectSourceWidget.value==="frontend-automated"&&c.widthWidget.value===64&&c.heightWidget.value===64;
+                },probeId,{timeout:30000});
+                await nativeCommitProbe.evaluate(p=>p.source.connect(p.output,p.n,p.n.inputs.findIndex(s=>s.name==="batch_size")));
+                await page.waitForFunction(id=>{
+                    const c=window.app.graph.getNodeById(id)?.resolutionMaster;
                     return c?.hasLinkedParameter()&&c.workspaceSurface.widget.hidden&&!c.widthWidget.hidden&&c.widthWidget.value===64;
                 },probeId,{timeout:30000});
                 observations.initial=await read();
                 const same=await commit("64.0");
                 observations.cases.push({name:"same numeric commit",...same});await save();
                 assert.equal(same.width,64);
+                assert.equal(same.origin,"frontend-automated");
+                assert.deepEqual(same.events,[]);
+                assert.deepEqual(same.raw,[128,128]);
                 const canceled=await commit("192",true);
                 observations.cases.push({name:"canceled edit",...canceled});await save();
                 assert.equal(canceled.width,64);
+                assert.equal(canceled.origin,"frontend-automated");
+                assert.deepEqual(canceled.events,[]);
                 const changed=await commit("128");
                 observations.cases.push({name:"changed numeric commit",...changed});await save();
                 assert.equal(changed.width,128,"positive control must reach native widget");
                 assert.ok(changed.events.length>0,"positive control must observe a native notification");
-                console.log("MLI_F05_NATIVE_COMMIT_OBSERVED",JSON.stringify(observations));
+                assert.equal(changed.origin,"frontend");
+                assert.deepEqual(changed.raw,[128,128]);
+                console.log("MLI_F05_NATIVE_COMMIT_PASS",JSON.stringify(observations));
             }catch(error){
                 observations.failure={message:String(error),state:await read(),pageErrors:[...errors]};
                 await page.screenshot({path:"host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+"-failure.png"});
@@ -719,6 +741,7 @@ try {
                     p.widget.callback=p.callback;p.n.onWidgetChanged=p.hook;
                     const app=window.app;
                     if(p.n.graph===app.graph)app.graph.remove(p.n);
+                    if(p.image.graph===app.graph)app.graph.remove(p.image);
                     app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];app.graph.setDirtyCanvas(true,true);
                 });
                 await nativeCommitProbe.dispose();
@@ -1190,18 +1213,19 @@ try {
             page.off("request",recordMetadata);
             await page.evaluate(({source,outputSource,rm,sink})=>{for(const id of [sink,rm,source,outputSource]){const n=window.app.graph.getNodeById(id);if(n)window.app.graph.remove(n);}},coreFirst);
         }
-        // TEMPORARY MLI-M02-F05 causal-stop diagnostic; remove atomically with
-        // the evidence-backed correction or explicit scope decision. The old
-        // behavior is a diagnostic expectation, not a new product contract.
-        if(!mode&&dpr===1){
+        // Paired real frontend/native prompt acceptance: committed automation
+        // and exact dimensions differ by the existing acknowledgment string.
+        if(dpr===1){
             const diagnostic=[];
-            const save=()=>writeFile("host-artifacts/mli-f05-causal-stop.json",JSON.stringify({
-                dpr,renderer:"Classic",phase:"pre-correction diagnostic",cases:diagnostic
+            const save=()=>writeFile("host-artifacts/mli-f05-origin-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                dpr,renderer:mode?"Vue":"Classic",cases:diagnostic
             },null,2));
             const cases=[
-                {name:"auto-zero",latent:"latent_auto",family:"flux2",raw:[64,48],scale:0,editor:[8,8],backend:[16,16],error:"width must be an integer from 16 to 32768; got 8"},
-                {name:"auto-quarter",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.25,editor:[16,12],backend:[16,16],error:"height must be an integer from 16 to 32768; got 12"},
-                {name:"auto-half",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.5,editor:[32,24],backend:[32,24]},
+                {name:"auto-zero",latent:"latent_auto",family:"flux2",raw:[64,48],scale:0,editor:[1,1],backend:[16,16],origin:"frontend-automated"},
+                {name:"auto-quarter",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.25,editor:[16,12],backend:[16,16],origin:"frontend-automated"},
+                {name:"auto-half",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.5,editor:[32,24],backend:[32,24],origin:"frontend-automated"},
+                {name:"auto-noop",latent:"latent_auto",family:"flux2",raw:[64,48],scale:1,editor:[64,48],backend:[64,48]},
+                {name:"auto-standard-zero",latent:"latent_auto",family:"sd15",raw:[64,48],scale:0,editor:[1,1],backend:[8,8],origin:"frontend-automated"},
                 {name:"manual-quarter",latent:"latent_128x16",family:"flux2",raw:[64,48],scale:.25,editor:[16,16],backend:[16,16]},
                 {name:"exact-tiny",latent:"latent_auto",family:"sd15",raw:[4,32],scale:null,editor:[4,32],backend:[4,32],error:"width must be an integer from 8 to 32768; got 4",backendError:"width must be an integer from 8 to 32768; got 4"}
             ];
@@ -1238,12 +1262,12 @@ try {
                 },test);
                 const record={name:test.name,fixture,settings:test,executions:[]};
                 diagnostic.push(record);
-                const waitObserved=async expected=>page.waitForFunction(({rm,raw,expected})=>{
+                const waitObserved=async (expected,origin=test.origin??"frontend")=>page.waitForFunction(({rm,raw,expected,origin})=>{
                     const c=window.app.graph.getNodeById(rm)?.resolutionMaster,p=c?.node.properties;
                     return c?.detectedDimensions?.width===raw[0]&&c.detectedDimensions.height===raw[1]&&
                         c.widthWidget.value===expected[0]&&c.heightWidget.value===expected[1]&&
-                        p.autoDetectSource==="frontend"&&p.autoDetectWidth===raw[0]&&p.autoDetectHeight===raw[1];
-                },{rm:fixture.rm,raw:test.raw,expected},{timeout:30000});
+                        p.autoDetectSource===origin&&p.autoDetectWidth===raw[0]&&p.autoDetectHeight===raw[1];
+                },{rm:fixture.rm,raw:test.raw,expected,origin},{timeout:30000});
                 const serialize=async()=>await page.evaluate(()=>window.app.graphToPrompt());
                 const submit=async(label,prompt,expected,error)=>{
                     const response=await page.request.post("http://127.0.0.1:8188/prompt",{
@@ -1283,7 +1307,7 @@ try {
                     await save();
                     assert.deepEqual([inputs.width,inputs.height],test.editor);
                     assert.deepEqual([inputs.auto_detect_width,inputs.auto_detect_height],test.raw);
-                    assert.equal(inputs.auto_detect_source,"frontend");
+                    assert.equal(inputs.auto_detect_source,test.origin??"frontend");
                     assert.equal(inputs.latent_type,test.latent);
                     assert.equal(inputs.auto_resize_on_change,test.scale!==null);
                     assert.equal(inputs.upscale_value,test.scale??1);
@@ -1295,7 +1319,7 @@ try {
                     assert.equal(fresh.output[String(fixture.source)].inputs.width,test.raw[0]);
                     assert.equal(fresh.output[String(fixture.source)].inputs.height,test.raw[1]);
                     assert.equal(fresh.output[String(fixture.model)].inputs.family,test.family);
-                    await submit("fresh-frontend",fresh.output,test.editor,test.error);
+                    await submit("fresh-frontend",fresh.output,test.backend,test.error);
                     const backend=JSON.parse(JSON.stringify(fresh.output));
                     // Same native graph and identical inputs, except existing
                     // acknowledgment ownership marker. No fake model/tensor.
@@ -1306,7 +1330,18 @@ try {
                             const c=window.app.graph.getNodeById(rm).resolutionMaster;
                             if(!c.setDimensions(...dimensions))throw Error("F05 diagnostic explicit dimension commit failed");
                         },{rm:fixture.rm,dimensions});
-                        await edit([48,32]);await waitObserved([48,32]);
+                        await page.evaluate(rm=>{
+                            const n=window.app.graph.getNodeById(rm);
+                            n.configure(JSON.parse(JSON.stringify(n.serialize())));
+                        },fixture.rm);
+                        await waitObserved([16,12],"frontend-automated");
+                        const automatedRestore=await serialize();
+                        await submit("automated-restore",automatedRestore.output,[16,16]);
+                        await edit([16,12]);await waitObserved([16,12],"frontend");
+                        const exact=await serialize();
+                        assert.deepEqual(exact.output[String(fixture.rm)].inputs,{...inputs,auto_detect_source:"frontend"});
+                        await submit("intentional-same-size",exact.output,[16,12],"height must be an integer from 16 to 32768; got 12");
+                        await edit([48,32]);await waitObserved([48,32],"frontend");
                         const explicit=await serialize();
                         record.explicit={workflow:explicit.workflow,inputs:explicit.output[String(fixture.rm)].inputs};
                         await submit("intentional-edit",explicit.output,[48,32]);
@@ -1314,20 +1349,11 @@ try {
                             const n=window.app.graph.getNodeById(rm);
                             n.configure(JSON.parse(JSON.stringify(n.serialize())));
                         },fixture.rm);
-                        await waitObserved([48,32]);
+                        await waitObserved([48,32],"frontend");
                         const restored=await serialize();
                         record.restored={workflow:restored.workflow,inputs:restored.output[String(fixture.rm)].inputs};
                         await submit("intentional-restore",restored.output,[48,32]);
-                        await edit([16,12]);await waitObserved([16,12]);
-                        const collision=await serialize();
-                        record.collision={workflow:collision.workflow,inputs:collision.output[String(fixture.rm)].inputs,
-                            sameExecutionInputs:JSON.stringify(Object.entries(inputs).sort())===
-                                JSON.stringify(Object.entries(collision.output[String(fixture.rm)].inputs).sort())};
-                        await save();
-                        // The backend sees no independent provenance for this
-                        // intentional size vs the original fresh automation.
-                        assert.deepEqual(record.collision.inputs,inputs);
-                        await submit("intentional-same-size",collision.output,[16,12],test.error);
+                        assert.equal(restored.output[String(fixture.rm)].inputs.auto_detect_source,"frontend");
                     }
                 }finally{
                     await save();
@@ -1339,7 +1365,7 @@ try {
                     },fixture);
                 }
             }
-            console.log("MLI_F05_DIAGNOSTIC_REPRODUCED",diagnostic.map(x=>x.name).join(","));
+            console.log("MLI_F05_ORIGIN_PASS",diagnostic.map(x=>x.name).join(","));
         }
     }
     // Real workspace input must commit native execution widgets before serialization.
