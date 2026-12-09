@@ -237,7 +237,7 @@ try {
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
         const visible=await inspect();
         assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
-        const activate=async name=>{const button=surface.getByRole(["Resolution","Output Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await button.focus();await button.press("Enter");};
+        const activate=async name=>{const radio=["Factor","Megapixels","Preset"].includes(name);const control=surface.getByRole(radio?"radio":["Resolution","Output Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await control.focus();await control.press(radio?"Space":"Enter");};
         await activate("Lock megapixels");
         await activate("Set base target 20 megapixels");
         await activate("Aspect ratio 9:16");
@@ -260,6 +260,15 @@ try {
                 const before=await snapshot();
                 const settings=s=>[s.width,s.height,s.manual,s.mp,s.preset];
                 const panelHeights=[];
+                const modeGroup=surface.getByRole("radiogroup",{name:"Scaling method",exact:true});
+                assert.equal(await modeGroup.getByRole("radio").count(),3);
+                await activate("Factor");
+                await modeGroup.getByRole("radio",{name:"Factor",exact:true}).press("ArrowRight");
+                await surface.locator('[data-control="megapixelsSlider"]').waitFor({state:"visible"});
+                assert.ok(await modeGroup.getByRole("radio",{name:"Megapixels",exact:true}).isChecked());
+                assert.ok(await modeGroup.getByRole("radio",{name:"Megapixels",exact:true}).evaluate(el=>el===el.ownerDocument.activeElement));
+                assert.equal((await snapshot()).nativeMode,"megapixels");
+                assert.deepEqual(settings(await snapshot()),settings(before));
                 const roundEven=v=>Math.floor(v)+(v-Math.floor(v)===.5?Math.floor(v)%2:v-Math.floor(v)>.5?1:0);
                 for(const [name,key,internal] of [["Factor","scaleSlider","manual"],["Megapixels","megapixelsSlider","megapixels"],["Preset","resolutionDropdown","resolution"]]){
                     await activate(name);
@@ -267,6 +276,8 @@ try {
                     assert.ok(await surface.locator('[data-control="'+key+'"]').isVisible());
                     panelHeights.push(await surface.locator('[data-panel="scaling"]').evaluate(el=>el.offsetHeight));
                     assert.equal(await surface.locator("[data-scale-mode]:visible").count(),1);
+                    assert.ok(await modeGroup.getByRole("radio",{name,exact:true}).isChecked());
+                    assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
                     const current=await snapshot();
                     assert.deepEqual(settings(current),settings(before),"Mode selection must not resize or overwrite other settings");
                     assert.equal(current.mode,internal);
@@ -294,7 +305,8 @@ try {
                     await surface.locator('[data-control="'+key+'"]').waitFor({state:"visible"});
                     assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
                     assert.equal(await surface.locator('[data-value="outputFactor"]').textContent(),displayed+"×");
-                    assert.equal(await surface.locator(".rm-scale-modes button[aria-pressed=true]").count(),1);
+                    assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
+                    assert.ok(await modeGroup.getByRole("radio",{name,exact:true}).isChecked());
                     assert.deepEqual(await snapshot(),current);
                 }
                 assert.ok(Math.max(...panelHeights)-Math.min(...panelHeights)<=1,"Scaling mode changes must preserve panel height");
@@ -1493,7 +1505,17 @@ try {
     };
     try{
         await osrRoot.waitFor({state:"visible"});
+        const otherRadioGroups=await osrRoot.evaluate(root=>{
+            const own=root.querySelector('input[type="radio"]').name;
+            return [...root.ownerDocument.querySelectorAll('[data-resolution-master-workspace] .rm-scale-modes input[type="radio"]:checked')]
+                .filter(el=>!root.contains(el)).map(el=>({name:el.name,value:el.value,sameName:el.name===own}));
+        });
+        assert.ok(otherRadioGroups.length>0,"A second Resolution Master must coexist with the scaling fixture");
+        assert.ok(otherRadioGroups.every(g=>!g.sameName),"Native radio names must be scoped to each workspace");
         await osrControl("upscaleRadio").click();
+        assert.ok(await osrControl("upscaleRadio").isChecked());
+        assert.deepEqual(await osrRoot.evaluate(root=>[...root.ownerDocument.querySelectorAll('[data-resolution-master-workspace] .rm-scale-modes input[type="radio"]:checked')]
+            .filter(el=>!root.contains(el)).map(el=>({name:el.name,value:el.value,sameName:false}))),otherRadioGroups);
         await osrEdit("scaleValueArea",.014);
         // The property commit is synchronous; workspace drawing is intentionally scheduled on animation frames.
         await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.upscaleValue===.014,osrNode.id);

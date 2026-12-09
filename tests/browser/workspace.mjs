@@ -133,9 +133,26 @@ try {
  assert.equal(await control("tab_scaling").getAttribute("aria-label"),"Output Scaling");
  const baseBeforeScaling=await state();
  const modeRows=root.locator("[data-scale-mode]:visible");
+ const modeGroup=root.getByRole("radiogroup",{name:"Scaling method",exact:true});
+ const radios=modeGroup.getByRole("radio");
+ assert.equal(await radios.count(),3);
+ assert.deepEqual(await radios.evaluateAll(els=>els.map(el=>el.value)),["manual","megapixels","resolution"]);
+ assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
+ assert.ok(await radios.evaluateAll(els=>!!els[0].name&&els.every(el=>el.name===els[0].name)));
+ // The browser owns the mutually exclusive selection, focus and arrow keys.
+ await modeGroup.getByRole("radio",{name:"Factor",exact:true}).click();
+ await control("upscaleRadio").press("ArrowRight");
+ assert.ok(await control("megapixelsRadio").isChecked());
+ assert.ok(await control("megapixelsRadio").evaluate(el=>el===document.activeElement));
+ assert.ok(await control("megapixelsSlider").isVisible());
+ await control("megapixelsRadio").press("ArrowRight");
+ assert.ok(await control("resolutionRadio").isChecked());
+ await control("resolutionRadio").press("ArrowRight");
+ assert.ok(await control("upscaleRadio").isChecked());
+ assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
  const editSlider=async(key,value)=>control(key).evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},value);
  await control("upscaleRadio").click();assert.ok(await control("scaleSlider").isVisible());assert.equal(await modeRows.count(),1);
- assert.equal(await control("upscaleRadio").getAttribute("aria-pressed"),"true");
+ assert.ok(await control("upscaleRadio").isChecked());
  await editSlider("scaleSlider",2);
  await control("megapixelsRadio").click();assert.ok(await control("megapixelsSlider").isVisible());assert.ok(!(await control("scaleSlider").isVisible()));
  await editSlider("megapixelsSlider",3);
@@ -143,6 +160,8 @@ try {
  assert.match(await control("resolutionDropdown").textContent(),/p equivalent$/);
  assert.match(await root.locator('[data-value="output"]').textContent(),/^Preset · /);
  assert.equal(await modeRows.count(),1);
+ assert.ok(await control("resolutionRadio").isChecked());
+ assert.equal(await modeGroup.locator('input[type="radio"]:checked').count(),1);
  await control("upscaleRadio").click();assert.equal(await control("scaleValueArea").textContent(),"2.00×");
  assert.equal(await root.locator('[data-value="outputFactor"]').textContent(),"2.00×");
  assert.equal(await root.locator('[data-value="output"]').textContent(),"Factor · 2.00×");

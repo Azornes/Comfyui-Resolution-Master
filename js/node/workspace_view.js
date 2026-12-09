@@ -38,7 +38,7 @@ const tpl=id=>[
     '<section class="rm-mp"><div class="rm-mp-heading"><span>Target megapixels</span>',btn("baseMPValueArea"),'</div><div class="rm-quick">',...quick.map(n=>btn("baseMP_"+n,n+" MP")),'</div>',range("baseMPSlider"),'<div class="rm-ticks"><span>0.1 MP</span><span>4 MP</span><span>30 MP</span></div></section>',
     '<section class="rm-panel" data-panel="resolution" role="tabpanel" id="'+id+'-panel-resolution" aria-labelledby="'+id+'-resolution"><div class="rm-fields">',field("categoryDropdown","Model profile"),field("presetDropdown","Exact size preset"),field("baseAlignmentDropdown","Base alignment"),'</div>',checkbox("aspectLockBtn","Lock ratio for numeric width/height edits"),'</section>',
     '<section class="rm-panel" data-panel="scaling" role="tabpanel" id="'+id+'-panel-scaling" aria-labelledby="'+id+'-scaling">',
-    '<div class="rm-scale-modes" role="group" aria-label="Output scaling mode">',...scaling.map(([key,label])=>btn(key,label,"aria-pressed=\"false\"")),'</div>',
+    '<div class="rm-scale-method"><span class="rm-scale-label" id="'+id+'-scale-method">Scaling method</span><div class="rm-scale-modes" role="radiogroup" aria-labelledby="'+id+'-scale-method">',...scaling.map(([key,label,,,,mode])=>'<label class="rm-check"><input type="radio" name="'+id+'-scale-mode" data-control="'+key+'" value="'+mode+'"><span>'+label+'</span></label>'),'</div></div>',
     ...scaling.map(([,,label,slider,value,mode])=>'<div class="rm-scale-row" data-scale-mode="'+mode+'" hidden><span class="rm-scale-label">'+label+'</span><div class="rm-scale-controls">'+(slider==="resolutionDropdown"?btn(slider,"",'class="rm-select"'):range(slider))+btn(value,mode==="resolution"?"Set via factor":"")+'</div></div>'),
     '<div class="rm-scale-result" aria-live="polite"><div><span>Output resolution</span><strong data-value="outputResolution"></strong></div><div><span>Output factor</span><strong data-value="outputFactor"></strong></div></div>',
     '<span class="rm-scale-note">Estimates use editor size; execution may change base size.</span></section>',
@@ -94,7 +94,7 @@ export function createWorkspaceView(controller,root){
                 event.preventDefault();controller.setBaseTargetMP(value);
             });
         }else if(el.tagName==="INPUT"){
-            el.addEventListener("change",()=>action(semantic,el));
+            el.addEventListener("change",()=>{if(!RADIO[key]||el.checked)action(semantic,el);});
         }else{
             el.addEventListener("click",()=>action(semantic,el));
         }
@@ -178,7 +178,7 @@ export function createWorkspaceView(controller,root){
                 if(el.tagName==="INPUT")el.checked=Boolean(p[BOOLEAN[key]]);
                 else pressed(key,Boolean(p[BOOLEAN[key]]));
             }
-            if(RADIO[key])pressed(key,scaleMode===RADIO[key]);
+            if(RADIO[key])el.checked=scaleMode===RADIO[key];
             if(key.startsWith("format_"))pressed(key,Math.abs(parseRatio(key.slice(7))/state.ratio-1)<1e-6);
             if(key.startsWith("baseMP_"))pressed(key,Math.abs(Number(key.slice(7))-state.targetMP)<.005);
             if(key.startsWith("tab_")){const selected=key.slice(4)===tab;el.tabIndex=selected?0:-1;el.setAttribute("aria-selected",String(selected));}

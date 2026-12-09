@@ -160,7 +160,7 @@ New nodes open in **Compact** mode by default. Use **Compact** above the aspect 
 
 ### Scaling and output factor
 
-The **Output Scaling** tab configures the downstream `rescale_factor` independently of the current base dimensions. Only the active mode's controls are shown; switching modes retains the other settings. The factor expresses scaling intent, not the ratio between the connected image and the current base size.
+The **Output Scaling** tab configures the downstream `rescale_factor` independently of the current base dimensions. Select one of the three **Scaling method** radio options. Only the active mode's controls are shown; switching modes retains the other settings. The factor expresses scaling intent, not the ratio between the connected image and the current base size.
 
 - **Factor**: direct multiplier (default slider range 0.1–4.0); enter a custom numeric value by clicking the value.
 - **Megapixels**: factor from the requested pixel count (default slider range 0.1–30 MP); click the value to enter a custom target.

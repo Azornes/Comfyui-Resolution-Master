@@ -136,7 +136,9 @@
 [data-resolution-master-workspace] .rm-select {text-align:left;}
 [data-resolution-master-workspace] .rm-select::after {content:"▾";float:right;margin-left:4px;color:var(--rm-muted);}
 [data-resolution-master-workspace] .rm-check {display:flex;align-items:center;gap:var(--rm-small-gap);min-height:22px;cursor:pointer;}
+[data-resolution-master-workspace] .rm-scale-method {display:grid;gap:var(--rm-small-gap);padding-bottom:var(--rm-gap);border-bottom:1px solid var(--rm-border);}
 [data-resolution-master-workspace] .rm-scale-modes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--rm-small-gap);}
+[data-resolution-master-workspace] .rm-scale-modes input[type="radio"] {accent-color:var(--rm-text);cursor:inherit;}
 [data-resolution-master-workspace] .rm-scale-row {display:grid;gap:var(--rm-small-gap);}
 [data-resolution-master-workspace] .rm-scale-label,
 [data-resolution-master-workspace] .rm-scale-result span,
