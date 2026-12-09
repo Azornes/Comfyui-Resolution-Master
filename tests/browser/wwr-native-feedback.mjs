@@ -78,7 +78,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     rm.connect(4,sink,sink.inputs.findIndex(s=>s.name==="samples"));
                     Object.assign(state,{model,patch,rm,sink});
                 },mode?[1064,808]:[1048,792]);
-                const submit=async(label,channels,spatial,{cached,error=false,changed=false,downstreamFailed=false}={})=>{
+                const submit=async(label,channels,spatial,{cached,error=false,changed=false,downstreamFailed=false,projected=false}={})=>{
                     const pending=page.waitForResponse(response=>response.request().method()==="POST"&&new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
                     assert.equal(await page.evaluate(async()=>await window.app.queuePrompt(0,1,[String(window.__wwrNativeProbe.sink.id)])),true,label);
                     const response=await pending;assert.ok(response.ok(),label);
@@ -142,7 +142,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     const expectedPhase=changed?"stale":error?"failed":"evaluated";
                     await page.waitForFunction(phase=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback?.phase===phase,expectedPhase);
                     if(label!=="subgraph"){
-                        const expectedLabel=changed?"LAT Auto · stale":error?"LAT Auto · run failed":payload[0].connected
+                        const expectedLabel=changed||projected?"LAT Auto · stale":error?"LAT Auto · run failed":payload[0].connected
                             ?"LAT Auto · "+channels+"×"+spatial:"LAT Auto · no MODEL";
                         await page.waitForFunction(label=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
                             .querySelector('[data-control="headerLatValueArea"]').dataset.latentLabel===label,expectedLabel);
@@ -151,12 +151,21 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                             return {label:button.dataset.latentLabel,phase:button.dataset.latentState,tooltip:button.title,
                                 glyph:button.querySelector("[data-rm-glyph]")?.dataset.rmGlyph??null};
                         });
-                        if(!changed&&!error&&payload[0].connected){
+                        if(!changed&&!projected&&!error&&payload[0].connected){
                             assert.equal(evidence.selector.glyph,"success",label);
                             assert.ok(evidence.selector.tooltip.includes(payload[0].model_family),label);
                             assert.ok(evidence.selector.tooltip.includes(payload[0].represented.join("×")),label);
                             if(downstreamFailed)assert.match(evidence.selector.tooltip,/workflow did not complete successfully/,label);
                         }else assert.notEqual(evidence.selector.glyph,"success",label);
+                        if(projected){
+                            assert.equal(rm.inputs.width,1003,"raw intent must reach native prompt");
+                            assert.equal(payload[0].requested[0],1003,"raw intent must reach native execution");
+                            assert.equal(payload[0].represented[0],992,"pre-URC allocator floors the raw request");
+                            const editorWidth=await page.evaluate(()=>window.__wwrNativeProbe.rm.resolutionMaster.widthWidget.value);
+                            assert.equal(editorWidth,1000,"serialized intent must not overwrite the editor");
+                            assert.equal(evidence.selector.phase,"stale","old UI correctly refuses success for a projected literal");
+                            console.log("URC_M01_RAW_INTENT",JSON.stringify({editorWidth,submitted:rm.inputs.width,metadata:payload[0],selector:evidence.selector}));
+                        }
                         if(error)await assertOwnedRendering(page.locator('[data-resolution-master-workspace="true"]').filter({visible:true}),
                             "real failed Auto selector");
                     }
@@ -215,7 +224,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 });
                 await save();
                 try{
-                    await submit("urc-raw-intent-transport",128,16,{cached:false});
+                    await submit("urc-raw-intent-transport",128,16,{cached:false,projected:true});
                 }finally{
                     await page.evaluate(()=>{
                         const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster,restore=s.urcIntentRestore;
@@ -261,6 +270,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 }
                 await submit("urc-volatile-second",16,8,{cached:false});
                 record.urcModelIdentity.second=await modelIdentity();
+                console.log("URC_M01_MODEL_IDENTITY",JSON.stringify(record.urcModelIdentity));
                 assert.equal(record.urcModelIdentity.second.model,record.urcModelIdentity.first.model,"same MODEL prompt, different effective format");
                 await save();
                 await page.evaluate(()=>{
@@ -356,6 +366,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 });
                 await save();
                 assert.deepEqual(record.urcLegacyWorkflow.after,record.urcLegacyWorkflow.before.inputs,"legacy positional workflow restores native prompt values");
+                console.log("URC_M01_LEGACY_WORKFLOW",JSON.stringify(record.urcLegacyWorkflow));
                 await dismissTemplates();
                 // Change the real editor after native prompt serialization
                 // but before its original POST reaches the backend. The old
