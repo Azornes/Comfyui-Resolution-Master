@@ -126,7 +126,7 @@ export function createWorkspaceView(controller,root){
         const el=handleElements.get(key);
         el.addEventListener("pointerdown",e=>{
             if(e.button!==0||gesture||blocked())return;
-            const p=point(e);if(!p||!controller.beginFormatDrag(axis,p.x,p.y))return;
+            const p=point(e);if(!p||!controller.beginFormatDrag(axis,p.x,p.y,side==="left"||side==="top"?-1:1))return;
             gesture={id:e.pointerId,el,plot:plotSize()};
             try {
                 e.preventDefault();e.stopPropagation();el.focus({preventScroll:true});el.setPointerCapture(e.pointerId);

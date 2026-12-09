@@ -98,6 +98,30 @@ try {
    const ratio=(await state()).ratio;assert.ok(ratio>1);results.push(ratio);
  }
  assert.ok(results.every(r=>Math.abs(r/results[0]-1)<.015),"drag must be zoom invariant");
+ // Use actual pointer hits, not direct calls to the drag controller:
+ // the inner edge of the remaining handle lies across the frame centerline.
+ for(const zoom of [.5,1,2,4]){
+   await root.evaluate((el,z)=>{el.style.transformOrigin="top left";el.style.transform="scale("+z+")";},zoom);
+   for(const [ratio,key,side,ox,oy,dx,dy] of [
+     [1/32,"formatHandleX",1,-9,0,20,0],
+     [32,"formatHandleY",-1,0,9,0,-20]
+   ]){
+     await page.evaluate(r=>{if(!ctrl.applyFormat(r,2))throw Error("Infeasible extreme-ratio fixture");render();},ratio);
+     const target=root.locator('[data-handle="'+key+'"]'),box=await target.boundingBox();
+     assert.ok(box);
+     const x=box.x+box.width/2+ox*zoom,y=box.y+box.height/2+oy*zoom;
+     await page.setViewportSize({width:Math.max(1100,Math.ceil(x+Math.max(0,dx*zoom)+50)),height:Math.max(1200,Math.ceil(y+Math.max(0,dy*zoom)+50))});
+     assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest("[data-handle]")?.dataset.handle,{x,y}),key);
+     await page.mouse.move(x,y);await page.mouse.down();
+     try{
+       assert.equal(await page.evaluate(()=>ctrl.formatDrag?.side),side);
+       await page.mouse.move(x+dx*zoom,y+dy*zoom,{steps:4});
+     }finally{await page.mouse.up();}
+     const changed=(await state()).ratio;
+     assert.ok(ratio<1?changed>ratio:changed<ratio,"outward drag must move away from the extreme");
+     assert.equal(await page.evaluate(()=>ctrl.formatDrag),null);
+   }
+ }
  await root.evaluate(el=>el.style.transform="");
  await page.setViewportSize({width:1100,height:1200});
  await page.evaluate(()=>{ctrl.node.properties.canvas_dots=false;render();});

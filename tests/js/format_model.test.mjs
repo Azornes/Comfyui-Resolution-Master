@@ -95,9 +95,9 @@ test("format gesture state is single-owner, idempotent and isolated between node
         return c;
     }
     const a=controller(),b=controller();
-    assert.equal(a.beginFormatDrag("x",220,120),true);
-    assert.equal(a.beginFormatDrag("y",120,220),false);
-    assert.equal(b.beginFormatDrag("y",120,220),true);
+    assert.equal(a.beginFormatDrag("x",220,120,1),true);
+    assert.equal(a.beginFormatDrag("y",120,220,1),false);
+    assert.equal(b.beginFormatDrag("y",120,220,1),true);
     a.moveFormatDrag(240,120);
     assert.equal(a.getCommits(),1);
     a.moveFormatDrag(220,120);
@@ -111,9 +111,30 @@ test("format gesture state is single-owner, idempotent and isolated between node
     b.moveFormatDrag(120,240);
     assert.equal(b.getCommits(),0);
     b.finishFormatDrag();
-    assert.equal(b.beginFormatDrag("x",220,120),false);
+    assert.equal(b.beginFormatDrag("x",220,120,1),false);
     b._disposed=false;b.hasLinkedParameter=()=>true;
-    assert.equal(b.beginFormatDrag("x",220,120),false);
+    assert.equal(b.beginFormatDrag("x",220,120,1),false);
+});
+
+test("format drag uses activated handle direction even across the frame centerline",()=>{
+    for(const [axis,side,x,y,ratio,dx,dy] of [
+        ["x",1,116,120,1/32,20,0],
+        ["x",-1,124,120,1/32,-20,0],
+        ["y",-1,120,124,32,0,-20],
+        ["y",1,120,116,32,0,20]
+    ]){
+        let proposed;
+        const c=Object.assign({},formatEditorMethods,{
+            node:{properties:{valueX:1024,valueY:768,formatRatio:ratio,megapixelLock:true}},
+            formatGeometry:{plot:{x:0,y:0,w:240,h:240}},
+            applyFormat(value){proposed=value;return true;}
+        });
+        assert.equal(c.beginFormatDrag(axis,x,y,side),true);
+        assert.equal(c.formatDrag.side,side);
+        c.moveFormatDrag(x+dx,y+dy);
+        assert.equal(proposed,ratioFromGesture(ratio,axis,20,240));
+        c.finishFormatDrag();
+    }
 });
 
 test("WYSIWYG geometry reserves editable labels without distorting any supported ratio",()=>{
