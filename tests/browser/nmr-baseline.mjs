@@ -232,14 +232,14 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await capture(theme+"-preset-edit",manager);await manager.locator("#back-btn").click();
             await manager.locator("#add-preset-btn").click();
             await capture(theme+"-preset-add-empty",manager);
+            await manager.locator("#category-select-btn").click();
+            await capture(theme+"-category-dropdown",dropdown);
+            await dropdown.getByText(fixtureCategory,{exact:true}).click();
             await manager.locator("#quick-width-input").fill("32");
             await manager.locator('#width-error-msg [data-rm-glyph="warning"]').waitFor({state:"visible"});
             assert.ok(await manager.locator("#quick-add-button").isDisabled());
             await capture(theme+"-preset-invalid-width",manager);
             await manager.locator("#quick-width-input").fill("");
-            await manager.locator("#category-select-btn").click();
-            await capture(theme+"-category-dropdown",dropdown);
-            await dropdown.getByText(fixtureCategory,{exact:true}).click();
             const silhouettes=manager.locator(".resolution-master-ratio-silhouette");
             assert.ok(await silhouettes.count()>0,"Live preset columns must contain native silhouettes");
             const geometry=await silhouettes.first().evaluate(el=>{
