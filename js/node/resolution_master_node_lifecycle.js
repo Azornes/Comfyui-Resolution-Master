@@ -91,6 +91,13 @@ export const nodeLifecycleMethods = {
                         controller.widthWidget.value=current[0];controller.heightWidget.value=current[1];
                     }
                 }else if(!controller._disposed&&!key){
+                    if(controller.resolutionIntentWidget){
+                        // Native combo has already changed. Resolve on that
+                        // selected grid, or leave explicit conflict for native
+                        // execution; never silently change a fixed axis.
+                        const intent=controller.getResolutionIntent();
+                        if(intent)controller.commitResolution(intent.action,{intent,native:true,divisor:controller.getResolutionGrid(value)});
+                    }
                     controller.endAutomatedOrigin?.();
                     controller.syncNativeResolutionStep?.();
                     controller.requestCanvasUpdate?.(true);
@@ -201,13 +208,20 @@ export const nodeLifecycleMethods = {
         if(this.autoDetectWidthWidget?.value!=null)p.autoDetectWidth=this.autoDetectWidthWidget.value;
         if(this.autoDetectHeightWidget?.value!=null)p.autoDetectHeight=this.autoDetectHeightWidget.value;
     },
-    restoreResolutionIntent(){
+    restoreResolutionIntent(data=null){
         const widget=this.resolutionIntentWidget;
         if(!widget)return;
         const p=this.node.properties,current=[this.widthWidget.value,this.heightWidget.value];
         // Old workflows had explicit action-specific locks. Only their
         // persisted flags are migration input, never a second live state.
-        if(!widget.value){
+        // Old positional arrays end before the appended intent widget.
+        // On configure, an absent native field must not inherit the value
+        // initialized in setupNode or a previously configured workflow.
+        const named=data?.widgets_values_named;
+        const index=this.node.widgets.filter(w=>w.serialize!==false).indexOf(widget);
+        const missing=data&&(named? !Object.hasOwn(named,"resolution_intent"):
+            Array.isArray(data.widgets_values)&&index>=data.widgets_values.length);
+        if(missing||!widget.value){
             const lock=legacyLockMode(p),d=this.getResolutionGrid?.()??8;
             const target=captureLock(lock,current,d,"none",
                 p.aspectLockRatio??p.formatRatio,p.baseTargetMegapixels*1e6);
@@ -329,7 +343,7 @@ export const nodeLifecycleMethods = {
             // The host has restored native widget values before this hook.
             this.customPresetsManager?.loadCustomPresets();
             this.restoreWidgetState();
-            this.restoreResolutionIntent();
+            this.restoreResolutionIntent(data);
             this.endOriginForDimensionLinks();
             if(["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].includes(legacyMode)) {
                 node.properties.mode=legacyMode;

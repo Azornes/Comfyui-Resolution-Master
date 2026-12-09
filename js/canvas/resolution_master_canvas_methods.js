@@ -1,4 +1,4 @@
-import { resolveSize, readResolutionIntent, pairAction, requestedPair, nextLock, captureLock } from "./resolution_math.js";
+import { resolveSize, readResolutionIntent, pairAction, requestedPair, nextLock, captureLock, nearestGrid } from "./resolution_math.js";
 import { currentLatentReceipt } from "../node/latent_feedback.js";
 import { findInputIndex, isInputConnected } from "../node/graph_inputs.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
@@ -130,7 +130,7 @@ export const canvasMethods = {
             const serialized=JSON.stringify({v:1,lock,target,action:committedAction});
             this.cancelBackendCalculation?.();
             if(options.latent!==undefined&&this.latentTypeWidget)this.latentTypeWidget.value=options.latent;
-            if(width!==current[0]||height!==current[1])p.selectedPreset=null;
+            if(width!==p.valueX||height!==p.valueY)p.selectedPreset=null;
             p.valueX=width;p.valueY=height;
             this.widthWidget.value=width;this.heightWidget.value=height;
             if(this.resolutionIntentWidget)this.resolutionIntentWidget.value=serialized;
@@ -160,7 +160,14 @@ export const canvasMethods = {
         const state=this.getFormatState(),target=captureLock(lock,current,this.getResolutionGrid(),
             intent.lock,state.ratio,state.targetMP*1e6);
         this.cancelBackendCalculation?.();
-        this.resolutionIntentWidget.value=JSON.stringify({v:1,lock,target,action:pairAction(...current)});
+        // A lock toggle is not a size edit. Retain raw free-axis requests
+        // when they still realize the current preview; exact locks capture
+        // actual pixels. Do not replay an old operation under a new lock.
+        const raw=requestedPair(intent,current),divisor=this.getResolutionGrid();
+        const nominal=raw.map((v,i)=>nearestGrid(v,divisor)===current[i]?v:current[i]);
+        if(lock==="width"||lock==="all")nominal[0]=current[0];
+        if(lock==="height"||lock==="all")nominal[1]=current[1];
+        this.resolutionIntentWidget.value=JSON.stringify({v:1,lock,target,action:pairAction(...nominal)});
         this.formatNotice=null;
         this.endAutomatedOrigin?.();
         this.syncNativeResolutionStep();

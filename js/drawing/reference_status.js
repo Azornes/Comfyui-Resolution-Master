@@ -18,7 +18,7 @@ export function referenceStatus(controller,width,height){
     const valid=Number.isInteger(width)&&Number.isInteger(height)&&width>0&&height>0&&width<=32768&&height<=32768&&Number.isFinite(Number(p.rescaleValue));
     const result=controller.latentExecutionFeedback,current=currentLatentReceipt(controller);
     const awaitingBound=autoLatent&&modelConnected&&current?.phase!=="evaluated";
-    const latentFloored=false;
+    const needsNormalization=valid&&!awaitingBound&&(width%downscale!==0||height%downscale!==0);
     const latent={
         label:latentLabel(controller.latentTypeWidget?.value)+(autoLatent
             ?modelConnected?" · pending":" · no MODEL":modelConnected?" · unchecked":""),
@@ -47,8 +47,9 @@ export function referenceStatus(controller,width,height){
             :"No MODEL connected. Auto uses standard 4×8; downstream compatibility is unverified.");
     }else if(modelConnected)latent.details.push("Connected model compatibility is checked by the backend, not this preview.");
     if(awaitingBound)latent.details.push("Provisional grid: 8 px. Native execution resolves the effective divisor.");
+    if(needsNormalization)latent.details.push("Preview is not on the native grid; execution resolves the original sizing request.");
     const footer=!valid?"Invalid size":p.autoDetect&&!available?"Waiting for image":"Size configured";
-    return {available,label,modelConnected,autoLatent,awaitingBound,footer,valid,latentFloored,latent,green:valid&&!awaitingBound&&!latentFloored&&!modelConnected&&(!p.autoDetect||available),live:available&&label==="Live"};
+    return {available,label,modelConnected,autoLatent,awaitingBound,footer,valid,needsNormalization,latent,green:valid&&!awaitingBound&&!needsNormalization&&!modelConnected&&(!p.autoDetect||available),live:available&&label==="Live"};
 }
 
 export function workspaceFeedback(controller,width,height,state){

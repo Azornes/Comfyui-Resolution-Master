@@ -57,9 +57,12 @@ export function currentLatentReceipt(controller){
     const result=controller.latentExecutionFeedback;
     if(!result||result.root!==controller.app?.rootGraph)return null;
     const widgets=controller.node?.widgets??[];
+    const local={width:controller.widthWidget,height:controller.heightWidget,
+        batch_size:controller.batchSizeWidget,latent_type:controller.latentTypeWidget,
+        resolution_intent:controller.resolutionIntentWidget};
     for(const [key,value] of Object.entries(result.inputs??{})){
         if(Array.isArray(value))continue;
-        const widget=widgets.find(w=>w.name===key);
+        const widget=local[key]??widgets.find(w=>w.name===key);
         if(widget&&widget.value!==value)return null;
     }
     return result;

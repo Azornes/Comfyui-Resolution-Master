@@ -198,6 +198,7 @@ export const interactionMethods = {
     },
 
     isResolutionControlDisabled(key){
+        if(!/^(widthValueArea|widthSlider|heightValueArea|heightSlider|format_|formatCustomBtn|baseMP_|baseMPSlider|baseMPValueArea|presetDropdown|swapBtn)/.test(key))return false;
         const s=this.getFormatState();
         if(key==="widthValueArea"||key==="widthSlider")return s.widthLocked;
         if(key==="heightValueArea"||key==="heightSlider")return s.heightLocked;
@@ -248,21 +249,20 @@ export const interactionMethods = {
         let value = Math.max(0, Math.min(1, x / w));
         if(sliderName==="baseMPSlider"){this.setBaseTargetMP(mpFromPosition(value));return;}
 
+        if(sliderName==="widthSlider"||sliderName==="heightSlider"){
+            const axis=sliderName==="widthSlider"?"width":"height",d=this.getResolutionGrid();
+            const max=Math.floor(Math.max(props[axis==="width"?"manual_slider_max_w":"manual_slider_max_h"],this.currentResolution()[axis==="width"?0:1])/d)*d;
+            return this.setReferenceDimension(axis,d+value*(max-d));
+        }
         const sliderConfig = {
             snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
             scaleSlider: { prop: 'upscaleValue', min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step },
-            megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step },
-            widthSlider: { prop: 'valueX', min: this.getResolutionGrid(), max: Math.max(props.manual_slider_max_w,this.currentResolution()[0]), step: this.getResolutionGrid() },
-            heightSlider: { prop: 'valueY', min: this.getResolutionGrid(), max: Math.max(props.manual_slider_max_h,this.currentResolution()[1]), step: this.getResolutionGrid() }
+            megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step }
         };
 
         const config = sliderConfig[sliderName];
         if (config) {
             let newValue = config.min + value * (config.max - config.min);
-            if(sliderName==="widthSlider"||sliderName==="heightSlider"){
-                this.setReferenceDimension(sliderName==="widthSlider"?"width":"height",newValue);
-                return;
-            }
             newValue=Math.round(newValue / config.step)*config.step;
             if (sliderName === 'megapixelsSlider' || sliderName === 'scaleSlider') {
                 newValue = roundSliderValue(newValue, config.step);
