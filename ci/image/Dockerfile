@@ -39,6 +39,16 @@ RUN npm ci --omit=optional --ignore-scripts --no-audit --no-fund \
     && rm -rf /var/lib/apt/lists/* \
     && dpkg-query -W -f='${binary:Package}\t${source:Package}\t${source:Version}\n' > /opt/ci/debian-sources.tsv
 
+# The Playwright 1161 archive does not ship a separate Chromium notice.
+# Include Chromium's exact-version license and the upstream generated notice
+# for the same-version Linux headless-shell target, not a second browser.
+RUN mkdir -p /opt/ci/licenses/chromium \
+    && curl -fsSL --max-time 60 "https://raw.githubusercontent.com/chromium/chromium/134.0.6998.35/LICENSE" -o /opt/ci/licenses/chromium/LICENSE \
+    && curl -fsSL --max-time 180 "https://storage.googleapis.com/chrome-for-testing-public/134.0.6998.35/linux64/chrome-headless-shell-linux64.zip" -o /tmp/chromium-notices.zip \
+    && unzip -p /tmp/chromium-notices.zip chrome-headless-shell-linux64/LICENSE.headless_shell > /opt/ci/licenses/chromium/LICENSE.headless_shell \
+    && test -s /opt/ci/licenses/chromium/LICENSE.headless_shell \
+    && rm /tmp/chromium-notices.zip
+
 # Keep upstream source, revision and license; the gallery has no verified
 # redistribution grant and is fetched directly by the runtime instead.
 RUN source /opt/ci/sources.env \

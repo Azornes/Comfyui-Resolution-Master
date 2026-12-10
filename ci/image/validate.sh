@@ -19,7 +19,10 @@ node --version
 fc-match sans-serif
 /opt/ci-browsers/ffmpeg-1011/ffmpeg-linux -version
 /opt/ci-browsers/ffmpeg-1011/ffmpeg-linux -L
-find /opt/ci-browsers -iname "*license*" -o -iname "*copying*" -o -iname "*notice*"
+test -s /opt/ci/licenses/chromium/LICENSE
+test -s /opt/ci/licenses/chromium/LICENSE.headless_shell
+test -s /opt/ci-browsers/ffmpeg-1011/COPYING.LGPLv2.1
+find /opt/ci-browsers /opt/ci/licenses -iname "*license*" -o -iname "*copying*" -o -iname "*notice*"
 df -h /workspace /dev/shm
 test "$(git -C /opt/ComfyUI rev-parse HEAD)" = "$COMFYUI_COMMIT"
 test "$(git -C /opt/ComfyUI/custom_nodes/SourceFirstLayerForge rev-parse HEAD)" = "$LAYERFORGE_COMMIT"
