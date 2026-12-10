@@ -292,7 +292,9 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
             await manager.locator("#edit-json-btn").click();
             await editor.waitFor({state:"visible"});
             await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
-            for(const mode of ["code","tree","form","text","view","preview"]){
+            // The body-mounted vendor editor and its data/mode implementation
+            // are shared. Keep a real editor interaction in Classic as well.
+            for(const mode of renderer==="vue"?["code","tree","form","text","view","preview"]:["tree"]){
                 const actual=await page.evaluate(({id,mode})=>{
                     const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
                     e.setMode(mode);return {mode:e.getMode(),data:e.get()};

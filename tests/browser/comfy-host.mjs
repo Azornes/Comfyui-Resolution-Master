@@ -1339,7 +1339,11 @@ try {
                 {name:"manual-quarter",latent:"latent_128x16",family:"flux2",raw:[64,48],scale:.25,editor:[16,16],backend:[16,16],origin:"frontend-automated"},
                 {name:"exact-tiny",latent:"latent_auto",family:"sd15",raw:[4,32],scale:null,editor:[8,32],backend:[8,32]}
             ];
-            for(const test of cases){
+            // Both hosts exercise native serialization, acknowledgment restore,
+            // explicit edits and dimension-link transitions. The complete shared
+            // arithmetic/origin matrix runs once on Vue.
+            const selectedCases=mode?cases:cases.filter(test=>["auto-quarter","auto-half","exact-tiny"].includes(test.name));
+            for(const test of selectedCases){
                 const fixture=await page.evaluate(test=>{
                     const app=window.app,lg=window.LiteGraph,g=app.graph;
                     const source=lg.createNode("EmptyImage"),model=lg.createNode("MLIContractModel"),
