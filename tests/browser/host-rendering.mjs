@@ -217,6 +217,7 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
             await control("menuBtn").click();
             await dropdown.getByText("Manage presets",{exact:true}).click();
             await checkRendering(theme+"-preset-list",manager);
+            assert.ok(await manager.evaluate(el=>el.parentElement===document.body),"Preset overlay must be document-owned");
             if(renderer==="vue"){
                 const fullPresets=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
                 try {
@@ -297,17 +298,45 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
             const editorData=renderer==="vue"?modified:originalData;
             await manager.locator("#edit-json-btn").click();
             await editor.waitFor({state:"visible"});
+            assert.ok(await editor.evaluate(el=>el.parentElement===document.body),"JSON editor must be document-owned");
             await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
             // The body-mounted vendor editor and its data/mode implementation
             // are shared. Keep a real editor interaction in Classic as well.
             for(const mode of renderer==="vue"?["code","tree","form","text","view","preview"]:["tree"]){
-                const actual=await page.evaluate(({id,mode})=>{
+                await editor.locator("button.jsoneditor-modes").click();
+                await editor.locator("button.jsoneditor-type-modes").filter({hasText:new RegExp("^"+mode+"$","i")}).click();
+                const actual=await page.evaluate(id=>{
                     const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
-                    e.setMode(mode);return {mode:e.getMode(),data:e.get()};
-                },{id:nodeId,mode});
+                    return {mode:e.getMode(),data:e.get()};
+                },nodeId);
                 assert.equal(actual.mode,mode);
                 assert.deepEqual(actual.data,editorData,"JSON roundtrip in "+mode);
                 await checkRendering(theme+"-json-"+mode,editor);
+                // The general rendering guard deliberately excludes vendor DOM.
+                const paint=await editor.evaluate((dialog,mode)=>{
+                    const target=dialog.querySelector(mode==="code"?".ace_editor":mode==="text"?"textarea.jsoneditor-text":mode==="preview"?".jsoneditor-outer":".jsoneditor-tree");
+                    const mono=mode==="preview"?dialog.querySelector("pre.jsoneditor-preview"):target;
+                    if(!target||!mono)throw Error("Missing actual editor mode surface: "+mode);
+                    const probe=document.createElement("span");
+                    probe.style.backgroundColor="var(--input, var(--comfy-input-bg, #222))";
+                    probe.style.color="var(--foreground, var(--input-text, #ddd))";
+                    probe.style.fontFamily="var(--font-mono, monospace)";
+                    dialog.append(probe);
+                    try{
+                        const expected=getComputedStyle(probe),style=getComputedStyle(target);
+                        const result={background:style.backgroundColor,foreground:style.color,
+                            expectedBackground:expected.backgroundColor,expectedForeground:expected.color};
+                        if(["code","text","preview"].includes(mode)){
+                            result.font=getComputedStyle(mono).fontFamily;result.expectedFont=expected.fontFamily;
+                        }
+                        return result;
+                    }finally{probe.remove();}
+                },mode);
+                assert.notEqual(paint.expectedBackground,"rgba(0, 0, 0, 0)",mode+" native background must be real");
+                assert.equal(paint.background,paint.expectedBackground,mode+" native editor background");
+                assert.equal(paint.foreground,paint.expectedForeground,mode+" native editor foreground");
+                if(paint.expectedFont!==undefined)assert.equal(paint.font,paint.expectedFont,mode+" native editor monospace font");
+                rows.at(-1).editorPaint=paint;
             }
             if(renderer==="vue"){
                 const editorBody=editor.locator(".resolution-master-json-editor-container");
