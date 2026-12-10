@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { assertHostRendering } from "./host-rendering.mjs";
 import { assertTextRendering } from "./text-rendering.mjs";
+import { assertGlyphRendering } from "./nmr-glyph-probe.mjs";
 import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 import { probeWwrNativeFeedback } from "./wwr-native-feedback.mjs";
 import { execFileSync } from "node:child_process";
@@ -2232,3 +2233,43 @@ try {
     assert.deepEqual(ownedErrors,[],"Resolution Master must not cause uncaught page errors");
     console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
 } finally {await browser.close();}
+
+// One focused strict oracle against the actual host's loaded font, shared
+// by Classic and Vue. The regular native renderer regression above keeps
+// its normal browser flags. No second ComfyUI server or full host suite.
+const grayscale=await chromium.launch({headless:true,args:["--disable-lcd-text"]});
+try{
+    const page=await grayscale.newPage({viewport:{width:1100,height:1200},deviceScaleFactor:1,locale:"en-US"});
+    const errors=[];
+    page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
+    await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
+    const nodeId=await page.evaluate(()=>{
+        const app=window.app;
+        app.graph.clear();
+        const node=window.LiteGraph.createNode("ResolutionMaster");
+        node.pos=[100,100];app.graph.add(node);
+        return node.id;
+    });
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.getClientRects().length,nodeId,{timeout:30000});
+    assert.equal(await page.evaluate(()=>devicePixelRatio),1);
+    const font=await page.evaluate(async id=>{
+        const root=window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root;
+        const family=getComputedStyle(root).fontFamily;
+        await document.fonts.load("400 15px "+family);
+        await document.fonts.ready;
+        return family;
+    },nodeId);
+    const dir="regression-artifacts/glyphs";
+    await mkdir(dir,{recursive:true});
+    for(const theme of ["dark","light","custom"]){
+        const measured=await assertGlyphRendering({page,font,dir,theme});
+        assert.ok(measured.some(sample=>!sample.negativeControl&&sample.fonts?.some(f=>f.isCustomFont&&f.glyphCount>0)),
+            "The pinned host's actual loaded webfont must be exercised");
+    }
+    // One representative system-only fallback, not another theme matrix.
+    await mkdir(dir+"/fallback",{recursive:true});
+    await assertGlyphRendering({page,font:"sans-serif",dir:dir+"/fallback",theme:"dark"});
+    assert.deepEqual(errors.filter(isOwnedPageError),[],"Glyph probe must not cause owned page errors");
+    console.log("CCI_STRICT_HOST_GLYPHS_PASS");
+}finally{await grayscale.close();}

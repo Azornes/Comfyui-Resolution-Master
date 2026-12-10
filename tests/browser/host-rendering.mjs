@@ -1,7 +1,6 @@
 // Assert the checked-out production renderer in the actual native host.
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
 import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
 import { GLYPH_ROLES } from "../../js/utils/semantic_glyphs.js";
 
@@ -105,7 +104,6 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
             await control("menuBtn").click();await checkRendering(theme+"-menu",dropdown);await closeDropdown();
         }
         await setPalette("dark");await waitPaint(priorPalette.wanted);
-        await captureNmrGlyphs({page,surface,dir,theme:"dark"});
         // One complete behavioral pass per native renderer.
         {
             const theme="dark";
