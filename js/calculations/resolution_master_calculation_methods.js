@@ -111,7 +111,7 @@ export const calculationMethods = {
         } catch (error) {
             if (!isCurrent()) return STALE_CALCULATION;
             if (!options.silent) log.error(`Backend calculation failed for ${action}:`, error);
-            if(!options.autoDetection&&!options.silent){this.formatNotice=error.message;this.requestCanvasUpdate?.(true);}
+            if(!options.autoDetection&&!options.silent){this.formatNotice={short:"Target rejected",detail:error.message};this.requestCanvasUpdate?.(true);}
             return null;
         } finally {
             if (this._calculationRequest === request) this._calculationRequest = null;
@@ -182,7 +182,7 @@ export const calculationMethods = {
             this.reconcileExactPreset(identity[1]);
         }
         if(Array.isArray(result.skipped)&&result.skipped.length)
-            this.formatNotice="Skipped incompatible automatic operations: "+result.skipped.join(", ");
+            this.formatNotice={short:"Automation skipped a step",detail:"Skipped incompatible automatic operations: "+result.skipped.join(", ")};
         this.syncBackendFallbackWidgets();
         this.requestCanvasUpdate(true);
         return true;

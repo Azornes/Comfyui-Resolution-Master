@@ -6,7 +6,7 @@ export const formatEditorMethods = {
         return formatState(this.getResolutionIntent(current),...current);
     },
     formatFailure(message){
-        this.formatNotice=message;this.requestCanvasUpdate(true);return false;
+        this.formatNotice={short:"Target rejected",detail:message};this.requestCanvasUpdate(true);return false;
     },
     selectFormatRatio(ratio,state=this.getFormatState(),edge=Math.max(state.width,state.height)){
         if(!Number.isFinite(ratio)||ratio<1/32||ratio>32)return this.formatFailure("Aspect ratio must be between 1:32 and 32:1");

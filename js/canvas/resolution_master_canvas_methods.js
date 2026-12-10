@@ -103,7 +103,7 @@ export const canvasMethods = {
             const intent=options.intent??this.getResolutionIntent(current);
             const divisor=options.divisor??this.getResolutionGrid(options.latent??this.latentTypeWidget?.value);
             const fail=message=>{
-                this.formatNotice=message;
+                this.formatNotice={short:"Target rejected",detail:message};
                 this.requestCanvasUpdate?.(true);
                 return false;
             };

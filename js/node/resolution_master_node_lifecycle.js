@@ -225,7 +225,7 @@ export const nodeLifecycleMethods = {
             if(RETIRED_WIDGETS.has(this.node.inputs[i].name))this.node.removeInput?.(i);
         if(!p.selectedPresetGroup)p.selectedPresetGroup=p.selectedCategory??old?.selected_category??"";
         if(p.smartFit||p.useCustomCalc||p.autoSnapOnChange||p.preserveScalingRatio||p.preserveScalingSnap||p.baseAlignment)
-            this.formatNotice="Legacy model, alignment and scaling preferences were retired; resolution locks now govern sizing.";
+            this.formatNotice={short:"Workflow migrated",detail:"Legacy model, alignment and scaling preferences were retired; resolution locks now govern sizing."};
         for(const key of ["action_slider_snap_min","action_slider_snap_max","action_slider_snap_step","snapValue","preserveScalingRatio","preserveScalingSnap","autoSnapOnChange","smartFit","useCustomCalc","showCalcInfo","selectedCategory","dropdown_category_expanded","manual_slider_min_w","manual_slider_min_h","manual_slider_step_w","manual_slider_step_h","base_mp_min","base_mp_max","base_mp_step"])delete p[key];
     },
     restoreResolutionIntent(data=null){
@@ -246,9 +246,13 @@ export const nodeLifecycleMethods = {
             const target=captureLock(lock,current,d,"none",
                 p.aspectLockRatio??p.formatRatio,p.baseTargetMegapixels*1e6);
             widget.value=JSON.stringify({v:1,lock,target,action:pairAction(...current)});
-            if(lock!=="none")this.formatNotice="Migrated resolution lock; it now applies to all sizing operations.";
+            if(lock!=="none"){
+                const legacy=this.formatNotice?.short==="Workflow migrated"?this.formatNotice.detail+" ":"";
+                this.formatNotice={short:"Workflow migrated",detail:legacy+"Migrated "+lock+" lock now applies to all sizing operations."+
+                    (p.megapixelLock===true&&p.aspectLock===true?" MP takes precedence over the former numeric ratio lock.":"")};
+            }
         }else if(!readResolutionIntent(widget.value,current)){
-            this.formatNotice="Invalid saved resolution intent";
+            this.formatNotice={short:"Invalid saved resolution",detail:"Invalid saved resolution intent"};
         }
         for(const key of ["formatRatio","formatLongEdge","formatSizing","baseAlignment","baseTargetMegapixels","megapixelLock","aspectLock","aspectLockRatio"])delete p[key];
         this.syncNativeResolutionStep?.();
@@ -351,6 +355,7 @@ export const nodeLifecycleMethods = {
             this.requestCanvasUpdate?.(true);
         });
         chain(node,"onConfigure",data=>{
+            this.formatNotice=null;
             this.latentExecutionFeedback=null;
             this.presetManagerDialog?.hide();
             this.workspaceSurface?.cancelGesture?.();

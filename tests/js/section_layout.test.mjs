@@ -91,10 +91,13 @@ test("semantic control actions do not require mouse coordinates or hit testing",
 
 test("compact status preserves full warnings and automation separately",async()=>{
     const {workspaceFeedback}=await import("../../js/drawing/reference_status.js");
-    const c={node:{properties:{autoDetect:true,autoResizeOnChange:true,rescaleValue:1},inputs:[]},formatNotice:"Incompatible target / alignment — reduce alignment or change target",latentTypeWidget:{value:"latent_4x8"}};
+    const c={node:{properties:{autoDetect:true,autoResizeOnChange:true,rescaleValue:1},inputs:[]},formatNotice:{short:"Target rejected",detail:"Incompatible target on native grid — change target"},latentTypeWidget:{value:"latent_4x8"}};
     const f=workspaceFeedback(c,1024,768,{ratio:4/3,targetMP:.786432,actualMP:.786432});
     assert.equal(f.short,"Target rejected");assert.match(f.auto,/Auto on · Resize/);
     assert.match(f.details,/Incompatible target/);assert.match(f.details,/No image input/);
+    c.formatNotice={short:"Automation skipped a step",detail:"Skipped incompatible automatic operations: Fit"};
+    const skipped=workspaceFeedback(c,1024,768,{ratio:4/3,targetMP:.786432,actualMP:.786432});
+    assert.equal(skipped.short,"Automation skipped a step");assert.match(skipped.details,/Fit/);
 });
 test("tab changes cancel active gesture without changing dimensions",()=>{
     const p={valueX:1024,valueY:768};

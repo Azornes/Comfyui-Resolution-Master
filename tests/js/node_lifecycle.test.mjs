@@ -360,6 +360,7 @@ test("legacy positional and named workflows migrate locks rather than inherit se
         assert.equal(c.node.properties.baseAlignment,undefined);
         assert.equal(c.node.properties.megapixelLock,undefined);
         assert.equal(c.node.properties.aspectLock,undefined);
+        if(mp&&ratio)assert.match(c.formatNotice.detail,/MP takes precedence/);
     }
 });
 test("native numeric callback receives raw input and resolves actual preview",()=>{
@@ -393,5 +394,5 @@ test("legacy native widget arrays migrate surviving values by name, not new posi
     assert.equal(c.node.properties.selectedPresetGroup,"Old custom");
     assert.equal(c.node.properties.selectedCategory,undefined);
     assert.equal(c.node.properties.autoSnapOnChange,undefined);
-    assert.match(c.formatNotice,/retired/);
+    assert.equal(c.formatNotice.short,"Workflow migrated");assert.match(c.formatNotice.detail,/retired/);
 });
