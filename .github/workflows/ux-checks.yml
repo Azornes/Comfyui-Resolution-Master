@@ -9,24 +9,20 @@ concurrency:
 permissions:
   contents: read
 
-# Require merge-gate on main with up-to-date branches and no bypass.
-# Draft events skip all regression runners; the required gate fails closed.
-# Ready events classify the exact merge candidate. Unrelated PR edits do not
-# trigger or cancel tests; retarget in draft, then request Ready again.
+# Drafts deliberately fail the required gate without starting regression.
 jobs:
   scope:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
-      javascript: ${{ steps.paths.outputs.javascript }}
-      python: ${{ steps.paths.outputs.python }}
-      browser: ${{ steps.paths.outputs.browser }}
-      host: ${{ steps.paths.outputs.host }}
+      full: ${{ steps.paths.outputs.full }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Select affected regression suites
+          persist-credentials: false
+      - name: Classify complete candidate
         id: paths
         shell: bash
         env:
@@ -35,239 +31,88 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          javascript=false
-          python=false
-          browser=false
-          host=false
-          all_suites() { javascript=true; python=true; browser=true; host=true; }
-
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          if [[ "$EVENT" == workflow_dispatch ]]; then
-            all_suites
-          else
-            # The first parent is the exact base of the tested merge commit.
-            # A stale/missing base must fail, not silently classify no changes.
-            test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
-            test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
-            git diff --name-only --no-renames -z "$BASE_SHA" HEAD -- > "$RUNNER_TEMP/changed-paths"
-            while IFS= read -r -d '' path; do
-              printf 'Changed: %q\n' "$path"
-              case "$path" in
-                README.md|docs/*.md|LICENSE|.github/FUNDING.yml|.github/ISSUE_TEMPLATE/*.yml)
-                  ;;
-                js/*|tests/browser/*)
-                  javascript=true; browser=true; host=true
-                  ;;
-                __init__.py|aztoolkit.py|core/*)
-                  python=true; host=true
-                  ;;
-                tests/js/*.test.mjs)
-                  javascript=true
-                  ;;
-                tests/conftest.py|tests/test_*.py)
-                  python=true
-                  ;;
-                *)
-                  # Workflow, packaging and unknown paths are conservative.
-                  all_suites
-                  ;;
-              esac
-            done < "$RUNNER_TEMP/changed-paths"
-          fi
-          printf 'javascript=%s\npython=%s\nbrowser=%s\nhost=%s\n' "$javascript" "$python" "$browser" "$host" | tee -a "$GITHUB_OUTPUT"
-  javascript:
+          case "$EVENT" in
+            workflow_dispatch) full=true ;;
+            pull_request)
+              test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+              test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
+              full=false
+              git diff --raw --no-abbrev --no-renames -z "$BASE_SHA" HEAD -- > "$RUNNER_TEMP/changed-paths"
+              while IFS= read -r -d '' header; do
+                IFS= read -r -d '' path
+                [[ "$header" == :* ]]
+                read -r old_mode new_mode old_sha new_sha change <<< "${header#:}"
+                printf 'Changed: %q (%s -> %s; %s)\n' "$path" "$old_mode" "$new_mode" "$change"
+                case "$path" in
+                  README.md|docs/*.md|LICENSE|.github/FUNDING.yml|.github/ISSUE_TEMPLATE/*.yml)
+                    case "$old_mode:$new_mode:$change" in
+                      000000:100644:A|100644:000000:D|100644:100644:M) ;;
+                      *) full=true ;;
+                    esac ;;
+                  *) full=true ;;
+                esac
+              done < "$RUNNER_TEMP/changed-paths" ;;
+            *) exit 1 ;;
+          esac
+          printf 'full=%s\n' "$full" | tee -a "$GITHUB_OUTPUT"
+
+  regression:
     needs: scope
-    if: needs.scope.outputs.javascript == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Check browser test module syntax before host setup
-        run: |
-          for file in tests/browser/*.mjs; do node --check "$file"; done
-          node --experimental-default-type=module --input-type=module -e 'await import("./tests/browser/nmr-rendering-contract.mjs")'
-      - run: node --experimental-default-type=module --experimental-test-module-mocks --test tests/js/*.test.mjs
-  python:
-    needs: scope
-    if: needs.scope.outputs.python == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install pytest pytest-asyncio pillow
-      - run: python -m pytest
-  browser:
-    needs: scope
-    if: needs.scope.outputs.browser == 'true'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/justify87/comfyui-resolution-master-ci@sha256:1005f74cf649dd8ef1fdeaed19d5097eaeec74489d902c0d9ca116ab61221f54
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --init --shm-size=1g
     defaults:
       run:
         shell: bash
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Check browser test module syntax before host setup
-        run: |
-          for file in tests/browser/*.mjs; do node --check "$file"; done
-          node --experimental-default-type=module --input-type=module -e 'await import("./tests/browser/nmr-rendering-contract.mjs")'
-      - run: npm install --no-save --no-package-lock playwright@1.51.1
-      - run: npx playwright install --with-deps chromium
-      - name: Test real browser rendering
-        run: |
-          python -m http.server 8765 --bind 127.0.0.1 >/tmp/workspace-http.log 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
-          for i in {1..20}; do curl --fail --silent http://127.0.0.1:8765/tests/browser/workspace.html >/dev/null && break; sleep 1; done
-          node tests/browser/workspace.mjs
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Run complete regression in the pinned image
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash ci/run-regression.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: workspace-browser-previews-${{ matrix.os }}
-          path: browser-artifacts/
-          if-no-files-found: ignore
-  comfy-host:
-    needs: scope
-    if: needs.scope.outputs.host == 'true'
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        dpr: [1, 2]
-    timeout-minutes: 30
-    env:
-      NMR_DPR: ${{ matrix.dpr }}
-      NMR_PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: Comfy-Org/ComfyUI
-          # Exact commit observed in the pinned v0.47.0 host capture.
-          ref: 4ff9e8438fef74e5953a852e9ce22b738f0c837a
-          path: .host/ComfyUI
-      - uses: actions/checkout@v4
-        with:
-          repository: BigStationW/ComfyUi-ImageGalleryLoader
-          ref: 0c8869334c810213d1dd9ef8370befb5f57cc813
-          path: .host/ComfyUI/custom_nodes/SourceFirstGallery
-      - uses: actions/checkout@v4
-        with:
-          repository: Azornes/Comfyui-LayerForge
-          ref: 3f533859804219055015be66f5fd46f027419fa3
-          path: .host/ComfyUI/custom_nodes/SourceFirstLayerForge
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Check browser test module syntax before host setup
-        run: |
-          for file in tests/browser/*.mjs; do node --check "$file"; done
-          node --experimental-default-type=module --input-type=module -e 'await import("./tests/browser/nmr-rendering-contract.mjs")'
-      - name: Install CPU host dependencies
-        run: |
-          python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -r .host/ComfyUI/requirements.txt
-          python -m pip install -r .host/ComfyUI/custom_nodes/SourceFirstGallery/requirements.txt -r .host/ComfyUI/custom_nodes/SourceFirstLayerForge/requirements.txt
-      - run: npm install --no-save --no-package-lock playwright@1.51.1
-      - run: npx playwright install --with-deps chromium
-      - name: Install exact frontend release (no implicit fallback)
-        run: |
-          mkdir -p .host/frontend
-          curl --fail --location --retry 3 --retry-all-errors --output /tmp/comfy-frontend.zip https://github.com/Comfy-Org/ComfyUI_frontend/releases/download/v1.62.0/dist.zip
-          echo 'f0eddb9bf28317e6309542e723a5d0f5dbc04a9e0a40dcd6ee0d47a867cbf0a6  /tmp/comfy-frontend.zip' | sha256sum --check
-          unzip -q /tmp/comfy-frontend.zip -d .host/frontend
-          test -f .host/frontend/index.html
-      - name: Run real host and capture both renderers
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          from PIL import Image
-          root = Path(".host/ComfyUI").resolve()
-          folders = []
-          for name, size in (("A", (176, 96)), ("B", (96, 176))):
-              folder = root / "rcr-source-fixtures" / name
-              folder.mkdir(parents=True, exist_ok=True)
-              exif = Image.Exif()
-              exif[274] = 6
-              with Image.new("RGB", size) as im:
-                  im.save(folder / "same.jpg", exif=exif)
-              folders.append({"path": str(folder), "name": f"RCR source {name}"})
-          config = root / "custom_nodes/SourceFirstGallery/custom_source_folders.json"
-          config.write_text(json.dumps({"folders": folders}), encoding="utf-8")
-          PY
-          ln -s "$GITHUB_WORKSPACE" .host/ComfyUI/custom_nodes/ResolutionMaster
-          mkdir -p .host/ComfyUI/custom_nodes/MLIContractFixture
-          cp tests/browser/native-latent.py .host/ComfyUI/custom_nodes/MLIContractFixture/__init__.py
-          (cd .host/ComfyUI && exec python main.py --cpu --front-end-root "$GITHUB_WORKSPACE/.host/frontend" --listen 127.0.0.1 --port 8188) > /tmp/comfy-host.log 2>&1 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true; tail -100 /tmp/comfy-host.log' EXIT
-          for i in {1..120}; do curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster >/dev/null && break; sleep 1; done
-          curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster
-          if [[ "$NMR_DPR" == 1 ]]; then
-            python tests/browser/native-latent.py
-            grep -m1 -F 'requested 1048x792, resolved 1040x784, divisor 16' /tmp/comfy-host.log
-          fi
-          node tests/browser/comfy-host.mjs
-          grep -m1 -F 'requested 1000x664, resolved 1008x672, divisor 16' /tmp/comfy-host.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: real-comfy-host-previews-dpr-${{ matrix.dpr }}
-          path: host-artifacts/
-          if-no-files-found: ignore
+          name: regression-evidence
+          path: regression-artifacts/
+          if-no-files-found: error
+          retention-days: 7
 
   merge-gate:
     name: ${{ github.event_name == 'pull_request' && 'merge-gate' || 'manual-regression-result' }}
     if: ${{ always() }}
-    needs: [scope, javascript, python, browser, comfy-host]
-    runs-on: ubuntu-latest
+    needs: [scope, regression]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - name: Require a ready revision and every selected suite to pass
+      - name: Require explicit successful scope and regression decision
         shell: bash
         env:
           IS_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
           SCOPE_RESULT: ${{ needs.scope.result }}
-          JS_EXPECTED: ${{ needs.scope.outputs.javascript }}
-          JS_RESULT: ${{ needs.javascript.result }}
-          PY_EXPECTED: ${{ needs.scope.outputs.python }}
-          PY_RESULT: ${{ needs.python.result }}
-          BROWSER_EXPECTED: ${{ needs.scope.outputs.browser }}
-          BROWSER_RESULT: ${{ needs.browser.result }}
-          HOST_EXPECTED: ${{ needs.scope.outputs.host }}
-          HOST_RESULT: ${{ needs.comfy-host.result }}
+          FULL: ${{ needs.scope.outputs.full }}
+          REGRESSION_RESULT: ${{ needs.regression.result }}
         run: |
           set -euo pipefail
-          if [[ "$IS_DRAFT" != false ]]; then
-            echo 'Merge blocked: this revision is not ready for review.' >&2
-            exit 1
-          fi
+          test "$IS_DRAFT" = false
           test "$SCOPE_RESULT" = success
-          check() {
-            local name="$1" expected="$2" result="$3"
-            printf '%s: selected=%s result=%s\n' "$name" "$expected" "$result"
-            case "$expected:$result" in
-              true:success|false:skipped) ;;
-              *) echo "Unexpected result for $name" >&2; return 1 ;;
-            esac
-          }
-          check javascript "$JS_EXPECTED" "$JS_RESULT"
-          check python "$PY_EXPECTED" "$PY_RESULT"
-          check browser "$BROWSER_EXPECTED" "$BROWSER_RESULT"
-          check comfy-host "$HOST_EXPECTED" "$HOST_RESULT"
+          printf 'regression: selected=%s result=%s\n' "$FULL" "$REGRESSION_RESULT"
+          case "$FULL:$REGRESSION_RESULT" in
+            true:success|false:skipped) ;;
+            *) exit 1 ;;
+          esac

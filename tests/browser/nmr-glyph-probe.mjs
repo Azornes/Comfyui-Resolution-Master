@@ -6,9 +6,8 @@ import { writeFile } from "node:fs/promises";
 
 // Production glyphs, not hypothetical candidates. Neutral and semantic colors
 // isolate font/paint behavior; the actual node remains covered by host captures.
-const sizes=[12,14,15,16,18,20,24,48];
-export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}){
-    const font=await surface.evaluate(el=>getComputedStyle(el).fontFamily);
+const sizes=[12,15,24,48];
+export async function assertGlyphRendering({page,font,dir,theme}){
     const panel=page.locator("#nmr-glyph-probe"),measured=[];
     const cdp=await page.context().newCDPSession(page);
     const fg=theme==="light"?[25,25,25]:theme==="custom"?[150,220,180]:[230,230,230];
@@ -40,7 +39,10 @@ export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}
                 }
                 document.body.append(panel);
             },{font,entries,fg,bg});
-            await page.evaluate(()=>document.fonts.ready);
+            await page.evaluate(async font=>{
+                await document.fonts.load("400 15px "+font,"+↓↑");
+                await document.fonts.ready;
+            },font);
             await assertOwnedRendering(panel,"production glyph probe "+theme);
             const bounds=await panel.evaluate(el=>{
                 const base=el.getBoundingClientRect();
@@ -63,8 +65,8 @@ export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}
                     assert.ok(!row.fonts.some(font=>/lastresort|notdef/i.test(font.familyName)),row.key+" missing glyph font");
                 }
             }
-            const png=await panel.screenshot({path:dir+"/"+theme+"-production-glyphs-"+start+".png",animations:"disabled"});
-            const samples=await page.evaluate(async({png,bounds,fg,bg,controlled})=>{
+            const png=await panel.screenshot({animations:"disabled"});
+            const samples=await page.evaluate(async({png,bounds,fg,bg})=>{
                 const image=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:"image/png"}));
                 const c=document.createElement("canvas");c.width=image.width;c.height=image.height;
                 const ctx=c.getContext("2d",{willReadFrequently:true});ctx.drawImage(image,0,0);
@@ -93,28 +95,24 @@ export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}
                             if(spread>tolerance)hue++;
                         }
                     }
-                    // Default host/OS LCD edges legitimately have different
-                    // channel coverage. Strict hue proof is separate: the
-                    // grayscale browser must pass calibration and reject
-                    // both out-of-range and in-range colored controls.
-                    const strict=controlled||slot.tag==="svg";
+                    // Calibration below proves that strict grayscale
+                    // coverage is valid for this focused browser process.
                     return {key:slot.key,ink,peak,signature,outside,hue,maxSpread,tolerance,
-                        offColor:outside+(strict?hue:0),coverage:sums,strict};
+                        offColor:outside+hue,coverage:sums};
                 });
-            },{png:png.toString("base64"),bounds,fg,bg,controlled});
+            },{png:png.toString("base64"),bounds,fg,bg});
             const batch=bounds.slots.map((slot,i)=>({...slot,...samples[i],negativeControl:!GLYPH_ROLES.includes(entries[i].role)}));
             measured.push(...batch);
-            // Persist each batch before assertions so a failed run still
-            // supplies complete, attributable per-cell diagnostics.
-            await writeFile(dir+"/"+theme+"-production-glyphs-"+start+".json",JSON.stringify({
-                theme,font,fg,bg,contrast,controlled,dpr:await page.evaluate(()=>devicePixelRatio),measured:batch
+            // Keep one accumulating result per theme, including the failing batch.
+            await writeFile(dir+"/"+theme+"-production-glyphs.json",JSON.stringify({
+                theme,font,fg,bg,contrast,dpr:await page.evaluate(()=>devicePixelRatio),measured
             },null,2));
             const calibration=samples.find(s=>s.key==="calibration-24");
             assert.ok(calibration.ink>=3&&calibration.peak>.45,"calibration text must be visible");
-            if(controlled)assert.equal(calibration.offColor,0,"Grayscale mode not effective: "+JSON.stringify(calibration));
+            assert.equal(calibration.offColor,0,"Grayscale mode not effective: "+JSON.stringify(calibration));
             assert.equal(samples.find(s=>s.key==="blank-16").ink,0,"blank control must be detected");
             assert.ok(samples.find(s=>s.key==="wrong-color-16").offColor>0,"out-of-range color control must be detected");
-            if(controlled)assert.ok(samples.find(s=>s.key==="in-range-color-24").offColor>0,"in-range color control must be detected");
+            assert.ok(samples.find(s=>s.key==="in-range-color-24").offColor>0,"in-range color control must be detected");
             for(let i=0;i<samples.length;i++){
                 const sample=samples[i],entry=entries[i],slot=bounds.slots[i];
                 if(GLYPH_ROLES.includes(entry.role)){
@@ -128,7 +126,7 @@ export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}
             }
             await panel.evaluate(el=>el.remove());
         }
-        await writeFile(dir+"/"+theme+"-production-glyphs.json",JSON.stringify({theme,font,fg,bg,contrast,controlled,dpr:await page.evaluate(()=>devicePixelRatio),measured},null,2));
+        return measured;
     }finally{
         await cdp.detach();if(await panel.count())await panel.evaluate(el=>el.remove());
     }

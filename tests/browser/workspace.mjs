@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { assertOwnedRendering, exerciseRenderingGuard } from "./nmr-rendering-contract.mjs";
-import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
 import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
-import { mkdir } from "node:fs/promises";
 const browser=await chromium.launch({headless:true});
 try {
- const page=await browser.newPage({viewport:{width:1100,height:1200}});
+ const page=await browser.newPage({viewport:{width:1100,height:1200},deviceScaleFactor:1});
  const errors=[];
  const captureError=e=>errors.push(e.message);
  page.on("pageerror",captureError);
@@ -233,37 +231,14 @@ try {
  }
  await root.evaluate(el=>el.style.transform="");
  await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"true");
- await mkdir("browser-artifacts",{recursive:true});
- // The real Linux host artifacts report Inter, sans-serif; exercise its
- // representative Windows fallback rather than the default serif fixture.
- const font='Inter, "Segoe UI", Arial, sans-serif';
- await root.evaluate((el,font)=>el.style.setProperty("--rm-font",font),font);
- for(const theme of ["dark","light","custom"]){
-   await captureNmrGlyphs({page,surface:root,dir:"browser-artifacts",theme});
- }
- // Separate test-only process: normal host/browser rendering stays unchanged.
- // Strict RGB coverage is valid only after the actual calibration text
- // demonstrates that LCD subpixel rasterization is disabled.
- const grayscale=await chromium.launch({headless:true,args:["--disable-lcd-text"]});
- try {
-   const gp=await grayscale.newPage({viewport:{width:1100,height:1200}});
-   gp.on("pageerror",captureError);
-   await gp.goto("http://127.0.0.1:8765/tests/browser/workspace.html");
-   // Exercise the real pageerror event and the same assertion used at exit.
-   // Consume only the intentionally generated control; any other error remains.
-   const marker="RCR-M04 grayscale pageerror control";
-   const expected=gp.waitForEvent("pageerror",{predicate:e=>e.message===marker,timeout:5000});
-   await gp.evaluate(message=>{setTimeout(()=>{throw Error(message);},0);},marker);
-   await expected;
-   assert.ok(errors.includes(marker),"grayscale error must reach the shared collector");
-   assert.throws(()=>assert.deepEqual(errors,[]),/RCR-M04 grayscale pageerror control/);
-   errors.splice(errors.indexOf(marker),1);
-   const surface=gp.locator("#host");
-   await surface.evaluate((el,font)=>el.style.setProperty("--rm-font",font),font);
-   await mkdir("browser-artifacts/grayscale",{recursive:true});
-   for(const theme of ["dark","light","custom"]){
-     await captureNmrGlyphs({page:gp,surface,dir:"browser-artifacts/grayscale",theme,controlled:true});
-   }
- }finally{await grayscale.close();}
+ // The collector must reject actual page errors; consume only this
+ // deliberately generated negative control.
+ const marker="Workspace pageerror control";
+ const expected=page.waitForEvent("pageerror",{predicate:e=>e.message===marker,timeout:5000});
+ await page.evaluate(message=>{setTimeout(()=>{throw Error(message);},0);},marker);
+ await expected;
+ assert.ok(errors.includes(marker),"pageerror must reach the collector");
+ assert.throws(()=>assert.deepEqual(errors,[]),/Workspace pageerror control/);
+ errors.splice(errors.indexOf(marker),1);
  assert.deepEqual(errors,[]);console.log("DOM workspace regression passed");
 } finally{await browser.close();}

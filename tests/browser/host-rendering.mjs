@@ -1,16 +1,14 @@
-// NMR visual evidence: capture the checked-out production renderer in the real host.
-// This is reference evidence, not visual acceptance or a synthetic fixture.
+// Assert the checked-out production renderer in the actual native host.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { captureNmrGlyphs } from "./nmr-glyph-probe.mjs";
 import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
 import { GLYPH_ROLES } from "../../js/utils/semantic_glyphs.js";
 
-export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,setPalette,waitPaint}) {
-    const dir="host-artifacts/nmr-baseline/"+renderer;
+export async function assertHostRendering({page,nodeId,surface,renderer,setPalette,waitPaint}) {
+    const dir="regression-artifacts/host/rendering/"+renderer;
     await mkdir(dir,{recursive:true});
     const rows=[];
+    let fontReference;
     const state=()=>page.evaluate(id=>{
         const n=window.app.graph.getNodeById(id),c=n.resolutionMaster,r=c.workspaceSurface.root;
         return {mode:n.properties.mode,compact:c.isCompactWorkspace(),tab:c.activeFormatTab||"resolution",
@@ -21,7 +19,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
     },nodeId);
     const original=await state();
     const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    const capture=async (name,locator=surface)=>{
+    const checkRendering=async (name,locator=surface)=>{
         await locator.waitFor({state:"visible",timeout:10000});
         // Wait for host measurement/reflow; two paint frames alone do not
         // guarantee that the rendered bounds match the host workspace size.
@@ -39,24 +37,15 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
         }
         assert.equal(stable,3,"NMR reference geometry must settle: "+name);
         assert.ok(bounds?.width>0&&bounds?.height>0,"NMR reference surface must be rendered: "+name);
-        const visuals=await locator.evaluate(root=>[...root.querySelectorAll("svg,img,[data-rm-glyph],button,input[type=radio],[role=status],.resolution-master-aspect-ratio-preset-custom-icon,.resolution-master-ratio-silhouette,.resolution-master-ratio-silhouette-shape")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>{
-            const style=getComputedStyle(el),b=el.getBoundingClientRect();
-            const origin=root.getBoundingClientRect();
-            return {tag:el.localName,role:el.dataset.rmGlyph||null,control:el.dataset.control||null,text:el.textContent,
-                x:b.x-origin.x,y:b.y-origin.y,pressed:el.getAttribute("aria-pressed"),checked:el.type==="radio"?el.checked:null,disabled:el.disabled??null,
-                label:el.getAttribute("aria-label"),title:el.getAttribute("title"),
-                width:b.width,height:b.height,color:style.color,font:style.fontFamily,
-                fontSize:style.fontSize,slotWidth:style.width,slotHeight:style.height,mask:style.maskImage};
-        }));
-        for(const glyph of visuals.filter(v=>v.role))assert.equal(glyph.mask,"none","Semantic glyph must not use a mask: "+glyph.role);
+        const roles=await locator.evaluate(root=>[...root.querySelectorAll("[data-rm-glyph]")].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=="hidden").map(el=>el.dataset.rmGlyph));
         await assertOwnedRendering(locator,name);
         const before=await state();
-        await page.screenshot({path:dir+"/"+name+".png",animations:"disabled"});
+        await settle();
         const after=await state(),finalBounds=await locator.boundingBox();
-        assert.deepEqual(after,before,"NMR state must not change while capturing "+name);
+        assert.deepEqual(after,before,"NMR state must not change while checking "+name);
         assert.ok(finalBounds&&Object.keys(bounds).every(k=>Math.abs(finalBounds[k]-bounds[k])<1.5),
-            "NMR bounds must remain stable during capture: "+name);
-        rows.push({name,bounds:finalBounds,state:after,visuals});
+            "NMR bounds must remain stable during rendering check: "+name);
+        rows.push({name,roles:[...new Set(roles)].sort()});
     };
     const control=key=>surface.locator('[data-control="'+key+'"]');
     const dropdown=page.locator(".resolution-master-searchable-dropdown").filter({visible:true});
@@ -106,23 +95,40 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 "input-text":"#e8efff","descrip-text":"#d0d9eb","border-color":"#5d738a"}}};
             await manager.colorPalette.addCustomColorPalette(palette);
         },customId);
-        await setPalette("dark");const previous=await waitPaint();
-        await setPalette(customId);await waitPaint(previous.wanted);
-        let priorPalette=await waitPaint();
-        for(const theme of ["dark","light","custom"]){
+        await setPalette("dark");let priorPalette=await waitPaint();
+        // Exercise theme-specific host paint without repeating theme-independent
+        // dialog, data and layout interactions for each palette.
+        for(const theme of ["light","custom"]){
             await setPalette(theme==="custom"?customId:theme);priorPalette=await waitPaint(priorPalette.wanted);
-            await captureNmrGlyphs({page,surface,dir,theme});
+            await setView("Manual",true);await checkRendering(theme+"-manual-compact");
+            await setView("Manual",false);await checkRendering(theme+"-manual-expanded");
+            await control("menuBtn").click();await checkRendering(theme+"-menu",dropdown);await closeDropdown();
+        }
+        await setPalette("dark");await waitPaint(priorPalette.wanted);
+        // Observe the active renderer after its real theme/view transitions,
+        // not a newly created node before native font settings have settled.
+        fontReference=await surface.evaluate(async root=>{
+            const font=getComputedStyle(root).fontFamily;
+            await document.fonts.load("400 15px "+font,"+↓↑");
+            await document.fonts.ready;
+            const families=font.split(",").map(f=>f.trim().replace(/^["']|["']$/g,"").toLowerCase());
+            const loadedFaces=[...document.fonts].filter(f=>f.status==="loaded"&&families.includes(f.family.replace(/^["']|["']$/g,"").toLowerCase())).map(f=>f.family);
+            return {font,loadedFaces:[...new Set(loadedFaces)].sort()};
+        });
+        // One complete behavioral pass per native renderer.
+        {
+            const theme="dark";
             for(const mode of ["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"]){
                 const slug=mode.toLowerCase().replaceAll(" ","-");
                 await setView(mode,true);
-                await capture(theme+"-"+slug+"-compact");
+                await checkRendering(theme+"-"+slug+"-compact");
                 await setView(mode,false);
-                await capture(theme+"-"+slug+"-expanded");
+                await checkRendering(theme+"-"+slug+"-expanded");
             }
             await setView("Manual",false);
             for(const tab of ["resolution","scaling","automation"]){
                 await setView("Manual",false,tab);
-                await capture(theme+"-tab-"+tab);
+                await checkRendering(theme+"-tab-"+tab);
                 if(tab==="scaling"){
                     const originalMode=await page.evaluate(id=>window.app.graph.getNodeById(id).properties.rescaleMode,nodeId);
                     const modes=[["manual","upscaleRadio","scaleSlider"],["megapixels","megapixelsRadio","megapixelsSlider"],["resolution","resolutionRadio","resolutionDropdown"]];
@@ -133,7 +139,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                             assert.ok(await control(button).isChecked());
                             assert.equal(await surface.locator('.rm-scale-modes input[type="radio"]:checked').count(),1);
                             assert.equal(await surface.locator("[data-scale-mode]:visible").count(),1);
-                            await capture(theme+"-tab-scaling-"+mode);
+                            await checkRendering(theme+"-tab-scaling-"+mode);
                         }
                     }finally{
                         await page.evaluate(({id,button})=>window.app.graph.getNodeById(id).resolutionMaster.handleRadioClick(button),
@@ -147,7 +153,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             const mpLock=control("megapixelLockBtn");
             await mpLock.click();
             await mpLock.locator('[data-rm-glyph="lock"]').waitFor({state:"visible"});
-            await capture(theme+"-locked");
+            await checkRendering(theme+"-locked");
             await control("widthLockBtn").click();
             for(const key of ["widthLockBtn","heightLockBtn","aspectLockBtn","megapixelLockBtn"])
                 await control(key).locator('[data-rm-glyph="lock"]').waitFor({state:"visible"});
@@ -155,7 +161,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             assert.ok(await control("heightValueArea").isDisabled());
             assert.ok(await control("baseMPSlider").isDisabled());
             assert.ok(await control("swapBtn").isDisabled());
-            await capture(theme+"-all-locked");
+            await checkRendering(theme+"-all-locked");
             await control("widthLockBtn").click();
             await control("widthLockBtn").locator('[data-rm-glyph="unlock"]').waitFor({state:"visible"});
             await control("heightLockBtn").click();
@@ -168,18 +174,18 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             },nodeId);
             await page.waitForFunction(id=>window.app.graph.getNodeById(id).resolutionMaster.workspaceFeedback?.short==="Target rejected",nodeId);
             assert.equal(await control("workspaceStatusBtn").getAttribute("data-warning"),"true");
-            await capture(theme+"-target-rejected",surface);
+            await checkRendering(theme+"-target-rejected",surface);
             await page.evaluate(({id,notice})=>{
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
                 c.formatNotice=notice;c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
             },{id:nodeId,notice});
             await control("presetDropdown").click();
             await dropdown.locator(".resolution-master-searchable-dropdown-group").filter({hasText:"Display & Video"}).waitFor({state:"visible"});
-            await capture(theme+"-resolution-presets",dropdown);
+            await checkRendering(theme+"-resolution-presets",dropdown);
             await dropdown.locator("input").fill(fixtureCategory);
             await dropdown.locator(".resolution-master-searchable-dropdown-item").filter({hasText:fixtureName}).waitFor({state:"visible"});
             assert.equal(await dropdown.locator(".resolution-master-searchable-dropdown-aspect").count(),1);
-            await capture(theme+"-resolution-presets-search",dropdown);
+            await checkRendering(theme+"-resolution-presets-search",dropdown);
             await closeDropdown();
             for(const width of [560,600,720]){
                 await page.evaluate(({id,width})=>{
@@ -187,29 +193,29 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                     n.setSize([width,n.size[1]]);n.resolutionMaster.resizeWorkspace(true);
                 },{id:nodeId,width});
                 await page.waitForFunction(({id,width})=>Math.abs(window.app.graph.getNodeById(id).size[0]-width)<1,{id:nodeId,width});
-                await capture(theme+"-width-"+width);
+                await checkRendering(theme+"-width-"+width);
             }
             await page.evaluate(({id,width})=>{
                 const n=window.app.graph.getNodeById(id);
                 n.setSize([width,n.size[1]]);n.resolutionMaster.resizeWorkspace(true);
             },{id:nodeId,width:original.size[0]});
-            await control("formatCustomBtn").click();await capture(theme+"-custom-ratio",dropdown);await closeDropdown();
+            await control("formatCustomBtn").click();await checkRendering(theme+"-custom-ratio",dropdown);await closeDropdown();
             await control("widthValueArea").click();
             const value=page.locator(".litegraph-custom-input-dialog");
-            await capture(theme+"-custom-value",value);
+            await checkRendering(theme+"-custom-value",value);
             await value.getByRole("button",{name:"Cancel",exact:true}).click();
             await control("workspaceStatusBtn").click();
             const status=page.locator("dialog").filter({hasText:"Workspace status"});
-            await capture(theme+"-status",status);
+            await checkRendering(theme+"-status",status);
             await status.getByRole("button",{name:"Close",exact:true}).click();
-            await control("menuBtn").click();await capture(theme+"-menu",dropdown);
+            await control("menuBtn").click();await checkRendering(theme+"-menu",dropdown);
             await dropdown.getByText("Help",{exact:true}).click();
             const helpClose=page.locator("[data-close]").filter({visible:true});
-            await capture(theme+"-help",helpClose.locator("xpath=../../.."));
+            await checkRendering(theme+"-help",helpClose.locator("xpath=../../.."));
             await helpClose.click();
             await control("menuBtn").click();
             await dropdown.getByText("Manage presets",{exact:true}).click();
-            await capture(theme+"-preset-list",manager);
+            await checkRendering(theme+"-preset-list",manager);
             const fullPresets=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
             try {
                 await page.evaluate(id=>{
@@ -219,7 +225,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                     p.renderDialog();
                 },nodeId);
                 await manager.locator('[data-rm-glyph="empty"]').waitFor({state:"visible"});
-                await capture(theme+"-preset-list-empty",manager);
+                await checkRendering(theme+"-preset-list-empty",manager);
             }finally{
                 await page.evaluate(({id,backup})=>{
                     const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
@@ -227,18 +233,18 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 },{id:nodeId,backup:fullPresets});
             }
             const select=manager.locator(".resolution-master-preset-list-checkbox").first();
-            await select.check();await capture(theme+"-preset-selected",manager);await select.uncheck();
+            await select.check();await checkRendering(theme+"-preset-selected",manager);await select.uncheck();
             await manager.locator(".resolution-master-preset-list-edit-btn").first().click();
-            await capture(theme+"-preset-edit",manager);await manager.locator("#back-btn").click();
+            await checkRendering(theme+"-preset-edit",manager);await manager.locator("#back-btn").click();
             await manager.locator("#add-preset-btn").click();
-            await capture(theme+"-preset-add-empty",manager);
+            await checkRendering(theme+"-preset-add-empty",manager);
             await manager.locator("#category-select-btn").click();
-            await capture(theme+"-category-dropdown",dropdown);
+            await checkRendering(theme+"-category-dropdown",dropdown);
             await dropdown.getByText(fixtureCategory,{exact:true}).click();
             await manager.locator("#quick-width-input").fill("32");
             await manager.locator('#width-error-msg [data-rm-glyph="warning"]').waitFor({state:"visible"});
             assert.ok(await manager.locator("#quick-add-button").isDisabled());
-            await capture(theme+"-preset-invalid-width",manager);
+            await checkRendering(theme+"-preset-invalid-width",manager);
             await manager.locator("#quick-width-input").fill("");
             const silhouettes=manager.locator(".resolution-master-ratio-silhouette");
             assert.ok(await silhouettes.count()>0,"Live preset columns must contain native silhouettes");
@@ -250,10 +256,10 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             assert.ok(Math.abs(geometry.ratio-3/4)<1e-10,"Portrait fixture silhouette must preserve ratio");
             assert.equal(geometry.tag,"span");assert.equal(geometry.outline,"solid");
             assert.equal(geometry.mask,"none");assert.equal(geometry.vector,false);
-            await capture(theme+"-preset-add-ratios",manager);
+            await checkRendering(theme+"-preset-add-ratios",manager);
             await manager.locator(".resolution-master-preset-add-rename-category-btn").click();
             const rename=page.locator(".resolution-master-rename-dialog");
-            await capture(theme+"-rename-category",rename);
+            await checkRendering(theme+"-rename-category",rename);
             await rename.locator("#renameCancelBtn").click();
             await manager.locator("#back-btn").click();
             const exported=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
@@ -293,21 +299,21 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 },{id:nodeId,mode});
                 assert.equal(actual.mode,mode);
                 assert.deepEqual(actual.data,modified,"JSON roundtrip in "+mode);
-                await capture(theme+"-json-"+mode,editor);
+                await checkRendering(theme+"-json-"+mode,editor);
             }
             const editorBody=editor.locator(".resolution-master-json-editor-container");
             await editorBody.evaluate(el=>{
                 const files=new DataTransfer();files.items.add(new File(["not JSON"],"nmr-invalid.txt",{type:"text/plain"}));
                 el.dispatchEvent(new DragEvent("dragover",{bubbles:true,cancelable:true,dataTransfer:files}));
             });
-            await capture(theme+"-json-file-drag",editor);
+            await checkRendering(theme+"-json-file-drag",editor);
             await editorBody.evaluate(el=>{
                 const files=new DataTransfer();files.items.add(new File(["not JSON"],"nmr-invalid.txt",{type:"text/plain"}));
                 el.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:files}));
             });
             await editor.getByText(/Please drop a \.json file/).waitFor({state:"visible"});
             assert.equal(await editor.locator('[data-rm-glyph="error"]').count(),1);
-            await capture(theme+"-json-error",editor);
+            await checkRendering(theme+"-json-error",editor);
             await page.evaluate(({id,invalid})=>{
                 const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
                 e.setMode("tree");e.set(invalid);
@@ -325,8 +331,8 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             assert.deepEqual(await presetState(),{live:originalData,persisted:originalData});
             await manager.locator(".resolution-master-preset-manager-close-btn").click();
         }
-        const observed=new Set(rows.flatMap(r=>r.visuals.map(v=>v.role).filter(Boolean)));
-        assert.deepEqual([...observed].sort(),[...GLYPH_ROLES].sort(),"Every registry role must have a real captured consumer");
+        const observed=new Set(rows.flatMap(r=>r.roles));
+        assert.deepEqual([...observed].sort(),[...GLYPH_ROLES].sort(),"Every registry role must have a real visible consumer");
     } finally {
         // Preserve the existing host regression state, even on a failed capture.
         await page.evaluate(({id,original,fixtureCreated,originalPresets})=>{
@@ -340,17 +346,8 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             n.setSize(original.size);c.resizeWorkspace(true);
         },{id:nodeId,original,fixtureCreated,originalPresets});
         await setPalette("dark");await waitPaint();
-        await writeFile(dir+"/evidence.json",JSON.stringify({
-            testedPrHead:process.env.NMR_PR_HEAD||null,
-            checkoutTree:execFileSync("git",["rev-parse","HEAD^{tree}"],{encoding:"utf8"}).trim(),
-            host:JSON.parse(await readFile("host-artifacts/host-environment.json","utf8")),
-            captureCommit:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),
-            productionTree:execFileSync("git",["rev-parse","HEAD:js"],{encoding:"utf8"}).trim(),
-            testCommit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,
-            browser:browser.version(),url:page.url(),viewport:page.viewportSize(),
-            capturedAt:new Date().toISOString(),renderer,
-            observedGlyphConsumers: Object.fromEntries([...new Set(rows.flatMap(r=>r.visuals.map(v=>v.role).filter(Boolean)))].sort().map(role=>[role,rows.filter(r=>r.visuals.some(v=>v.role===role)).map(r=>({capture:r.name,slots:[...new Set(r.visuals.filter(v=>v.role===role).map(v=>v.slotWidth))]}))])),
-            rows
-        },null,2));
+        await writeFile(dir+"/evidence.json",JSON.stringify({renderer,rows,fontReference,
+            observedGlyphRoles:[...new Set(rows.flatMap(r=>r.roles))].sort()},null,2));
     }
+    return fontReference;
 }

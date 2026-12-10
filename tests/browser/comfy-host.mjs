@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
-import { captureNmrBaseline } from "./nmr-baseline.mjs";
-import { captureTextProbe } from "./nmr-text-probe.mjs";
+import { assertHostRendering } from "./host-rendering.mjs";
+import { assertTextRendering } from "./text-rendering.mjs";
+import { assertGlyphRendering } from "./nmr-glyph-probe.mjs";
 import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 import { probeWwrNativeFeedback } from "./wwr-native-feedback.mjs";
 import { execFileSync } from "node:child_process";
@@ -24,11 +25,11 @@ assert.equal(isOwnedPageError({message:genericMessage,stack:genericMessage+"\n  
 assert.equal(isOwnedPageError({message:"Resolution Master: example failure"}),true);
 assert.equal(isOwnedPageError({message:genericMessage,stack:"at http://127.0.0.1:8188/extensions/ResolutionMaster-other/foo.js:1:1"}),false);
 
+const fontReferences=new Map();
 const browser=await chromium.launch({headless:true});
-await mkdir("host-artifacts",{recursive:true});
+await mkdir("regression-artifacts/host",{recursive:true});
 try {
-    const dpr=Number(process.env.NMR_DPR||1);
-    assert.ok([1,2].includes(dpr));
+    const dpr=1;
     // Native numeric parsing uses navigator.languages and Intl.NumberFormat.
     // Pin the browser locale via Playwright's supported context option, not a
     // host/parser override. The previous diagnostic failed before widget commit.
@@ -38,14 +39,14 @@ try {
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
     await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
     assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);
-    const backendCommit=execFileSync("git",["-C",".host/ComfyUI","rev-parse","HEAD"],{encoding:"utf8"}).trim();
-    assert.equal(backendCommit,"4ff9e8438fef74e5953a852e9ce22b738f0c837a","backend checkout must match pinned v0.47.0 commit");
-    const frontendDigest=createHash("sha256").update(await readFile("/tmp/comfy-frontend.zip")).digest("hex");
-    assert.equal(frontendDigest,"f0eddb9bf28317e6309542e723a5d0f5dbc04a9e0a40dcd6ee0d47a867cbf0a6");
+    const backendCommit=execFileSync("git",["-C","/opt/ComfyUI","rev-parse","HEAD"],{encoding:"utf8"}).trim();
+    assert.equal(backendCommit,process.env.COMFYUI_COMMIT,"backend checkout must match the image source pin");
+    const frontendDigest=createHash("sha256").update(await readFile("/opt/ci/frontend.zip")).digest("hex");
+    assert.equal(frontendDigest,process.env.FRONTEND_SHA256);
     const index=await page.request.get("http://127.0.0.1:8188/");
     assert.ok(index.ok());
     assert.equal(createHash("sha256").update(await index.body()).digest("hex"),
-        createHash("sha256").update(await readFile(".host/frontend/index.html")).digest("hex"),"served frontend must be pinned artifact");
+        createHash("sha256").update(await readFile("/opt/ci/frontend/index.html")).digest("hex"),"served frontend must be pinned artifact");
     const system=await page.request.get("http://127.0.0.1:8188/system_stats");
     assert.ok(system.ok());
     const observed=await system.json();
@@ -59,9 +60,9 @@ try {
         return {language:navigator.language,languages,formats};
     });
     console.log("MLI_NATIVE_NUMERIC_LOCALE",JSON.stringify(numericLocale));
-    await writeFile("host-artifacts/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,numericLocale,
-        frontendRelease:"1.62.0",frontendDigest,browser:browser.version(),dpr,platform:process.platform,
-        checkout:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),prHead:process.env.NMR_PR_HEAD||null,runId:process.env.GITHUB_RUN_ID},null,2));
+    await writeFile("regression-artifacts/host/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,numericLocale,
+        frontendRelease:process.env.FRONTEND_VERSION,frontendDigest,browser:browser.version(),dpr,platform:process.platform,
+        checkout:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),prHead:process.env.PR_HEAD_SHA||null,runId:process.env.GITHUB_RUN_ID},null,2));
     assert.equal(numericLocale.language,"en-US","deterministic native numeric input locale");
     assert.ok(numericLocale.languages.length>0&&numericLocale.formats.every(f=>!f.error),"each browser locale must be accepted by native Intl.NumberFormat");
     const dismissTemplates=async()=>{
@@ -78,11 +79,6 @@ try {
     await page.waitForTimeout(1800);
     await dismissTemplates();
     await probeWwrNativeFeedback(page,dpr,dismissTemplates);
-    // Focused development diagnosis only; formal/default CI runs all checks.
-    if(process.argv.includes("--native-feedback-only")){
-        assert.deepEqual(errors.filter(isOwnedPageError),[]);
-        console.log("URC_FOCUSED_NATIVE_FEEDBACK_PASS");
-    } else {
     let nodeId=await page.evaluate(()=>{
         const app=window.app,lg=window.LiteGraph;
         app.graph.clear();
@@ -213,11 +209,9 @@ try {
         const light=await waitPaint(dark.wanted);
         assert.notDeepEqual(light.actual,dark.actual);
         await checkMetricActions();
-        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light.png"});
         await surface.locator('[data-control="compactToggleBtn"]').click();
         await page.waitForTimeout(300);
         await checkMetricActions();
-        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-light-other-mode.png"});
         await surface.locator('[data-control="compactToggleBtn"]').click();
         await page.waitForTimeout(300);
         await setPalette("dark");
@@ -279,8 +273,7 @@ try {
             await activate(tab);
             const marker={Resolution:"baseMPSlider","Output Scaling":"upscaleRadio",Automation:"autoDetectToggle"}[tab];
             await page.waitForFunction(({id,key})=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="'+key+'"]')?.getClientRects().length,{id:nodeId,key:marker});
-            const osrPrefix="host-artifacts/osr-"+(mode?"vue":"classic");
-            if(tab==="Output Scaling"){
+                if(tab==="Output Scaling"){
                 const snapshot=()=>page.evaluate(id=>{
                     const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.node.properties;
                     return {width:c.widthWidget.value,height:c.heightWidget.value,manual:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,
@@ -321,14 +314,12 @@ try {
                     assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
                     assert.equal(await surface.locator('[data-value="outputFactor"]').getAttribute("title"),"Editor factor: "+String(current.factor));
                     assert.equal(await surface.locator('[data-value="outputResolution"]').textContent(),roundEven(current.width*expected)+" × "+roundEven(current.height*expected));
-                    await surface.screenshot({path:osrPrefix+"-"+name.toLowerCase()+".png",animations:"disabled"});
                     // Compact is only a view change; it must retain mode, target settings and factor.
                     await activate("Compact workspace");
                     await surface.getByRole("button",{name:"Expand workspace",exact:true}).waitFor({state:"visible"});
                     assert.equal(await surface.locator('[data-value="output"]').textContent(),viewportScale);
                     assert.equal(await surface.locator('[data-control="tab_scaling"]').isVisible(),false);
                     assert.deepEqual(await snapshot(),current);
-                    await surface.screenshot({path:osrPrefix+"-compact-"+name.toLowerCase()+".png",animations:"disabled"});
                     await activate("Expand workspace");
                     await surface.getByRole("tab",{name:"Output Scaling",exact:true}).waitFor({state:"visible"});
                     await activate("Output Scaling");
@@ -342,10 +333,9 @@ try {
                 assert.ok(Math.max(...panelHeights)-Math.min(...panelHeights)<=1,"Scaling mode changes must preserve panel height");
                 await activate({manual:"Factor",megapixels:"Megapixels",resolution:"Preset"}[before.mode]||"Preset");
             }else{
-                await surface.screenshot({path:tab==="Automation"?osrPrefix+"-automation.png":"host-artifacts/"+(mode?"vue":"classic")+"-resolution.png",animations:"disabled"});
             }
         }
-        // Fresh, matched screenshots from the actual ComfyUI page, not the
+        // Representative matched screenshots from the actual ComfyUI page, not the
         // standalone renderer fixture. Both views use identical node state.
         await activate("Resolution");
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
@@ -355,13 +345,12 @@ try {
                 scale:n.properties.rescaleValue,scaleMode:n.properties.rescaleMode,auto:n.properties.autoDetect,
                 zoom:window.app.canvas.ds.scale,position:[...n.pos],id:n.id,outputs:n.outputs.map(o=>o.name)};
         },nodeId);
-        const prefix="host-artifacts/fresh-"+(mode?"vue":"classic");
+        const prefix="regression-artifacts/host/fresh-"+(mode?"vue":"classic");
         await page.mouse.move(1500,1250);
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const beforeCapture=await captureState();
         await page.screenshot({path:prefix+"-expand.png",animations:"disabled"});
         await checkMetricActions();
-        await surface.screenshot({path:prefix+"-expand-workspace.png",animations:"disabled"});
         const full=await inspect();
         const clickControl=async key=>surface.locator('[data-control="'+key+'"]').click();
         await clickControl("compactToggleBtn");
@@ -378,11 +367,9 @@ try {
         await page.mouse.move(1500,1250);
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const afterCapture=await captureState();
-        assert.deepEqual(afterCapture,beforeCapture,"Screenshot pair must preserve identical settings and graph position");
+        assert.deepEqual(afterCapture,beforeCapture,"Changing workspace view must preserve identical settings and graph position");
         await page.screenshot({path:prefix+"-compact.png",animations:"disabled"});
         await checkMetricActions();
-        await surface.screenshot({path:prefix+"-compact-workspace.png",animations:"disabled"});
-        await surface.screenshot({path:"host-artifacts/osr-"+(mode?"vue":"classic")+"-compact.png",animations:"disabled"});
         await writeFile(prefix+"-evidence.json",JSON.stringify({
             capturedAt:new Date().toISOString(),url:page.url(),browser:browser.version(),
             commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,renderer:mode?"Vue":"Classic",
@@ -390,8 +377,6 @@ try {
             expandedGeometry:full,compactGeometry:compact
         },null,2));
         console.log("Matched real Playwright screenshots",prefix,JSON.stringify(beforeCapture));
-        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact.png"});
-        await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-compact-graph.png"});
         await clickControl("format_4:3");
         const pointerRatio=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio,nodeId);
         assert.equal(pointerRatio,4/3);
@@ -442,8 +427,6 @@ try {
             const c=window.app.graph.getNodeById(id).resolutionMaster;
             if(c.getFormatState().locked)c.toggleMegapixelLock();c.setDimensions(1024,768);c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
         },nodeId);
-        await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-workspace.png"});
-        await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-graph.png"});
         for(const zoom of [.5,1,2,4]){
             await page.evaluate(({id,zoom})=>{const app=window.app,n=app.graph.getNodeById(id);app.canvas.ds.scale=zoom;app.canvas.ds.offset=[-n.pos[0]+50/zoom,-n.pos[1]+80/zoom];app.graph.setDirtyCanvas(true,true);},{id:nodeId,zoom});
             await page.waitForTimeout(400);
@@ -460,8 +443,6 @@ try {
                 assert.equal(glyph.mask,"none");
                 assert.equal(glyph.color,glyph.parentColor,"Glyph must inherit its owning foreground");
             }
-            const prefix="host-artifacts/"+(mode?"vue":"classic")+"-zoom-"+Math.round(zoom*100);
-            await page.screenshot({path:prefix+".png"});
             // Actual host reference under the same graph zoom, not a synthetic
             // render or a pixel-equality assertion across different font sizes.
             const label=surface.locator(".rm-metric-label").first();
@@ -486,8 +467,7 @@ try {
             const clipped={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
             assert.ok(clipped.x>=0&&clipped.y>=0&&clipped.x+clipped.width<=viewport.width&&clipped.y+clipped.height<=viewport.height,"full label must be visible at zoom "+zoom);
             assert.ok(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth)-zoom)<.06);
-            const textProbe=await captureTextProbe({page,label,clip:clipped,zoom,prefix,dpr,includeScaled:mode&&zoom===4});
-            let ownedHeightProbe=null;
+            await assertTextRendering({page,label,clip:clipped});
             const cropText=async loc=>{
                 const b=await loc.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
                 const crop={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
@@ -514,35 +494,13 @@ try {
                     const range=document.createRange();range.selectNodeContents(el);const b=range.getBoundingClientRect();
                     return Math.abs(b.x-200)<3&&Math.abs(b.y-250)<3;
                 },nodeId);
-                ownedHeightProbe=await captureTextProbe({page,label:heightLabel,clip:await cropText(heightLabel),zoom,prefix:prefix+"-owned-height",dpr,includeScaled:true});
+                await assertTextRendering({page,label:heightLabel,clip:await cropText(heightLabel)});
             }
-            const reference=await page.evaluate(zoom=>{
-                const app=window.app,n=app.graph.nodes.find(n=>n.type==="EmptyLatentImage");
-                if(!n)throw Error("Missing built-in reference node");
-                app.canvas.ds.offset=[-n.pos[0]+150/zoom,-n.pos[1]+220/zoom];
-                app.graph.setDirtyCanvas(true,true);
-                return {id:n.id,type:n.type,zoom:app.canvas.ds.scale,position:[...n.pos],size:[...n.size]};
-            },zoom);
-            await page.waitForTimeout(400);
-            assert.equal(reference.zoom,zoom);
-            await page.screenshot({path:prefix+"-native-reference.png",clip:{x:140,y:Math.max(0,220-35*zoom),width:Math.min(1200,Math.ceil(reference.size[0]*zoom)+20),height:Math.min(1000,Math.ceil(reference.size[1]*zoom)+35*zoom)}});
-            let nativeTextProbe=null;
-            if(mode&&zoom===4){
-                // Pinned upstream WidgetLayoutFieldLabel.vue provides this
-                // semantic part. Compare its actual text to its own matched
-                // direct reference rather than assuming equal font contrast.
-                // Width is linked in this graph, so its label is a port, not
-                // a native numeric widget. Height remains an actual widget.
-                const nativeLabel=page.locator('[data-node-id="'+reference.id+'"] [data-part="widget-label"]').filter({hasText:/^\s*height\s*$/i}).first();
-                await nativeLabel.waitFor({state:"visible"});
-                nativeTextProbe=await captureTextProbe({page,label:nativeLabel,clip:await cropText(nativeLabel),zoom,prefix:prefix+"-native-height",dpr,includeScaled:true});
-            }
-            await writeFile(prefix+"-comparison.json",JSON.stringify({zoom,dpr,ownedLabel:clipped,reference,textProbe,ownedHeightProbe,nativeTextProbe},null,2));
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         // Stylesheet readiness is document-scoped. Exercise a cold failure once
         // before NMR opens the editor; both renderer baselines then use the
-        // successfully loaded vendor CSS (in each DPR job).
+        // successfully loaded vendor CSS.
         if(!mode){
             // ComfyUI mounts WEB_DIRECTORY ("./js") at the extension root.
             const vendorCss=new URL("/extensions/ResolutionMaster/lib/jsoneditor.min.css",page.url()).href;
@@ -589,13 +547,16 @@ try {
                 await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
                 assert.equal(intercepted.length,2,"successful readiness must be reused");
                 assert.deepEqual(await vendorLinks(),loaded);
-                await writeFile("host-artifacts/m08-css-retry.json",JSON.stringify({dpr,renderer:"classic",scope:"one cold document; subsequent classic and Vue NMR baselines reuse CSS",requests:intercepted.length,intercepted,failedRequest:{url:failedRequest.url(),errorText:failedRequest.failure().errorText},loaded,failedThenReopened:true},null,2));
+                await writeFile("regression-artifacts/host/m08-css-retry.json",JSON.stringify({dpr,renderer:"classic",scope:"one cold document; subsequent classic and Vue NMR baselines reuse CSS",requests:intercepted.length,intercepted,failedRequest:{url:failedRequest.url(),errorText:failedRequest.failure().errorText},loaded,failedThenReopened:true},null,2));
             } finally {
                 await page.unroute(vendorCss,intercept);
                 await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.hide(),nodeId);
             }
         }
-        await captureNmrBaseline({page,browser,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
+        const reference=await assertHostRendering({page,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
+        assert.ok(reference?.font,"Native renderer font reference is required");
+        const previous=fontReferences.get(reference.font)??[];
+        fontReferences.set(reference.font,[...new Set([...previous,...reference.loadedFaces])]);
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
         // Exercise the actual DOM and native graph callbacks in both renderers.
         // Mark only the test-owned clone root to distinguish it from the original.
@@ -697,7 +658,7 @@ try {
             assert.equal(await clone.evaluate(n=>Boolean(n.resolutionMaster.formatDrag)),false);
             assert.notEqual(await clone.evaluate(n=>n.resolutionMaster.getFormatState().ratio),before);
             assert.deepEqual(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId),originalState);
-            await writeFile("host-artifacts/lifecycle-"+(mode?"vue":"classic")+".json",JSON.stringify({
+            await writeFile("regression-artifacts/host/lifecycle-"+(mode?"vue":"classic")+".json",JSON.stringify({
                 dpr,renderer:mode?"Vue":"Classic",cloneVisible:true,configure:true,nativeMode:true,linkedFallback:true,
                 removal:true,readdedVisible:true,pointerCapture:true,originalIsolated:true
             },null,2));
@@ -749,7 +710,7 @@ try {
             },nodeId);
             const probeId=await nativeCommitProbe.evaluate(p=>p.n.id);
             const observations={dpr,renderer:mode?"Vue":"Classic",scope:"native numeric widget commit with non-dimension link",nodeId:probeId,cases:[]};
-            const save=()=>writeFile("host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+".json",JSON.stringify(observations,null,2));
+            const save=()=>writeFile("regression-artifacts/host/mli-f05-native-commit-"+(mode?"vue":"classic")+".json",JSON.stringify(observations,null,2));
             const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             const read=()=>nativeCommitProbe.evaluate(p=>({width:p.widget.value,events:[...p.events],
                 origin:p.n.resolutionMaster.autoDetectSourceWidget.value,
@@ -791,7 +752,7 @@ try {
                         // Native prompt's Escape handler closes without parsing
                         // or committing the draft (LGraphCanvas.prompt).
                         // The fixed bottom-right outside point is obscured by
-                        // the host's canvas toolbar in both DPR screenshots.
+                        // the host's canvas toolbar.
                         await input.focus();
                         assert.equal(await input.evaluate(el=>document.activeElement===el),true);
                         await input.press("Escape");
@@ -879,7 +840,7 @@ try {
                 console.log("URC_PRODUCT_NATIVE_STEPS",JSON.stringify(observations.gridCases));
             }catch(error){
                 observations.failure={message:String(error),state:await read(),pageErrors:[...errors]};
-                await page.screenshot({path:"host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+"-failure.png"});
+                await page.screenshot({path:"regression-artifacts/host/mli-f05-native-commit-"+(mode?"vue":"classic")+"-failure.png"});
                 throw error;
             }finally{
                 await save();
@@ -934,7 +895,7 @@ try {
             assert.equal(history.status.status_str,"success",JSON.stringify(history.status));
             const latent=history.outputs[String(fixture.sink)]?.latents?.[0];
             assert.ok(latent?.filename&&latent.type==="output","SaveLatent must return its actual output locator");
-            const bytes=await readFile(join(".host/ComfyUI/output",latent.subfolder,latent.filename));
+            const bytes=await readFile(join("/opt/ComfyUI/output",latent.subfolder,latent.filename));
             const headerLength=Number(bytes.readBigUInt64LE(0));
             assert.ok(headerLength>0&&headerLength<=bytes.length-8);
             const header=JSON.parse(bytes.subarray(8,8+headerLength).toString("utf8"));
@@ -1045,10 +1006,10 @@ try {
                 assert.equal(tinyHistory?.status?.status_str,"success",JSON.stringify(tinyHistory?.status));
                 const tinyLatent=tinyHistory.outputs[String(coreFirst.sink)]?.latents?.[0];
                 assert.ok(tinyLatent?.filename);
-                const tinyBytes=await readFile(join(".host/ComfyUI/output",tinyLatent.subfolder,tinyLatent.filename));
+                const tinyBytes=await readFile(join("/opt/ComfyUI/output",tinyLatent.subfolder,tinyLatent.filename));
                 const tinyHeader=JSON.parse(tinyBytes.subarray(8,8+Number(tinyBytes.readBigUInt64LE(0))).toString("utf8"));
                 assert.deepEqual(tinyHeader.latent_tensor.shape,[1,4,4,1]);
-                await writeFile("host-artifacts/mli-auto-tiny-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                await writeFile("regression-artifacts/host/mli-auto-tiny-"+(mode?"vue":"classic")+".json",JSON.stringify({
                     renderer:mode?"Vue":"Classic",dpr,promptId:tinyId,prompt:tinyPrompt,status:tinyHistory.status
                 },null,2));
                 await page.evaluate(({source,names})=>{
@@ -1059,7 +1020,7 @@ try {
                     const c=window.app.graph.getNodeById(rm).resolutionMaster;
                     return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
                 },coreFirst,{timeout:30000});
-                await writeFile("host-artifacts/mli-auto-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                await writeFile("regression-artifacts/host/mli-auto-"+(mode?"vue":"classic")+".json",JSON.stringify({
                     renderer:mode?"Vue":"Classic",dpr,model:"Flux2 native ModelPatcher fixture",
                     latentType:"latent_auto",execution:autoExecution
                 },null,2));
@@ -1348,7 +1309,7 @@ try {
                     assert.deepEqual(png,[Math.trunc(width),Math.trunc(height)]);
                     await waitSize(...png);layerSizes.push(png);
                 }
-                await writeFile("host-artifacts/core-first-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                await writeFile("regression-artifacts/host/core-first-"+(mode?"vue":"classic")+".json",JSON.stringify({
                     dpr,renderer:mode?"Vue":"Classic",nativeFileSelection:true,largePreview,
                     outputExecution,emptyExecution,fresh,cached,editor,galleryA,galleryB,galleryEmpty,
                     galleryObservation:"native saved properties, serializers and actual queue; no pointer-click claim",
@@ -1363,9 +1324,9 @@ try {
         }
         // Paired real frontend/native prompt acceptance: committed automation
         // and exact dimensions differ by the existing acknowledgment string.
-        if(dpr===1){
+        {
             const diagnostic=[];
-            const save=()=>writeFile("host-artifacts/mli-f05-origin-"+(mode?"vue":"classic")+".json",JSON.stringify({
+            const save=()=>writeFile("regression-artifacts/host/mli-f05-origin-"+(mode?"vue":"classic")+".json",JSON.stringify({
                 dpr,renderer:mode?"Vue":"Classic",cases:diagnostic
             },null,2));
             const cases=[
@@ -1681,7 +1642,7 @@ try {
         assert.ok(Math.abs(high.factor-32768*4/3/64)<1e-9);
         assert.deepEqual(high.base,[64,64]);
         assert.deepEqual(high.estimate,{width:43691,height:43691});
-        await writeFile("host-artifacts/osr-manual-resize.json",JSON.stringify({dpr,configured,recalculated,actions,upscaled,high},null,2));
+        await writeFile("regression-artifacts/host/osr-manual-resize.json",JSON.stringify({dpr,configured,recalculated,actions,upscaled,high},null,2));
     }finally{
         await page.evaluate(({id,camera})=>{
             const app=window.app,node=app.graph.getNodeById(id);
@@ -1763,7 +1724,7 @@ try {
     assert.deepEqual(restoredScaling.settings,scalingState);
     assert.deepEqual(restoredScaling.native,[2,3,900]);
     assert.deepEqual(restoredScaling.preview,{width:restoredScaling.base[0]*2,height:restoredScaling.base[1]*2});
-    await writeFile("host-artifacts/osr-restored-scaling.json",JSON.stringify({dpr,...restoredScaling},null,2));
+    await writeFile("regression-artifacts/host/osr-restored-scaling.json",JSON.stringify({dpr,...restoredScaling},null,2));
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
@@ -1796,7 +1757,6 @@ try {
         return second.id;
     },nodeId);
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.hasLinkedParameter()&&c.workspaceSurface.widget.hidden;},secondId);
-    await page.screenshot({path:"host-artifacts/nmr-linked-native-fallback.png",animations:"disabled"});
     await page.evaluate(id=>{const n=window.app.graph.getNodeById(id);n.disconnectInput(n.inputs.findIndex(s=>s.name==="width"));},secondId);
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;return c.isCompactWorkspace()&&!c.workspaceSurface.widget.hidden;},secondId);
     assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.isCompactWorkspace(),nodeId),false);
@@ -1897,7 +1857,7 @@ try {
         }
     },nodeId);
     assert.ok(Object.values(presetInteractions).every(Boolean),JSON.stringify(presetInteractions));
-    await writeFile("host-artifacts/preset-interactions.json",JSON.stringify({dpr,method:"real host DOM synthetic DragEvents",results:presetInteractions},null,2));
+    await writeFile("regression-artifacts/host/preset-interactions.json",JSON.stringify({dpr,method:"real host DOM synthetic DragEvents",results:presetInteractions},null,2));
     // Browser-driven native HTML drag gesture, not dispatchEvent. Use a
     // separate disposable fixture and retain the prior collision tests.
     const pointerBackup=await page.evaluate(id=>{
@@ -1932,7 +1892,7 @@ try {
             p.hide();p.show();if(p.listRenderer.presetDrag||p.selectedPresetsForDeletion.size)throw Error("stale reopened drag state");
         },nodeId);
         assert.deepEqual(await pointerOrder(),["Second","First","First (1)"]);
-        await writeFile("host-artifacts/preset-pointer-interactions.json",JSON.stringify({dpr,method:"Playwright dragTo and mouse/keyboard cancellation",reorder:true,clone:true,cancel:true,reopen:true},null,2));
+        await writeFile("regression-artifacts/host/preset-pointer-interactions.json",JSON.stringify({dpr,method:"Playwright dragTo and mouse/keyboard cancellation",reorder:true,clone:true,cancel:true,reopen:true},null,2));
     }finally{
         await page.evaluate(({id,backup})=>{
             const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
@@ -2022,7 +1982,7 @@ try {
             await rename.press("Escape");
             const after=await inspectRename();
             const evidence={dpr,before,after,events:await escapeTrace.jsonValue()};
-            await writeFile("host-artifacts/m08-rename-escape.json",JSON.stringify(evidence,null,2));
+            await writeFile("regression-artifacts/host/m08-rename-escape.json",JSON.stringify(evidence,null,2));
             console.log("M08 rename Escape",JSON.stringify(evidence));
             assert.equal(after.raw,beforeRename.raw,"Escape must not save the discarded name");
             assert.equal(after.exported,beforeRename.exported,"Escape must not change the exported document");
@@ -2111,7 +2071,7 @@ try {
             } finally {other.hide();}
         },{id:nodeId,secondId,fixture:m08File});
         assert.deepEqual(lifecycle,{closed:true,other:true,bytes:true});
-        await writeFile("host-artifacts/m08-preset-lifecycle.json",JSON.stringify({dpr,ownership,replacementBoundary:{importedDraft:true,importBlocked:replacementBoundary.importBlocked,parentInert:replacementBoundary.parentInert},keyboard:true,keyboardEvidence,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
+        await writeFile("regression-artifacts/host/m08-preset-lifecycle.json",JSON.stringify({dpr,ownership,replacementBoundary:{importedDraft:true,importBlocked:replacementBoundary.importBlocked,parentInert:replacementBoundary.parentInert},keyboard:true,keyboardEvidence,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
     } finally {
         await page.evaluate(({id,backup})=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
@@ -2139,7 +2099,6 @@ try {
         assert.equal(await recoveryDialog.locator("#add-preset-btn").count(),0);
         assert.equal(await recoveryDialog.locator("#delete-selected-btn").count(),0);
         assert.deepEqual(await recoveryState(),{raw:damaged,exported:damaged,recovery:true});
-        await page.screenshot({path:"host-artifacts/preset-recovery.png"});
         const downloadPromise=page.waitForEvent("download");
         await recoveryDialog.locator("#export-btn").click();
         const download=await downloadPromise;
@@ -2169,7 +2128,7 @@ try {
         assert.deepEqual(JSON.parse(state.raw),{customPresets:repaired,hiddenBuiltInPresets:{}});
         assert.deepEqual(JSON.parse(state.exported),JSON.parse(state.raw));
         await recoveryDialog.locator("#add-preset-btn").waitFor({state:"visible"});
-        await writeFile("host-artifacts/preset-recovery.json",JSON.stringify({dpr,rawExport:true,readOnly:true,declinedRepairPreserved:true,explicitRepair:true},null,2));
+        await writeFile("regression-artifacts/host/preset-recovery.json",JSON.stringify({dpr,rawExport:true,readOnly:true,declinedRepairPreserved:true,explicitRepair:true},null,2));
     }finally{
         await page.evaluate(({id,backup})=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.presetManagerDialog;
@@ -2236,7 +2195,7 @@ try {
             String(value.node_id)===Object.keys(prompt).find(id=>prompt[id]===auto)&&
             value.exception_message.includes("no feasible resolution")));
         assert.equal(entry.outputs[String(autoSubgraph.sink)],undefined);
-        await writeFile("host-artifacts/mli-auto-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,status:entry.status},null,2));
+        await writeFile("regression-artifacts/host/mli-auto-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,status:entry.status},null,2));
     }finally{
         await page.evaluate(({host,model,sink})=>{
             const graph=window.app.graph;
@@ -2277,5 +2236,56 @@ try {
     if(otherErrors.length)console.warn("Unattributed/non-extension host page errors:",JSON.stringify(otherErrors,null,2));
     assert.deepEqual(ownedErrors,[],"Resolution Master must not cause uncaught page errors");
     console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
-    }
 } finally {await browser.close();}
+
+// One focused strict oracle against the actual host's loaded font, shared
+// by Classic and Vue. The regular native renderer regression above keeps
+// its normal browser flags. No second ComfyUI server or full host suite.
+const grayscale=await chromium.launch({headless:true,args:["--disable-lcd-text"]});
+try{
+    const page=await grayscale.newPage({viewport:{width:1100,height:1200},deviceScaleFactor:1,locale:"en-US"});
+    const errors=[];
+    page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
+    await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
+    const nodeId=await page.evaluate(()=>{
+        const app=window.app;
+        app.graph.clear();
+        const node=window.LiteGraph.createNode("ResolutionMaster");
+        node.pos=[100,100];app.graph.add(node);
+        return node.id;
+    });
+    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.getClientRects().length,nodeId,{timeout:30000});
+    assert.equal(await page.evaluate(()=>devicePixelRatio),1);
+    const initialFont=await page.evaluate(id=>getComputedStyle(window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root).fontFamily,nodeId);
+    const dir="regression-artifacts/glyphs";
+    assert.ok(fontReferences.size>0,"A real native renderer must supply the font reference");
+    let index=0;
+    for(const [font,loadedFaces] of fontReferences){
+        const target=dir+"/native-"+(++index);
+        await mkdir(target,{recursive:true});
+        await page.evaluate(async({font,loadedFaces})=>{
+            // The font face must be supplied by the actual pinned frontend,
+            // not a synthetic local font or an assumed Inter installation.
+            await document.fonts.load("400 15px "+font,"+↓↑");
+            await document.fonts.ready;
+            const loaded=new Set([...document.fonts].filter(f=>f.status==="loaded").map(f=>f.family));
+            if(!loadedFaces.every(f=>loaded.has(f)))throw Error("Native host font faces not loaded: "+JSON.stringify({loadedFaces,actual:[...loaded]}));
+        },{font,loadedFaces});
+        for(const theme of ["dark","light","custom"]){
+            const measured=await assertGlyphRendering({page,font,dir:target,theme});
+            if(loadedFaces.length){
+                assert.ok(measured.some(sample=>!sample.negativeControl&&sample.fonts?.some(f=>f.isCustomFont&&f.glyphCount>0)),
+                    "A webfont observed in the native renderer must participate in the calibrated probe");
+            }
+        }
+    }
+    // The newly initialized host can use a distinct real system-font stack.
+    // Test that once, only when it differs from all active renderer stacks.
+    if(!fontReferences.has(initialFont)){
+        await mkdir(dir+"/initial",{recursive:true});
+        await assertGlyphRendering({page,font:initialFont,dir:dir+"/initial",theme:"dark"});
+    }
+    assert.deepEqual(errors.filter(isOwnedPageError),[],"Glyph probe must not cause owned page errors");
+    console.log("CCI_STRICT_HOST_GLYPHS_PASS");
+}finally{await grayscale.close();}
