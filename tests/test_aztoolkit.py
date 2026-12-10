@@ -173,9 +173,13 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(legacy.values[:2], (16,32))
 
     def test_committed_automation_uses_actual_bound_without_recalculation(self):
-        for divisor in (4, 8, 16):
+        for divisor, cases in (
+            (4, ((1, 1, (4, 4)), (16, 12, (16, 12)), (32, 24, (32, 24)))),
+            (8, ((1, 1, (8, 8)), (16, 12, (16, 8)), (32, 24, (32, 24)))),
+            (16, ((1, 1, (16, 16)), (16, 12, (16, 16)), (32, 24, (32, 16)))),
+        ):
             spec = self.aztoolkit.LatentSpec(4, divisor, 2, 1, False)
-            for width, height in ((1, 1), (16, 12), (32, 24)):
+            for width, height, expected in cases:
                 with self.subTest(divisor=divisor, candidate=(width, height)):
                     self.node_class.hidden.prompt = {"node-1": {"inputs": {"width": width, "height": height}}}
                     with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
@@ -185,8 +189,6 @@ class ResolutionMasterTests(unittest.TestCase):
                             auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
                             input_image=FakeImage((1,48,64,3)), batch_size=1))
                         fallback.assert_not_called()
-                    from core.resolution_math import nearest_grid
-                    expected = (nearest_grid(width, divisor), nearest_grid(height, divisor))
                     self.assertEqual(result.values[:2], expected)
                     self.assertEqual(result.values[-1]["samples"]["shape"],
                         [1,4,expected[1]//divisor,expected[0]//divisor])
