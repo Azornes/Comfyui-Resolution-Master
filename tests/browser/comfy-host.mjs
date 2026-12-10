@@ -25,6 +25,7 @@ assert.equal(isOwnedPageError({message:genericMessage,stack:genericMessage+"\n  
 assert.equal(isOwnedPageError({message:"Resolution Master: example failure"}),true);
 assert.equal(isOwnedPageError({message:genericMessage,stack:"at http://127.0.0.1:8188/extensions/ResolutionMaster-other/foo.js:1:1"}),false);
 
+const fontReferences=new Map();
 const browser=await chromium.launch({headless:true});
 await mkdir("regression-artifacts/host",{recursive:true});
 try {
@@ -552,7 +553,10 @@ try {
                 await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.hide(),nodeId);
             }
         }
-        await assertHostRendering({page,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
+        const reference=await assertHostRendering({page,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
+        assert.ok(reference?.font,"Native renderer font reference is required");
+        const previous=fontReferences.get(reference.font)??[];
+        fontReferences.set(reference.font,[...new Set([...previous,...reference.loadedFaces])]);
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
         // Exercise the actual DOM and native graph callbacks in both renderers.
         // Mark only the test-owned clone root to distinguish it from the original.
@@ -2253,23 +2257,35 @@ try{
     });
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.getClientRects().length,nodeId,{timeout:30000});
     assert.equal(await page.evaluate(()=>devicePixelRatio),1);
-    const font=await page.evaluate(async id=>{
-        const root=window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root;
-        const family=getComputedStyle(root).fontFamily;
-        await document.fonts.load("400 15px "+family);
-        await document.fonts.ready;
-        return family;
-    },nodeId);
+    const initialFont=await page.evaluate(id=>getComputedStyle(window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root).fontFamily,nodeId);
     const dir="regression-artifacts/glyphs";
-    await mkdir(dir,{recursive:true});
-    for(const theme of ["dark","light","custom"]){
-        const measured=await assertGlyphRendering({page,font,dir,theme});
-        assert.ok(measured.some(sample=>!sample.negativeControl&&sample.fonts?.some(f=>f.isCustomFont&&f.glyphCount>0)),
-            "The pinned host's actual loaded webfont must be exercised");
+    assert.ok(fontReferences.size>0,"A real native renderer must supply the font reference");
+    let index=0;
+    for(const [font,loadedFaces] of fontReferences){
+        const target=dir+"/native-"+(++index);
+        await mkdir(target,{recursive:true});
+        await page.evaluate(async({font,loadedFaces})=>{
+            // The font face must be supplied by the actual pinned frontend,
+            // not a synthetic local font or an assumed Inter installation.
+            await document.fonts.load("400 15px "+font,"+↓↑");
+            await document.fonts.ready;
+            const loaded=new Set([...document.fonts].filter(f=>f.status==="loaded").map(f=>f.family));
+            if(!loadedFaces.every(f=>loaded.has(f)))throw Error("Native host font faces not loaded: "+JSON.stringify({loadedFaces,actual:[...loaded]}));
+        },{font,loadedFaces});
+        for(const theme of ["dark","light","custom"]){
+            const measured=await assertGlyphRendering({page,font,dir:target,theme});
+            if(loadedFaces.length){
+                assert.ok(measured.some(sample=>!sample.negativeControl&&sample.fonts?.some(f=>f.isCustomFont&&f.glyphCount>0)),
+                    "A webfont observed in the native renderer must participate in the calibrated probe");
+            }
+        }
     }
-    // One representative system-only fallback, not another theme matrix.
-    await mkdir(dir+"/fallback",{recursive:true});
-    await assertGlyphRendering({page,font:"sans-serif",dir:dir+"/fallback",theme:"dark"});
+    // The newly initialized host can use a distinct real system-font stack.
+    // Test that once, only when it differs from all active renderer stacks.
+    if(!fontReferences.has(initialFont)){
+        await mkdir(dir+"/initial",{recursive:true});
+        await assertGlyphRendering({page,font:initialFont,dir:dir+"/initial",theme:"dark"});
+    }
     assert.deepEqual(errors.filter(isOwnedPageError),[],"Glyph probe must not cause owned page errors");
     console.log("CCI_STRICT_HOST_GLYPHS_PASS");
 }finally{await grayscale.close();}

@@ -39,7 +39,10 @@ export async function assertGlyphRendering({page,font,dir,theme}){
                 }
                 document.body.append(panel);
             },{font,entries,fg,bg});
-            await page.evaluate(()=>document.fonts.ready);
+            await page.evaluate(async font=>{
+                await document.fonts.load("400 15px "+font,"+↓↑");
+                await document.fonts.ready;
+            },font);
             await assertOwnedRendering(panel,"production glyph probe "+theme);
             const bounds=await panel.evaluate(el=>{
                 const base=el.getBoundingClientRect();

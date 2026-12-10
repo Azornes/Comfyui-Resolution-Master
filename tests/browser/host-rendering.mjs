@@ -8,6 +8,7 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
     const dir="regression-artifacts/host/rendering/"+renderer;
     await mkdir(dir,{recursive:true});
     const rows=[];
+    let fontReference;
     const state=()=>page.evaluate(id=>{
         const n=window.app.graph.getNodeById(id),c=n.resolutionMaster,r=c.workspaceSurface.root;
         return {mode:n.properties.mode,compact:c.isCompactWorkspace(),tab:c.activeFormatTab||"resolution",
@@ -104,6 +105,16 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
             await control("menuBtn").click();await checkRendering(theme+"-menu",dropdown);await closeDropdown();
         }
         await setPalette("dark");await waitPaint(priorPalette.wanted);
+        // Observe the active renderer after its real theme/view transitions,
+        // not a newly created node before native font settings have settled.
+        fontReference=await surface.evaluate(async root=>{
+            const font=getComputedStyle(root).fontFamily;
+            await document.fonts.load("400 15px "+font,"+↓↑");
+            await document.fonts.ready;
+            const families=font.split(",").map(f=>f.trim().replace(/^["']|["']$/g,"").toLowerCase());
+            const loadedFaces=[...document.fonts].filter(f=>f.status==="loaded"&&families.includes(f.family.replace(/^["']|["']$/g,"").toLowerCase())).map(f=>f.family);
+            return {font,loadedFaces:[...new Set(loadedFaces)].sort()};
+        });
         // One complete behavioral pass per native renderer.
         {
             const theme="dark";
@@ -335,7 +346,8 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
             n.setSize(original.size);c.resizeWorkspace(true);
         },{id:nodeId,original,fixtureCreated,originalPresets});
         await setPalette("dark");await waitPaint();
-        await writeFile(dir+"/evidence.json",JSON.stringify({renderer,rows,
+        await writeFile(dir+"/evidence.json",JSON.stringify({renderer,rows,fontReference,
             observedGlyphRoles:[...new Set(rows.flatMap(r=>r.roles))].sort()},null,2));
     }
+    return fontReference;
 }
