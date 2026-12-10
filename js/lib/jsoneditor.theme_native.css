@@ -36,7 +36,7 @@
   background-color: var(--rm-editor-active);
   border-color: var(--rm-editor-border);
 }
-.resolution-master-json-editor-dialog .jsoneditor :is(.jsoneditor-field,.jsoneditor-value):is(.jsoneditor-highlight-active,.jsoneditor-highlight-active:hover,.jsoneditor-highlight-active:focus,[contenteditable=true]:focus) {
+.resolution-master-json-editor-dialog .jsoneditor :is(.jsoneditor-field,.jsoneditor-value):is(.jsoneditor-highlight-active,[contenteditable=true]:focus) {
   border-color: var(--rm-editor-fg);
 }
 .resolution-master-json-editor-dialog .jsoneditor .ace-jsoneditor .ace_cursor {color: var(--rm-editor-fg);border-color: var(--rm-editor-fg);}
