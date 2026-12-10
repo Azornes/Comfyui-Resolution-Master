@@ -169,10 +169,15 @@ def calculate_automation(action, current, divisor, lock="none", target=None, lin
             else:
                 p = normalize_scaling_setting("target_resolution", target_resolution)
                 step = {"kind": "resize", "area": p * p * (16 / 9)}
+            # Manual Resize starts from the committed dimensions. Automatic
+            # Resize starts from the preceding feasible detection/Fit result.
+            # Freeze the unrounded request before native grid projection.
+            origin = pair if automatic else current
             scale = step.get("factor")
             if "area" in step:
-                scale = math.sqrt(step["area"] / (pair[0] * pair[1]))
-            candidate = resolve_size(pair, divisor, {"kind": "resize", "width": pair[0] * scale, "height": pair[1] * scale}, lock, target, linked)
+                scale = math.sqrt(step["area"] / (origin[0] * origin[1]))
+            step.update(width=origin[0] * scale, height=origin[1] * scale)
+            candidate = resolve_size(pair, divisor, step, lock, target, linked)
             if candidate is None:
                 if not automatic:
                     raise ValueError("Resize conflicts with the resolution lock or native grid")

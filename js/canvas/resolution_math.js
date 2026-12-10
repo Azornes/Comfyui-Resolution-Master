@@ -101,17 +101,23 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
         if(kinds.some((k,i)=>!order.includes(k)||(i>0&&order.indexOf(k)<=order.indexOf(kinds[i-1]))))return null;
         let pair=resolveSize({current,divisor:d,lock,target,linked,action:pairAction(...base)});
         if(lock==="all")return pair;
+        let skipped=false;
         for(const step of steps){
             let candidate=step;
             if(step.kind==="resize"){
-                if(!pair)return null;
-                const scale=Object.hasOwn(step,"area")?(positive(step.area)?Math.sqrt(step.area/(pair[0]*pair[1])):null):step.factor;
-                if(!positive(scale)){if(!automatic)return null;continue;}
-                candidate={kind:"resize",width:pair[0]*scale,height:pair[1]*scale};
+                // Preserve the unrounded scaled request from the original
+                // commit. Recompute only if a preceding optional operation
+                // was rejected on the new grid; then its old base is invalid.
+                if(skipped){
+                    if(!pair)return null;
+                    const scale=Object.hasOwn(step,"area")?(positive(step.area)?Math.sqrt(step.area/(pair[0]*pair[1])):null):step.factor;
+                    candidate={kind:"resize",width:pair[0]*scale,height:pair[1]*scale};
+                }
             }
             const resolved=resolveSize({current:pair??current,divisor:d,lock,target,linked,action:candidate});
             if(!resolved&&!automatic)return null;
             if(resolved)pair=resolved;
+            else skipped=true;
         }
         return pair;
     }
@@ -207,7 +213,7 @@ function requestedPair(intent,current){
     if(!a)return current;
     if(a.kind==="automation"&&Array.isArray(a.steps)){
         const last=a.steps[a.steps.length-1];
-        if(last?.kind==="preset"||last?.kind==="detect")return requestedPair({action:last},current);
+        if(["preset","detect","resize"].includes(last?.kind))return requestedPair({action:last},current);
     }
     if(["pair","preset","detect","resize"].includes(a.kind)&&positive(a.width)&&positive(a.height))return [a.width,a.height];
     if(a.kind==="width"&&positive(a.value))return [a.value,positive(a.other)?a.other:current[1]];

@@ -727,7 +727,9 @@
           },
           {
             "kind": "resize",
-            "factor": 0.5
+            "factor": 0.5,
+            "width": 960,
+            "height": 540
           }
         ]
       },
@@ -763,13 +765,15 @@
           },
           {
             "kind": "resize",
-            "factor": 0.5
+            "factor": 0.5,
+            "width": 960,
+            "height": 540
           }
         ]
       },
       "expected": [
         960,
-        528
+        544
       ]
     },
     {
@@ -801,7 +805,9 @@
           },
           {
             "kind": "resize",
-            "factor": 0.5
+            "factor": 0.5,
+            "width": 500,
+            "height": 540
           }
         ]
       },
@@ -863,7 +869,9 @@
           },
           {
             "kind": "resize",
-            "factor": 2
+            "factor": 2,
+            "width": 3840,
+            "height": 2160
           }
         ]
       },
@@ -919,7 +927,9 @@
         "steps": [
           {
             "kind": "resize",
-            "factor": 2
+            "factor": 2,
+            "width": 2048,
+            "height": 2048
           }
         ]
       },
@@ -1011,6 +1021,97 @@
       "expected": [
         1000,
         768
+      ]
+    },
+    {
+      "name": "manual resize original scaled candidate on provisional grid",
+      "current": [
+        1000,
+        664
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1000,
+          664
+        ],
+        "automatic": false,
+        "steps": [
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 500,
+            "height": 332
+          }
+        ]
+      },
+      "expected": [
+        496,
+        328
+      ]
+    },
+    {
+      "name": "manual resize original scaled candidate on actual grid",
+      "current": [
+        496,
+        328
+      ],
+      "divisor": 16,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1000,
+          664
+        ],
+        "automatic": false,
+        "steps": [
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 500,
+            "height": 332
+          }
+        ]
+      },
+      "expected": [
+        496,
+        336
+      ]
+    },
+    {
+      "name": "automatic resize recomputes when preceding preset cannot satisfy actual lock",
+      "current": [
+        56,
+        72
+      ],
+      "divisor": 16,
+      "lock": "mp",
+      "target": 4096,
+      "action": {
+        "kind": "automation",
+        "base": [
+          64,
+          64
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "preset",
+            "width": 56,
+            "height": 72
+          },
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 28,
+            "height": 36
+          }
+        ]
+      },
+      "expected": [
+        64,
+        64
       ]
     }
   ],

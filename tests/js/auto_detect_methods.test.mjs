@@ -211,7 +211,10 @@ test("raw geometry beyond serialized schema remains backend-authoritative",async
 // successful acknowledgment, for the observed tiny-image boundary.
 function automationReply(c, raw, factor=null){
     const base=c.currentResolution(),steps=[{kind:"detect",width:raw[0],height:raw[1]}];
-    if(factor!==null)steps.push({kind:"resize",factor});
+    if(factor!==null){
+        const pair=resolveSize({current:base,divisor:c.getResolutionGrid(),action:steps[0]});
+        steps.push({kind:"resize",factor,width:pair[0]*factor,height:pair[1]*factor});
+    }
     const resolution_action={kind:"automation",base,automatic:true,steps};
     const [width,height]=resolveSize({current:base,divisor:c.getResolutionGrid(),action:resolution_action});
     return {width,height,rescale_factor:factor??1,resolution_action};

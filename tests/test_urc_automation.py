@@ -39,5 +39,25 @@ def test_all_locked_automatic_is_noop_even_without_presets():
 def test_applied_resize_replays_frozen_factor_not_live_output_setting():
     result = calculate_automation("auto_resize", [1000, 664], 8,
                                   rescale_mode="manual", upscale_value=.5)
-    assert result["resolution_action"]["steps"] == [{"kind": "resize", "factor": .5}]
-    assert resolve_size([result["width"], result["height"]], 16, result["resolution_action"]) == (496, 320)
+    assert result["resolution_action"]["steps"] == [{"kind": "resize", "factor": .5, "width": 500, "height": 332}]
+    assert (result["width"], result["height"]) == (496, 328)
+    assert resolve_size([result["width"], result["height"]], 16, result["resolution_action"]) == (496, 336)
+
+
+def test_combined_automation_preserves_nominal_scaled_candidate_on_effective_grid():
+    result = calculate_automation("auto_detect", [512, 512], 8, detected=(1900, 1070),
+                                  fit=True, resize=True,
+                                  presets=[{"group": "Display", "name": "Full HD", "width": 1920, "height": 1080}],
+                                  rescale_mode="manual", upscale_value=.5)
+    assert result["resolution_action"]["steps"][-1] == {"kind": "resize", "factor": .5, "width": 960, "height": 540}
+    assert (result["width"], result["height"]) == (960, 536)
+    assert resolve_size([960, 536], 16, result["resolution_action"]) == (960, 544)
+
+
+def test_replay_recomputes_resize_only_when_prior_preset_is_rejected():
+    result = calculate_automation("auto_detect", [64, 64], 8, "mp", 4096,
+                                  fit=True, resize=True,
+                                  presets=[{"group": "Custom", "name": "Almost square", "width": 56, "height": 72}],
+                                  rescale_mode="manual", upscale_value=.5)
+    assert (result["width"], result["height"]) == (56, 72)
+    assert resolve_size([56, 72], 16, result["resolution_action"], "mp", 4096) == (64, 64)

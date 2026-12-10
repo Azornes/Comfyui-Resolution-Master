@@ -61,3 +61,18 @@ test("redraw coalesces by frame handle including zero and uses the node's owning
     assert.deepEqual(calls,["draw","owner"]);
     assert.equal(c._canvasUpdateFrame,null);
 });
+
+test("a later free-axis edit retains the other nominal scaled request",()=>{
+    const c=Object.assign({},canvasMethods,{
+        node:{properties:{valueX:1000,valueY:664}},
+        widthWidget:{value:1000},heightWidget:{value:664},latentTypeWidget:{value:"latent_auto"},resolutionIntentWidget:{value:""},
+        updateRescaleValue(){},requestCanvasUpdate(){}
+    });
+    const action={kind:"automation",base:[1000,664],automatic:false,steps:[{kind:"resize",factor:.5,width:500,height:332}]};
+    assert.equal(c.commitResolution(action),true);
+    assert.deepEqual(c.currentResolution(),[496,328]);
+    assert.equal(c.commitResolution({kind:"width",value:803}),true);
+    assert.equal(c.getResolutionIntent().action.other,332);
+    assert.equal(c.commitResolution(c.getResolutionIntent().action,{latent:"latent_128x16",divisor:16}),true);
+    assert.deepEqual(c.currentResolution(),[800,336]);
+});

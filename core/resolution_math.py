@@ -148,10 +148,13 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
         pair = resolve_size(current, d, {"kind": "pair", "width": base[0], "height": base[1]}, lock, target, linked)
         if lock == "all":
             return pair
+        skipped = False
         for step in steps:
             origin = pair or current
             candidate = step
-            if step["kind"] == "resize":
+            if step["kind"] == "resize" and skipped:
+                # The committed raw scaled pair is authoritative unless a
+                # preceding optional operation failed on this effective grid.
                 if pair is None:
                     return None
                 scale = step.get("factor")
@@ -159,8 +162,6 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
                     area = step["area"]
                     scale = math.sqrt(area / (pair[0] * pair[1])) if positive(area) else None
                 if not positive(scale):
-                    if not action["automatic"]:
-                        return None
                     continue
                 candidate = {"kind": "resize", "width": pair[0] * scale, "height": pair[1] * scale}
             resolved = resolve_size(origin, d, candidate, lock, target, linked)
@@ -168,6 +169,8 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
                 return None
             if resolved is not None:
                 pair = resolved
+            else:
+                skipped = True
         return pair
 
     w, h = snap(W), snap(H)
