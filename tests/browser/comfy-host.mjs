@@ -1372,6 +1372,7 @@ try {
                 {name:"auto-zero",latent:"latent_auto",family:"flux2",raw:[64,48],scale:0,editor:[64,48],backend:[64,48]},
                 {name:"auto-quarter",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.25,editor:[16,8],backend:[16,16],origin:"frontend-automated"},
                 {name:"auto-half",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.5,editor:[32,24],backend:[32,16],origin:"frontend-automated"},
+                {name:"urc-raw-scaled-intent",latent:"latent_auto",family:"flux2",raw:[1000,664],scale:.5,editor:[496,328],backend:[496,336],origin:"frontend-automated"},
                 {name:"auto-noop",latent:"latent_auto",family:"flux2",raw:[64,48],scale:1,editor:[64,48],backend:[64,48],origin:"frontend-automated"},
                 {name:"auto-standard-zero",latent:"latent_auto",family:"sd15",raw:[64,48],scale:0,editor:[64,48],backend:[64,48]},
                 {name:"manual-quarter",latent:"latent_128x16",family:"flux2",raw:[64,48],scale:.25,editor:[16,16],backend:[16,16],origin:"frontend-automated"},
@@ -1460,6 +1461,10 @@ try {
                     assert.equal(inputs.auto_resize_on_change,test.scale!==null);
                     assert.equal(inputs.upscale_value,test.scale??1);
                     assert.equal(inputs.rescale_mode,"manual");
+                    if(test.name==="urc-raw-scaled-intent"){
+                        const action=JSON.parse(inputs.resolution_intent).action;
+                        assert.deepEqual(action.steps.at(-1),{kind:"resize",factor:.5,width:500,height:332});
+                    }
                     assert.equal(inputs.auto_fit_on_change,false);
                     for(const key of ["auto_snap_on_change","smart_fit","use_custom_calc","preserve_scaling_ratio","preserve_scaling_snap","snap_value","selected_category"])
                         assert.equal(Object.hasOwn(inputs,key),false,key);

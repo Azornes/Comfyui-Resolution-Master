@@ -101,7 +101,7 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
         if(kinds.some((k,i)=>!order.includes(k)||(i>0&&order.indexOf(k)<=order.indexOf(kinds[i-1]))))return null;
         let pair=resolveSize({current,divisor:d,lock,target,linked,action:pairAction(...base)});
         if(lock==="all")return pair;
-        let skipped=false;
+        let skipped=false,nominal=base;
         for(const step of steps){
             let candidate=step;
             if(step.kind==="resize"){
@@ -110,14 +110,18 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
                 // was rejected on the new grid; then its old base is invalid.
                 if(skipped){
                     if(!pair)return null;
-                    const scale=Object.hasOwn(step,"area")?(positive(step.area)?Math.sqrt(step.area/(pair[0]*pair[1])):null):step.factor;
-                    candidate={kind:"resize",width:pair[0]*scale,height:pair[1]*scale};
+                    const [nw,nh]=[fw??nominal[0],fh??nominal[1]];
+                    const scale=Object.hasOwn(step,"area")?(positive(step.area)?Math.sqrt(step.area/(nw*nh)):null):step.factor;
+                    if(!positive(scale))continue;
+                    candidate={kind:"resize",width:nw*scale,height:nh*scale};
                 }
             }
             const resolved=resolveSize({current:pair??current,divisor:d,lock,target,linked,action:candidate});
             if(!resolved&&!automatic)return null;
-            if(resolved)pair=resolved;
-            else skipped=true;
+            if(resolved){
+                pair=resolved;
+                if(step.kind!=="resize"){nominal=[step.width,step.height];skipped=false;}
+            }else skipped=true;
         }
         return pair;
     }

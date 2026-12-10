@@ -52,6 +52,12 @@ def test_combined_automation_preserves_nominal_scaled_candidate_on_effective_gri
     assert result["resolution_action"]["steps"][-1] == {"kind": "resize", "factor": .5, "width": 960, "height": 540}
     assert (result["width"], result["height"]) == (960, 536)
     assert resolve_size([960, 536], 16, result["resolution_action"]) == (960, 544)
+    actual = calculate_automation("auto_detect", [512, 512], 16, detected=(1900, 1070),
+                                  fit=True, resize=True,
+                                  presets=[{"group": "Display", "name": "Full HD", "width": 1920, "height": 1080}],
+                                  rescale_mode="manual", upscale_value=.5)
+    assert (actual["width"], actual["height"]) == (960, 544)
+    assert actual["resolution_action"]["steps"][-1] == result["resolution_action"]["steps"][-1]
 
 
 def test_replay_recomputes_resize_only_when_prior_preset_is_rejected():
@@ -61,3 +67,10 @@ def test_replay_recomputes_resize_only_when_prior_preset_is_rejected():
                                   rescale_mode="manual", upscale_value=.5)
     assert (result["width"], result["height"]) == (56, 72)
     assert resolve_size([56, 72], 16, result["resolution_action"], "mp", 4096) == (64, 64)
+
+@pytest.mark.parametrize("divisor,expected", [(8,(496,328)), (16,(496,336))])
+def test_detection_resize_uses_raw_source_not_intermediate_grid(divisor,expected):
+    result = calculate_automation("auto_detect", [512,512], divisor, detected=(1000,664),
+                                  resize=True,rescale_mode="manual",upscale_value=.5)
+    assert (result["width"],result["height"]) == expected
+    assert result["resolution_action"]["steps"][-1] == {"kind":"resize","factor":.5,"width":500,"height":332}

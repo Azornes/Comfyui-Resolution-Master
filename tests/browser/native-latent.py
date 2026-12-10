@@ -427,6 +427,17 @@ else:
     prompt["8"]["inputs"]["width"] = 1000
     submit("urc-actual-incompatible-ratio-link",prompt,"linked width")
 
+    # The committed scaled request must not be re-rounded through a native
+    # intermediate base. Verify the actual downstream tensor and output factor.
+    intent = json.dumps({"v":1,"lock":"none","target":None,"action":{
+        "kind":"automation","base":[1000,664],"automatic":False,
+        "steps":[{"kind":"resize","factor":.5,"width":500,"height":332}]}})
+    result, entry = submit("urc-actual-scaled-intent", graph("flux2", width=496,height=328,resolution_intent=intent))
+    assert (result["width"],result["height"]) == (496,336)
+    assert result["shape"] == [2,128,21,31]
+    assert math.isclose(result["factor"],math.sqrt(2_000_000/(496*336)))
+    assert entry["outputs"]["2"]["resolution_master_latent"][0]["represented"] == [496,336]
+
     # OSR: verify the actual native output and headless automation, not the
     # serialized display factor, for all three modes.
     for mode in ("manual", "megapixels", "resolution"):

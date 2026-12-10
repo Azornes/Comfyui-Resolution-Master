@@ -117,6 +117,7 @@ def calculate_automation(action, current, divisor, lock="none", target=None, lin
         return resolve_size(current, divisor, {**replay, "steps": steps}, lock, target, linked)
 
     pair = project([])
+    nominal = current
     if lock == "all":
         if pair is None:
             raise ValueError("Locked dimensions conflict with the effective latent grid")
@@ -129,6 +130,7 @@ def calculate_automation(action, current, divisor, lock="none", target=None, lin
             else:
                 replay["steps"].append(step)
                 pair = candidate
+                nominal = detected
         if pair is None:
             raise ValueError("Current dimensions conflict with resolution lock or effective latent grid")
         if action == "auto_fit" or automatic and fit:
@@ -155,6 +157,7 @@ def calculate_automation(action, current, divisor, lock="none", target=None, lin
                     key=lambda c: (c[1], c[0], c[2], c[3]),
                 )
                 replay["steps"].append(step)
+                nominal = (step["width"], step["height"])
                 if not flip:
                     selected = [preset.get("group"), preset.get("name")]
             elif automatic:
@@ -169,10 +172,11 @@ def calculate_automation(action, current, divisor, lock="none", target=None, lin
             else:
                 p = normalize_scaling_setting("target_resolution", target_resolution)
                 step = {"kind": "resize", "area": p * p * (16 / 9)}
-            # Manual Resize starts from the committed dimensions. Automatic
-            # Resize starts from the preceding feasible detection/Fit result.
-            # Freeze the unrounded request before native grid projection.
-            origin = pair if automatic else current
+            # Scale the nominal request of the last feasible operation, not
+            # its rounded grid realization. Exact external/locked axes retain
+            # their actual authority. Freeze this request for native replay.
+            origin = (pair[0] if lock == "width" or "width" in linked else nominal[0],
+                      pair[1] if lock == "height" or "height" in linked else nominal[1])
             scale = step.get("factor")
             if "area" in step:
                 scale = math.sqrt(step["area"] / (origin[0] * origin[1]))
@@ -223,7 +227,7 @@ def resolve_detected_automation(width, height, divisor, intent_json, linked, det
     intent = json.loads(intent_json) if intent_json else {}
     result = calculate_automation("auto_detect", base, divisor,
                                   intent.get("lock", "none"), intent.get("target"), linked,
-                                  fit=fit, resize=resize, presets=visible_presets(presets_json),
+                                  detected=detected, fit=fit, resize=resize, presets=visible_presets(presets_json),
                                   rescale_mode=rescale_mode, upscale_value=upscale_value,
                                   target_resolution=target_resolution, target_megapixels=target_megapixels)
     if result["skipped"]:
