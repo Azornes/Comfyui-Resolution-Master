@@ -50,7 +50,9 @@ jobs:
           comfyui-workflow-templates-core==0.3.413
           comfyui-workflow-templates-json==0.1.148
           comfyui-workflow-templates-media-api==0.3.84
-          comfyui-workflow-templates-media-assets==03-0.1.6
+          comfyui-workflow-templates-media-assets-01==0.1.48
+          comfyui-workflow-templates-media-assets-02==0.1.36
+          comfyui-workflow-templates-media-assets-03==0.1.6
           comfyui-workflow-templates-media-image==0.3.160
           comfyui-workflow-templates-media-other==0.3.229
           comfyui-workflow-templates-media-video==0.3.101
