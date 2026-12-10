@@ -1,4 +1,5 @@
 import importlib
+import json
 import sys
 import types
 import unittest
@@ -82,12 +83,6 @@ class ResolutionMasterTests(unittest.TestCase):
             "auto_detect_height": 0,
             "auto_fit_on_change": False,
             "auto_resize_on_change": False,
-            "auto_snap_on_change": False,
-            "smart_fit": False,
-            "use_custom_calc": False,
-            "preserve_scaling_ratio": False,
-            "selected_category": "",
-            "snap_value": 64,
             "upscale_value": 1.0,
             "target_resolution": 1080,
             "target_megapixels": 2.0,
@@ -117,10 +112,10 @@ class ResolutionMasterTests(unittest.TestCase):
         result = self.node_class.execute(**self.execute_kwargs(model=incompatible, latent_type="latent_128x16"))
         self.assertEqual(result.values[-1]["samples"]["shape"], [2, 128, 48, 64])
 
-    def test_auto_without_model_preserves_requested_dimensions_and_manual_default(self):
+    def test_auto_without_model_normalizes_dimensions_and_keeps_manual_default(self):
         result = self.node_class.execute(**self.execute_kwargs(
             latent_type="latent_auto", width=1025, height=769))
-        self.assertEqual(result.values[:2], (1025, 769))
+        self.assertEqual(result.values[:2], (1024, 768))
         self.assertEqual(result.values[-1]["samples"]["shape"], [2, 4, 96, 128])
         self.assertEqual(result.values[-1]["samples"]["dtype"], "float16")
         self.assertEqual(result.values[-1]["downscale_ratio_spacial"], 8)
@@ -131,21 +126,21 @@ class ResolutionMasterTests(unittest.TestCase):
             "requested": [1025, 769], "represented": [1024, 768], "batch": 2,
         }]})
 
-    def test_auto_warning_and_factor_use_requested_vs_represented_geometry(self):
+    def test_auto_warning_and_factor_use_final_geometry(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
         with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
             with self.assertLogs(self.aztoolkit.__name__, level="WARNING") as warning:
                 result = self.node_class.execute(**self.execute_kwargs(
                     latent_type="latent_auto", width=1048, height=792,
                     rescale_mode="megapixels", target_megapixels=2.0))
-        self.assertEqual(result.values[:2], (1048, 792))
-        self.assertAlmostEqual(result.values[2], (2_000_000 / (1048 * 792)) ** 0.5)
+        self.assertEqual(result.values[:2], (1040, 784))
+        self.assertAlmostEqual(result.values[2], (2_000_000 / (1040 * 784)) ** 0.5)
         self.assertEqual(result.values[-1]["samples"]["shape"], [2, 128, 49, 65])
         self.assertEqual(result.ui["resolution_master_latent"][0]["represented"], [1040, 784])
         self.assertEqual(result.ui["resolution_master_latent"][0]["requested"], [1048, 792])
         self.assertEqual(len(warning.records), 1)
         self.assertEqual(warning.records[0].getMessage(),
-            "Resolution Master: latent dimensions are rounded down: requested 1048x792, represented 1040x784, divisor 16")
+            "Resolution Master: resolution normalized: requested 1048x792, resolved 1040x784, divisor 16")
 
     def test_auto_feedback_uses_single_resolved_native_contract_after_allocation(self):
         spec = self.aztoolkit.LatentSpec(16, 8, 3, 4, False, "QwenImage", "Wan21")
@@ -161,23 +156,28 @@ class ResolutionMasterTests(unittest.TestCase):
             "requested": [65, 49], "represented": [64, 48], "batch": 2,
         }]})
 
-    def test_auto_detection_without_size_change_rejects_below_actual_divisor(self):
+    def test_auto_detection_normalizes_small_node_controlled_size_but_rejects_exact_link(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
         with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
+            for marker in ("backend", "frontend"):
+                with self.subTest(marker=marker):
+                    result = self.node_class.execute(**self.execute_kwargs(
+                        latent_type="latent_auto", auto_detect=True,
+                        input_image=FakeImage((1,32,8,3)), width=8, height=32,
+                        auto_detect_source=marker, auto_detect_width=8, auto_detect_height=32))
+                    self.assertEqual(result.values[:2], (16,32))
+                    self.assertEqual(result.values[-1]["samples"]["shape"], [2,128,2,1])
+            self.node_class.hidden.prompt = {"node-1":{"inputs":{"width":["source",0]}}}
             with patch.object(self.aztoolkit.torch, "zeros") as zeros:
-                for marker in ("backend", "frontend"):
-                    with self.subTest(marker=marker):
-                        with self.assertRaisesRegex(ValueError, "width must be an integer from 16"):
-                            self.node_class.execute(**self.execute_kwargs(
-                                latent_type="latent_auto", auto_detect=True,
-                                input_image=FakeImage((1,32,8,3)), width=8, height=32,
-                                auto_detect_source=marker, auto_detect_width=8, auto_detect_height=32))
+                with self.assertRaisesRegex(ValueError, "linked width"):
+                    self.node_class.execute(**self.execute_kwargs(
+                        latent_type="latent_auto", width=8, height=32))
                 zeros.assert_not_called()
+        self.node_class.hidden.prompt = {}
         legacy = self.node_class.execute(**self.execute_kwargs(
             latent_type="latent_128x16", auto_detect=True,
             input_image=FakeImage((1,32,8,3)), batch_size=1))
         self.assertEqual(legacy.values[:2], (16,32))
-        self.assertEqual(legacy.values[-1]["samples"]["shape"], [1,128,2,1])
 
     def test_auto_fallback_automation_uses_actual_divisor(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
@@ -185,8 +185,8 @@ class ResolutionMasterTests(unittest.TestCase):
             result = self.node_class.execute(**self.execute_kwargs(
                 latent_type="latent_auto", auto_detect=True, input_image=FakeImage((1,512,512,3)),
                 auto_resize_on_change=True, upscale_value=0, batch_size=1))
-        self.assertEqual(result.values[:2], (16,16))
-        self.assertEqual(result.values[-1]["samples"]["shape"], [1,128,1,1])
+        self.assertEqual(result.values[:2], (512,512))
+        self.assertEqual(result.values[-1]["samples"]["shape"], [1,128,32,32])
 
     def test_committed_automation_uses_actual_bound_without_recalculation(self):
         for divisor in (4, 8, 16):
@@ -195,18 +195,19 @@ class ResolutionMasterTests(unittest.TestCase):
                 with self.subTest(divisor=divisor, candidate=(width, height)):
                     self.node_class.hidden.prompt = {"node-1": {"inputs": {"width": width, "height": height}}}
                     with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
-                         patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
+                         patch.object(self.aztoolkit, "resolve_detected_automation") as fallback:
                         result = self.node_class.execute(**self.execute_kwargs(
                             latent_type="latent_auto", width=width, height=height, auto_detect=True,
                             auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
                             input_image=FakeImage((1,48,64,3)), batch_size=1))
                         fallback.assert_not_called()
-                    expected = (max(divisor, width), max(divisor, height))
+                    from core.resolution_math import nearest_grid
+                    expected = (nearest_grid(width, divisor), nearest_grid(height, divisor))
                     self.assertEqual(result.values[:2], expected)
                     self.assertEqual(result.values[-1]["samples"]["shape"],
                         [1,4,expected[1]//divisor,expected[0]//divisor])
 
-    def test_committed_automation_cannot_bound_exact_linked_disabled_or_manual_dimensions(self):
+    def test_final_grid_respects_exact_links_independently_of_detection_origin(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
         base = dict(latent_type="latent_auto", width=16, height=12, auto_detect=True,
                     auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
@@ -223,22 +224,26 @@ class ResolutionMasterTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.node_class.hidden.prompt = {"node-1":{"inputs":inputs}}
                 with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
-                     patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
-                    with self.assertRaisesRegex(ValueError, "height must be an integer from 16"):
-                        self.node_class.execute(**self.execute_kwargs(**(base | changes)))
+                     patch.object(self.aztoolkit, "resolve_detected_automation") as fallback:
+                    if label == "linked height":
+                        with self.assertRaisesRegex(ValueError, "linked height"):
+                            self.node_class.execute(**self.execute_kwargs(**(base | changes)))
+                    else:
+                        result = self.node_class.execute(**self.execute_kwargs(**(base | changes)))
+                        self.assertEqual(result.values[:2], (16,16))
                     fallback.assert_not_called()
 
     def test_committed_automation_raw_mismatch_retains_backend_fallback(self):
         spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
         self.node_class.hidden.prompt = {"node-1":{"inputs":{"width":16,"height":12}}}
         with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
-             patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback", return_value=(32,24)) as fallback:
+             patch.object(self.aztoolkit, "resolve_detected_automation", return_value=(32,16)) as fallback:
             result = self.node_class.execute(**self.execute_kwargs(
                 latent_type="latent_auto", width=16, height=12, auto_detect=True,
                 auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
                 input_image=FakeImage((1,96,128,3)), batch_size=1))
             fallback.assert_called_once()
-        self.assertEqual(result.values[:2], (32,24))
+        self.assertEqual(result.values[:2], (32,16))
 
     def test_shared_allocator_single_frame_and_actual_dtype_guard(self):
         spec = self.aztoolkit.LatentSpec(16, 8, 3, 4, False)
@@ -259,13 +264,12 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((2, 600, 800, 3))), (800, 600))
         self.assertIsNone(self.node_class.detect_image_dimensions(FakeImage((800, 600))))
 
-    def test_backend_auto_resize_preserves_ratio_and_snap(self):
+    def test_backend_auto_resize_uses_native_grid(self):
         result = self.node_class.execute(**self.execute_kwargs(
             auto_detect=True, input_image=FakeImage((1, 1080, 1920, 3)),
             auto_resize_on_change=True, upscale_value=0.5,
-            preserve_scaling_ratio=True, preserve_scaling_snap=True, snap_value=64,
         ))
-        self.assertEqual(result.values[:2], (1024, 576))
+        self.assertEqual(result.values[:2], (960, 536))
 
     def test_empty_local_image_gallery_selection_is_detected_from_prompt(self):
         self.node_class.hidden = SimpleNamespace(
@@ -300,7 +304,7 @@ class ResolutionMasterTests(unittest.TestCase):
         self.assertEqual(standard.values[4]["samples"]["shape"], [2, 4, 96, 128])
         self.assertEqual(standard.values[4]["samples"]["device"], "test-device")
         self.assertEqual(flux2.values[4]["samples"]["shape"], [3, 128, 48, 64])
-        self.assertEqual(standard.values[:2], (1025, 769))
+        self.assertEqual(standard.values[:2], (1024, 768))
         self.assertEqual(standard.values[4]["downscale_ratio_spacial"], 8)
         self.assertEqual(flux2.values[4]["downscale_ratio_spacial"], 16)
         self.assertEqual(standard.values[4]["samples"]["dtype"], "float16")
@@ -308,7 +312,7 @@ class ResolutionMasterTests(unittest.TestCase):
 
     def test_invalid_or_unaffordable_latent_is_rejected_before_allocation(self):
         with patch.object(self.aztoolkit.torch, "zeros") as zeros:
-            for overrides in ({"width": 0}, {"height": 7}, {"batch_size": 0}, {"width": 32769}, {"width": 1.5}, {"width": 10**400}):
+            for overrides in ({"width": 0}, {"height": 0}, {"batch_size": 0}, {"width": 32769}, {"width": 1.5}, {"width": 10**400}):
                 with self.subTest(overrides=overrides):
                     with self.assertRaisesRegex(ValueError, "must be an integer"):
                         self.node_class.execute(**self.execute_kwargs(**overrides))
@@ -319,11 +323,43 @@ class ResolutionMasterTests(unittest.TestCase):
                     self.node_class.execute(**self.execute_kwargs())
                 zeros.assert_not_called()
 
+    def test_native_intent_resolves_original_axis_and_ratio_against_effective_grid(self):
+        spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
+        intent = json.dumps({"v":1, "lock":"ratio", "target":1.5,
+                             "action":{"kind":"width", "value":1003}})
+        with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
+            result = self.node_class.execute(**self.execute_kwargs(latent_type="latent_auto",
+                width=1000, height=664, batch_size=1, rescale_mode="megapixels",
+                resolution_intent=intent))
+            self.assertEqual(result.values[:2], (1008,672))
+            self.assertAlmostEqual(result.values[2], (2_000_000/(1008*672))**.5)
+            self.assertEqual(result.values[-1]["samples"]["shape"], [1,128,42,63])
+            self.assertEqual(result.ui["resolution_master_latent"][0]["represented"], [1008,672])
+            self.node_class.hidden.prompt = {"node-1":{"inputs":{"width":["source",0]}}}
+            result = self.node_class.execute(**self.execute_kwargs(latent_type="latent_auto",
+                width=1008, height=664, batch_size=1, resolution_intent=intent))
+            self.assertEqual(result.values[:2], (1008,672))
+            with patch.object(self.aztoolkit.torch, "zeros") as zeros:
+                with self.assertRaisesRegex(ValueError, "linked width"):
+                    self.node_class.execute(**self.execute_kwargs(latent_type="latent_auto",
+                        width=1000, height=664, resolution_intent=intent))
+                zeros.assert_not_called()
+
+    def test_invalid_intent_and_incompatible_fixed_lock_do_not_allocate(self):
+        with patch.object(self.aztoolkit.torch, "zeros") as zeros:
+            for intent in ('{}', '{"v":1,"lock":"unknown","action":{}}',
+                           json.dumps({"v":1,"lock":"width","target":1000,
+                                       "action":{"kind":"pair","width":1000,"height":768}})):
+                with self.subTest(intent=intent), self.assertRaises(ValueError):
+                    self.node_class.execute(**self.execute_kwargs(latent_type="latent_128x16",
+                        width=1000, height=768, resolution_intent=intent))
+            zeros.assert_not_called()
+
     def test_execute_applies_backend_fallback_to_new_tensor_dimensions(self):
         with (
             patch.object(
                 self.aztoolkit,
-                "apply_backend_auto_detect_fallback",
+                "resolve_detected_automation",
                 return_value=(640, 640),
             ) as fallback,
         ):
@@ -364,7 +400,7 @@ class ResolutionMasterTests(unittest.TestCase):
 
     def test_auto_detect_fallback_matches_native_commit_bounds_for_both_latent_formats(self):
         for latent, minimum, channels in (("latent_4x8",8,4),("latent_128x16",16,128)):
-            for scale, expected in ((0,minimum),(100,32768)):
+            for scale, expected in ((0,512),(100,32768)):
                 with self.subTest(latent=latent,scale=scale):
                     result = self.node_class.execute(**self.execute_kwargs(
                         auto_detect=True,input_image=FakeImage((1,512,512,3)),
@@ -373,7 +409,7 @@ class ResolutionMasterTests(unittest.TestCase):
                     self.assertEqual(result.values[4]["samples"]["shape"],[1,channels,expected//minimum,expected//minimum])
 
     def test_execute_skips_duplicate_fallback_when_frontend_matches_tensor(self):
-        with patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback:
+        with patch.object(self.aztoolkit, "resolve_detected_automation") as fallback:
             result = self.node_class.execute(
                 **self.execute_kwargs(
                     auto_detect=True,
@@ -402,7 +438,7 @@ class ResolutionMasterTests(unittest.TestCase):
 
     def test_execute_skips_detection_when_frontend_source_is_explicitly_empty(self):
         with (
-            patch.object(self.aztoolkit, "apply_backend_auto_detect_fallback") as fallback,
+            patch.object(self.aztoolkit, "resolve_detected_automation") as fallback,
         ):
             result = self.node_class.execute(
                 **self.execute_kwargs(

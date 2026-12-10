@@ -9,35 +9,16 @@ import { interactionMethods } from "../../js/interaction/resolution_master_inter
 import { nodeLifecycleMethods } from "../../js/node/resolution_master_node_lifecycle.js";
 import { canvasMethods } from "../../js/canvas/resolution_master_canvas_methods.js";
 import { CustomValueDialogManager } from "../../js/dialogs/custom_value_dialog_manager.js";
-import {
-    CALCULATION_CONFIG_KEYS,
-    CALCULATION_CONFIG_VERSION
-} from "../../js/calculations/model_profiles.js";
 
 
-test("calculation preset JSON excludes hidden presets and retains custom overrides", () => {
-    const context = {
-        node: { properties: { selectedCategory: "Standard" } },
-        getAllPresets() {
-            return {
-                Standard: {
-                    Hidden: { width: 1024, height: 1024, isHidden: true },
-                    Visible: { width: 1280, height: 720, isHidden: false },
-                    Custom: { width: 2048, height: 2048, isCustom: true, isHidden: false }
-                }
-            };
-        }
-    };
-
-    const config = JSON.parse(calculationMethods.getCategoryPresetsJSON.call(context));
-    const presets = config[CALCULATION_CONFIG_KEYS.presets];
-
-    assert.equal(config[CALCULATION_CONFIG_KEYS.version], CALCULATION_CONFIG_VERSION);
-    assert.equal(config[CALCULATION_CONFIG_KEYS.profile].strategy, "closest_aspect");
-    assert.deepEqual(Object.keys(presets), ["Visible", "Custom"]);
-    assert.equal(presets.Custom.isCustom, true);
+test("calculation preset JSON includes every visible group and keeps nominal values",()=>{
+    const context={getAllPresets:()=>({General:{Hidden:{width:1024,height:1024,isHidden:true},
+        Visible:{width:1280,height:720}},Custom:{Visible:{width:915,height:1144,isCustom:true}}})};
+    assert.deepEqual(JSON.parse(calculationMethods.getVisiblePresetsJSON.call(context)),[
+        {group:"General",name:"Visible",width:1280,height:720},
+        {group:"Custom",name:"Visible",width:915,height:1144}
+    ]);
 });
-
 
 test("applyPreset rejects a hidden preset referenced by stale UI state", async () => {
     const context = {
@@ -54,7 +35,7 @@ test("applyPreset rejects a hidden preset referenced by stale UI state", async (
                 }
             };
         },
-        async applyDimensionChange() {
+        setDimensions() {
             assert.fail("hidden preset must not trigger dimension calculation");
         },
         updateCanvasFromWidgets() {
@@ -75,13 +56,14 @@ test("manual Automation Resize requests the active mode without a second apply p
     const context={
         node:{id:7,properties:{rescaleMode:"manual"}},
         widthWidget:{value:640},heightWidget:{value:480},
-        async requestBackendCalculation(action,payload){
-            requests.push({action,payload});
+        validateWidgets:()=>true,
+        async requestBackendCalculation(action){
+            requests.push({action,mode:context.node.properties.rescaleMode});
             return {ok:true,width:960,height:720,rescale_factor:1.5};
         },
         applyBackendCalculationResult(result,options){
             assert.equal(result.width,960);
-            assert.deepEqual(options,{updatePreset:false});
+            assert.equal(options,undefined);
             return true;
         }
     };
@@ -89,98 +71,46 @@ test("manual Automation Resize requests the active mode without a second apply p
         context.node.properties.rescaleMode=mode;
         await calculationMethods.handleAutoResize.call(context);
     }
-    assert.deepEqual(requests,["manual","resolution","megapixels"].map(rescale_mode=>({action:"auto_resize",payload:{rescale_mode}})));
+    assert.deepEqual(requests,["manual","resolution","megapixels"].map(mode=>({action:"auto_resize",mode})));
     assert.equal(calculationMethods.handleScaleMode,undefined);
 });
 
-test("buildCalculationPayload normalizes properties, clamp values, and applies snake and camel overrides", () => {
-    const context = {
-        node: {
-            properties: {
-                selectedCategory: "Flux",
-                snapValue: 32,
-                upscaleValue: 2.5,
-                targetResolution: 720,
-                targetMegapixels: 1.5,
-                rescaleMode: "megapixels",
-                autoFitOnChange: true,
-                autoResizeOnChange: false,
-                autoSnapOnChange: true,
-                smartFit: true,
-                useCustomCalc: false,
-                preserveScalingRatio: true,
-                preserveScalingSnap: true,
-                valueX: 800,
-                valueY: 600
-            }
-        },
-        widthWidget: { value: 1200 },
-        heightWidget: { value: 900 },
-        getCategoryPresetsJSON(cat) {
-            return JSON.stringify({ category: cat });
-        }
-    };
-
-    const payloadDefault = calculationMethods.buildCalculationPayload.call(context, "custom_calc");
-    assert.equal(payloadDefault.action, "custom_calc");
-    assert.equal(payloadDefault.width, 1200);
-    assert.equal(payloadDefault.height, 900);
-    assert.equal(payloadDefault.selected_category, "Flux");
-    assert.equal(payloadDefault.snap_value, 32);
-    assert.equal(payloadDefault.upscale_value, 2.5);
-    assert.equal(payloadDefault.target_resolution, 720);
-    assert.equal(payloadDefault.target_megapixels, 1.5);
-    assert.equal(payloadDefault.rescale_mode, "megapixels");
-    assert.equal(payloadDefault.auto_fit_on_change, true);
-    assert.equal(payloadDefault.auto_resize_on_change, false);
-    assert.equal(payloadDefault.auto_snap_on_change, true);
-    assert.equal(payloadDefault.smart_fit, true);
-    assert.equal(payloadDefault.use_custom_calc, false);
-    assert.equal(payloadDefault.preserve_scaling_ratio, true);
-    assert.equal(payloadDefault.preserve_scaling_snap, true);
-    assert.equal(payloadDefault.presets_json, JSON.stringify({ category: "Flux" }));
-
-    // Overrides test with invalid/clamped values and mixed casing
-    const payloadOverrides = calculationMethods.buildCalculationPayload.call(context, "auto_resize", {
-        width: "640",
-        height: 480,
-        snap_value: -10, // clamped to min 1
-        upscaleValue: -5, // clamped to min 0
-        target_resolution: 0, // clamped to min 1
-        targetMegapixels: -1, // clamped to min 0
-        rescale_mode: "manual",
-        selectedCategory: "SDXL",
-        presetsJSON: '{"override":true}'
-    });
-    assert.equal(payloadOverrides.action, "auto_resize");
-    assert.equal(payloadOverrides.width, 640);
-    assert.equal(payloadOverrides.height, 480);
-    assert.equal(payloadOverrides.selected_category, "SDXL");
-    assert.equal(payloadOverrides.snap_value, 1);
-    assert.equal(payloadOverrides.upscale_value, 0);
-    assert.equal(payloadOverrides.target_resolution, 1080);
-    assert.equal(payloadOverrides.target_megapixels, 0);
-    assert.equal(payloadOverrides.rescale_mode, "manual");
-    assert.equal(payloadOverrides.presets_json, '{"override":true}');
+test("payload distinguishes source geometry and committed base and carries native grid/lock",()=>{
+    const context={node:{properties:{upscaleValue:2.5,targetResolution:720,targetMegapixels:1.5,
+        rescaleMode:"megapixels",autoFitOnChange:true,autoResizeOnChange:false}},
+        widthWidget:{value:1200},heightWidget:{value:900},getResolutionGrid:()=>16,
+        resolutionIntentWidget:{value:JSON.stringify({v:1,lock:"width",target:1200,action:{kind:"pair",width:1200,height:900}})},
+        getVisiblePresetsJSON:()=> "[]"};
+    const p=calculationMethods.buildCalculationPayload.call(context,"auto_detect",{width:"640",height:480,
+        upscaleValue:-5,target_resolution:0,targetMegapixels:-1,rescale_mode:"manual"});
+    assert.deepEqual(p.current,[1200,900]);
+    assert.deepEqual([p.width,p.height,p.divisor],[640,480,16]);
+    assert.equal(p.resolution_intent,context.resolutionIntentWidget.value);
+    assert.deepEqual([p.upscale_value,p.target_resolution,p.target_megapixels,p.rescale_mode],[0,1080,0,"manual"]);
+    assert.equal(p.auto_fit_on_change,true);
+    assert.equal(p.auto_resize_on_change,false);
+    for(const key of ["selected_category","snap_value","smart_fit","preserve_scaling_snap","auto_snap_on_change"])
+        assert.equal(Object.hasOwn(p,key),false);
 });
 
-
+const actionReply=(width,height,base=[512,512])=>({kind:"automation",base,automatic:true,steps:[{kind:"detect",width,height}]});
+const transportDefaults={getResolutionGrid:()=>8,getVisiblePresetsJSON:()=>"[]"};
 test("backend calculation discards out-of-order results and changed live state",{timeout:2000},async t=>{
     const pending=[];
     t.mock.method(globalThis,"fetch",(_url,options)=>new Promise(resolve=>pending.push({resolve,options})));
-    const c=Object.assign({},calculationMethods,{
-        node:{properties:{selectedCategory:""}},
+    const c=Object.assign({},calculationMethods,transportDefaults,{
+        node:{properties:{selectedPresetGroup:""}},
         widthWidget:{value:1024},heightWidget:{value:768}
     });
-    const reply=width=>({ok:true,json:async()=>({ok:true,width,height:768,rescale_factor:1,target_resolution:720})});
-    const first=c.requestBackendCalculation("auto_snap");
+    const reply=width=>({ok:true,json:async()=>({ok:true,width,height:768,rescale_factor:1,target_resolution:720,resolution_action:actionReply(width,768)})});
+    const first=c.requestBackendCalculation("auto_fit");
     const second=c.requestBackendCalculation("auto_resize");
     assert.equal(pending[0].options.signal.aborted,true);
     pending[1].resolve(reply(2048));
     assert.equal((await second).width,2048);
     pending[0].resolve(reply(512));
     assert.equal(await first,STALE_CALCULATION);
-    const third=c.requestBackendCalculation("auto_snap");
+    const third=c.requestBackendCalculation("auto_fit");
     c.widthWidget.value=1536;
     pending[2].resolve(reply(512));
     assert.equal(await third,STALE_CALCULATION);
@@ -191,34 +121,40 @@ test("backend calculation discards out-of-order results and changed live state",
     assert.equal(await fourth,STALE_CALCULATION);
 });
 
-test("preset application commits only after its model rules complete",{timeout:2000},async()=>{
-    let finish;
-    const c=Object.assign({},calculationMethods,{
-        node:{properties:{selectedCategory:"Standard",selectedPreset:"old",useCustomCalc:true}},
-        widthWidget:{value:640},heightWidget:{value:480},
-        getAllPresets:()=>({Standard:{new:{width:1024,height:768}}}),
-        requestBackendCalculation:()=>new Promise(resolve=>{finish=resolve;}),
-        setDimensions(w,h){this.widthWidget.value=w;this.heightWidget.value=h;return true;},
+test("preset uses nominal dimensions without retired model rules and rejects incompatible locks",async()=>{
+    const c=Object.assign({},canvasMethods,calculationMethods,formatEditorMethods,{
+        node:{properties:{selectedPresetGroup:"Standard",selectedPreset:"old",useCustomCalc:true,valueX:640,valueY:480}},
+        widthWidget:{value:640},heightWidget:{value:480},latentTypeWidget:{value:"latent_128x16"},resolutionIntentWidget:{value:""},
+        getAllPresets:()=>({Standard:{new:{width:1920,height:1080}}}),
+        requestBackendCalculation(){assert.fail("preset must not execute model heuristics");},
         syncBackendFallbackWidgets(){},requestCanvasUpdate(){}
     });
-    const first=c.applyPreset("Standard","new");
-    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[640,480]);
-    assert.equal(c.node.properties.selectedPreset,"old");
-    finish(STALE_CALCULATION);
-    assert.equal(await first,false);
-    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[640,480]);
-    const second=c.applyPreset("Standard","new");
-    finish({width:1152,height:896,rescale_factor:1});
-    assert.equal(await second,true);
-    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[1152,896]);
+    c.toggleResolutionLock("width");
+    const before=c.resolutionIntentWidget.value;
+    assert.equal(await c.applyPreset("Standard","new"),false);
+    assert.deepEqual(c.currentResolution(),[640,480]);
+    assert.equal(c.resolutionIntentWidget.value,before);
+    c.toggleResolutionLock("width");
+    assert.equal(await c.applyPreset("Standard","new"),true);
+    assert.deepEqual(c.currentResolution(),[1920,1072]);
+    assert.deepEqual(c.getResolutionIntent().action,{kind:"preset",width:1920,height:1080});
+    assert.deepEqual(c.getSelectedPreset(),{group:"Standard",name:"new",width:1920,height:1080,adjusted:true});
+    assert.equal(c.changeLatentFormat("latent_4x8"),true);
+    assert.deepEqual(c.currentResolution(),[1920,1080]);
+    assert.deepEqual(c.getSelectedPreset(),{group:"Standard",name:"new",width:1920,height:1080,adjusted:false});
+    assert.equal(c.changeLatentFormat("latent_128x16"),true);
+    assert.deepEqual(c.currentResolution(),[1920,1072]);
+    assert.equal(c.getSelectedPreset().adjusted,true);
+    assert.equal(c.commitResolution({kind:"height",value:1200}),true);
+    assert.equal(c.getSelectedPreset(),null);
     assert.equal(c.node.properties.selectedPreset,null);
 });
 
 test("obsolete rejected transport cannot trigger dimension fallback; current rejection still can", async t => {
     const pending = [];
     t.mock.method(globalThis, "fetch", () => new Promise((_resolve, reject) => pending.push(reject)));
-    const c = Object.assign({}, calculationMethods, {
-        node: {properties: {selectedCategory: ""}}, widthWidget: {value: 640}, heightWidget: {value: 480}
+    const c = Object.assign({}, calculationMethods, transportDefaults, {
+        node: {properties: {selectedPresetGroup: ""}}, widthWidget: {value: 640}, heightWidget: {value: 480}
     });
     const stale = c.requestBackendCalculation("auto_detect", {width: 1024, height: 768}, {silent: true});
     c.node.properties.targetResolution = 720;
@@ -234,17 +170,17 @@ test("obsolete rejected transport cannot trigger dimension fallback; current rej
 });
 
 test("non-finite payload settings normalize before JSON serialization", () => {
-    const c = Object.assign({}, calculationMethods, {
-        node: {properties: {selectedCategory: "", snapValue: Infinity, targetResolution: Infinity, targetMegapixels: NaN, upscaleValue: Infinity}},
+    const c = Object.assign({}, calculationMethods, transportDefaults, {
+        node: {properties: {selectedPresetGroup: "", targetResolution: Infinity, targetMegapixels: NaN, upscaleValue: Infinity}},
         widthWidget: {value: Infinity}, heightWidget: {value: 480}
     });
     const p = c.buildCalculationPayload("rescale", {scale_value: Infinity});
-    assert.deepEqual([p.width, p.height, p.snap_value, p.target_resolution, p.target_megapixels, p.upscale_value, p.scale_value], [1, 480, 64, 1080, 2, 1, 1]);
+    assert.deepEqual([p.width, p.height, p.target_resolution, p.target_megapixels, p.upscale_value, p.scale_value], [1, 480, 1080, 2, 1, 1]);
     assert.deepEqual(JSON.parse(JSON.stringify(p)), p);
 });
 
 test("local and backend rescale share widget projection without accepting a missing factor", () => {
-    const c = Object.assign({}, calculationMethods, {
+    const c = Object.assign({}, calculationMethods, transportDefaults, {
         node: {properties: {rescaleMode: "manual", upscaleValue: 1.5}},
         rescaleModeWidget: {}, rescaleValueWidget: {}
     });
@@ -261,27 +197,24 @@ test("local and backend rescale share widget projection without accepting a miss
 
 test("backend result with invalid dimensions is a failure, not a successful commit", async t => {
     t.mock.method(globalThis, "fetch", async () => ({ok:true,json:async()=>({ok:true,width:null,height:480,rescale_factor:1})}));
-    const c = Object.assign({}, calculationMethods, {node:{properties:{selectedCategory:""}},widthWidget:{value:640},heightWidget:{value:480}});
+    const c = Object.assign({}, calculationMethods, transportDefaults, {node:{properties:{selectedPresetGroup:""}},widthWidget:{value:640},heightWidget:{value:480}});
     assert.equal(await c.requestBackendCalculation("auto_resize", {}, {silent:true}), null);
 });
 
-test("rescale projection follows committed dimensions when backend output exceeds host bounds", () => {
-    const c = Object.assign({}, calculationMethods, {
-        node: {properties: {selectedCategory:"",rescaleMode:"megapixels",targetMegapixels:2}},
-        widthWidget:{value:512}, heightWidget:{value:512}, rescaleValueWidget:{},
-        setDimensions(w,h){this.widthWidget.value=Math.min(w,32768);this.heightWidget.value=Math.min(h,32768);return true;},
-        syncBackendFallbackWidgets(){}, requestCanvasUpdate(){}
-    });
-    const result={width:40000,height:512,rescale_factor:Math.sqrt(2e6/(40000*512))};
+test("automation rejects a mismatched server result and projects output only after atomic commit",()=>{
+    const c=Object.assign({},canvasMethods,calculationMethods,{node:{properties:{rescaleMode:"megapixels",targetMegapixels:2}},
+        widthWidget:{value:512},heightWidget:{value:512},resolutionIntentWidget:{value:""},rescaleValueWidget:{},
+        syncBackendFallbackWidgets(){},requestCanvasUpdate(){}});
+    const result={width:32768,height:512,rescale_factor:Math.sqrt(2e6/(32768*512)),resolution_action:actionReply(40000,512)};
+    assert.equal(c.applyBackendCalculationResult({...result,width:40000}),false);
+    assert.deepEqual(c.currentResolution(),[512,512]);
     assert.equal(c.applyBackendCalculationResult(result),true);
     assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(32768*512)));
-    assert.equal(c.applyBackendCalculationResult({width:1024,height:512,rescale_factor:Math.sqrt(2e6/(1024*512))}),true);
-    assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(1024*512)));
 });
 
 test("custom resolution response must contain a finite positive target", async t => {
     t.mock.method(globalThis, "fetch", async () => ({ok:true,json:async()=>({ok:true,width:640,height:480,target_resolution:null})}));
-    const c = Object.assign({}, calculationMethods, {node:{properties:{selectedCategory:""}},widthWidget:{value:640},heightWidget:{value:480}});
+    const c = Object.assign({}, calculationMethods, transportDefaults, {node:{properties:{selectedPresetGroup:""}},widthWidget:{value:640},heightWidget:{value:480}});
     assert.equal(await c.requestBackendCalculation("target_resolution_from_scale", {scale_value:2}, {silent:true}), null);
 });
 
@@ -304,26 +237,15 @@ test("custom scaling inputs project rescale once after the new setting is commit
     assert.equal(projections, 2);
 });
 
-test("model calculation publishes the rescale for actual committed dimensions", async () => {
-    const c = Object.assign({}, calculationMethods, {
-        node:{properties:{selectedCategory:"Standard",useCustomCalc:true,rescaleMode:"megapixels",targetMegapixels:2}},
-        widthWidget:{value:512},heightWidget:{value:512},rescaleValueWidget:{},
-        requestBackendCalculation:async()=>({width:40000,height:512,rescale_factor:Math.sqrt(2e6/(40000*512))}),
-        setDimensions(w,h,options){assert.equal(options.updateBackend,false);this.widthWidget.value=Math.min(w,32768);this.heightWidget.value=h;return true;}
-    });
-    assert.equal(await c.applyDimensionChange(1024,512),true);
-    assert.equal(c.rescaleValueWidget.value,Math.sqrt(2e6/(32768*512)));
-});
-
 test("response validation rejects coerced success fields and preserves zero factor", async t => {
-    const good={ok:true,width:640,height:480,rescale_factor:0};
+    const good={ok:true,width:640,height:480,rescale_factor:0,resolution_action:actionReply(640,480)};
     let data=good;
     t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>data}));
-    const c=Object.assign({},calculationMethods,canvasMethods,{
-        node:{properties:{selectedCategory:"",rescaleMode:"manual",upscaleValue:0}},widthWidget:{value:512},heightWidget:{value:512},
+    const c=Object.assign({},calculationMethods,canvasMethods,transportDefaults,{
+        node:{properties:{selectedPresetGroup:"",rescaleMode:"manual",upscaleValue:0}},widthWidget:{value:512},heightWidget:{value:512},
         rescaleValueWidget:{value:1},syncBackendFallbackWidgets(){},requestCanvasUpdate(){}
     });
-    for(const invalid of [{ok:"false"},{width:true},{height:[512]},{width:0.1},{width:Number.MAX_SAFE_INTEGER+1},{height:"480"},{rescale_factor:false},{rescale_factor:""},{rescale_factor:null},{rescale_factor:-1},{selected_preset:7}]){
+    for(const invalid of [{ok:"false"},{width:true},{height:[512]},{width:0.1},{width:Number.MAX_SAFE_INTEGER+1},{height:"480"},{rescale_factor:false},{rescale_factor:""},{rescale_factor:null},{rescale_factor:-1},{selected_preset_identity:7}]){
         data={...good,...invalid};
         assert.equal(await c.requestBackendCalculation("auto_resize",{},{silent:true}),null,JSON.stringify(invalid));
         if(!Object.hasOwn(invalid,"ok"))assert.equal(c.applyBackendCalculationResult(data),false);
@@ -338,11 +260,11 @@ test("response validation rejects coerced success fields and preserves zero fact
 test("exact latent edits and equal-payload restore invalidate pending requests", {timeout:2000}, async t => {
     const pending=[];
     t.mock.method(globalThis,"fetch",()=>new Promise((resolve,reject)=>pending.push({resolve,reject})));
-    const c=Object.assign({},nodeLifecycleMethods,calculationMethods,formatEditorMethods,{
-        node:{properties:{selectedCategory:"",formatSizing:"exact",rescaleMode:"manual",upscaleValue:1},inputs:[]},
+    const c=Object.assign({},nodeLifecycleMethods,calculationMethods,canvasMethods,formatEditorMethods,{getVisiblePresetsJSON:()=>"[]",
+        node:{properties:{selectedPresetGroup:"",formatSizing:"exact",rescaleMode:"manual",upscaleValue:1},inputs:[]},
         widthWidget:{value:512},heightWidget:{value:512},latentTypeWidget:{value:"latent_4x8"},requestCanvasUpdate(){}
     });
-    const good={ok:true,json:async()=>({ok:true,width:512,height:512,rescale_factor:1})};
+    const good={ok:true,json:async()=>({ok:true,width:512,height:512,rescale_factor:1,resolution_action:actionReply(512,512)})};
     let p=c.requestBackendCalculation("auto_resize");
     assert.equal(c.changeLatentFormat("latent_128x16"),true);
     pending[0].resolve(good);
@@ -406,15 +328,15 @@ function detectionFixture(t) {
         options.signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});
     }));
     const source={id:9,type:"LayerForgeNode",canvasWidget:{canvas:{outputAreaBounds:{width:640,height:480}}}};
-    const node={id:7,graph:{},properties:{autoDetect:true,selectedCategory:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],
+    const node={id:7,graph:{},properties:{autoDetect:true,selectedPresetGroup:""},inputs:[{name:"input_image",type:"IMAGE",link:1}],
         getInputNode:()=>source,getInputLink:i=>({id:node.inputs[i].link,origin_id:9,origin_slot:0})};
-    const c=Object.assign({},calculationMethods,autoDetectMethods,nodeLifecycleMethods,{
+    const c=Object.assign({},calculationMethods,autoDetectMethods,nodeLifecycleMethods,transportDefaults,{
         node,widthWidget:{value:512},heightWidget:{value:512},
         workspaceSurface:{widget:{hidden:false},dispose(){},resume(){},requestDraw(){},cancelGesture(){}},
         startAutoDetect(){},resizeWorkspace(){},requestCanvasUpdate(){},
         applyBackendCalculationResult(result){commits.push(result.width);this.widthWidget.value=result.width;this.heightWidget.value=result.height;return true;}
     });
-    const reply=(i,width,height=480)=>pending[i].resolve({ok:true,json:async()=>({ok:true,width,height,rescale_factor:1})});
+    const reply=(i,width,height=480)=>pending[i].resolve({ok:true,json:async()=>({ok:true,width,height,rescale_factor:1,resolution_action:actionReply(width,height)})});
     return {c,source,pending,commits,reply};
 }
 
@@ -510,19 +432,10 @@ test("native connection notifications resample only the effective input",async t
     assert.deepEqual(commits,[640,640]);
 });
 
-test("new frontend serializes an explicit absent profile and never falls back to legacy JSON on serialization failure", () => {
-    const cyclic = {width: 1024, height: 1024};
-    cyclic.self = cyclic;
-    const context = {
-        node: {properties: {selectedCategory: "Custom"}},
-        getAllPresets: () => ({Custom: {Visible: {width: 640, height: 480}}, Flux: {Broken: cyclic}})
-    };
-    const custom = JSON.parse(calculationMethods.getCategoryPresetsJSON.call(context));
-    assert.equal(custom[CALCULATION_CONFIG_KEYS.version], 1);
-    assert.equal(custom[CALCULATION_CONFIG_KEYS.profile], null);
-    assert.deepEqual(custom[CALCULATION_CONFIG_KEYS.presets], {Visible: {width: 640, height: 480}});
-    const failed = JSON.parse(calculationMethods.getCategoryPresetsJSON.call(context, "Flux"));
-    assert.equal(failed[CALCULATION_CONFIG_KEYS.version], 1);
-    assert.equal(failed[CALCULATION_CONFIG_KEYS.profile].strategy, "flux_like");
-    assert.deepEqual(failed[CALCULATION_CONFIG_KEYS.presets], {});
+test("preset transport extracts nominal values without serializing incidental custom object data",()=>{
+    const cyclic={width:1024,height:1024};cyclic.self=cyclic;
+    const context={getAllPresets:()=>({Custom:{Visible:{width:640,height:480}},Other:{Cyclic:cyclic}})};
+    assert.deepEqual(JSON.parse(calculationMethods.getVisiblePresetsJSON.call(context)),[
+        {group:"Custom",name:"Visible",width:640,height:480},{group:"Other",name:"Cyclic",width:1024,height:1024}
+    ]);
 });

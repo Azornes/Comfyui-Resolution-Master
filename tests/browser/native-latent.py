@@ -88,6 +88,29 @@ if __name__ != "__main__":
                 model.add_object_patch("latent_format", formats[kind]())
             return (model,)
 
+    class MLIContractVolatilePatch:
+        """Native negative control: equal literal inputs, different MODEL."""
+        next_flux2 = True
+
+        @classmethod
+        def INPUT_TYPES(cls):
+            return {"required": {"model": ("MODEL",)}}
+        RETURN_TYPES = ("MODEL",)
+        FUNCTION = "run"
+        CATEGORY = "testing"
+
+        @classmethod
+        def IS_CHANGED(cls, **kwargs):
+            return float("NaN")
+
+        def run(self, model):
+            model = model.clone()
+            cls = type(self)
+            fmt = lf.Flux2() if cls.next_flux2 else lf.Flux()
+            cls.next_flux2 = not cls.next_flux2
+            model.add_object_patch("latent_format", fmt)
+            return (model,)
+
     class MLIContractDimensions:
         @classmethod
         def INPUT_TYPES(cls):
@@ -232,7 +255,7 @@ if __name__ != "__main__":
             return (latent,)
 
     NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (
-        MLIContractModel, MLIContractPatch, MLIContractDimensions, MLIContractSink,
+        MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, MLIContractDimensions, MLIContractSink,
         MLIContractLatentSink, MLIContractFill)}
 else:
     root = Path("host-artifacts/mli-native")
@@ -247,10 +270,9 @@ else:
     def graph(family=None, kind="none", latent_type="latent_auto", width=1048, height=792, **overrides):
         inputs = dict(mode="Manual", latent_type=latent_type, width=width, height=height,
             auto_detect=False, auto_detect_source="backend", auto_detect_width=0, auto_detect_height=0,
-            auto_fit_on_change=False, auto_resize_on_change=False, auto_snap_on_change=False,
-            smart_fit=False, use_custom_calc=False, preserve_scaling_ratio=False, selected_category="",
-            snap_value=64, upscale_value=1.0, target_resolution=1080, target_megapixels=2.0,
-            auto_detect_presets_json="{}", rescale_mode="megapixels", rescale_value=1.0, batch_size=2)
+            auto_fit_on_change=False, auto_resize_on_change=False,
+            upscale_value=1.0, target_resolution=1080, target_megapixels=2.0,
+            auto_detect_presets_json="[]", rescale_mode="megapixels", rescale_value=1.0, batch_size=2)
         inputs.update(overrides)
         result = {"2": {"class_type": "ResolutionMaster", "inputs": inputs},
                   "3": {"class_type": "MLIContractSink", "inputs": {
@@ -295,7 +317,11 @@ else:
                 "samples": ["5", 0], "upscale_method": "nearest-exact", "scale_by": 2.0}}
             prompt["7"] = {"class_type": "MLIContractLatentSink", "inputs": {"samples": ["6", 0]}}
         result, entry = submit(name, prompt)
-        w, h = kwargs.get("width", 1048), kwargs.get("height", 792)
+        requested = [kwargs.get("width", 1048), kwargs.get("height", 792)]
+        def nearest(value):
+            whole, remainder = divmod(value, divisor)
+            return max(divisor, (whole + (2 * remainder > divisor)) * divisor)
+        w, h = map(nearest, requested)
         assert [result[k] for k in ("width", "height", "batch")] == [w, h, 2], result
         assert math.isclose(result["factor"], math.sqrt(2_000_000 / (w*h))), result
         assert result["shape"] == [2, channels] + ([1] if rank == 3 else []) + [h//divisor, w//divisor]
@@ -308,8 +334,7 @@ else:
             assert actual["connected"] is (family is not None), (name, actual)
             assert [actual[k] for k in ("channels", "spatial", "dimensions", "temporal")] == [
                 channels, divisor, rank, 4 if rank == 3 else 1], (name, actual)
-            assert actual["requested"] == [w, h] and actual["represented"] == [
-                w//divisor*divisor, h//divisor*divisor], (name, actual)
+            assert actual["requested"] == requested and actual["represented"] == [w, h], (name, actual)
             assert actual["batch"] == result["batch"], (name, actual)
             if family is None:
                 assert actual["model_family"] is None and actual["format_family"] is None
@@ -353,7 +378,8 @@ else:
         ("missing", "sd15", "missing", "could not read"), ("invalid", "sd15", "invalid", "positive integer"),
         ("throw", "sd15", "throw", "could not read")):
         submit(name, graph(family, kind), error)
-    submit("minimum", graph("flux2", width=7), "width must be an integer")
+    submit("minimum", graph("flux2", width=0), "width must be an integer")
+    positive("small-positive", "flux2", 128, 16, width=7)
     submit("manual-mismatch", graph("flux2", latent_type="latent_4x8"), "128 latent channels")
     for name, value in (("omitted", None), ("invalid-selector", "invalid")):
         prompt = graph()
@@ -370,23 +396,53 @@ else:
         else:
             raise AssertionError("invalid native prompt accepted: " + name)
 
-    for name in ("linked", "detected"):
-        prompt = graph("flux2")
-        prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 1048, "height": 792}}
-        if name == "linked":
-            prompt["2"]["inputs"].update(width=["8", 0], height=["8", 1])
-        else:
-            prompt["2"]["inputs"].update(width=512, height=512, auto_detect=True, input_image=["8", 2])
-        result, _ = submit(name, prompt)
-        assert (result["width"], result["height"]) == (1048, 792) and result["shape"] == [2, 128, 49, 65]
-        assert math.isclose(result["factor"], math.sqrt(2_000_000 / (1048*792)))
+    # A linked size is exact external authority, not a local rounding request.
+    prompt = graph("flux2")
+    prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 1048, "height": 792}}
+    prompt["2"]["inputs"].update(width=["8", 0], height=["8", 1])
+    submit("linked-incompatible", prompt, "linked width")
+    prompt["8"]["inputs"].update(width=1040, height=784)
+    result, _ = submit("linked-compatible", prompt)
+    assert (result["width"], result["height"]) == (1040, 784) and result["shape"] == [2,128,49,65]
+    assert math.isclose(result["factor"], math.sqrt(2_000_000/(1040*784)))
+
+    prompt = graph("flux2", width=512, height=512, auto_detect=True)
+    prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 1048, "height": 792}}
+    prompt["2"]["inputs"]["input_image"] = ["8", 2]
+    result, _ = submit("detected", prompt)
+    assert (result["width"], result["height"]) == (1040,784) and result["shape"] == [2,128,49,65]
+    assert math.isclose(result["factor"], math.sqrt(2_000_000/(1040*784)))
+
+    intent = json.dumps({"v":1,"lock":"ratio","target":1.5,"action":{"kind":"width","value":1003}})
+    prompt = graph("flux2", width=1000, height=664, resolution_intent=intent)
+    result, entry = submit("urc-actual-ratio-intent", prompt)
+    assert (result["width"],result["height"]) == (1008,672)
+    assert result["shape"] == [2,128,42,63]
+    assert math.isclose(result["factor"],math.sqrt(2_000_000/(1008*672)))
+    assert entry["outputs"]["2"]["resolution_master_latent"][0]["represented"] == [1008,672]
+    prompt["8"] = {"class_type":"MLIContractDimensions","inputs":{"width":1008,"height":16}}
+    prompt["2"]["inputs"]["width"] = ["8",0]
+    result,_ = submit("urc-actual-compatible-ratio-link",prompt)
+    assert (result["width"],result["height"]) == (1008,672)
+    prompt["8"]["inputs"]["width"] = 1000
+    submit("urc-actual-incompatible-ratio-link",prompt,"linked width")
+
+    # The committed scaled request must not be re-rounded through a native
+    # intermediate base. Verify the actual downstream tensor and output factor.
+    intent = json.dumps({"v":1,"lock":"none","target":None,"action":{
+        "kind":"automation","base":[1000,664],"automatic":False,
+        "steps":[{"kind":"resize","factor":.5,"width":500,"height":332}]}})
+    result, entry = submit("urc-actual-scaled-intent", graph("flux2", width=496,height=328,resolution_intent=intent))
+    assert (result["width"],result["height"]) == (496,336)
+    assert result["shape"] == [2,128,21,31]
+    assert math.isclose(result["factor"],math.sqrt(2_000_000/(496*336)))
+    assert entry["outputs"]["2"]["resolution_master_latent"][0]["represented"] == [496,336]
 
     # OSR: verify the actual native output and headless automation, not the
     # serialized display factor, for all three modes.
     for mode in ("manual", "megapixels", "resolution"):
         settings = dict(rescale_mode=mode, upscale_value=.5, target_megapixels=.5184,
-                        target_resolution=540, preserve_scaling_ratio=True,
-                        preserve_scaling_snap=True, snap_value=64, rescale_value=.5)
+                        target_resolution=540, rescale_value=.5)
         prompt = graph(width=1920,height=1080,latent_type="latent_4x8",**settings)
         result,_ = submit("osr-output-"+mode,prompt)
         assert (result["width"],result["height"]) == (1920,1080),result
@@ -394,22 +450,24 @@ else:
         prompt["2"]["inputs"].update(auto_detect=True,auto_resize_on_change=True,input_image=["8",2])
         prompt["8"] = {"class_type":"MLIContractDimensions","inputs":{"width":1920,"height":1080}}
         result,_ = submit("osr-auto-"+mode,prompt)
-        assert (result["width"],result["height"]) == (1024,576),result
-        assert math.isclose(result["factor"],.5 if mode=="manual" else .9375),result
+        assert (result["width"],result["height"]) == (960,536),result
+        assert math.isclose(result["factor"],.5 if mode=="manual" else math.sqrt(518400/(960*536))),result
     high_factor=32768*4/3/64
     result,_=submit("osr-high-derived-factor",graph(width=64,height=64,
         latent_type="latent_4x8",rescale_mode="resolution",target_resolution=32768,rescale_value=high_factor))
     assert (result["width"],result["height"])==(64,64),result
     assert math.isclose(result["factor"],high_factor) and result["factor"]>100,result
 
-    # Pure detection must not silently expand the requested size to a model
-    # divisor. The headless and acknowledged frontend paths agree.
+    # Node-controlled positive detection normalizes on the actual native
+    # grid. The headless and acknowledged frontend paths agree.
     for marker in ("backend", "frontend"):
         prompt = graph("flux2", width=8, height=32, auto_detect=True,
                        auto_detect_source=marker, auto_detect_width=8, auto_detect_height=32)
         prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 8, "height": 32}}
         prompt["2"]["inputs"]["input_image"] = ["8", 2]
-        submit("detected-below-divisor-" + marker, prompt, "width must be an integer from 16")
+        result,_ = submit("detected-below-divisor-" + marker, prompt)
+        assert (result["width"],result["height"]) == (16,32)
+        assert result["shape"] == [2,128,2,1]
     prompt = graph("flux2", latent_type="latent_128x16", auto_detect=True)
     prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 8, "height": 32}}
     prompt["2"]["inputs"]["input_image"] = ["8", 2]
@@ -421,8 +479,8 @@ else:
     prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
     prompt["2"]["inputs"]["input_image"] = ["8", 2]
     result, _ = submit("auto-automation-clamp", prompt)
-    assert (result["width"], result["height"]) == (16, 16)
-    assert result["shape"] == [2, 128, 1, 1]
+    assert (result["width"], result["height"]) == (64, 48)
+    assert result["shape"] == [2, 128, 3, 4]
 
     # A supported active object patch must bound the committed 1px candidate
     # directly, not inherit the editor's provisional 8px minimum.
@@ -433,8 +491,9 @@ else:
         prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
         prompt["2"]["inputs"]["input_image"] = ["8", 2]
         result, _ = submit("patched-d4-" + marker, prompt)
-        assert (result["width"], result["height"]) == (4, 4)
-        assert result["spatial"] == 4 and result["shape"] == [2, 4, 1, 1]
+        expected = (64,48) if marker == "backend" else (4,4)
+        assert (result["width"], result["height"]) == expected
+        assert result["spatial"] == 4 and result["shape"] == [2, 4, expected[1]//4, expected[0]//4]
 
     # Exact observed 4px geometry is also valid for this actual patched model.
     prompt = graph("sd15", kind="sd15-d4", width=4, height=32, auto_detect=True,
@@ -465,7 +524,20 @@ else:
         prompt["8"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 64, "height": 48}}
         prompt["9"] = {"class_type": "MLIContractDimensions", "inputs": {"width": 16, "height": 12}}
         prompt["2"]["inputs"].update(input_image=["8", 2], **{dimension: ["9", output]})
-        submit("automated-stale-linked-" + dimension, prompt, "height must be an integer from 16")
+        if dimension == "height":
+            submit("automated-stale-linked-" + dimension, prompt, "linked height")
+        else:
+            result,_ = submit("automated-stale-linked-" + dimension,prompt)
+            assert (result["width"],result["height"]) == (16,16)
+
+    # Old literal native API clients can omit the new intent and submit
+    # retired fields; the removed policies must have no execution authority.
+    prompt = graph("flux2", width=1003, height=792, snap_value=64,
+                   auto_snap_on_change=True, use_custom_calc=True,
+                   selected_category="Flux", smart_fit=True)
+    result, _ = submit("urc-legacy-literal-api", prompt)
+    assert (result["width"],result["height"]) == (1008,784)
+    assert result["shape"] == [2,128,49,63]
 
     # Actual native nonzero-offset composite, positive 4D control and 5D limitation.
     for rank, expected in ((4, 3840.0), (5, 0.0)):

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { resolveSize } from "../../js/canvas/resolution_math.js";
 import test from "node:test";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
 import { readSourceDescriptor, sameSource } from "../../js/auto_detect/source_descriptor.js";
@@ -208,52 +209,48 @@ test("raw geometry beyond serialized schema remains backend-authoritative",async
 
 // Exercise the real calculation and canvas commit methods, not a simulated
 // successful acknowledgment, for the observed tiny-image boundary.
-test("Auto exact detection preserves raw dimensions and acknowledges only an exact commit",async()=>{
-    for(const [latent,raw,result,expected,marker] of [
-        ["latent_auto",[4,32],[4,32],[4,32],"frontend"],
-        ["latent_auto",[80,48],[80,48],[80,48],"frontend"],
-        ["latent_auto",[80,48],[1,1],[1,1],"frontend-automated"],
-        ["latent_auto",[64,48],[16,12],[16,12],"frontend-automated"],
-        ["latent_auto",[64,48],[32,24],[32,24],"frontend-automated"],
-        ["latent_auto",[64,48],[40000,8],[32768,8],"backend"],
-        ["latent_4x8",[4,32],[4,32],[8,32],"frontend"],
-        ["latent_128x16",[4,32],[4,32],[16,32],"frontend"],
-        ["latent_auto",[40000,8],[40000,8],[32768,8],"backend"]
+function automationReply(c, raw, factor=null){
+    const base=c.currentResolution(),steps=[{kind:"detect",width:raw[0],height:raw[1]}];
+    if(factor!==null){
+        const pair=resolveSize({current:base,divisor:c.getResolutionGrid(),action:steps[0]});
+        steps.push({kind:"resize",factor,width:pair[0]*factor,height:pair[1]*factor});
+    }
+    const resolution_action={kind:"automation",base,automatic:true,steps};
+    const [width,height]=resolveSize({current:base,divisor:c.getResolutionGrid(),action:resolution_action});
+    return {width,height,rescale_factor:factor??1,resolution_action};
+}
+
+test("Detection preserves raw source and original request while acknowledging grid-normalized commits",async()=>{
+    for(const [latent,raw,factor,expected,marker] of [
+        ["latent_auto",[4,32],null,[8,32],"frontend"],
+        ["latent_auto",[80,48],null,[80,48],"frontend"],
+        ["latent_auto",[64,48],.25,[16,8],"frontend-automated"],
+        ["latent_auto",[64,48],.5,[32,24],"frontend-automated"],
+        ["latent_4x8",[4,32],null,[8,32],"frontend"],
+        ["latent_128x16",[4,32],null,[16,32],"frontend"],
+        ["latent_auto",[40000,8],null,[32768,8],"backend"]
     ]){
         const {c}=fixture(layer(...raw));
         Object.assign(c,canvasMethods,calculationMethods,{
-            latentTypeWidget:{value:latent},
-            requestBackendCalculation:async()=>({width:result[0],height:result[1],rescale_factor:1}),
+            latentTypeWidget:{value:latent},resolutionIntentWidget:{value:""},
+            requestBackendCalculation:async()=>automationReply(c,raw,factor),
             requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
             updateRescaleValue(){}
         });
         await c.checkForImageDimensions();
-        assert.deepEqual([c.widthWidget.value,c.heightWidget.value],expected,latent+" "+raw+" "+result);
+        assert.deepEqual([c.widthWidget.value,c.heightWidget.value],expected,latent+" "+raw);
         assert.equal(c.node.properties.autoDetectSource,marker);
+        assert.deepEqual(c.getResolutionIntent().action.steps[0],{kind:"detect",width:raw[0],height:raw[1]});
+        if(raw.every(v=>v<=32768))assert.deepEqual([c.node.properties.autoDetectWidth,c.node.properties.autoDetectHeight],raw);
     }
-    const {c}=fixture(layer(4,32));
-    Object.assign(c,canvasMethods,calculationMethods,{
-        latentTypeWidget:{value:"latent_auto"},
-        requestBackendCalculation:async()=>({width:4,height:32,rescale_factor:1}),
-        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
-        updateRescaleValue(){}
-    });
-    // If a host ever normalizes the widget anyway, do not claim the raw
-    // requested size was committed; the native backend remains authoritative.
-    let width=512;
-    c.widthWidget={get value(){return width;},set value(v){width=Math.max(8,v);}};
-    await c.checkForImageDimensions();
-    assert.equal(c.widthWidget.value,8);
-    assert.equal(c.node.properties.autoDetectSource,"backend");
 });
 
 test("Auto committed origin survives restoration but not a same-value editor edit",async()=>{
     const {c,source}=fixture(layer(64,48));
     Object.assign(c,canvasMethods,calculationMethods,{
-        latentTypeWidget:{value:"latent_auto"},
-        requestBackendCalculation:async()=>({width:16,height:12,rescale_factor:.25}),
-        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
-        updateRescaleValue(){}
+        latentTypeWidget:{value:"latent_auto"},resolutionIntentWidget:{value:""},
+        requestBackendCalculation:async()=>automationReply(c,[source.canvasWidget.canvas.outputAreaBounds.width,48],.25),
+        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},updateRescaleValue(){}
     });
     c.autoDetectSourceWidget={value:"backend"};
     await c.checkForImageDimensions();
@@ -262,7 +259,7 @@ test("Auto committed origin survives restoration but not a same-value editor edi
     c.prepareAutoDetectWorkflowRestore();
     await c.checkForImageDimensions();
     assert.equal(c.node.properties.autoDetectSource,"frontend-automated");
-    c.setDimensions(16,12);
+    c.setDimensions(16,8);
     assert.equal(c.node.properties.autoDetectSource,"frontend");
     assert.equal(c.autoDetectSourceWidget.value,"frontend");
     assert.deepEqual([c.node.properties.autoDetectWidth,c.node.properties.autoDetectHeight],[64,48]);
@@ -288,10 +285,10 @@ test("automated origin is not inferred from old or invalid acknowledgments",()=>
 
 test("Auto file refresh and suspension preserve a committed candidate; a different file cannot inherit it",async()=>{
     const {c,source}=fixture();
-    let result={width:160,height:120,source_width:640,source_height:480,rescale_factor:.25},calls=0;
+    let result, calls=0;
     Object.assign(c,canvasMethods,calculationMethods,{
         latentTypeWidget:{value:"latent_auto"},
-        requestBackendCalculation:async()=>{calls++;return result;},
+        requestBackendCalculation:async()=>{calls++;return result===null?null:{...automationReply(c,[640,480],.25),source_width:640,source_height:480};},
         requestCanvasUpdate(){},syncBackendFallbackWidgets(){},cancelBackendCalculation(){},
         updateRescaleValue(){}
     });

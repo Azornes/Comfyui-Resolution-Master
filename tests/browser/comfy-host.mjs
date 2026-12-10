@@ -78,6 +78,11 @@ try {
     await page.waitForTimeout(1800);
     await dismissTemplates();
     await probeWwrNativeFeedback(page,dpr,dismissTemplates);
+    // Focused development diagnosis only; formal/default CI runs all checks.
+    if(process.argv.includes("--native-feedback-only")){
+        assert.deepEqual(errors.filter(isOwnedPageError),[]);
+        console.log("URC_FOCUSED_NATIVE_FEEDBACK_PASS");
+    } else {
     let nodeId=await page.evaluate(()=>{
         const app=window.app,lg=window.LiteGraph;
         app.graph.clear();
@@ -87,8 +92,6 @@ try {
         const c=node.resolutionMaster;
         if(!c.isCompactWorkspace())throw new Error("New nodes must start in Compact mode");
         c.setDimensions(1024,768);
-        node.properties.selectedCategory="Standard";
-        node.properties.aspectLock=true;
         node.properties.rescaleMode="resolution";
         c.updateRescaleValue();c.syncBackendFallbackWidgets();
         const source=lg.createNode("LoadImage");
@@ -112,12 +115,16 @@ try {
             image:node.isInputConnected(node.inputs.findIndex(s=>s.name==="input_image")),
             model:node.isInputConnected(node.inputs.findIndex(s=>s.name==="model")),
             downstream:node.isOutputConnected(0),
-            controlKeys:Object.keys(controls),stableControls:Object.fromEntries(Object.entries(controls).filter(([key])=>key.startsWith("format_")||key.startsWith("formatHandle")||["formatCustomBtn","swapBtn","megapixelLockBtn","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea"].includes(key))),dims:[c.widthWidget.value,c.heightWidget.value],
+            controlKeys:Object.keys(controls),stableControls:Object.fromEntries(Object.entries(controls).filter(([key])=>key.startsWith("format_")||key.startsWith("formatHandle")||["formatCustomBtn","swapBtn","megapixelLockBtn","aspectLockBtn","widthLockBtn","heightLockBtn","widthValueArea","heightValueArea","batchSizeValueArea","headerLatValueArea"].includes(key))),dims:[c.widthWidget.value,c.heightWidget.value],
             nativeTitle:node.title,customCount:node.widgets.filter(w=>w.name==="resolution_master_ui").length};
     },nodeId);
     const checkMetricActions=async()=>{
         const swap=surface.getByRole("button",{name:"Swap dimensions",exact:true});
-        const lock=surface.getByRole("button",{name:"Lock megapixels",exact:true});
+        for(const key of ["widthLockBtn","heightLockBtn","aspectLockBtn","megapixelLockBtn"]){
+            const lock=surface.locator(`[data-control="${key}"]`);
+            assert.equal(await lock.count(),1);assert.ok(await lock.isVisible());
+            assert.ok(["true","false"].includes(await lock.getAttribute("aria-pressed")));
+        }
         assert.equal(await swap.count(),1);
         assert.equal(await swap.textContent(),"⇄");
         assert.equal(await swap.locator('[data-rm-glyph="swap"]').getAttribute("aria-hidden"),"true");
@@ -236,16 +243,38 @@ try {
         await surface.getByRole("tab",{name:"Resolution",exact:true}).press("Enter");
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="baseMPSlider"]')?.getClientRects().length,nodeId);
         const visible=await inspect();
-        assert.ok(["categoryDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn"].every(k=>visible.controlKeys.includes(k)));
+        assert.ok(["presetDropdown","baseMPSlider","formatHandleX","tab_scaling","tab_automation","menuBtn","widthLockBtn","heightLockBtn","aspectLockBtn"].every(k=>visible.controlKeys.includes(k)));
         const activate=async name=>{const radio=["Factor","Megapixels","Preset"].includes(name);const control=surface.getByRole(radio?"radio":["Resolution","Output Scaling","Automation"].includes(name)?"tab":"button",{name,exact:true});await control.focus();await control.press(radio?"Space":"Enter");};
-        await activate("Lock megapixels");
         await activate("Set base target 20 megapixels");
+        await activate("Lock megapixels");
+        const waitLock=async(mode,disabled,enabled=[])=>page.waitForFunction(({id,mode,disabled,enabled})=>{
+            const c=window.app.graph.getNodeById(id)?.resolutionMaster,root=c?.workspaceSurface?.root;
+            return c?.getFormatState().lockMode===mode&&disabled.every(key=>root.querySelector('[data-control="'+key+'"]')?.disabled===true)&&
+                enabled.every(key=>root.querySelector('[data-control="'+key+'"]')?.disabled===false);
+        },{id:nodeId,mode,disabled,enabled});
+        await waitLock("mp",["baseMP_20","baseMPSlider"],["widthValueArea","heightValueArea"]);
+        assert.ok(await surface.locator('[data-control="baseMP_20"]').isDisabled(),"MP lock disables pixel-budget editing");
         await activate("Aspect ratio 9:16");
         const portrait=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
         assert.equal(portrait.targetMP,20);assert.equal(portrait.ratio,9/16);
         await activate("Swap dimensions");
         const landscape=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
-        assert.equal(landscape.ratio,16/9);assert.equal(landscape.targetMP,20);
+        assert.deepEqual([landscape.width,landscape.height],[portrait.height,portrait.width]);
+        assert.equal(landscape.targetMP,20);assert.equal(landscape.lockMode,"mp");
+        await activate("Unlock megapixels");
+        await activate("Lock width");await activate("Lock height");
+        await waitLock("all",["widthValueArea","heightValueArea","swapBtn","baseMPSlider"],["batchSizeValueArea","widthLockBtn","heightLockBtn","aspectLockBtn","megapixelLockBtn"]);
+        const frozen=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+        assert.equal(frozen.lockMode,"all");
+        assert.ok(await surface.locator('[data-control="widthValueArea"]').isDisabled());
+        assert.ok(await surface.locator('[data-control="heightValueArea"]').isDisabled());
+        assert.ok(await surface.locator('[data-control="swapBtn"]').isDisabled());
+        assert.ok(await surface.locator('[data-control="baseMPSlider"]').isDisabled());
+        assert.ok(!(await surface.locator('[data-control="batchSizeValueArea"]').isDisabled()));
+        await activate("Unlock width");
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().lockMode,nodeId),"height");
+        await activate("Unlock height");
+        await waitLock("none",[],["widthValueArea","heightValueArea","baseMPSlider"]);
         for(const tab of ["Resolution","Output Scaling","Automation"]){
             await activate(tab);
             const marker={Resolution:"baseMPSlider","Output Scaling":"upscaleRadio",Automation:"autoDetectToggle"}[tab];
@@ -367,9 +396,9 @@ try {
         const pointerRatio=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio,nodeId);
         assert.equal(pointerRatio,4/3);
         await clickControl("swapBtn");
-        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio,nodeId),3/4);
+        assert.ok(Math.abs(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().actualRatio,nodeId)/(3/4)-1)<.05);
         // A stateful decorative glyph must never replace its owning button.
-        const lock=surface.getByRole("button",{name:"Lock megapixels",exact:true});
+        const lock=surface.locator('[data-control="megapixelLockBtn"]');
         const lockElement=await lock.elementHandle();
         const initialPressed=await lock.getAttribute("aria-pressed");
         assert.ok(["true","false"].includes(initialPressed));
@@ -396,7 +425,9 @@ try {
         assert.ok(await lockElement.evaluate(el=>el.isConnected&&el===el.ownerDocument.activeElement));
         await lockElement.dispose();
         await clickControl("megapixelLockBtn");
+        await waitLock("mp",["baseMPSlider"]);
         await clickControl("megapixelLockBtn");
+        await waitLock("none",[],["baseMPSlider"]);
         await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
         const min=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
         assert.equal(min.targetMP,.1);
@@ -409,7 +440,7 @@ try {
         assert.equal(await surface.getByRole("tab",{name:"Resolution",exact:true}).getAttribute("aria-selected"),"true");
         await page.evaluate(id=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
-            c.node.properties.megapixelLock=false;c.setDimensions(1024,768);c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
+            if(c.getFormatState().locked)c.toggleMegapixelLock();c.setDimensions(1024,768);c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
         },nodeId);
         await surface.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-workspace.png"});
         await page.screenshot({path:"host-artifacts/"+(mode?"vue":"classic")+"-graph.png"});
@@ -801,6 +832,51 @@ try {
                 assert.equal(changed.origin,"frontend");
                 assert.deepEqual(changed.raw,[128,128]);
                 console.log("MLI_F05_NATIVE_COMMIT_PASS",JSON.stringify(observations));
+                // Exercise actual native arrows and typed edits after changing
+                // the selected latent through the existing native callback.
+                const increment=async()=>{
+                    await nativeCommitProbe.evaluate(p=>{p.events.length=0;});
+                    if(mode){
+                        const input=page.locator('[data-node-id="'+probeId+'"]').getByRole("spinbutton",{name:/^width$/i}).filter({visible:true});
+                        await input.waitFor({state:"visible"});
+                        await input.press("ArrowUp");await input.press("Tab");
+                    }else{
+                        const point=await nativeCommitProbe.evaluate(p=>{
+                            const canvas=window.app.canvas,n=p.n,w=p.widget;
+                            const [x,y]=canvas.convertOffsetToCanvas([n.pos[0]+(w.width||n.size[0])-20,n.pos[1]+w.last_y+(w.computedHeight||window.LiteGraph.NODE_WIDGET_HEIGHT)/2]);
+                            const box=canvas.canvas.getBoundingClientRect();
+                            return {x:x+box.left,y:y+box.top};
+                        });
+                        await page.mouse.click(point.x,point.y);
+                    }
+                    await settle();return read();
+                };
+                const nativeGrid=async latent=>{
+                    const step=await nativeCommitProbe.evaluate((p,latent)=>{
+                        const c=p.n.resolutionMaster,w=c.latentTypeWidget;
+                        w.value=latent;w.callback?.(latent);
+                        return c.widthWidget.options.step2;
+                    },latent);
+                    await settle();
+                    return step;
+                };
+                observations.gridCases=[];
+                for(const [latent,step] of [["latent_4x8",8],["latent_128x16",16],["latent_4x8",8]]){
+                    assert.equal(await nativeGrid(latent),step);
+                    const before=await read(),after=await increment();
+                    assert.equal(after.width-before.width,step,"native arrow must use selected latent divisor");
+                    assert.equal(after.width%step,0);
+                    observations.gridCases.push({latent,step,before,after});await save();
+                }
+                for(const [latent,raw,expected] of [["latent_4x8",137,136],["latent_128x16",153,160]]){
+                    await nativeGrid(latent);
+                    const after=await commit(String(raw));
+                    assert.equal(after.width,expected);
+                    const intent=await nativeCommitProbe.evaluate(p=>JSON.parse(p.n.resolutionMaster.resolutionIntentWidget.value));
+                    assert.equal(intent.action.kind,"width");assert.equal(intent.action.value,raw);
+                    observations.gridCases.push({latent,raw,after,intent});await save();
+                }
+                console.log("URC_PRODUCT_NATIVE_STEPS",JSON.stringify(observations.gridCases));
             }catch(error){
                 observations.failure={message:String(error),state:await read(),pageErrors:[...errors]};
                 await page.screenshot({path:"host-artifacts/mli-f05-native-commit-"+(mode?"vue":"classic")+"-failure.png"});
@@ -864,7 +940,8 @@ try {
             const header=JSON.parse(bytes.subarray(8,8+headerLength).toString("utf8"));
             const shape=header.latent_tensor.shape;
             const divisor=autoModel?16:8,channels=autoModel?128:4;
-            assert.deepEqual(shape,[1,channels,Math.floor(expected[1]/divisor),Math.floor(expected[0]/divisor)]);
+            assert.equal(expected[0]%divisor,0);assert.equal(expected[1]%divisor,0);
+            assert.deepEqual(shape,[1,channels,expected[1]/divisor,expected[0]/divisor]);
             const cached=history.status.messages.filter(m=>m[0]==="execution_cached").flatMap(m=>m[1].nodes??[]).map(String);
             return {promptId:prompt_id,shape,acknowledgment:marker,raw:[inputs.auto_detect_width,inputs.auto_detect_height],cached};
         };
@@ -933,8 +1010,8 @@ try {
                     return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
                 },coreFirst,{timeout:30000});
                 const autoExecution=await queueLatent(coreFirst,[80,48],"frontend",[80,48],undefined,{id:modelId});
-                // A fresh raw 4x32 image must not be silently raised to the
-                // provisional 8px step and then accepted by a native SD15 MODEL.
+                // The raw source remains 4x32; node-controlled output is
+                // normalized to the native positive grid without changing the source.
                 await page.evaluate(({source,names,modelId})=>{
                     const app=window.app,model=app.graph.getNodeById(modelId),n=app.graph.getNodeById(source);
                     const family=model.widgets.find(w=>w.name==="family"),image=n.widgets.find(w=>w.name==="image");
@@ -944,14 +1021,13 @@ try {
                 await page.waitForFunction(({rm})=>{
                     const c=window.app.graph.getNodeById(rm).resolutionMaster,p=c.node.properties;
                     return c.detectedDimensions?.width===4&&c.detectedDimensions.height===32&&
-                        c.widthWidget.value===4&&c.heightWidget.value===32&&p.autoDetectSource==="frontend"&&
+                        c.widthWidget.value===8&&c.heightWidget.value===32&&p.autoDetectSource==="frontend"&&
                         p.autoDetectWidth===4&&p.autoDetectHeight===32;
                 },coreFirst,{timeout:30000});
-                // Serialize using the actual host, then submit without a UI
-                // client id so the intentional execution error cannot open a dialog.
+                // Serialize using the actual host and verify the allocation.
                 const {output:tinyPrompt}=await page.evaluate(()=>window.app.graphToPrompt());
                 const tinyInputs=tinyPrompt[String(coreFirst.rm)].inputs;
-                assert.deepEqual([tinyInputs.width,tinyInputs.height,tinyInputs.auto_detect_width,tinyInputs.auto_detect_height],[4,32,4,32]);
+                assert.deepEqual([tinyInputs.width,tinyInputs.height,tinyInputs.auto_detect_width,tinyInputs.auto_detect_height],[8,32,4,32]);
                 assert.equal(tinyInputs.latent_type,"latent_auto");
                 assert.equal(tinyInputs.auto_detect_source,"frontend");
                 assert.equal(String(tinyInputs.model[0]),String(modelId));
@@ -966,10 +1042,12 @@ try {
                     assert.ok(reply.ok());tinyHistory=(await reply.json())[tinyId];
                     if(!tinyHistory)await page.waitForTimeout(100);
                 }while(!tinyHistory&&Date.now()<tinyDeadline);
-                assert.equal(tinyHistory?.status?.status_str,"error",JSON.stringify(tinyHistory?.status));
-                assert.ok(tinyHistory.status.messages.some(([kind,value])=>kind==="execution_error"&&
-                    String(value.node_id)===String(coreFirst.rm)&&value.exception_message.includes("width must be an integer from 8 to 32768; got 4")));
-                assert.equal(tinyHistory.outputs[String(coreFirst.sink)],undefined);
+                assert.equal(tinyHistory?.status?.status_str,"success",JSON.stringify(tinyHistory?.status));
+                const tinyLatent=tinyHistory.outputs[String(coreFirst.sink)]?.latents?.[0];
+                assert.ok(tinyLatent?.filename);
+                const tinyBytes=await readFile(join(".host/ComfyUI/output",tinyLatent.subfolder,tinyLatent.filename));
+                const tinyHeader=JSON.parse(tinyBytes.subarray(8,8+Number(tinyBytes.readBigUInt64LE(0))).toString("utf8"));
+                assert.deepEqual(tinyHeader.latent_tensor.shape,[1,4,4,1]);
                 await writeFile("host-artifacts/mli-auto-tiny-"+(mode?"vue":"classic")+".json",JSON.stringify({
                     renderer:mode?"Vue":"Classic",dpr,promptId:tinyId,prompt:tinyPrompt,status:tinyHistory.status
                 },null,2));
@@ -1291,13 +1369,14 @@ try {
                 dpr,renderer:mode?"Vue":"Classic",cases:diagnostic
             },null,2));
             const cases=[
-                {name:"auto-zero",latent:"latent_auto",family:"flux2",raw:[64,48],scale:0,editor:[1,1],backend:[16,16],origin:"frontend-automated"},
-                {name:"auto-quarter",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.25,editor:[16,12],backend:[16,16],origin:"frontend-automated"},
-                {name:"auto-half",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.5,editor:[32,24],backend:[32,24],origin:"frontend-automated"},
-                {name:"auto-noop",latent:"latent_auto",family:"flux2",raw:[64,48],scale:1,editor:[64,48],backend:[64,48]},
-                {name:"auto-standard-zero",latent:"latent_auto",family:"sd15",raw:[64,48],scale:0,editor:[1,1],backend:[8,8],origin:"frontend-automated"},
-                {name:"manual-quarter",latent:"latent_128x16",family:"flux2",raw:[64,48],scale:.25,editor:[16,16],backend:[16,16]},
-                {name:"exact-tiny",latent:"latent_auto",family:"sd15",raw:[4,32],scale:null,editor:[4,32],backend:[4,32],error:"width must be an integer from 8 to 32768; got 4",backendError:"width must be an integer from 8 to 32768; got 4"}
+                {name:"auto-zero",latent:"latent_auto",family:"flux2",raw:[64,48],scale:0,editor:[64,48],backend:[64,48]},
+                {name:"auto-quarter",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.25,editor:[16,8],backend:[16,16],origin:"frontend-automated"},
+                {name:"auto-half",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.5,editor:[32,24],backend:[32,16],origin:"frontend-automated"},
+                {name:"urc-raw-scaled-intent",latent:"latent_auto",family:"flux2",raw:[1000,664],scale:.5,editor:[496,328],backend:[496,336],origin:"frontend-automated"},
+                {name:"auto-noop",latent:"latent_auto",family:"flux2",raw:[64,48],scale:1,editor:[64,48],backend:[64,48],origin:"frontend-automated"},
+                {name:"auto-standard-zero",latent:"latent_auto",family:"sd15",raw:[64,48],scale:0,editor:[64,48],backend:[64,48]},
+                {name:"manual-quarter",latent:"latent_128x16",family:"flux2",raw:[64,48],scale:.25,editor:[16,16],backend:[16,16],origin:"frontend-automated"},
+                {name:"exact-tiny",latent:"latent_auto",family:"sd15",raw:[4,32],scale:null,editor:[8,32],backend:[8,32]}
             ];
             for(const test of cases){
                 const fixture=await page.evaluate(test=>{
@@ -1318,8 +1397,7 @@ try {
                     if(!c.changeLatentFormat(test.latent))throw Error("F05 diagnostic latent selection failed");
                     c.handleRadioClick("upscaleRadio");
                     for(const [name,value] of Object.entries({
-                        autoFitOnChange:false,autoResizeOnChange:test.scale!==null,autoSnapOnChange:false,
-                        useCustomCalc:false,preserveScalingRatio:false,preserveScalingSnap:false,smartFit:false
+                        autoFitOnChange:false,autoResizeOnChange:test.scale!==null
                     }))c.setBackendFallbackWidgetValue(name,value);
                     if(!c.commitScalingSetting("upscaleValue",test.scale??1))throw Error("F05 diagnostic scale commit failed");
                     source.connect(0,rm,rm.inputs.findIndex(s=>s.name==="input_image"));
@@ -1366,7 +1444,8 @@ try {
                     assert.equal(result.factor,test.scale??1,label);
                     assert.equal(result.batch,1,label);
                     const divisor=test.family==="flux2"?16:8,channels=test.family==="flux2"?128:4;
-                    assert.deepEqual(result.shape,[1,channels,Math.floor(expected[1]/divisor),Math.floor(expected[0]/divisor)],label);
+                    assert.equal(expected[0]%divisor,0,label);assert.equal(expected[1]%divisor,0,label);
+                    assert.deepEqual(result.shape,[1,channels,expected[1]/divisor,expected[0]/divisor],label);
                     assert.equal(result.spatial,divisor,label);
                     assert.equal(result.empty,true,label);
                 };
@@ -1382,8 +1461,13 @@ try {
                     assert.equal(inputs.auto_resize_on_change,test.scale!==null);
                     assert.equal(inputs.upscale_value,test.scale??1);
                     assert.equal(inputs.rescale_mode,"manual");
-                    for(const key of ["auto_fit_on_change","auto_snap_on_change","use_custom_calc","preserve_scaling_ratio","preserve_scaling_snap"])
-                        assert.equal(inputs[key],false,key);
+                    if(test.name==="urc-raw-scaled-intent"){
+                        const action=JSON.parse(inputs.resolution_intent).action;
+                        assert.deepEqual(action.steps.at(-1),{kind:"resize",factor:.5,width:500,height:332});
+                    }
+                    assert.equal(inputs.auto_fit_on_change,false);
+                    for(const key of ["auto_snap_on_change","smart_fit","use_custom_calc","preserve_scaling_ratio","preserve_scaling_snap","snap_value","selected_category"])
+                        assert.equal(Object.hasOwn(inputs,key),false,key);
                     assert.equal(String(inputs.input_image[0]),String(fixture.source));
                     assert.equal(String(inputs.model[0]),String(fixture.model));
                     assert.equal(fresh.output[String(fixture.source)].inputs.width,test.raw[0]);
@@ -1423,13 +1507,15 @@ try {
                             const n=window.app.graph.getNodeById(rm);
                             n.configure(JSON.parse(JSON.stringify(n.serialize())));
                         },fixture.rm);
-                        await waitObserved([16,12],"frontend-automated");
+                        await waitObserved([16,8],"frontend-automated");
                         const automatedRestore=await serialize();
                         await submit("automated-restore",automatedRestore.output,[16,16]);
-                        await edit([16,12]);await waitObserved([16,12],"frontend");
-                        const exact=await serialize();
-                        assert.deepEqual(exact.output[String(fixture.rm)].inputs,{...inputs,auto_detect_source:"frontend"});
-                        await submit("intentional-same-size",exact.output,[16,12],"height must be an integer from 16 to 32768; got 12");
+                        await edit([16,8]);await waitObserved([16,8],"frontend");
+                        const exact=await serialize(),exactInputs=exact.output[String(fixture.rm)].inputs;
+                        assert.deepEqual([exactInputs.width,exactInputs.height],[16,8]);
+                        assert.equal(exactInputs.auto_detect_source,"frontend");
+                        assert.deepEqual(JSON.parse(exactInputs.resolution_intent).action,{kind:"pair",width:16,height:8});
+                        await submit("intentional-same-size",exact.output,[16,16]);
                         await edit([48,32]);await waitObserved([48,32],"frontend");
                         const explicit=await serialize();
                         record.explicit={workflow:explicit.workflow,inputs:explicit.output[String(fixture.rm)].inputs};
@@ -1476,9 +1562,8 @@ try {
         const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.node.properties;
         return {base:[c.widthWidget.value,c.heightWidget.value],estimate:c.calculateScalingPreview(),factor:c.rescaleValueWidget.value,
             mode:c.rescaleModeWidget.value,scale:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,
-            ratio:p.preserveScalingRatio,snap:p.preserveScalingSnap,step:p.snapValue,
-            native:[c.backendFallbackWidgets.upscaleValue.value,c.backendFallbackWidgets.targetMegapixels.value,c.backendFallbackWidgets.targetResolution.value,
-                c.backendFallbackWidgets.preserveScalingRatio.value,c.backendFallbackWidgets.preserveScalingSnap.value,c.backendFallbackWidgets.snapValue.value]};
+            lock:c.getResolutionIntent().lock,
+            native:[c.backendFallbackWidgets.upscaleValue.value,c.backendFallbackWidgets.targetMegapixels.value,c.backendFallbackWidgets.targetResolution.value]};
     },osrNode.id);
     const osrWaitBase=async(width,height)=>page.waitForFunction(({id,width,height})=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
@@ -1554,17 +1639,15 @@ try {
         assert.deepEqual(configured.native.slice(0,3),[.5,.5184,540]);
         assert.deepEqual(configured.estimate,{width:960,height:540});
         // A base edit recalculates pixel-target modes without mutating their intent.
-        await osrSetBase(960,540);
+        await osrSetBase(960,536);
         const recalculated=await osrState();
-        assert.equal(recalculated.factor,1);
+        assert.ok(Math.abs(recalculated.factor-Math.sqrt(518400/(960*536)))<1e-12);
         assert.equal(recalculated.preset,540);
-        assert.deepEqual(recalculated.estimate,{width:960,height:540});
+        assert.deepEqual(recalculated.estimate,{width:964,height:538});
         await osrSetBase(1920,1080);
         await osrControl("tab_automation").click();
-        await osrControl("preserveScalingRatioCheckbox").check();
-        await osrControl("preserveScalingSnapCheckbox").check();
-        await osrSelect("snapStepDropdown","64");
-        assert.deepEqual((await osrState()).native.slice(3),[true,true,64]);
+        for(const key of ["preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","snapStepDropdown","autoSnapBtn","autoCalcBtn"])
+            assert.equal(await osrControl(key).count(),0,key+" retired");
         const actions=[];
         for(const [button,mode] of [["upscaleRadio","manual"],["megapixelsRadio","megapixels"],["resolutionRadio","resolution"]]){
             await osrSetBase(1920,1080);
@@ -1576,10 +1659,10 @@ try {
             assert.equal(before.factor,.5);
             await osrControl("tab_automation").click();
             await osrControl("autoResizeBtn").click();
-            await osrWaitBase(1024,576);
+            await osrWaitBase(960,536);
             const after=await osrState();
-            assert.equal(after.factor,mode==="manual"?.5:.9375);
-            assert.deepEqual(after.estimate,mode==="manual"?{width:512,height:288}:{width:960,height:540});
+            assert.ok(Math.abs(after.factor-(mode==="manual"?.5:Math.sqrt(518400/(960*536))))<1e-12);
+            assert.deepEqual(after.estimate,mode==="manual"?{width:480,height:268}:{width:964,height:538});
             assert.deepEqual(after.native,before.native);
             actions.push({mode,before,after});
         }
@@ -1613,15 +1696,12 @@ try {
         const input=(key,value)=>{const el=c.workspaceSurface.root.querySelector('[data-control="'+key+'"]');el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));};
         c.setFocusMode(false);c.selectWorkspaceTab("scaling");c.handleRadioClick("upscaleRadio");
         input("scaleSlider",2);c.handleRadioClick("megapixelsRadio");input("megapixelsSlider",3);c.handleRadioClick("upscaleRadio");
-        c.commitScalingSetting("targetResolution",900);c.commitScalingSetting("snapValue",128);
-        for(const [property,control] of [["preserveScalingRatio","preserveScalingRatioCheckbox"],["preserveScalingSnap","preserveScalingSnapCheckbox"]]){
-            if(!c.node.properties[property])c.handleCheckboxClick(control);
-        }
+        c.commitScalingSetting("targetResolution",900);
         const w=c.backendFallbackWidgets;
-        return {scale:w.upscaleValue.value,mp:w.targetMegapixels.value,preset:w.targetResolution.value,step:w.snapValue.value,
-            ratio:w.preserveScalingRatio.value,snap:w.preserveScalingSnap.value,factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
+        return {scale:w.upscaleValue.value,mp:w.targetMegapixels.value,preset:w.targetResolution.value,
+            factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
     },nodeId);
-    assert.deepEqual(scalingState,{scale:2,mp:3,preset:900,step:128,ratio:true,snap:true,factor:2,mode:"manual"});
+    assert.deepEqual(scalingState,{scale:2,mp:3,preset:900,factor:2,mode:"manual"});
     // Exercise actual modal close handlers with a deliberately delayed conversion.
     const cancelledConversions=await page.evaluate(async id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
@@ -1656,7 +1736,7 @@ try {
     },nodeId);
     assert.deepEqual(cancelledConversions,Array.from({length:3},()=>({closed:true,replacement:true,unchanged:true})));
     // Real workflow serialization/configuration, including independent format intent.
-    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.node.properties.megapixelLock=true;c.setBaseTargetMP(2);c.selectFormatRatio(13/19);c.setFocusMode(true);},nodeId);
+    await page.evaluate(id=>{const c=window.app.graph.getNodeById(id).resolutionMaster;c.setBaseTargetMP(2);c.toggleResolutionLock("mp");c.selectFormatRatio(13/19);c.setFocusMode(true);},nodeId);
     const saved=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
     nodeId=await page.evaluate(id=>{
         const app=window.app;
@@ -1675,13 +1755,13 @@ try {
     const restoredScaling=await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
         const p=c.node.properties,w=c.backendFallbackWidgets;
-        const settings={scale:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,step:p.snapValue,ratio:p.preserveScalingRatio,snap:p.preserveScalingSnap,
+        const settings={scale:p.upscaleValue,mp:p.targetMegapixels,preset:p.targetResolution,
             factor:c.rescaleValueWidget.value,mode:c.rescaleModeWidget.value};
-        return {settings,native:[w.upscaleValue.value,w.targetMegapixels.value,w.targetResolution.value,w.snapValue.value,w.preserveScalingRatio.value,w.preserveScalingSnap.value],
+        return {settings,native:[w.upscaleValue.value,w.targetMegapixels.value,w.targetResolution.value],
             preview:c.calculateScalingPreview(),base:[c.widthWidget.value,c.heightWidget.value]};
     },nodeId);
     assert.deepEqual(restoredScaling.settings,scalingState);
-    assert.deepEqual(restoredScaling.native,[2,3,900,128,true,true]);
+    assert.deepEqual(restoredScaling.native,[2,3,900]);
     assert.deepEqual(restoredScaling.preview,{width:restoredScaling.base[0]*2,height:restoredScaling.base[1]*2});
     await writeFile("host-artifacts/osr-restored-scaling.json",JSON.stringify({dpr,...restoredScaling},null,2));
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
@@ -2121,7 +2201,7 @@ try {
         model.connect(0,rm,rm.inputs.findIndex(s=>s.name==="model"));
         // A 0.1 MP, 32:1 target is feasible at the provisional 8px step,
         // but the connected Flux.2 format represents a different geometry.
-        if(!c.applyFormat(32,.1))throw Error("Auto target lost the requested range");
+        if(!c.commitResolution({kind:"area_ratio",area:100000,ratio:32}))throw Error("Auto target lost the requested range");
         const requested=c.getFormatState();
         if(requested.width!==1792||requested.height!==56||requested.targetMP!==.1)
             throw Error("Unexpected Auto requested target: "+JSON.stringify(requested));
@@ -2131,7 +2211,7 @@ try {
         const result=graph.convertToSubgraph(new Set([rm]));
         const inner=result.subgraph.nodes.find(n=>n.type==="ResolutionMaster");
         if(!inner||inner.resolutionMaster.latentTypeWidget.value!=="latent_auto")throw Error("Native subgraph lost Auto");
-        if(inner.properties.formatSizing!=="target"||inner.resolutionMaster.getFormatState().targetMP!==.1)
+        if(inner.resolutionMaster.getResolutionIntent().action.kind!=="area_ratio"||inner.resolutionMaster.getFormatState().targetMP!==.1)
             throw Error("Native subgraph lost requested target intent");
         return {model:model.id,sink:sink.id,host:result.node.id};
     });
@@ -2150,15 +2230,13 @@ try {
             assert.ok(reply.ok());entry=(await reply.json())[prompt_id];
             if(!entry)await page.waitForTimeout(100);
         }while(!entry&&Date.now()<deadline);
-        assert.equal(entry?.status?.status_str,"success",JSON.stringify(entry?.status));
-        const result=JSON.parse(entry.outputs[String(autoSubgraph.sink)].mli[0]);
         assert.deepEqual([auto.inputs.width,auto.inputs.height],[1792,56]);
-        assert.deepEqual([result.width,result.height,result.batch],[1792,56,1]);
-        assert.deepEqual(result.shape,[1,128,3,112]);assert.equal(result.spatial,16);
-        assert.equal(auto.inputs.rescale_mode,"resolution");
-        const expectedFactor=Math.sqrt((auto.inputs.target_resolution**2*16/9)/(1792*56));
-        assert.ok(Math.abs(result.factor-expectedFactor)<1e-9,"Rescale factor must describe the requested target");
-        await writeFile("host-artifacts/mli-auto-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,result},null,2));
+        assert.equal(entry?.status?.status_str,"error",JSON.stringify(entry?.status));
+        assert.ok(entry.status.messages.some(([kind,value])=>kind==="execution_error"&&
+            String(value.node_id)===Object.keys(prompt).find(id=>prompt[id]===auto)&&
+            value.exception_message.includes("no feasible resolution")));
+        assert.equal(entry.outputs[String(autoSubgraph.sink)],undefined);
+        await writeFile("host-artifacts/mli-auto-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,status:entry.status},null,2));
     }finally{
         await page.evaluate(({host,model,sink})=>{
             const graph=window.app.graph;
@@ -2199,4 +2277,5 @@ try {
     if(otherErrors.length)console.warn("Unattributed/non-extension host page errors:",JSON.stringify(otherErrors,null,2));
     assert.deepEqual(ownedErrors,[],"Resolution Master must not cause uncaught page errors");
     console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
+    }
 } finally {await browser.close();}

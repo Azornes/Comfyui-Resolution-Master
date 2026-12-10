@@ -462,7 +462,7 @@ export class CustomPresetsManager {
             return true;
         },()=>{
             const props=this.rm.node.properties;
-            if(!previous&&!this.presetExists(category,name)&&props.selectedCategory===category&&props.selectedPreset===name){
+            if(!previous&&!this.presetExists(category,name)&&props.selectedPresetGroup===category&&props.selectedPreset===name){
                 props.selectedPreset=null;
             }
         });

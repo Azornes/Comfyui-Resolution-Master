@@ -222,10 +222,10 @@ jobs:
           curl --fail --silent http://127.0.0.1:8188/object_info/ResolutionMaster
           if [[ "$NMR_DPR" == 1 ]]; then
             python tests/browser/native-latent.py
-            grep -m1 -F 'requested 1048x792, represented 1040x784, divisor 16' /tmp/comfy-host.log
+            grep -m1 -F 'requested 1048x792, resolved 1040x784, divisor 16' /tmp/comfy-host.log
           fi
           node tests/browser/comfy-host.mjs
-          grep -m1 -F 'requested 1792x56, represented 1792x48, divisor 16' /tmp/comfy-host.log
+          grep -m1 -F 'requested 1000x664, resolved 1008x672, divisor 16' /tmp/comfy-host.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

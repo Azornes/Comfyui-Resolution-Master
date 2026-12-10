@@ -1,8 +1,8 @@
 # CIO — CI Optimization
 
-Status: PROPOSED / DEFERRED — planning only; implementation not started.
-Planning baseline: main `1aa4b25dbc66e6a7f35c8689b9b8ebbb1e2737e3`, tree `380bbd561d229b730bb6dbe2861932865526de1f` (recheck at entry).
-Authority: owner's 2026-12-10 planning instruction and [permanent Development and CI rules](../README.md#development-and-ci). URC is currently the single active plan (implementation PR #38). This proposal is staged on its own planning branch; do not integrate this planning PR or activate CIO until URC is integrated and its completed plan removed, or the owner explicitly resolves that dependency. Synchronize safely and re-review against actual main before activation; no shared history rewrite. Do not edit URC or its PR. Planning does not authorize implementation, integration or release.
+Status: PROPOSED — URC prerequisite verified; becomes ACTIVE only on explicit owner-authorized integration of planning PR #39. Implementation not started.
+Planning baseline: main `bdc7a81b72ab906cf7fee48569d6522a5da9f658`, tree `10d72458e31d2d0375d77ef8630729de975d5160` (recheck at implementation entry).
+Authority: owner's 2026-12-10 planning instruction and [permanent Development and CI rules](../README.md#development-and-ci). URC PR #38 was merged and [URC-G02 verified](https://github.com/Justify87/Comfyui-Resolution-Master/pull/38#issuecomment-7587184402); the accepted tree is integrated and its completed plan removed. [Formal URC run 48545148665](https://github.com/Justify87/Comfyui-Resolution-Master/actions/runs/48545148665) passed all eight jobs. PR #39 remains planning-only until explicit owner authorization of its exact integration candidate; no implementation until integration. No shared history rewrite, URC changes, or release.
 
 ## 1. CIO-G01 — Goal and target architecture
 
@@ -22,6 +22,10 @@ Scope: `.github/workflows/ux-checks.yml`, minimal CI-only dependency inputs if j
 | [48433479626](https://github.com/Justify87/Comfyui-Resolution-Master/actions/runs/48433479626) | 202 s | JS/host; failed host assertions; browser/Python skipped |
 
 Successful diagnostic [DPR 1 log](https://github.com/Justify87/Comfyui-Resolution-Master/actions/runs/48430665166/job/148756169827): start-to-next-step intervals approximately 60 s Python/PyTorch, 40 s Playwright plus OS dependencies, 35 s host execution, 2.5 s npm, 1.2 s frontend ZIP; CPU torch wheel approximately 209.5 MB. Other host job: 60 s Python and 30 s Playwright; later failed [DPR 1](https://github.com/Justify87/Comfyui-Resolution-Master/actions/runs/48433479626/job/148766054708): 82 s Python. These are branch diagnostics, not formal full-matrix results; timestamps include step boundary overhead. Earlier 30–45% projection superseded by measurement.
+
+### Post-URC planning reconciliation
+
+The integrated workflow still has the same triggers, scope/merge-gate logic, Python 3.12 and Node 22 selectors, uncached pip CPU install, Playwright 1.51.1, pinned host/frontend/external nodes, browser OS matrix and isolated DPR jobs. URC changed only two workflow log assertions: `requested 1048x792, resolved 1040x784, divisor 16` (DPR1) and `requested 1000x664, resolved 1008x672, divisor 16` (both DPRs). Preserve those exact current checks and the expanded unified-resolution/native execution contracts; do not restore obsolete URC assertions. The successful formal URC run is preservation evidence, not a controlled CIO performance baseline. Reconstruct actual resolved dependencies and runner images in T01–T03; no historical duration is accepted as an equivalent baseline.
 
 ### Preservation contracts
 

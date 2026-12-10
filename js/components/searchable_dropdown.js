@@ -3,6 +3,9 @@ import { glyphMarkup } from "../utils/semantic_glyphs.js";
 import { createModalWrapper } from "../utils/dialog_helper.js";
 
 const log = createModuleLogger('searchable_dropdown');
+const itemText=item=>typeof item==="string"?item:item.text;
+const itemKey=item=>typeof item==="string"?item:item.key??item.text;
+const searchText=value=>String(value??"").toLowerCase().replaceAll("×","x");
 
 export class SearchableDropdown {
     constructor() {
@@ -178,9 +181,18 @@ export class SearchableDropdown {
 
         const searchTerm = this.searchInput.value.toLowerCase().trim();
 
+        let group;
         this.filteredItems.forEach((item, index) => {
-            // Support both string items and object items with { text, isCustom } structure
-            const itemText = typeof item === 'string' ? item : item.text;
+            // Group headings are not options and never consume a keyboard index.
+            const itemGroup=typeof item==="object"?item.group:undefined;
+            if(itemGroup&&itemGroup!==group){
+                const heading=document.createElement("div");
+                heading.className="resolution-master-searchable-dropdown-group";
+                heading.textContent=itemGroup;
+                this.itemsContainer.appendChild(heading);
+            }
+            group=itemGroup;
+            const text = itemText(item);
             const isCustom = typeof item === 'object' && item.isCustom;
             
             const itemElement = document.createElement('div');
@@ -189,22 +201,33 @@ export class SearchableDropdown {
             const customIndicator = isCustom ? glyphMarkup("custom",{before:6}) : '';
 
             if (searchTerm) {
-                const lowerItem = itemText.toLowerCase();
+                const lowerItem = text.toLowerCase();
                 const matchIndex = lowerItem.indexOf(searchTerm);
                 
                 if (matchIndex !== -1) {
-                    const before = itemText.substring(0, matchIndex);
-                    const match = itemText.substring(matchIndex, matchIndex + searchTerm.length);
-                    const after = itemText.substring(matchIndex + searchTerm.length);
+                    const before = text.substring(0, matchIndex);
+                    const match = text.substring(matchIndex, matchIndex + searchTerm.length);
+                    const after = text.substring(matchIndex + searchTerm.length);
                     
                     itemElement.innerHTML = `${this.escapeHtml(before)}<span class="resolution-master-searchable-dropdown-highlight">${this.escapeHtml(match)}</span>${this.escapeHtml(after)}${customIndicator}`;
                 } else {
-                    itemElement.innerHTML = `${this.escapeHtml(itemText)}${customIndicator}`;
+                    itemElement.innerHTML = `${this.escapeHtml(text)}${customIndicator}`;
                 }
             } else {
-                itemElement.innerHTML = `${this.escapeHtml(itemText)}${customIndicator}`;
+                itemElement.innerHTML = `${this.escapeHtml(text)}${customIndicator}`;
             }
 
+            if(typeof item==="object"&&Number.isFinite(item.width)&&Number.isFinite(item.height)&&item.width>0&&item.height>0){
+                const thumb=document.createElement("span");
+                thumb.className="resolution-master-searchable-dropdown-aspect";
+                const frame=document.createElement("span");
+                const scale=22/Math.max(item.width,item.height);
+                frame.style.width=Math.max(2,item.width*scale)+"px";
+                frame.style.height=Math.max(2,item.height*scale)+"px";
+                thumb.appendChild(frame);
+                itemElement.insertBefore(thumb,itemElement.firstChild);
+                itemElement.classList.add("preset");
+            }
             itemElement.addEventListener('mouseenter', () => {
                 this.selectedIndex = index;
                 this.updateSelection();
@@ -219,7 +242,7 @@ export class SearchableDropdown {
 
             // Click handler - return the text value, not the object
             itemElement.addEventListener('click', () => {
-                this.selectItem(itemText);
+                this.selectItem(itemKey(item));
             });
 
             this.itemsContainer.appendChild(itemElement);
@@ -236,8 +259,8 @@ export class SearchableDropdown {
             this.filteredItems = [...this.items];
         } else {
             this.filteredItems = this.items.filter(item => {
-                const itemText = typeof item === 'string' ? item : item.text;
-                return itemText.toLowerCase().includes(searchTerm);
+                const searchable=searchText(itemText(item)+" "+(typeof item==="object"?item.group??"":""));
+                return searchTerm.split(/\s+/).every(term=>searchable.includes(searchText(term)));
             });
         }
 
@@ -268,7 +291,7 @@ export class SearchableDropdown {
         }
         
         if (this.expandButton) {
-            const neededHeight = this.filteredItems.length * this.ITEM_HEIGHT;
+            const neededHeight = Math.max(this.filteredItems.length * this.ITEM_HEIGHT,this.itemsContainer.scrollHeight||0);
             
             if (neededHeight > this.DEFAULT_MAX_HEIGHT) {
                 this.expandButton.style.display = 'block';
@@ -304,13 +327,9 @@ export class SearchableDropdown {
             case 'Enter':
                 e.preventDefault();
                 if (this.selectedIndex >= 0 && this.selectedIndex < this.filteredItems.length) {
-                    const selectedItem = this.filteredItems[this.selectedIndex];
-                    const itemText = typeof selectedItem === 'string' ? selectedItem : selectedItem.text;
-                    this.selectItem(itemText);
+                    this.selectItem(itemKey(this.filteredItems[this.selectedIndex]));
                 } else if (this.filteredItems.length === 1) {
-                    const singleItem = this.filteredItems[0];
-                    const itemText = typeof singleItem === 'string' ? singleItem : singleItem.text;
-                    this.selectItem(itemText);
+                    this.selectItem(itemKey(this.filteredItems[0]));
                 } else if (this.allowCustomValues && this.searchInput.value.trim()) {
                     this.selectItem(this.searchInput.value.trim());
                 }
@@ -349,7 +368,7 @@ export class SearchableDropdown {
         const overhead = currentRect.height - currentItemsHeight;
         
         // Calculate how much height we need for all items (no extra padding)
-        const neededHeight = this.filteredItems.length * this.ITEM_HEIGHT;
+        const neededHeight = Math.max(this.filteredItems.length * this.ITEM_HEIGHT,this.itemsContainer.scrollHeight||0);
         
         const maxAllowedItemsHeight = window.innerHeight - this.EXPANDED_BOTTOM_MARGIN - overhead;
         const expandedItemsHeight = Math.min(neededHeight, maxAllowedItemsHeight);

@@ -33,24 +33,17 @@ test("all output modes derive estimates from the selected factor and the current
     assert.equal(formatScalingValue(NaN," MP"),"—");
 });
 
-test("output preview ignores resize constraints while payload and saved widgets retain them", () => {
-    const context = Object.assign({},calculationMethods,{
-        node: { properties: {rescaleMode:"manual",upscaleValue:0.5,preserveScalingRatio:true,preserveScalingSnap:true,snapValue:64} },
-        widthWidget: { value: 1920 }, heightWidget: { value: 1080 },
-        backendFallbackWidgets: { preserveScalingSnap: { value: false } },
-        getCategoryPresetsJSON() { return "{}"; },
-        setBackendFallbackWidgetValue: autoDetectMethods.setBackendFallbackWidgetValue
+test("output preview is independent of applied-resize lock intent",()=>{
+    const context=Object.assign({},calculationMethods,{
+        node:{properties:{rescaleMode:"manual",upscaleValue:.5}},
+        widthWidget:{value:1920},heightWidget:{value:1080},
+        getResolutionGrid:()=>8,getVisiblePresetsJSON:()=>"[]",
+        resolutionIntentWidget:{value:JSON.stringify({v:1,lock:"width",target:1920,action:{kind:"pair",width:1920,height:1080}})}
     });
     context.updateRescaleValue();
     assert.deepEqual(context.calculateScalingPreview(),{width:960,height:540});
     assert.equal(context.node.properties.rescaleValue,.5);
-    assert.equal(context.buildCalculationPayload("auto_resize").preserve_scaling_snap,true);
-    assert.equal(context.buildCalculationPayload("auto_resize").preserve_scaling_ratio,true);
-    autoDetectMethods.syncBackendFallbackWidgets.call(context);
-    assert.equal(context.backendFallbackWidgets.preserveScalingSnap.value,true);
-    context.node.properties.preserveScalingRatio=false;
-    context.node.properties.preserveScalingSnap=false;
-    assert.deepEqual(context.calculateScalingPreview(),{width:960,height:540});
+    assert.equal(JSON.parse(context.buildCalculationPayload("auto_resize").resolution_intent).lock,"width");
     context.widthWidget.value=1280;
     context.updateRescaleValue();
     assert.deepEqual(context.calculateScalingPreview(),{width:640,height:540});
