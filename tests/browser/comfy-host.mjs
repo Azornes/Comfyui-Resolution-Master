@@ -2281,10 +2281,11 @@ try{
         }
     }
     // The newly initialized host can use a distinct real system-font stack.
-    // Test that once, only when it differs from all active renderer stacks.
+    // Only text glyphs depend on the font stack. Fixed-pixel SVG paths are
+    // already calibrated in the native dark probe with the same colors.
     if(!fontReferences.has(initialFont)){
         await mkdir(dir+"/initial",{recursive:true});
-        await assertGlyphRendering({page,font:initialFont,dir:dir+"/initial",theme:"dark"});
+        await assertGlyphRendering({page,font:initialFont,dir:dir+"/initial",theme:"dark",textOnly:true});
     }
     assert.deepEqual(errors.filter(isOwnedPageError),[],"Glyph probe must not cause owned page errors");
     console.log("CCI_STRICT_HOST_GLYPHS_PASS");

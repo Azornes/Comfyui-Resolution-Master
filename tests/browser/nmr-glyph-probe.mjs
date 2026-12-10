@@ -1,13 +1,14 @@
 // A glyph panel is not a screenshot of the node or an alternative renderer.
 import assert from "node:assert/strict";
-import { GLYPH_ROLES, glyphMarkup } from "../../js/utils/semantic_glyphs.js";
+import { GLYPH_ROLES, SVG_GLYPH_ROLES, glyphMarkup } from "../../js/utils/semantic_glyphs.js";
 import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
 import { writeFile } from "node:fs/promises";
 
 // Production glyphs, not hypothetical candidates. Neutral and semantic colors
 // isolate font/paint behavior; the actual node remains covered by host captures.
 const sizes=[12,15,24,48];
-export async function assertGlyphRendering({page,font,dir,theme}){
+export async function assertGlyphRendering({page,font,dir,theme,textOnly=false}){
+    const roles=textOnly?GLYPH_ROLES.filter(role=>!SVG_GLYPH_ROLES.includes(role)):GLYPH_ROLES;
     const panel=page.locator("#nmr-glyph-probe"),measured=[];
     const cdp=await page.context().newCDPSession(page);
     const fg=theme==="light"?[25,25,25]:theme==="custom"?[150,220,180]:[230,230,230];
@@ -17,8 +18,8 @@ export async function assertGlyphRendering({page,font,dir,theme}){
     assert.ok(contrast>=4.5,"probe foreground must be legible");
     try{
         await cdp.send("DOM.enable");await cdp.send("CSS.enable");
-        for(let start=0;start<GLYPH_ROLES.length;start+=13){
-            const entries=GLYPH_ROLES.slice(start,start+13).flatMap(role=>sizes.map(size=>({role,size,html:glyphMarkup(role,{size})})));
+        for(let start=0;start<roles.length;start+=13){
+            const entries=roles.slice(start,start+13).flatMap(role=>sizes.map(size=>({role,size,html:glyphMarkup(role,{size})})));
             // A same-font missing-codepoint reference is a conservative tofu
             // check, not a universal proof of glyph coverage. Negative controls
             // prove that visible-ink and color assertions are not vacuous.
