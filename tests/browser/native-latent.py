@@ -258,7 +258,7 @@ if __name__ != "__main__":
         MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, MLIContractDimensions, MLIContractSink,
         MLIContractLatentSink, MLIContractFill)}
 else:
-    root = Path("regression-artifacts/host/mli-native")
+    root = Path("regression-artifacts/host/native-api")
     root.mkdir(parents=True, exist_ok=True)
 
     def request(path, payload=None):
@@ -304,7 +304,7 @@ else:
             return None, entry
         assert entry["status"]["status_str"] == "success", (name, entry["status"])
         result = json.loads(entry["outputs"]["3"]["mli"][0])
-        print("MLI_NATIVE", name, json.dumps(result), flush=True)
+        print("NATIVE_LATENT", name, json.dumps(result), flush=True)
         return result, entry
 
     def positive(name, family, channels, divisor, rank=2, kind="none", allocator=False, **kwargs):
@@ -548,4 +548,4 @@ else:
                   "3": {"class_type": "MLIContractLatentSink", "inputs": {"samples": ["4", 0]}}}
         result, _ = submit("composite-rank" + str(rank), prompt)
         assert result["total"] == expected
-    print("MLI_NATIVE_CONTRACT_PASS", flush=True)
+    print("NATIVE_LATENT_CONTRACT_PASS", flush=True)

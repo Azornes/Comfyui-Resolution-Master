@@ -3,9 +3,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { assertHostRendering } from "./host-rendering.mjs";
 import { assertTextRendering } from "./text-rendering.mjs";
-import { assertGlyphRendering } from "./nmr-glyph-probe.mjs";
+import { assertGlyphRendering } from "./glyph-probe.mjs";
 import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
-import { probeWwrNativeFeedback } from "./wwr-native-feedback.mjs";
+import { probeNativeFeedback } from "./native-feedback.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -59,7 +59,7 @@ try {
         });
         return {language:navigator.language,languages,formats};
     });
-    console.log("MLI_NATIVE_NUMERIC_LOCALE",JSON.stringify(numericLocale));
+    console.log("NATIVE_NUMERIC_LOCALE",JSON.stringify(numericLocale));
     await writeFile("regression-artifacts/host/host-environment.json",JSON.stringify({backendCommit,backendVersion:observed.system.comfyui_version,numericLocale,
         frontendRelease:process.env.FRONTEND_VERSION,frontendDigest,browser:browser.version(),dpr,platform:process.platform,
         checkout:execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),prHead:process.env.PR_HEAD_SHA||null,runId:process.env.GITHUB_RUN_ID},null,2));
@@ -78,7 +78,7 @@ try {
     };
     await page.waitForTimeout(1800);
     await dismissTemplates();
-    await probeWwrNativeFeedback(page,dpr,dismissTemplates);
+    await probeNativeFeedback(page,dpr,dismissTemplates);
     let nodeId=await page.evaluate(()=>{
         const app=window.app,lg=window.LiteGraph;
         app.graph.clear();
@@ -563,7 +563,7 @@ try {
                 await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
                 assert.equal(intercepted.length,2,"successful readiness must be reused");
                 assert.deepEqual(await vendorLinks(),loaded);
-                await writeFile("regression-artifacts/host/m08-css-retry.json",JSON.stringify({dpr,renderer:"classic",scope:"one cold document; subsequent classic and Vue NMR baselines reuse CSS",requests:intercepted.length,intercepted,failedRequest:{url:failedRequest.url(),errorText:failedRequest.failure().errorText},loaded,failedThenReopened:true},null,2));
+                await writeFile("regression-artifacts/host/editor-css-retry.json",JSON.stringify({dpr,renderer:"classic",scope:"one cold document; subsequent classic and Vue NMR baselines reuse CSS",requests:intercepted.length,intercepted,failedRequest:{url:failedRequest.url(),errorText:failedRequest.failure().errorText},loaded,failedThenReopened:true},null,2));
             } finally {
                 await page.unroute(vendorCss,intercept);
                 await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.hide(),nodeId);
@@ -726,7 +726,7 @@ try {
             },nodeId);
             const probeId=await nativeCommitProbe.evaluate(p=>p.n.id);
             const observations={dpr,renderer:mode?"Vue":"Classic",scope:"native numeric widget commit with non-dimension link",nodeId:probeId,cases:[]};
-            const save=()=>writeFile("regression-artifacts/host/mli-f05-native-commit-"+(mode?"vue":"classic")+".json",JSON.stringify(observations,null,2));
+            const save=()=>writeFile("regression-artifacts/host/native-numeric-commit-"+(mode?"vue":"classic")+".json",JSON.stringify(observations,null,2));
             const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             const read=()=>nativeCommitProbe.evaluate(p=>({width:p.widget.value,events:[...p.events],
                 origin:p.n.resolutionMaster.autoDetectSourceWidget.value,
@@ -808,7 +808,7 @@ try {
                 assert.ok(changed.events.length>0,"positive control must observe a native notification");
                 assert.equal(changed.origin,"frontend");
                 assert.deepEqual(changed.raw,[128,128]);
-                console.log("MLI_F05_NATIVE_COMMIT_PASS",JSON.stringify(observations));
+                console.log("NATIVE_NUMERIC_COMMIT_PASS",JSON.stringify(observations));
                 // Exercise actual native arrows and typed edits after changing
                 // the selected latent through the existing native callback.
                 const increment=async()=>{
@@ -853,10 +853,10 @@ try {
                     assert.equal(intent.action.kind,"width");assert.equal(intent.action.value,raw);
                     observations.gridCases.push({latent,raw,after,intent});await save();
                 }
-                console.log("URC_PRODUCT_NATIVE_STEPS",JSON.stringify(observations.gridCases));
+                console.log("NATIVE_GRID_STEPS",JSON.stringify(observations.gridCases));
             }catch(error){
                 observations.failure={message:String(error),state:await read(),pageErrors:[...errors]};
-                await page.screenshot({path:"regression-artifacts/host/mli-f05-native-commit-"+(mode?"vue":"classic")+"-failure.png"});
+                await page.screenshot({path:"regression-artifacts/host/native-numeric-commit-"+(mode?"vue":"classic")+"-failure.png"});
                 throw error;
             }finally{
                 await save();
@@ -1026,7 +1026,7 @@ try {
                     const tinyBytes=await readFile(join("/opt/ComfyUI/output",tinyLatent.subfolder,tinyLatent.filename));
                     const tinyHeader=JSON.parse(tinyBytes.subarray(8,8+Number(tinyBytes.readBigUInt64LE(0))).toString("utf8"));
                     assert.deepEqual(tinyHeader.latent_tensor.shape,[1,4,4,1]);
-                    await writeFile("regression-artifacts/host/mli-auto-tiny-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                    await writeFile("regression-artifacts/host/source-auto-tiny-"+(mode?"vue":"classic")+".json",JSON.stringify({
                         renderer:mode?"Vue":"Classic",dpr,promptId:tinyId,prompt:tinyPrompt,status:tinyHistory.status
                     },null,2));
                     await page.evaluate(({source,names})=>{
@@ -1038,7 +1038,7 @@ try {
                         return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
                     },coreFirst,{timeout:30000});
                 }
-                await writeFile("regression-artifacts/host/mli-auto-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                await writeFile("regression-artifacts/host/source-auto-"+(mode?"vue":"classic")+".json",JSON.stringify({
                     renderer:mode?"Vue":"Classic",dpr,model:"Flux2 native ModelPatcher fixture",
                     latentType:"latent_auto",execution:autoExecution
                 },null,2));
@@ -1336,8 +1336,8 @@ try {
                     assert.deepEqual(png,[Math.trunc(width),Math.trunc(height)]);
                     await waitSize(...png);layerSizes.push(png);
                 }
-                await writeFile("regression-artifacts/host/core-first-"+(mode?"vue":"classic")+".json",JSON.stringify({
-                    dpr,renderer:mode?"Vue":"Classic",nativeFileSelection:true,...sourceTransitions,
+                await writeFile("regression-artifacts/host/source-integration-"+(mode?"vue":"classic")+".json",JSON.stringify({
+                    dpr,renderer:mode?"Vue":"Classic",sourceSelection:"native widget values and callbacks",...sourceTransitions,
                     outputExecution,emptyExecution,fresh,cached,editor,galleryA,galleryB,galleryEmpty,
                     galleryObservation:"native saved properties, serializers and actual queue; no pointer-click claim",
                     layerSizes,metadataRequests
@@ -1353,7 +1353,7 @@ try {
         // and exact dimensions differ by the existing acknowledgment string.
         {
             const diagnostic=[];
-            const save=()=>writeFile("regression-artifacts/host/mli-f05-origin-"+(mode?"vue":"classic")+".json",JSON.stringify({
+            const save=()=>writeFile("regression-artifacts/host/resolution-origin-"+(mode?"vue":"classic")+".json",JSON.stringify({
                 dpr,renderer:mode?"Vue":"Classic",cases:diagnostic
             },null,2));
             const cases=[
@@ -1532,7 +1532,7 @@ try {
                     },fixture);
                 }
             }
-            console.log("MLI_F05_ORIGIN_PASS",diagnostic.map(x=>x.name).join(","));
+            console.log("RESOLUTION_ORIGIN_PASS",diagnostic.map(x=>x.name).join(","));
         }
     }
     // Isolate actual UI actions from the established WWR/MLI fixtures.
@@ -1673,7 +1673,7 @@ try {
         assert.ok(Math.abs(high.factor-32768*4/3/64)<1e-9);
         assert.deepEqual(high.base,[64,64]);
         assert.deepEqual(high.estimate,{width:43691,height:43691});
-        await writeFile("regression-artifacts/host/osr-manual-resize.json",JSON.stringify({dpr,configured,recalculated,actions,upscaled,high},null,2));
+        await writeFile("regression-artifacts/host/scaling-manual-resize.json",JSON.stringify({dpr,configured,recalculated,actions,upscaled,high},null,2));
     }finally{
         await page.evaluate(({id,camera})=>{
             const app=window.app,node=app.graph.getNodeById(id);
@@ -1755,7 +1755,7 @@ try {
     assert.deepEqual(restoredScaling.settings,scalingState);
     assert.deepEqual(restoredScaling.native,[2,3,900]);
     assert.deepEqual(restoredScaling.preview,{width:restoredScaling.base[0]*2,height:restoredScaling.base[1]*2});
-    await writeFile("regression-artifacts/host/osr-restored-scaling.json",JSON.stringify({dpr,...restoredScaling},null,2));
+    await writeFile("regression-artifacts/host/scaling-restored.json",JSON.stringify({dpr,...restoredScaling},null,2));
     await page.waitForFunction(id=>{const c=window.app.graph.getNodeById(id)?.resolutionMaster;return c?.isCompactWorkspace()&&c.isCompactWorkspace();},nodeId);
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
@@ -2013,7 +2013,7 @@ try {
             await rename.press("Escape");
             const after=await inspectRename();
             const evidence={dpr,before,after,events:await escapeTrace.jsonValue()};
-            await writeFile("regression-artifacts/host/m08-rename-escape.json",JSON.stringify(evidence,null,2));
+            await writeFile("regression-artifacts/host/preset-rename-escape.json",JSON.stringify(evidence,null,2));
             console.log("M08 rename Escape",JSON.stringify(evidence));
             assert.equal(after.raw,beforeRename.raw,"Escape must not save the discarded name");
             assert.equal(after.exported,beforeRename.exported,"Escape must not change the exported document");
@@ -2102,7 +2102,7 @@ try {
             } finally {other.hide();}
         },{id:nodeId,secondId,fixture:m08File});
         assert.deepEqual(lifecycle,{closed:true,other:true,bytes:true});
-        await writeFile("regression-artifacts/host/m08-preset-lifecycle.json",JSON.stringify({dpr,ownership,replacementBoundary:{importedDraft:true,importBlocked:replacementBoundary.importBlocked,parentInert:replacementBoundary.parentInert},keyboard:true,keyboardEvidence,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
+        await writeFile("regression-artifacts/host/preset-dialog-lifecycle.json",JSON.stringify({dpr,ownership,replacementBoundary:{importedDraft:true,importBlocked:replacementBoundary.importBlocked,parentInert:replacementBoundary.parentInert},keyboard:true,keyboardEvidence,pending,fileDropMethod:"synthetic DOM DragEvent with native File, DataTransfer and FileReader",lifecycle,configureMethod:"installed same-node host callback"},null,2));
     } finally {
         await page.evaluate(({id,backup})=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
@@ -2226,7 +2226,7 @@ try {
             String(value.node_id)===Object.keys(prompt).find(id=>prompt[id]===auto)&&
             value.exception_message.includes("no feasible resolution")));
         assert.equal(entry.outputs[String(autoSubgraph.sink)],undefined);
-        await writeFile("regression-artifacts/host/mli-auto-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,status:entry.status},null,2));
+        await writeFile("regression-artifacts/host/native-model-subgraph.json",JSON.stringify({dpr,prompt_id,prompt,status:entry.status},null,2));
     }finally{
         await page.evaluate(({host,model,sink})=>{
             const graph=window.app.graph;
@@ -2319,5 +2319,5 @@ try{
         await assertGlyphRendering({page,font:initialFont,dir:dir+"/initial",theme:"dark",textOnly:true});
     }
     assert.deepEqual(errors.filter(isOwnedPageError),[],"Glyph probe must not cause owned page errors");
-    console.log("CCI_STRICT_HOST_GLYPHS_PASS");
+    console.log("STRICT_HOST_GLYPHS_PASS");
 }finally{await grayscale.close();}

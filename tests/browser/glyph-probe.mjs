@@ -1,7 +1,7 @@
 // A glyph panel is not a screenshot of the node or an alternative renderer.
 import assert from "node:assert/strict";
 import { GLYPH_ROLES, SVG_GLYPH_ROLES, glyphMarkup } from "../../js/utils/semantic_glyphs.js";
-import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
+import { assertOwnedRendering } from "./rendering-contract.mjs";
 import { writeFile } from "node:fs/promises";
 
 // Production glyphs, not hypothetical candidates. Neutral and semantic colors

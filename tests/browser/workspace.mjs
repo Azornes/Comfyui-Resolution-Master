@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { assertOwnedRendering, exerciseRenderingGuard } from "./nmr-rendering-contract.mjs";
+import { assertOwnedRendering, exerciseRenderingGuard } from "./rendering-contract.mjs";
 import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 const browser=await chromium.launch({headless:true});
 try {

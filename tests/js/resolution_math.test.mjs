@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { nearestGrid, resolveSize, nextLock, captureLock, legacyLockMode } from "../../js/canvas/resolution_math.js";
-const fixture=JSON.parse(readFileSync(new URL("../fixtures/urc_resolution_contract.json",import.meta.url),"utf8"));
+const fixture=JSON.parse(readFileSync(new URL("../fixtures/resolution_contract.json",import.meta.url),"utf8"));
 for(const c of fixture.transitions)test("lock "+c.mode+" / "+c.click,()=>assert.equal(nextLock(c.mode,c.click),c.expected));
 for(const c of fixture.rounding)test("grid "+c.raw+" / "+c.divisor,()=>assert.equal(nearestGrid(c.raw,c.divisor),c.expected));
 for(const c of fixture.cases)test(c.name,()=>assert.deepEqual(resolveSize(c),c.expected));
