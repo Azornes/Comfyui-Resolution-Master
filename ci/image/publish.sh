@@ -9,6 +9,8 @@ source_revision=$(git log -1 --first-parent --format=%H -- "${paths[@]}")
 git diff --quiet "$source_revision" HEAD -- "${paths[@]}"
 input_id=$(git rev-parse HEAD:ci/image HEAD:.github/workflows/ci-image.yml | sha256sum | cut -d' ' -f1)
 version=$(cat ci/image/VERSION)
+# Recovery validates the reviewed image-input revision, not later product tests.
+git checkout --detach "$source_revision"
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 image="ghcr.io/${GITHUB_REPOSITORY,,}-ci"
 repo_path="${image#ghcr.io/}"
@@ -24,7 +26,7 @@ lookup() {
   local status digest
   status=$(curl -sS --max-time 60 -I -D "$tmp/headers" -o /dev/null -w '%{http_code}' \
     -H "Authorization: Bearer $token" -H "Accept: $accept" \
-    "https://ghcr.io/v2/$repo_path/manifests/$version")
+    "https://ghcr.io/v2/$repo_path/manifests/$version") || return 1
   case "$status" in
     200)
       digest=$(awk 'tolower($1)=="docker-content-digest:" {gsub(/\r/,"",$2);print $2}' "$tmp/headers")
@@ -58,7 +60,8 @@ if [[ -z "$digest" ]]; then
     --label "io.resolution-master.ci.inputs=$input_id" ci/image
   bash ci/image/validate.sh "$image:$version"
   # Do not overwrite a version even if another publisher created it meanwhile.
-  test -z "$(lookup)"
+  latest=$(lookup)
+  test -z "$latest"
   docker push "$image:$version"
   digest=$(lookup)
   test -n "$digest"

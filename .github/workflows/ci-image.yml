@@ -42,6 +42,7 @@ jobs:
             test "$version" != "$(git show "$BASE_SHA:ci/image/VERSION")"
           fi
           inputs=$(git rev-parse HEAD:ci/image HEAD:.github/workflows/ci-image.yml | sha256sum | cut -d' ' -f1)
+          for script in ci/image/*.sh; do bash -n "$script"; done
           df -h .
           time docker build --platform linux/amd64 --progress plain --tag resolution-master-ci:candidate \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \

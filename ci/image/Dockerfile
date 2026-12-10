@@ -8,7 +8,7 @@ RUN test "$TARGETARCH" = amd64
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PLAYWRIGHT_BROWSERS_PATH=/opt/ci-browsers
-COPY sources.env /opt/ci/sources.env
+COPY sources.env README.md /opt/ci/
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git unzip fontconfig fonts-dejavu-core fonts-noto-core \
     && rm -rf /var/lib/apt/lists/* \
@@ -25,6 +25,11 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     && UV_NO_CACHE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0 uv pip sync \
        --python /opt/venv/bin/python --require-hashes --only-binary :all: --torch-backend cpu /opt/ci/requirements.lock \
     && uv pip check --python /opt/venv/bin/python
+
+RUN mkdir -p /opt/ci/licenses/ffmpeg \
+    && for license in COPYING.GPLv3 COPYING.LGPLv3 COPYING.GPLv2 COPYING.LGPLv2.1; do \
+         curl -fsSL --max-time 60 "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n9.0.2/$license" -o "/opt/ci/licenses/ffmpeg/$license"; \
+       done
 
 WORKDIR /opt/ci-js
 COPY package.json package-lock.json ./

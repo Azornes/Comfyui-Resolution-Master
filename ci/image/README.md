@@ -50,5 +50,29 @@ source access is available through https://snapshot.debian.org/.
 Python and npm packages retain distribution metadata and license notices;
 the lock records exact versions and hashes. The Node release retains its
 license and notices; Chromium headless shell retains its supplied notices.
-Review applicable redistribution and corresponding-source availability for
-the actual built components before publication.
+This document is included in the image at /opt/ci/README.md.
+
+Corresponding-source directions for the bundled binary components:
+- Python base: https://github.com/docker-library/python and
+  https://www.python.org/downloads/release/python-31216/
+  (Debian package sources are indexed by the recorded source package/version).
+- Node v22.23.5: https://nodejs.org/dist/v22.23.5/ (source archive and notices).
+- Chromium 134.0.6998.35: https://chromium.googlesource.com/chromium/src/+/refs/tags/134.0.6998.35
+  and Playwright's pinned source/build material at
+  https://github.com/microsoft/playwright/tree/v1.51.1 .
+- Playwright FFmpeg build 1011 (FFmpeg 7.0.1): source at
+  https://ffmpeg.org/releases/ffmpeg-7.0.1.tar.xz ; Playwright build source
+  at the above version, binary build configuration and license printed by
+  the validator. Retain the supplied LGPL notice.
+- PyAV 19.0.2: https://github.com/PyAV-Org/PyAV/tree/v19.0.2 ;
+  the wheel's FFmpeg 9.0.2 build recipe, patches and exact dependency
+  source URLs are at https://github.com/PyAV-Org/pyav-ffmpeg/tree/9.0.2-1
+  (scripts/pkg.py and scripts/build-ffmpeg.py). FFmpeg source:
+  https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz .
+  GPL and LGPL texts are retained at /opt/ci/licenses/ffmpeg.
+  The validator reports the actual linked codec configuration/license
+  and rejects nonfree builds.
+
+For any later image revision, review the actual redistribution terms,
+notices and corresponding-source availability of newly added or changed
+components before publication.

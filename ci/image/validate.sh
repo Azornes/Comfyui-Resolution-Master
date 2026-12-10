@@ -17,18 +17,33 @@ test "$(node --version)" = "v$NODE_VERSION"
 python --version
 node --version
 fc-match sans-serif
+/opt/ci-browsers/ffmpeg-1011/ffmpeg-linux -version
+/opt/ci-browsers/ffmpeg-1011/ffmpeg-linux -L
+find /opt/ci-browsers -iname "*license*" -o -iname "*copying*" -o -iname "*notice*"
 df -h /workspace /dev/shm
 test "$(git -C /opt/ComfyUI rev-parse HEAD)" = "$COMFYUI_COMMIT"
 test "$(git -C /opt/ComfyUI/custom_nodes/SourceFirstLayerForge rev-parse HEAD)" = "$LAYERFORGE_COMMIT"
 printf '%s  /opt/ci/frontend.zip\n' "$FRONTEND_SHA256" | sha256sum --check --strict
 python - <<'PY'
 import sys
+import ctypes
+from pathlib import Path
+import av
 import torch
 import torchvision
 import pytest
 import pytest_asyncio
 from PIL import Image
 assert sys.version_info[:2] == (3, 12)
+assert av.__version__ == "19.0.2"
+assert av.ffmpeg_version_info.startswith("9.0.2"), av.ffmpeg_version_info
+codec = ctypes.CDLL(str(next((Path(av.__file__).parent.parent / "av.libs").glob("libavcodec*.so*"))))
+for name in ("avcodec_configuration", "avcodec_license"):
+    function = getattr(codec, name)
+    function.restype = ctypes.c_char_p
+    value = function().decode()
+    print(name, value)
+    assert "--enable-nonfree" not in value and "nonfree" not in value.lower(), value
 assert torch.version.cuda is None and torch.version.hip is None
 boxes = torch.tensor([[0., 0., 1., 1.], [0., 0., 1., 1.]])
 assert torchvision.ops.nms(boxes, torch.tensor([.9, .8]), .5).tolist() == [0]
@@ -43,11 +58,27 @@ cleanup() {
   local result=$?
   trap - EXIT
   if [[ -n "$server" ]]; then
-    kill "$server" 2>/dev/null || true
+    if kill -0 "$server" 2>/dev/null; then
+      kill "$server" 2>/dev/null || result=1
+      local deadline=$((SECONDS+10))
+      while kill -0 "$server" 2>/dev/null && (( SECONDS < deadline )); do sleep .2; done
+      if kill -0 "$server" 2>/dev/null; then
+        echo "ComfyUI did not stop after SIGTERM" >&2
+        kill -KILL "$server" 2>/dev/null || true
+        result=1
+      fi
+    else
+      echo "ComfyUI exited before cleanup" >&2
+      result=1
+    fi
     wait "$server" || true
   fi
-  if [[ "$linked" == true ]]; then rm node_modules; fi
-  if (( result != 0 )); then tail -100 /tmp/cci-comfy.log 2>/dev/null || true; fi
+  if [[ "$linked" == true ]]; then rm node_modules || result=1; fi
+  if (( result != 0 )); then
+    tail -100 /tmp/cci-comfy.log 2>/dev/null || true
+  else
+    echo CCI_IMAGE_SMOKE_PASSED
+  fi
   exit "$result"
 }
 trap cleanup EXIT
@@ -66,7 +97,8 @@ cp tests/browser/native-latent.py /opt/ComfyUI/custom_nodes/MLIContractFixture/_
 (cd /opt/ComfyUI && exec python main.py --cpu --front-end-root /opt/ci/frontend --listen 127.0.0.1 --port 8188) >/tmp/cci-comfy.log 2>&1 &
 server=$!
 ready=false
-for ((i=0;i<120;i++)); do
+deadline=$((SECONDS+120))
+while (( SECONDS < deadline )); do
   kill -0 "$server" || { echo "ComfyUI exited before readiness" >&2; exit 1; }
   if curl -fsS --max-time 2 http://127.0.0.1:8188/object_info/ResolutionMaster >/dev/null 2>&1; then ready=true; break; fi
   sleep 1
@@ -142,5 +174,4 @@ try {
     await browser.close();
 }
 JS
-echo CCI_IMAGE_SMOKE_PASSED
 SMOKE
