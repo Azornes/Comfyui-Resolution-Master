@@ -5,7 +5,10 @@ except Exception:
     web = None
     PromptServer = None
 
-from .auto_detect import calculate_resolution, normalize_calculation_dimension, normalize_scaling_setting
+from .auto_detect import (calculate_automation, calculate_rescale_factor, calculate_target_resolution_from_scale,
+                          normalize_calculation_dimension, normalize_scaling_setting, visible_presets)
+from .resolution_math import LOCKS, valid_grid
+import json
 from .log_system import create_module_logger
 from .source_geometry import read_file_geometry
 
@@ -30,20 +33,36 @@ def _normalize_payload(payload):
         "height": normalize_calculation_dimension(payload.get("height"), 512),
         "auto_fit_on_change": _payload_bool(payload, "auto_fit_on_change"),
         "auto_resize_on_change": _payload_bool(payload, "auto_resize_on_change"),
-        "auto_snap_on_change": _payload_bool(payload, "auto_snap_on_change"),
-        "smart_fit": _payload_bool(payload, "smart_fit"),
-        "use_custom_calc": _payload_bool(payload, "use_custom_calc"),
-        "preserve_scaling_ratio": _payload_bool(payload, "preserve_scaling_ratio"),
-        "preserve_scaling_snap": _payload_bool(payload, "preserve_scaling_snap"),
-        "selected_category": payload.get("selected_category") or "",
-        "snap_value": normalize_scaling_setting("snap_value", payload.get("snap_value")),
         "upscale_value": normalize_scaling_setting("upscale_value", payload.get("upscale_value")),
         "target_resolution": normalize_scaling_setting("target_resolution", payload.get("target_resolution")),
         "target_megapixels": normalize_scaling_setting("target_megapixels", payload.get("target_megapixels")),
         "rescale_mode": payload.get("rescale_mode") or "resolution",
-        "presets_json": payload.get("presets_json") or "{}",
+        "presets_json": payload.get("presets_json") or "[]",
         "scale_value": payload.get("scale_value", 1.0),
     }
+
+
+def _calculate(payload, normalized):
+    action = normalized["action"]
+    width, height = normalized["width"], normalized["height"]
+    scaling = {key: normalized[key] for key in ("rescale_mode", "upscale_value", "target_resolution", "target_megapixels")}
+    if action in ("rescale", "target_resolution_from_scale"):
+        result = {"width": width, "height": height,
+                  "rescale_factor": calculate_rescale_factor(width, height, **scaling)}
+        if action == "target_resolution_from_scale":
+            result["target_resolution"] = calculate_target_resolution_from_scale(width, height, normalized["scale_value"])
+        return result
+    current = payload.get("current", [width, height])
+    divisor = payload.get("divisor", 8)
+    if not valid_grid(divisor):
+        raise ValueError("Invalid native latent divisor")
+    intent = json.loads(payload.get("resolution_intent") or "{}")
+    if not isinstance(intent, dict) or intent.get("lock", "none") not in LOCKS:
+        raise ValueError("Invalid resolution lock intent")
+    return calculate_automation(action, current, divisor, intent.get("lock", "none"),
+                                intent.get("target"), detected=(width, height) if action == "auto_detect" else None,
+                                fit=normalized["auto_fit_on_change"], resize=normalized["auto_resize_on_change"],
+                                presets=visible_presets(normalized["presets_json"]), **scaling)
 
 
 def register_calculation_routes():
@@ -77,10 +96,10 @@ def register_calculation_routes():
                 "input=",
                 f"{normalized['width']}x{normalized['height']}",
             )
-            result = calculate_resolution(**normalized)
+            result = _calculate(payload, normalized)
             log.debug("Calculation response", result)
             return web.json_response({"ok": True, **result, **source_size})
-        except (ValueError, OverflowError) as error:
+        except (ValueError, TypeError, OverflowError, RecursionError) as error:
             log.warning("Invalid calculation request", error)
             return web.json_response({"ok": False, "error": str(error)}, status=400)
         except Exception as error:

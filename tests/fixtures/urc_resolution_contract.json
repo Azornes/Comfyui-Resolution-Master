@@ -1,0 +1,1184 @@
+{
+  "contract": "URC grid, lock, intent and migration vectors; shared across frontend and backend",
+  "transitions": [
+    {
+      "mode": "none",
+      "click": "width",
+      "expected": "width"
+    },
+    {
+      "mode": "none",
+      "click": "height",
+      "expected": "height"
+    },
+    {
+      "mode": "none",
+      "click": "ratio",
+      "expected": "ratio"
+    },
+    {
+      "mode": "none",
+      "click": "mp",
+      "expected": "mp"
+    },
+    {
+      "mode": "width",
+      "click": "width",
+      "expected": "none"
+    },
+    {
+      "mode": "width",
+      "click": "height",
+      "expected": "all"
+    },
+    {
+      "mode": "width",
+      "click": "ratio",
+      "expected": "all"
+    },
+    {
+      "mode": "width",
+      "click": "mp",
+      "expected": "all"
+    },
+    {
+      "mode": "height",
+      "click": "width",
+      "expected": "all"
+    },
+    {
+      "mode": "height",
+      "click": "height",
+      "expected": "none"
+    },
+    {
+      "mode": "height",
+      "click": "ratio",
+      "expected": "all"
+    },
+    {
+      "mode": "height",
+      "click": "mp",
+      "expected": "all"
+    },
+    {
+      "mode": "ratio",
+      "click": "width",
+      "expected": "all"
+    },
+    {
+      "mode": "ratio",
+      "click": "height",
+      "expected": "all"
+    },
+    {
+      "mode": "ratio",
+      "click": "ratio",
+      "expected": "none"
+    },
+    {
+      "mode": "ratio",
+      "click": "mp",
+      "expected": "all"
+    },
+    {
+      "mode": "mp",
+      "click": "width",
+      "expected": "all"
+    },
+    {
+      "mode": "mp",
+      "click": "height",
+      "expected": "all"
+    },
+    {
+      "mode": "mp",
+      "click": "ratio",
+      "expected": "all"
+    },
+    {
+      "mode": "mp",
+      "click": "mp",
+      "expected": "none"
+    },
+    {
+      "mode": "all",
+      "click": "width",
+      "expected": "height"
+    },
+    {
+      "mode": "all",
+      "click": "height",
+      "expected": "width"
+    },
+    {
+      "mode": "all",
+      "click": "ratio",
+      "expected": "mp"
+    },
+    {
+      "mode": "all",
+      "click": "mp",
+      "expected": "ratio"
+    }
+  ],
+  "rounding": [
+    {
+      "raw": 1000,
+      "divisor": 8,
+      "expected": 1000
+    },
+    {
+      "raw": 1000,
+      "divisor": 16,
+      "expected": 992
+    },
+    {
+      "raw": 1003,
+      "divisor": 8,
+      "expected": 1000
+    },
+    {
+      "raw": 1003,
+      "divisor": 16,
+      "expected": 1008
+    },
+    {
+      "raw": 1008,
+      "divisor": 8,
+      "expected": 1008
+    },
+    {
+      "raw": 1008,
+      "divisor": 16,
+      "expected": 1008
+    },
+    {
+      "raw": 1100,
+      "divisor": 8,
+      "expected": 1096
+    },
+    {
+      "raw": 4,
+      "divisor": 4,
+      "expected": 4
+    },
+    {
+      "raw": 1,
+      "divisor": 16,
+      "expected": 16
+    },
+    {
+      "raw": 32768,
+      "divisor": 16,
+      "expected": 32768
+    }
+  ],
+  "cases": [
+    {
+      "name": "free width",
+      "current": [
+        1024,
+        768
+      ],
+      "lock": "none",
+      "divisor": 8,
+      "action": {
+        "kind": "width",
+        "value": 1003
+      },
+      "expected": [
+        1000,
+        768
+      ]
+    },
+    {
+      "name": "raw intent survives final grid",
+      "current": [
+        1000,
+        768
+      ],
+      "lock": "none",
+      "divisor": 16,
+      "action": {
+        "kind": "pair",
+        "width": 1003,
+        "height": 768
+      },
+      "expected": [
+        1008,
+        768
+      ]
+    },
+    {
+      "name": "exact linked width",
+      "current": [
+        1008,
+        768
+      ],
+      "lock": "none",
+      "divisor": 16,
+      "linked": {
+        "width": 1008
+      },
+      "action": {
+        "kind": "pair",
+        "width": 1003,
+        "height": 768
+      },
+      "expected": [
+        1008,
+        768
+      ]
+    },
+    {
+      "name": "incompatible linked width",
+      "current": [
+        1000,
+        768
+      ],
+      "lock": "none",
+      "divisor": 16,
+      "linked": {
+        "width": 1000
+      },
+      "action": {
+        "kind": "pair",
+        "width": 1003,
+        "height": 768
+      },
+      "expected": null
+    },
+    {
+      "name": "fixed width cannot change to incompatible grid",
+      "current": [
+        1000,
+        768
+      ],
+      "lock": "width",
+      "divisor": 16,
+      "action": {
+        "kind": "pair",
+        "width": 1000,
+        "height": 768
+      },
+      "expected": null
+    },
+    {
+      "name": "ordinary ratio width",
+      "current": [
+        960,
+        640
+      ],
+      "lock": "ratio",
+      "target": 1.5,
+      "divisor": 8,
+      "action": {
+        "kind": "width",
+        "value": 1011
+      },
+      "expected": [
+        1008,
+        672
+      ]
+    },
+    {
+      "name": "near coprime ratio",
+      "current": [
+        1000,
+        1008
+      ],
+      "lock": "ratio",
+      "target": 0.9920634920634921,
+      "divisor": 8,
+      "action": {
+        "kind": "width",
+        "value": 1100
+      },
+      "expected": [
+        1096,
+        1104
+      ]
+    },
+    {
+      "name": "mp numeric companion",
+      "current": [
+        1000,
+        1000
+      ],
+      "lock": "mp",
+      "target": 1000000,
+      "divisor": 8,
+      "action": {
+        "kind": "width",
+        "value": 1200
+      },
+      "expected": [
+        1200,
+        832
+      ]
+    },
+    {
+      "name": "mp lock infeasible counterpart",
+      "current": [
+        1000,
+        1000
+      ],
+      "lock": "mp",
+      "target": 1000000,
+      "divisor": 16,
+      "action": {
+        "kind": "width",
+        "value": 25000
+      },
+      "expected": null
+    },
+    {
+      "name": "fixed width edits height",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "width",
+      "divisor": 8,
+      "action": {
+        "kind": "height",
+        "value": 1080
+      },
+      "expected": [
+        1000,
+        1080
+      ]
+    },
+    {
+      "name": "fixed width refuses width edit",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "width",
+      "divisor": 8,
+      "action": {
+        "kind": "width",
+        "value": 1080
+      },
+      "expected": null
+    },
+    {
+      "name": "fixed height refuses height edit",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "height",
+      "divisor": 8,
+      "action": {
+        "kind": "height",
+        "value": 1080
+      },
+      "expected": null
+    },
+    {
+      "name": "ratio lock refuses changed aspect",
+      "current": [
+        1024,
+        768
+      ],
+      "lock": "ratio",
+      "target": 1.3333333333333333,
+      "divisor": 8,
+      "action": {
+        "kind": "ratio",
+        "value": 1
+      },
+      "expected": null
+    },
+    {
+      "name": "MP lock refuses changed budget",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "mp",
+      "target": 1048576,
+      "divisor": 8,
+      "action": {
+        "kind": "area",
+        "value": 2000000
+      },
+      "expected": null
+    },
+    {
+      "name": "area locked to 1 MP with new aspect",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "mp",
+      "target": 1048576,
+      "divisor": 8,
+      "action": {
+        "kind": "ratio",
+        "value": 4
+      },
+      "expected": [
+        2048,
+        512
+      ]
+    },
+    {
+      "name": "ratio locked at 2:1, area change",
+      "current": [
+        1024,
+        512
+      ],
+      "lock": "ratio",
+      "target": 2,
+      "divisor": 16,
+      "action": {
+        "kind": "area",
+        "value": 2097152
+      },
+      "expected": [
+        2048,
+        1024
+      ]
+    },
+    {
+      "name": "impossible narrow 0.1 MP pair",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "none",
+      "divisor": 16,
+      "action": {
+        "kind": "area_ratio",
+        "area": 100000,
+        "ratio": 32
+      },
+      "expected": null
+    },
+    {
+      "name": "full HD nominal preset",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "none",
+      "divisor": 16,
+      "action": {
+        "kind": "preset",
+        "width": 1920,
+        "height": 1080
+      },
+      "expected": [
+        1920,
+        1072
+      ]
+    },
+    {
+      "name": "instagram nominal tie",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "none",
+      "divisor": 8,
+      "action": {
+        "kind": "preset",
+        "width": 1080,
+        "height": 1350
+      },
+      "expected": [
+        1080,
+        1352
+      ]
+    },
+    {
+      "name": "4K exact",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "none",
+      "divisor": 16,
+      "action": {
+        "kind": "preset",
+        "width": 3840,
+        "height": 2160
+      },
+      "expected": [
+        3840,
+        2160
+      ]
+    },
+    {
+      "name": "8K exact above slider maximum",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "none",
+      "divisor": 16,
+      "action": {
+        "kind": "preset",
+        "width": 7680,
+        "height": 4320
+      },
+      "expected": [
+        7680,
+        4320
+      ]
+    },
+    {
+      "name": "preset cannot rewrite fixed axis",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "width",
+      "divisor": 8,
+      "action": {
+        "kind": "preset",
+        "width": 1920,
+        "height": 1080
+      },
+      "expected": null
+    },
+    {
+      "name": "swap free",
+      "current": [
+        1024,
+        768
+      ],
+      "lock": "none",
+      "divisor": 8,
+      "action": {
+        "kind": "swap"
+      },
+      "expected": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "swap conflicts with ratio",
+      "current": [
+        1024,
+        768
+      ],
+      "lock": "ratio",
+      "target": 1.3333333333333333,
+      "divisor": 8,
+      "action": {
+        "kind": "swap"
+      },
+      "expected": null
+    },
+    {
+      "name": "square swap no-op",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "all",
+      "divisor": 8,
+      "action": {
+        "kind": "swap"
+      },
+      "expected": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "name": "detection respects fixed width",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "width",
+      "divisor": 8,
+      "action": {
+        "kind": "detect",
+        "width": 1920,
+        "height": 1080
+      },
+      "expected": [
+        1000,
+        1080
+      ]
+    },
+    {
+      "name": "detection respects ratio and requested area",
+      "current": [
+        1024,
+        512
+      ],
+      "lock": "ratio",
+      "target": 2,
+      "divisor": 16,
+      "action": {
+        "kind": "detect",
+        "width": 1024,
+        "height": 2048
+      },
+      "expected": [
+        2048,
+        1024
+      ]
+    },
+    {
+      "name": "detection preserves locked area",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "mp",
+      "target": 1048576,
+      "divisor": 8,
+      "action": {
+        "kind": "detect",
+        "width": 2048,
+        "height": 512
+      },
+      "expected": [
+        2048,
+        512
+      ]
+    },
+    {
+      "name": "all lock detection no-op",
+      "current": [
+        1024,
+        768
+      ],
+      "lock": "all",
+      "divisor": 8,
+      "action": {
+        "kind": "detect",
+        "width": 1920,
+        "height": 1080
+      },
+      "expected": [
+        1024,
+        768
+      ]
+    },
+    {
+      "name": "uniform applied scale under area lock",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "mp",
+      "target": 1048576,
+      "divisor": 8,
+      "action": {
+        "kind": "resize",
+        "width": 2048,
+        "height": 2048
+      },
+      "expected": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "name": "all lock incompatible divisor",
+      "current": [
+        1000,
+        1000
+      ],
+      "lock": "all",
+      "divisor": 16,
+      "action": {
+        "kind": "detect",
+        "width": 1920,
+        "height": 1080
+      },
+      "expected": null
+    },
+    {
+      "name": "automatic detection then fit then resize",
+      "current": [
+        512,
+        512
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          512,
+          512
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 1900,
+            "height": 1070
+          },
+          {
+            "kind": "preset",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 960,
+            "height": 540
+          }
+        ]
+      },
+      "expected": [
+        960,
+        536
+      ]
+    },
+    {
+      "name": "automation replays nominal steps at final divisor",
+      "current": [
+        960,
+        536
+      ],
+      "divisor": 16,
+      "action": {
+        "kind": "automation",
+        "base": [
+          512,
+          512
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 1900,
+            "height": 1070
+          },
+          {
+            "kind": "preset",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 960,
+            "height": 540
+          }
+        ]
+      },
+      "expected": [
+        960,
+        544
+      ]
+    },
+    {
+      "name": "auto fit conflict skips and continues resize",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "width",
+      "target": 1000,
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1000,
+          800
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 1900,
+            "height": 1080
+          },
+          {
+            "kind": "preset",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 500,
+            "height": 540
+          }
+        ]
+      },
+      "expected": [
+        1000,
+        536
+      ]
+    },
+    {
+      "name": "manual fit conflict rejects atomically",
+      "current": [
+        1000,
+        800
+      ],
+      "lock": "width",
+      "target": 1000,
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1000,
+          800
+        ],
+        "automatic": false,
+        "steps": [
+          {
+            "kind": "preset",
+            "width": 1920,
+            "height": 1080
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "automatic all lock no-op",
+      "current": [
+        1024,
+        768
+      ],
+      "lock": "all",
+      "target": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1024,
+          768
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "kind": "resize",
+            "factor": 2,
+            "width": 3840,
+            "height": 2160
+          }
+        ]
+      },
+      "expected": [
+        1024,
+        768
+      ]
+    },
+    {
+      "name": "invalid automation cannot replay nested history",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1024,
+          768
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "automation",
+            "base": [
+              1024,
+              768
+            ],
+            "automatic": true,
+            "steps": []
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "automation MP lock keeps area on uniform resize",
+      "current": [
+        1024,
+        1024
+      ],
+      "lock": "mp",
+      "target": 1048576,
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1024,
+          1024
+        ],
+        "automatic": false,
+        "steps": [
+          {
+            "kind": "resize",
+            "factor": 2,
+            "width": 2048,
+            "height": 2048
+          }
+        ]
+      },
+      "expected": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "name": "optional null width companion",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "width",
+        "value": 1003,
+        "other": null
+      },
+      "expected": [
+        1000,
+        768
+      ]
+    },
+    {
+      "name": "optional null height companion",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "height",
+        "value": 1003,
+        "other": null
+      },
+      "expected": [
+        1024,
+        1000
+      ]
+    },
+    {
+      "name": "optional null ratio edge",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "ratio",
+        "value": 2,
+        "edge": null
+      },
+      "expected": [
+        1024,
+        512
+      ]
+    },
+    {
+      "name": "optional null area ratio",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "area",
+        "value": 786432,
+        "ratio": null
+      },
+      "expected": [
+        1024,
+        768
+      ]
+    },
+    {
+      "name": "optional null link map",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "linked": null,
+      "action": {
+        "kind": "width",
+        "value": 1003
+      },
+      "expected": [
+        1000,
+        768
+      ]
+    },
+    {
+      "name": "manual resize original scaled candidate on provisional grid",
+      "current": [
+        1000,
+        664
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1000,
+          664
+        ],
+        "automatic": false,
+        "steps": [
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 500,
+            "height": 332
+          }
+        ]
+      },
+      "expected": [
+        496,
+        328
+      ]
+    },
+    {
+      "name": "manual resize original scaled candidate on actual grid",
+      "current": [
+        496,
+        328
+      ],
+      "divisor": 16,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1000,
+          664
+        ],
+        "automatic": false,
+        "steps": [
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 500,
+            "height": 332
+          }
+        ]
+      },
+      "expected": [
+        496,
+        336
+      ]
+    },
+    {
+      "name": "automatic resize recomputes when preceding preset cannot satisfy actual lock",
+      "current": [
+        56,
+        72
+      ],
+      "divisor": 16,
+      "lock": "mp",
+      "target": 4096,
+      "action": {
+        "kind": "automation",
+        "base": [
+          64,
+          64
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "preset",
+            "width": 56,
+            "height": 72
+          },
+          {
+            "kind": "resize",
+            "factor": 0.5,
+            "width": 28,
+            "height": 36
+          }
+        ]
+      },
+      "expected": [
+        64,
+        64
+      ]
+    }
+  ],
+  "migration": [
+    {
+      "old": {
+        "megapixelLock": false,
+        "aspectLock": false,
+        "preserveScalingRatio": false
+      },
+      "expected": "none"
+    },
+    {
+      "old": {
+        "megapixelLock": false,
+        "aspectLock": false,
+        "preserveScalingRatio": true
+      },
+      "expected": "none"
+    },
+    {
+      "old": {
+        "megapixelLock": false,
+        "aspectLock": true,
+        "preserveScalingRatio": false
+      },
+      "expected": "ratio"
+    },
+    {
+      "old": {
+        "megapixelLock": false,
+        "aspectLock": true,
+        "preserveScalingRatio": true
+      },
+      "expected": "ratio"
+    },
+    {
+      "old": {
+        "megapixelLock": true,
+        "aspectLock": false,
+        "preserveScalingRatio": false
+      },
+      "expected": "mp"
+    },
+    {
+      "old": {
+        "megapixelLock": true,
+        "aspectLock": false,
+        "preserveScalingRatio": true
+      },
+      "expected": "mp"
+    },
+    {
+      "old": {
+        "megapixelLock": true,
+        "aspectLock": true,
+        "preserveScalingRatio": false
+      },
+      "expected": "mp"
+    },
+    {
+      "old": {
+        "megapixelLock": true,
+        "aspectLock": true,
+        "preserveScalingRatio": true
+      },
+      "expected": "mp"
+    }
+  ]
+}

@@ -10,26 +10,28 @@ from comfy_api.latest import io
 
 try:
     from .core.auto_detect import (
-        apply_backend_auto_detect_fallback,
+        resolve_detected_automation,
         calculate_rescale_factor,
         safe_int,
     )
+    from .core.resolution_math import resolve_native_size
     from .core.calculation_api import register_calculation_routes
     from .core.log_system import create_module_logger
 except ImportError:
     from core.auto_detect import (
-        apply_backend_auto_detect_fallback,
+        resolve_detected_automation,
         calculate_rescale_factor,
         safe_int,
     )
+    from core.resolution_math import resolve_native_size
     from core.calculation_api import register_calculation_routes
     from core.log_system import create_module_logger
 
 
 log = create_module_logger(__name__)
 
-# Match ComfyUI's native empty-latent nodes, without changing the integer
-# width/height output contract of existing ResolutionMaster workflows.
+# Match ComfyUI's native empty-latent nodes. Resolution outputs and tensor
+# geometry use the same effective native spatial grid.
 LATENT_FORMATS = {
     "latent_4x8": (4, 8),
     "latent_128x16": (128, 16),
@@ -109,6 +111,8 @@ def allocate_empty_latent(width, height, batch_size, spec, device):
         if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
             raise ValueError(f"Resolution Master: {name} must be an integer from {minimum} to {maximum}; got {value!r}.")
 
+    if width % downscale or height % downscale:
+        raise ValueError(f"Resolution Master: latent allocation requires dimensions divisible by {downscale}.")
     shape = [batch_size, channels] + ([1] if rank == 3 else []) + [height // downscale, width // downscale]
     # The standard native node honors ComfyUI's intermediate dtype; native
     # Flux 2 uses the default torch dtype.
@@ -132,12 +136,6 @@ def allocate_empty_latent(width, height, batch_size, spec, device):
             "Reduce resolution or batch size."
         )
 
-    if width % downscale or height % downscale:
-        # This is a user-facing execution warning, not optional development logging.
-        logging.getLogger(__name__).warning(
-            "Resolution Master: latent dimensions are rounded down: requested %sx%s, represented %sx%s, divisor %s",
-            width, height, width // downscale * downscale, height // downscale * downscale, downscale,
-        )
     latent = {
         "samples": torch.zeros(shape, device=device, dtype=dtype),
         "downscale_ratio_spacial": downscale,
@@ -167,20 +165,14 @@ class ResolutionMaster(io.ComfyNode):
                     default="latent_4x8",
                     tooltip="Auto resolves the actual connected MODEL at execution (4x8 without MODEL). Manual formats retain their fixed geometry.",
                 ),
-                io.Int.Input("width", default=512, min=0, max=32768, step=64, tooltip="Final output width in pixels."),
-                io.Int.Input("height", default=512, min=0, max=32768, step=64, tooltip="Final output height in pixels."),
+                io.Int.Input("width", default=512, min=0, max=32768, step=8, tooltip="Final output width in pixels."),
+                io.Int.Input("height", default=512, min=0, max=32768, step=8, tooltip="Final output height in pixels."),
                 io.Boolean.Input("auto_detect", default=False, label_on="Auto-detect from input", label_off="Manual", tooltip="Detect the size from the connected input image."),
                 io.String.Input("auto_detect_source", default="backend", tooltip="Technical setting used by the Resolution Master interface."),
                 io.Int.Input("auto_detect_width", default=0, min=0, max=32768, tooltip="Detected input width used by auto-detect."),
                 io.Int.Input("auto_detect_height", default=0, min=0, max=32768, tooltip="Detected input height used by auto-detect."),
                 io.Boolean.Input("auto_fit_on_change", default=False, tooltip="When a new image is detected, fit it to the closest preset automatically."),
                 io.Boolean.Input("auto_resize_on_change", default=False, tooltip="When a new image is detected, resize it automatically using the selected scaling mode."),
-                io.Boolean.Input("auto_snap_on_change", default=False, tooltip="When a new image is detected, round its size to the selected snap step."),
-                io.Boolean.Input("smart_fit", default=False, tooltip="Fit to the closest preset aspect ratio while keeping the size close to the current resolution."),
-                io.Boolean.Input("use_custom_calc", default=False, tooltip="When a new image is detected, apply the selected model or category size rules automatically."),
-                io.Boolean.Input("preserve_scaling_ratio", default=False, tooltip="Keep the image proportions while scaling."),
-                io.String.Input("selected_category", default="", tooltip="Selected preset category."),
-                io.Int.Input("snap_value", default=64, min=1, max=32768, tooltip="Snap step used when rounding width and height."),
                 io.Float.Input("upscale_value", default=1.0, min=0.0, max=100.0, tooltip="Manual scale multiplier."),
                 io.Int.Input("target_resolution", default=1080, min=1, max=32768, tooltip="Target p-resolution used for scaling."),
                 io.Float.Input("target_megapixels", default=2.0, min=0.0, max=1000.0, tooltip="Target megapixels used for scaling."),
@@ -191,7 +183,7 @@ class ResolutionMaster(io.ComfyNode):
                 io.Float.Input("rescale_value", default=1.0, step=0.001, min=0.0, max=43691.0, tooltip="Current Rescale Factor value shown by the interface."),
                 io.Int.Input("batch_size", default=1, min=1, max=4096, tooltip="How many latent images to create in one batch."),
                 io.Image.Input("input_image", optional=True, tooltip="Optional image used for auto-detecting width and height."),
-                io.Boolean.Input("preserve_scaling_snap", default=False, optional=True, tooltip="Keep scaled dimensions divisible by the selected snap step. With Prioritize ratio, preserve exact proportions too."),
+                io.String.Input("resolution_intent", default="", optional=True, tooltip="Technical unified resolution lock and original sizing request."),
                 io.Model.Input("model", optional=True, tooltip="Optional model: Auto resolves the effective native latent format at execution; manual modes check compatibility."),
             ],
             outputs=[
@@ -264,12 +256,6 @@ class ResolutionMaster(io.ComfyNode):
         auto_detect_height,
         auto_fit_on_change,
         auto_resize_on_change,
-        auto_snap_on_change,
-        smart_fit,
-        use_custom_calc,
-        preserve_scaling_ratio,
-        selected_category,
-        snap_value,
         upscale_value,
         target_resolution,
         target_megapixels,
@@ -278,11 +264,17 @@ class ResolutionMaster(io.ComfyNode):
         rescale_value,
         batch_size=1,
         input_image=None,
-        preserve_scaling_snap=False,
         model=None,
+        resolution_intent="",
     ) -> io.NodeOutput:
         unique_id = cls.hidden.unique_id
         prompt = cls.hidden.prompt
+        current = (prompt.get(str(unique_id)) or prompt.get(unique_id)) if isinstance(prompt, dict) else None
+        inputs = current.get("inputs", {}) if isinstance(current, dict) else {}
+        requested_width, requested_height = width, height
+        linked = {name: value for name, value in (("width", width), ("height", height))
+                  if isinstance(inputs.get(name), (list, tuple))}
+        fallback_dimensions = None
         if latent_type == "latent_auto":
             spec = resolve_auto_latent(model)
         else:
@@ -348,55 +340,27 @@ class ResolutionMaster(io.ComfyNode):
                     and safe_int(auto_detect_width) == detected_width
                     and safe_int(auto_detect_height) == detected_height
                 )
-                bound_automation = False
-                if frontend_matches_tensor and automated and latent_type == "latent_auto":
-                    # The execution values alone cannot distinguish a native
-                    # dimension link from a literal committed candidate.
-                    current = (prompt.get(str(unique_id)) or prompt.get(unique_id)) if isinstance(prompt, dict) else None
-                    inputs = current.get("inputs", {}) if isinstance(current, dict) else {}
-                    bound_automation = all(
-                        type(inputs.get(name)) is int and inputs[name] == value
-                        and type(value) is int and value > 0
-                        for name, value in (("width", width), ("height", height))
-                    )
-
                 if not frontend_matches_tensor:
-                    previous_width, previous_height = width, height
-                    width, height = apply_backend_auto_detect_fallback(
-                        detected_width,
-                        detected_height,
-                        auto_fit_on_change,
-                        auto_resize_on_change,
-                        auto_snap_on_change,
-                        smart_fit,
-                        use_custom_calc,
-                        preserve_scaling_ratio,
-                        selected_category,
-                        snap_value,
-                        upscale_value,
-                        target_resolution,
-                        target_megapixels,
-                        rescale_mode,
-                        auto_detect_presets_json,
-                        preserve_scaling_snap=preserve_scaling_snap,
+                    fallback_dimensions = resolve_detected_automation(
+                        requested_width, requested_height, spec.downscale, resolution_intent,
+                        linked, detected_dimensions, auto_fit_on_change, auto_resize_on_change,
+                        auto_detect_presets_json, rescale_mode, upscale_value,
+                        target_resolution, target_megapixels,
                     )
-                    # Preserve the legacy commit bounds and the existing clamp
-                    # for actual automation changes. Unchanged Auto detection is
-                    # an exact request: an incompatible model must reject it.
-                    bound_automation = latent_type != "latent_auto" or (width, height) != detected_dimensions
+                    log.info("Backend auto-detect candidate", fallback_dimensions)
 
-                if bound_automation:
-                    width = max(spec.downscale, min(MAX_DIMENSION, width))
-                    height = max(spec.downscale, min(MAX_DIMENSION, height))
-                if not frontend_matches_tensor:
-                    log.info(
-                        "Applied backend auto-detect fallback",
-                        f"{previous_width}x{previous_height}",
-                        "->",
-                        f"{width}x{height}",
-                    )
-
-        # Native/linked invalid dimensions retain the allocator's explicit error.
+        # A tensor fallback is already resolved with the effective divisor and
+        # locks; reapplying detection or resize here would change its intent.
+        width, height = fallback_dimensions if fallback_dimensions is not None else resolve_native_size(
+            requested_width, requested_height, spec.downscale, resolution_intent, linked,
+        )
+        requested = list(fallback_dimensions) if fallback_dimensions is not None else [requested_width, requested_height]
+        if requested != [width, height]:
+            logging.getLogger(__name__).warning(
+                "Resolution Master: resolution normalized: requested %sx%s, resolved %sx%s, divisor %s",
+                *requested, width, height, spec.downscale,
+            )
+        # The allocator retains independent resource and tensor-shape guards.
         latent = allocate_empty_latent(width, height, batch_size, spec, device)
         rescale_factor = calculate_rescale_factor(
             width,
@@ -419,8 +383,7 @@ class ResolutionMaster(io.ComfyNode):
             batch_size,
         )
         # The native UI output is published only after the actual allocation
-        # and calculation succeed. It changes neither the five result ports
-        # nor the requested-pixel contract.
+        # and calculation succeed. The five result ports retain their identity.
         ui = None
         if latent_type == "latent_auto":
             ui = {"resolution_master_latent": [{
@@ -431,11 +394,8 @@ class ResolutionMaster(io.ComfyNode):
                 "spatial": spec.downscale,
                 "dimensions": spec.rank,
                 "temporal": spec.temporal,
-                "requested": [width, height],
-                "represented": [
-                    width // spec.downscale * spec.downscale,
-                    height // spec.downscale * spec.downscale,
-                ],
+                "requested": requested,
+                "represented": [width, height],
                 "batch": batch_size,
             }]}
         return io.NodeOutput(width, height, rescale_factor, batch_size, latent, ui=ui)

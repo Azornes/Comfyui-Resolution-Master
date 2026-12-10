@@ -120,3 +120,9 @@
     font-size: var(--font-xs);
     text-align: center;
 }
+
+/* Grouped resolution picker: native theme, monochrome aspect thumbnail. */
+.resolution-master-searchable-dropdown-group {padding:8px 12px 4px;color:var(--muted-foreground,var(--rm-color-gray-500));font-weight:600;}
+.resolution-master-searchable-dropdown-item.preset {display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;}
+.resolution-master-searchable-dropdown-aspect {display:inline-flex;flex:0 0 24px;width:24px;height:24px;align-items:center;justify-content:center;}
+.resolution-master-searchable-dropdown-aspect > span {display:block;border:1px solid currentColor;box-sizing:border-box;border-radius:2px;}

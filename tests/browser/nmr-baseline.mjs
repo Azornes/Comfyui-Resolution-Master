@@ -142,60 +142,45 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
                 }
             }
             await setView("Manual",false);
-            const originalLock=(await state()).format.locked;
-            if(!originalLock)await control("megapixelLockBtn").click();
-            await surface.locator('[data-rm-glyph="lock"]').waitFor({state:"visible"});
+            const originalLock=(await state()).format.lockMode;
+            assert.equal(originalLock,"none","NMR visual fixture starts unlocked");
+            const mpLock=control("megapixelLockBtn");
+            await mpLock.click();
+            await mpLock.locator('[data-rm-glyph="lock"]').waitFor({state:"visible"});
             await capture(theme+"-locked");
-            if(!originalLock){await control("megapixelLockBtn").click();await surface.locator('[data-rm-glyph="unlock"]').waitFor({state:"visible"});}
-            const settings=await page.evaluate(id=>{
-                const c=window.app.graph.getNodeById(id).resolutionMaster;
-                return {category:c.node.properties.selectedCategory,info:c.node.properties.showCalcInfo,notice:c.formatNotice};
-            },nodeId);
+            await control("widthLockBtn").click();
+            for(const key of ["widthLockBtn","heightLockBtn","aspectLockBtn","megapixelLockBtn"])
+                await control(key).locator('[data-rm-glyph="lock"]').waitFor({state:"visible"});
+            assert.ok(await control("widthValueArea").isDisabled());
+            assert.ok(await control("heightValueArea").isDisabled());
+            assert.ok(await control("baseMPSlider").isDisabled());
+            assert.ok(await control("swapBtn").isDisabled());
+            await capture(theme+"-all-locked");
+            await control("widthLockBtn").click();
+            await control("widthLockBtn").locator('[data-rm-glyph="unlock"]').waitFor({state:"visible"});
+            await control("heightLockBtn").click();
+            await control("heightLockBtn").locator('[data-rm-glyph="unlock"]').waitFor({state:"visible"});
+            assert.equal((await state()).format.lockMode,"none");
+            const notice=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.formatNotice,nodeId);
             await page.evaluate(id=>{
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
-                c.node.properties.showCalcInfo=true;c.node.properties.selectedCategory="Standard";c.requestCanvasUpdate(true);
-            },nodeId);
-            const info=surface.locator("[data-value=modelInfo]");
-            const assertInlineInfo=async role=>{
-                const geometry=await info.evaluate((el,role)=>{
-                    const glyph=el.querySelector('[data-rm-glyph="'+role+'"]'),text=el.querySelector(".rm-model-info-message");
-                    const range=document.createRange();range.setStart(text.firstChild,0);range.setEnd(text.firstChild,1);
-                    const first=range.getBoundingClientRect(),icon=glyph.getBoundingClientRect(),box=el.getBoundingClientRect();
-                    const lineHeight=parseFloat(getComputedStyle(el).lineHeight);
-                    return {iconRight:icon.right,textLeft:first.left,iconCenter:icon.top+icon.height/2,
-                        textCenter:first.top+first.height/2,lineHeight,infoHeight:box.height,
-                        actualLines:[...text.getClientRects()].length,display:getComputedStyle(glyph).display};
-                },role);
-                assert.ok(geometry.textLeft>=geometry.iconRight-.5&&
-                    Math.abs(geometry.iconCenter-geometry.textCenter)<geometry.lineHeight*.5,
-                    "Model info glyph and first character must share the same line: "+JSON.stringify(geometry));
-                assert.ok(geometry.infoHeight<=geometry.lineHeight*geometry.actualLines+2,
-                    "Model info must not allocate an extra glyph-only line: "+JSON.stringify(geometry));
-            };
-            await info.locator('[data-rm-glyph="tip"]').waitFor({state:"visible"});
-            assert.match(await info.textContent(),/Uses the closest preset aspect ratio/);
-            await assertInlineInfo("tip");
-            await capture(theme+"-model-info",surface);
-            await page.evaluate(id=>{
-                const c=window.app.graph.getNodeById(id).resolutionMaster;
-                c.node.properties.selectedCategory="NMR baseline fixture";c.requestCanvasUpdate(true);
-            },nodeId);
-            await info.locator('[data-rm-glyph="warning"]').waitFor({state:"visible"});
-            assert.match(await info.textContent(),/Custom calculation not available/);
-            await assertInlineInfo("warning");
-            await capture(theme+"-model-info-unavailable",surface);
-            await page.evaluate(id=>{
-                const c=window.app.graph.getNodeById(id).resolutionMaster;
-                c.selectFormatRatio(0);c.node.properties.selectedCategory="";c.selectWorkspaceTab("automation");c.requestCanvasUpdate(true);
+                c.selectFormatRatio(0);c.selectWorkspaceTab("automation");c.requestCanvasUpdate(true);
             },nodeId);
             await page.waitForFunction(id=>window.app.graph.getNodeById(id).resolutionMaster.workspaceFeedback?.short==="Target rejected",nodeId);
-            assert.equal(await control("autoFitBtn").isDisabled(),true);
-            await capture(theme+"-error-disabled",surface);
-            await page.evaluate(({id,settings})=>{
+            assert.equal(await control("workspaceStatusBtn").getAttribute("data-warning"),"true");
+            await capture(theme+"-target-rejected",surface);
+            await page.evaluate(({id,notice})=>{
                 const c=window.app.graph.getNodeById(id).resolutionMaster;
-                c.node.properties.selectedCategory=settings.category;c.node.properties.showCalcInfo=settings.info;
-                c.formatNotice=settings.notice;c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
-            },{id:nodeId,settings});
+                c.formatNotice=notice;c.selectWorkspaceTab("resolution");c.requestCanvasUpdate(true);
+            },{id:nodeId,notice});
+            await control("presetDropdown").click();
+            await dropdown.locator(".resolution-master-searchable-dropdown-group").filter({hasText:"Display & Video"}).waitFor({state:"visible"});
+            await capture(theme+"-resolution-presets",dropdown);
+            await dropdown.locator("input").fill(fixtureCategory);
+            await dropdown.locator(".resolution-master-searchable-dropdown-item").filter({hasText:fixtureName}).waitFor({state:"visible"});
+            assert.equal(await dropdown.locator(".resolution-master-searchable-dropdown-aspect").count(),1);
+            await capture(theme+"-resolution-presets-search",dropdown);
+            await closeDropdown();
             for(const width of [560,600,720]){
                 await page.evaluate(({id,width})=>{
                     const n=window.app.graph.getNodeById(id);
@@ -250,6 +235,11 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             await manager.locator("#category-select-btn").click();
             await capture(theme+"-category-dropdown",dropdown);
             await dropdown.getByText(fixtureCategory,{exact:true}).click();
+            await manager.locator("#quick-width-input").fill("32");
+            await manager.locator('#width-error-msg [data-rm-glyph="warning"]').waitFor({state:"visible"});
+            assert.ok(await manager.locator("#quick-add-button").isDisabled());
+            await capture(theme+"-preset-invalid-width",manager);
+            await manager.locator("#quick-width-input").fill("");
             const silhouettes=manager.locator(".resolution-master-ratio-silhouette");
             assert.ok(await silhouettes.count()>0,"Live preset columns must contain native silhouettes");
             const geometry=await silhouettes.first().evaluate(el=>{
@@ -290,7 +280,7 @@ export async function captureNmrBaseline({page,browser,nodeId,surface,renderer,s
             assert.deepEqual(await presetState(),{live:modified,persisted:modified});
             const invalid=JSON.parse(JSON.stringify(modified));
             invalid.customPresets[fixtureCategory][fixtureName].width=896;
-            invalid.hiddenBuiltInPresets.Standard="not-an-array";
+            invalid.hiddenBuiltInPresets.General="not-an-array";
             await importFile(invalid,/Error importing presets/i);
             assert.deepEqual(await presetState(),{live:modified,persisted:modified});
             await manager.locator("#edit-json-btn").click();

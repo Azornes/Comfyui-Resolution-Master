@@ -161,13 +161,11 @@ export const autoDetectMethods = {
         if(!unchangedRefresh&&!this.preserveRestoredGeometry(size,current.initial)){
             const serializable=this.setRawAutoDetectDimensions(size);
             this.setAutoDetectSource("backend");
-            // Auto retains the actual positive candidate, even below the
-            // provisional editor divisor. Execution owns the effective bound.
-            const auto=this.latentTypeWidget?.value==="latent_auto";
-            const committed=this.applyBackendCalculationResult(result,{preserveDetected:auto})===true;
-            const actual={width:this.widthWidget?.value,height:this.heightWidget?.value};
-            if(committed&&serializable&&(!auto||sameSize(actual,result)))
-                this.setAutoDetectSource(auto&&!sameSize(result,size)?"frontend-automated":"frontend");
+            // Acknowledgment identifies raw source geometry, not equality
+            // between its requested size and the grid-normalized preview.
+            const committed=this.applyBackendCalculationResult(result,{preserveDetected:true})===true;
+            if(committed&&serializable)
+                this.setAutoDetectSource(result.resolution_action?.steps?.some(step=>step.kind==="preset"||step.kind==="resize")?"frontend-automated":"frontend");
         }
         this.requestCanvasUpdate(true);
     },
@@ -215,18 +213,11 @@ export const autoDetectMethods = {
         const settings = normalizeCalculationSettings(
             this.node.properties,
             {},
-            (cat) => this.getCategoryPresetsJSON(cat)
+            () => this.getVisiblePresetsJSON()
         );
 
         this.setBackendFallbackWidgetValue('autoFitOnChange', settings.autoFitOnChange);
         this.setBackendFallbackWidgetValue('autoResizeOnChange', settings.autoResizeOnChange);
-        this.setBackendFallbackWidgetValue('autoSnapOnChange', settings.autoSnapOnChange);
-        this.setBackendFallbackWidgetValue('smartFit', settings.smartFit);
-        this.setBackendFallbackWidgetValue('useCustomCalc', settings.useCustomCalc);
-        this.setBackendFallbackWidgetValue('preserveScalingRatio', settings.preserveScalingRatio);
-        this.setBackendFallbackWidgetValue('preserveScalingSnap', settings.preserveScalingSnap);
-        this.setBackendFallbackWidgetValue('selectedCategory', settings.selectedCategory);
-        this.setBackendFallbackWidgetValue('snapValue', settings.snapValue);
         this.setBackendFallbackWidgetValue('upscaleValue', settings.upscaleValue);
         this.setBackendFallbackWidgetValue('targetResolution', settings.targetResolution);
         this.setBackendFallbackWidgetValue('targetMegapixels', settings.targetMegapixels);

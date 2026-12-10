@@ -1,7 +1,6 @@
 import { formatEditorMethods } from "./format_editor_methods.js";
 import { mpFromPosition } from "../canvas/format_model.js";
-import { editDimensions } from "../canvas/reference_dimensions.js";
-import { isManualControlDisabled } from "../drawing/section_layout.js";
+import { resolveSize } from "../canvas/resolution_math.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { glyphMarkup } from "../utils/semantic_glyphs.js";
 import { roundSliderValue } from "../utils/slider_precision.js";
@@ -16,17 +15,16 @@ export const interactionMethods = {
     },
 
     handleButtonClick(buttonName) {
-        if (isManualControlDisabled(buttonName, this.node.properties)) return;
+        if (this.isResolutionControlDisabled?.(buttonName)) return;
         const actions = {
             swapBtn: () => this.swapFormat(),
             megapixelLockBtn: () => this.toggleMegapixelLock(),
-            aspectLockBtn: () => {this.cancelBackendCalculation?.();const p=this.node.properties;p.aspectLock=!p.aspectLock;p.aspectLockRatio=p.aspectLock?Number(this.widthWidget?.value??p.valueX)/Math.max(1,Number(this.heightWidget?.value??p.valueY)):null;this.requestCanvasUpdate(true);},
+            aspectLockBtn: () => this.toggleResolutionLock("ratio"),
+            widthLockBtn: () => this.toggleResolutionLock("width"),
+            heightLockBtn: () => this.toggleResolutionLock("height"),
             liveHeaderBtn: () => this.handleDetectedClick(),
-            snapBtn: () => this.handleSnap(),
             autoFitBtn: () => this.handleAutoFit(),
             autoResizeBtn: () => this.handleAutoResize(),
-            autoSnapBtn: () => this.handleSnap(),
-            autoCalcBtn: () => this.handleAutoCalc(),
             detectedInfo: () => this.handleDetectedClick(),
             managePresetsBtn: () => this.handleManagePresets(),
             compactHelpBtn: () => this.showHelpDialog()
@@ -89,7 +87,7 @@ export const interactionMethods = {
                 <section style="margin-bottom:30px;font-size:18px;line-height:1.55;">
                     <h2>Format editor</h2>
                     <p>Drag any colored handle to change only the requested aspect ratio. Choose Landscape or Portrait pills, Custom for a numeric ratio, or Swap to rotate the format.</p>
-                    <p>MP lock preserves the requested pixel budget across format edits; unlocked mode preserves the requested long edge when possible. Exact size edits and automation reset the budget even while locked. The Resolution tab sets 0.1–30 MP. Base alignment uses the manual latent divisor or provisional 8px in Auto mode and is separate from scaling/automation snap. Incompatible target requests retain the previous dimensions.</p>
+                    <p>Lock width, height, aspect ratio or megapixels to constrain all sizing operations. A second different lock freezes every dimension; unlock one to keep its complementary lock. The selected latent format is the only pixel grid (Auto is provisional until native evaluation). Incompatible requests retain the previous dimensions. The megapixel slider spans 0.1–30 MP; larger presets retain their nominal sizes.</p>
                     <p>Output Scaling configures the downstream factor without changing the base dimensions. Use Resize using scaling in Automation to apply the selected mode to the base size.</p>
                     <p>Use Tab to focus controls and Enter or Space to activate them; use arrow keys to adjust sliders.</p>
                 </section>
@@ -128,7 +126,6 @@ export const interactionMethods = {
 
     handleToggleClick(toggleName) {
         const props = this.node.properties;
-        if (isManualControlDisabled(toggleName, props)) return;
         if (toggleName === 'autoDetectToggle') {
             props.autoDetect = !props.autoDetect;
             if (props.autoDetect) {
@@ -139,39 +136,16 @@ export const interactionMethods = {
             if (widget) widget.value = props.autoDetect;
             this.syncBackendFallbackWidgets();
             this.requestCanvasUpdate(true);
-        } else if (toggleName === 'smartFitToggle' && props.selectedCategory) {
-            this.cancelBackendCalculation?.();
-            props.smartFit = !props.smartFit;
-            this.syncBackendFallbackWidgets();
-            this.requestCanvasUpdate(true);
-        } else if (toggleName === 'calcInfoToggle' && props.selectedCategory) {
-            this.withWorkspaceChange(()=>{
-                if(this.isCompactWorkspace()||props.mode==="Manual Sliders"){
-                    props.showCalcInfo=true;
-                    if(props.mode==="Manual Sliders")this.setWorkspaceMode("Manual");
-                    if(this.isCompactWorkspace())this.setFocusMode(false,{record:false});
-                    else this.resizeWorkspace(true);
-                }else{props.showCalcInfo=!props.showCalcInfo;this.resizeWorkspace(true,true);}
-            });
         }
     },
 
     handleCheckboxClick(checkboxName) {
         const props = this.node.properties;
-        if (isManualControlDisabled(checkboxName, props)) return;
         this.cancelBackendCalculation?.();
-        if (checkboxName === 'autoFitCheckbox' && props.selectedCategory) {
+        if (checkboxName === 'autoFitCheckbox') {
             props.autoFitOnChange = !props.autoFitOnChange;
         } else if (checkboxName === 'autoResizeCheckbox') {
             props.autoResizeOnChange = !props.autoResizeOnChange;
-        } else if (checkboxName === 'autoSnapCheckbox') {
-            props.autoSnapOnChange = !props.autoSnapOnChange;
-        } else if (checkboxName === 'customCalcCheckbox') {
-            props.useCustomCalc = !props.useCustomCalc;
-        } else if (checkboxName === 'preserveScalingRatioCheckbox') {
-            props.preserveScalingRatio = !props.preserveScalingRatio;
-        } else if (checkboxName === 'preserveScalingSnapCheckbox') {
-            props.preserveScalingSnap = !props.preserveScalingSnap;
         }
         this.syncBackendFallbackWidgets();
         this.updateRescaleValue();
@@ -192,31 +166,30 @@ export const interactionMethods = {
     },
 
     setReferenceDimension(axis,value) {
-        const p=this.node.properties;
-        const next=editDimensions({width:this.widthWidget?.value??p.valueX,height:this.heightWidget?.value??p.valueY,axis,value,locked:p.aspectLock,ratio:p.aspectLockRatio});
-        this.setDimensions(next.width,next.height,{keepAspectLock:true});
+        return this.commitResolution({kind:axis,value:Number(value)});
     },
 
-    showReferenceSnapMenu(e) {
-        const p=this.node.properties;
-        const steps=[1,8,16,32,64,128,256,512,1024];
-        const items=[...new Set([...steps,Number(p.snapValue)||64])].sort((a,b)=>a-b).map(String);
-        items.push("Custom…","Apply snap now");
-        this.searchableDropdown.show(items,{event:e,title:"Snap step (px)",callback:value=>{
-            if(value==="Custom…")this.customValueDialogManager.showCustomValueDialog("snapValueArea",e);
-            else if(value==="Apply snap now")this.handleSnap();
-            else this.commitScalingSetting("snapValue",value);
-        }});
+    isResolutionControlDisabled(key){
+        if(!/^(widthValueArea|widthSlider|heightValueArea|heightSlider|format_|formatCustomBtn|baseMP_|baseMPSlider|baseMPValueArea|presetDropdown|swapBtn)/.test(key))return false;
+        const s=this.getFormatState();
+        if(key==="widthValueArea"||key==="widthSlider")return s.widthLocked;
+        if(key==="heightValueArea"||key==="heightSlider")return s.heightLocked;
+        if(key.startsWith("format_")||key==="formatCustomBtn")return s.ratioLocked;
+        if(key.startsWith("baseMP_")||["baseMPSlider","baseMPValueArea"].includes(key))return s.locked;
+        if(key==="presetDropdown")return s.lockMode==="all";
+        if(key==="swapBtn"){
+            const intent=this.getResolutionIntent();
+            return s.lockMode==="all"||!intent||!resolveSize({current:this.currentResolution(),
+                lock:intent.lock,target:intent.target,divisor:this.getResolutionGrid(),action:{kind:"swap"}});
+        }
+        return false;
     },
 
     showReferenceMenu(e) {
         const p=this.node.properties;
         const commands=new Map([
             ["Manage presets",()=>this.handleManagePresets()],
-            ["Apply snap now",()=>this.handleSnap()],
-            ["Scaling / automation snap step",()=>this.showReferenceSnapMenu(e)],
-            [p.smartFit?"Smart fit: on — turn off":"Smart fit: off — turn on",()=>this.handleToggleClick("smartFitToggle")],
-            [this.isCompactWorkspace()||p.mode==="Manual Sliders"?"Show model info (Expand)":p.showCalcInfo?"Model info: on — hide":"Model info: off — show",()=>this.handleToggleClick("calcInfoToggle")],
+            ...["width","height","ratio","mp"].map(axis=>[(this.getResolutionIntent()?.lock===axis||this.getResolutionIntent()?.lock==="all"?"Unlock ":"Lock ")+axis,()=>this.toggleResolutionLock(axis)]),
             ...(p.mode==="Manual Sliders"?[]:[[this.isCompactWorkspace()?"Expand workspace":"Compact workspace",()=>this.toggleWorkspaceView()]]),
             ...["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].filter(mode=>mode!==p.mode).map(mode=>["Mode: "+mode,()=>this.setWorkspaceMode(mode)]),
             ["Help",()=>this.showHelpDialog()]
@@ -232,22 +205,20 @@ export const interactionMethods = {
         let value = Math.max(0, Math.min(1, x / w));
         if(sliderName==="baseMPSlider"){this.setBaseTargetMP(mpFromPosition(value));return;}
 
+        if(sliderName==="widthSlider"||sliderName==="heightSlider"){
+            const axis=sliderName==="widthSlider"?"width":"height",d=this.getResolutionGrid();
+            const max=Math.floor(Math.max(props[axis==="width"?"manual_slider_max_w":"manual_slider_max_h"],this.currentResolution()[axis==="width"?0:1])/d)*d;
+            return this.setReferenceDimension(axis,d+value*(max-d));
+        }
         const sliderConfig = {
-            snapSlider: { prop: 'snapValue', min: props.action_slider_snap_min, max: props.action_slider_snap_max, step: props.action_slider_snap_step },
             scaleSlider: { prop: 'upscaleValue', min: props.scaling_slider_min, max: props.scaling_slider_max, step: props.scaling_slider_step },
-            megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step },
-            widthSlider: { prop: 'valueX', min: props.manual_slider_min_w, max: props.manual_slider_max_w, step: props.manual_slider_step_w },
-            heightSlider: { prop: 'valueY', min: props.manual_slider_min_h, max: props.manual_slider_max_h, step: props.manual_slider_step_h }
+            megapixelsSlider: { prop: 'targetMegapixels', min: props.megapixels_slider_min, max: props.megapixels_slider_max, step: props.megapixels_slider_step }
         };
 
         const config = sliderConfig[sliderName];
         if (config) {
             let newValue = config.min + value * (config.max - config.min);
             newValue=Math.round(newValue / config.step)*config.step;
-            if(sliderName==="widthSlider"||sliderName==="heightSlider"){
-                this.setReferenceDimension(sliderName==="widthSlider"?"width":"height",newValue);
-                return;
-            }
             if (sliderName === 'megapixelsSlider' || sliderName === 'scaleSlider') {
                 newValue = roundSliderValue(newValue, config.step);
             }
@@ -259,18 +230,23 @@ export const interactionMethods = {
     },
 
     showPresetSelector(e) {
-        const p=this.node.properties,category=p.selectedCategory;
-        const presets=this.getAllPresets()[category];
-        if(!presets)return;
-        const names=new Map();
-        const items=Object.entries(presets).filter(([,dims])=>!dims.isHidden).map(([name,dims])=>{
-            const text=name+" ("+dims.width+"×"+dims.height+")";
-            names.set(text,name);
-            return {text,isCustom:this.customPresetsManager.isCustomPreset(category,name)};
-        });
-        this.searchableDropdown.show(items,{event:e,title:"Select exact resolution preset",initialExpanded:p.dropdown_preset_expanded||false,
+        const p=this.node.properties,items=[];
+        for(const [group,presets] of Object.entries(this.getAllPresets())){
+            for(const [name,dims] of Object.entries(presets)){
+                if(dims.isHidden)continue;
+                items.push({group,key:JSON.stringify([group,name]),width:dims.width,height:dims.height,
+                    text:name+" · "+dims.width+"×"+dims.height+" · "+(dims.width*dims.height/1e6).toFixed(2)+" MP",
+                    isCustom:Boolean(dims.isCustom)});
+            }
+        }
+        items.push({text:"Manage presets…",key:"manage"});
+        this.searchableDropdown.show(items,{event:e,title:"Resolution preset",initialExpanded:p.dropdown_preset_expanded||false,
             onExpandedChange:v=>{p.dropdown_preset_expanded=v;},
-            callback:value=>{const name=names.get(value);if(name&&p.selectedCategory===category)this.applyPreset(category,name);}
+            callback:value=>{
+                if(value==="manage"){this.handleManagePresets();return;}
+                const [group,name]=JSON.parse(value);
+                this.applyPreset(group,name);
+            }
         });
     },
 
@@ -310,34 +286,7 @@ export const interactionMethods = {
         const props = this.node.properties;
         let items, callback, title, propertyKey;
 
-        if (dropdownName === 'categoryDropdown') {
-            const allPresets = this.getAllPresets();
-            items = Object.keys(allPresets)
-                .filter(categoryName => {
-                    const categoryPresets = allPresets[categoryName];
-                    const hasVisiblePresets = Object.values(categoryPresets).some(preset => !preset.isHidden);
-
-                    return hasVisiblePresets;
-                })
-                .map(categoryName => {
-                    const isCustomCategory = this.customPresetsManager.categoryExists(categoryName);
-                    return {
-                        text: categoryName,
-                        isCustom: isCustomCategory
-                    };
-                });
-
-            title = 'Select Category';
-            propertyKey = 'dropdown_category_expanded';
-            callback = (value) => {
-                if (props.selectedCategory !== value) this.cancelBackendCalculation?.();
-                props.selectedCategory = value;
-                props.selectedPreset = null;
-                this.syncBackendFallbackWidgets();
-                this.updateRescaleValue();
-                this.requestCanvasUpdate(true);
-            };
-        } else if (dropdownName === 'presetDropdown' && props.selectedCategory) {
+        if (dropdownName === 'presetDropdown') {
             this.showPresetSelector(e);
             return;
         } else if (dropdownName === 'resolutionDropdown') {
@@ -375,7 +324,7 @@ export const interactionMethods = {
             log.debug("Detected click: Width or height widget not found");
             return;
         }
-        this.setDimensions(this.detectedDimensions.width, this.detectedDimensions.height);
+        this.setDimensions(this.detectedDimensions.width, this.detectedDimensions.height,{actionKind:"detect"});
 
         log.debug(`Detected click applied: Set dimensions to ${this.detectedDimensions.width}x${this.detectedDimensions.height}`);
     },

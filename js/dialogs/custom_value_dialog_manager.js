@@ -31,7 +31,7 @@ export class CustomValueDialogManager {
         if(valueAreaKey==="baseMPValueArea"){
             valueType="Base Megapixels";
             currentValue=this.rm.getFormatState().targetMP;
-            propertyName="baseTargetMegapixels";
+            propertyName="baseMP";
             minValue=0.1;
         } else if (valueAreaKey === 'scaleValueArea') {
             valueType = 'Scale Factor';
@@ -47,23 +47,17 @@ export class CustomValueDialogManager {
             currentValue = this.rm.node.properties.targetMegapixels;
             propertyName = 'targetMegapixels';
             minValue = 0;
-        } else if (valueAreaKey === 'snapValueArea') {
-            valueType = 'Snap Value';
-            currentValue = this.rm.node.properties.snapValue;
-            propertyName = 'snapValue';
-            minValue = 1;
-            integerOnly = true;
         } else if (valueAreaKey === 'widthValueArea') {
             valueType = 'Width';
             currentValue = this.rm.widthWidget ? this.rm.widthWidget.value : this.rm.node.properties.valueX;
             propertyName = 'width';
-            minValue = 64;
+            minValue = this.rm.getResolutionGrid?.()??1;
             integerOnly = true;
         } else if (valueAreaKey === 'heightValueArea') {
             valueType = 'Height';
             currentValue = this.rm.heightWidget ? this.rm.heightWidget.value : this.rm.node.properties.valueY;
             propertyName = 'height';
-            minValue = 64;
+            minValue = this.rm.getResolutionGrid?.()??1;
             integerOnly = true;
         } else if (valueAreaKey === 'batchSizeValueArea') {
             valueType = 'Batch Size';
@@ -269,9 +263,9 @@ export class CustomValueDialogManager {
         const props = this.rm.node.properties;
         if (this.rm._disposed || this.rm.hasLinkedParameter?.()) return;
         
-        if(propertyName==="baseTargetMegapixels"){
+        if(propertyName==="baseMP"){
             this.rm.setBaseTargetMP(value);
-        } else if (["upscaleValue", "targetMegapixels", "snapValue"].includes(propertyName)) {
+        } else if (["upscaleValue", "targetMegapixels"].includes(propertyName)) {
             this.rm.commitScalingSetting(propertyName,value);
             this.closeCustomInputDialog();
             return;
@@ -290,16 +284,8 @@ export class CustomValueDialogManager {
             }
             this.closeCustomInputDialog();
             return;
-        } else if (propertyName === 'width') {
-            const newWidth = Math.round(value);
-            const currentHeight = this.rm.heightWidget ? this.rm.heightWidget.value : props.valueY;
-            if(this.rm.setReferenceDimension) this.rm.setReferenceDimension("width",newWidth);
-            else this.rm.setDimensions(newWidth,currentHeight);
-        } else if (propertyName === 'height') {
-            const newHeight = Math.round(value);
-            const currentWidth = this.rm.widthWidget ? this.rm.widthWidget.value : props.valueX;
-            if(this.rm.setReferenceDimension) this.rm.setReferenceDimension("height",newHeight);
-            else this.rm.setDimensions(currentWidth,newHeight);
+        } else if (propertyName === 'width' || propertyName === 'height') {
+            this.rm.setReferenceDimension(propertyName,Math.round(value));
         } else if (propertyName === 'batch_size') {
             const newBatchSize = Math.max(1, Math.min(4096, Math.round(value)));
             props.batch_size = newBatchSize;

@@ -27,7 +27,7 @@ try {
         const ctrl = Object.assign({}, nodeLifecycleMethods, canvasMethods, calculationMethods, interactionMethods, {
             node: { size: [600, 830], min_size: [560, 200], pos: [0,0], flags: {}, inputs:[{name:"input_image",link:1}], intpos: {x:.5,y:.375},
                 properties: {...DEFAULT_NODE_PROPERTIES, valueX:1024, valueY:768, autoDetect:true, autoResizeOnChange:true} },
-            widthWidget: {value:1024}, heightWidget: {value:768}, batchSizeWidget:{value:1}, latentTypeWidget:{value:"latent_4x8"},
+            widthWidget: {value:1024}, heightWidget: {value:768}, batchSizeWidget:{value:1}, latentTypeWidget:{value:"latent_4x8"}, resolutionIntentWidget:{value:""},
             controls:{}, icons:{}, tooltips,
             detectedDimensions:{width:1024,height:768},
             getAutoDetectLiveStatus(){return {code:"live"};},
@@ -68,20 +68,23 @@ try {
  assert.deepEqual(await metricActions(),compactActions);
  await assertOwnedRendering(root,"fixture expanded");
  const lock=control("megapixelLockBtn");
+ await control("baseMP_20").click();
  await lock.focus();
  const lockIdentity=await lock.elementHandle();
  assert.equal(await lock.getAttribute("aria-pressed"),"false");
  await lock.press("Space");
  assert.equal(await lock.getAttribute("aria-pressed"),"true");
  assert.equal(await lock.locator('[data-rm-glyph="lock"]').count(),1);
- assert.equal(await lock.getAttribute("aria-description"),"Locked: format changes keep target megapixels");
+ assert.equal(await lock.getAttribute("aria-description"),"Fixed across all sizing operations");
  assert.ok(await lockIdentity.evaluate(el=>el===document.activeElement&&el.isConnected));
  await lockIdentity.dispose();
- await control("baseMP_20").click();await control("format_9:16").click();
+ assert.ok(await control("baseMP_20").isDisabled());
+ await control("format_9:16").click();
  assert.equal((await state()).targetMP,20);assert.equal((await state()).ratio,9/16);
- await control("swapBtn").click();assert.equal((await state()).ratio,16/9);assert.equal((await state()).targetMP,20);
- await control("swapBtn").press("Enter");assert.equal((await state()).ratio,9/16);assert.equal((await state()).targetMP,20);
- await control("swapBtn").press("Space");assert.equal((await state()).ratio,16/9);
+ const portrait=await state();
+ await control("swapBtn").click();assert.deepEqual([(await state()).width,(await state()).height],[portrait.height,portrait.width]);assert.equal((await state()).targetMP,20);
+ await control("swapBtn").press("Enter");assert.deepEqual([(await state()).width,(await state()).height],[portrait.width,portrait.height]);assert.equal((await state()).targetMP,20);
+ await control("swapBtn").press("Space");assert.deepEqual([(await state()).width,(await state()).height],[portrait.height,portrait.width]);
  const handle=root.locator('[data-handle="formatHandleX"]');const start=await handle.boundingBox();const old=(await state()).ratio;
  await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();await page.mouse.move(start.x+start.width/2+30,start.y+start.height/2,{steps:5});await page.mouse.up();assert.notEqual((await state()).ratio,old);
  const frameBox=await root.locator(".rm-plot [data-frame]").boundingBox();
@@ -98,6 +101,9 @@ try {
    const ratio=(await state()).ratio;assert.ok(ratio>1);results.push(ratio);
  }
  assert.ok(results.every(r=>Math.abs(r/results[0]-1)<.015),"drag must be zoom invariant");
+ await lock.click();
+ await page.evaluate(()=>{ctrl.selectFormatRatio(1);ctrl.setBaseTargetMP(2);});
+ await lock.click();
  // Use actual pointer hits, not direct calls to the drag controller:
  // the inner edge of the remaining handle lies across the frame centerline.
  for(const zoom of [.5,1,2,4]){
@@ -106,7 +112,7 @@ try {
      [1/32,"formatHandleX",1,-9,0,20,0],
      [32,"formatHandleY",-1,0,9,0,-20]
    ]){
-     await page.evaluate(r=>{if(!ctrl.applyFormat(r,2))throw Error("Infeasible extreme-ratio fixture");render();},ratio);
+     await page.evaluate(r=>{if(!ctrl.selectFormatRatio(r))throw Error("Infeasible extreme-ratio fixture");render();},ratio);
      const target=root.locator('[data-handle="'+key+'"]'),box=await target.boundingBox();
      assert.ok(box);
      const x=box.x+box.width/2+ox*zoom,y=box.y+box.height/2+oy*zoom;
@@ -127,6 +133,8 @@ try {
  await page.evaluate(()=>{ctrl.node.properties.canvas_dots=false;render();});
  assert.equal(await root.locator(".rm-frame").getAttribute("data-dots"),"false");
  await page.evaluate(()=>{ctrl.node.properties.canvas_dots=true;render();});
+ await lock.click();
+ await page.evaluate(()=>ctrl.selectFormatRatio(4/3));
  await control("baseMPSlider").press("Home");assert.equal((await state()).targetMP,.1);
  await control("baseMPSlider").press("End");assert.equal((await state()).targetMP,30);
  await control("tab_resolution").press("ArrowRight");assert.equal(await control("tab_scaling").getAttribute("aria-selected"),"true");
@@ -176,9 +184,7 @@ try {
  await control("tab_automation").click();assert.ok(await control("autoDetectToggle").isVisible());
   for(const [key,expected] of [
     ["autoFitBtn","Fit the current size to the closest preset now."],
-    ["autoResizeBtn","Resize the current size using the selected scaling mode now."],
-    ["autoSnapBtn","Round the current size to the selected snap step now."],
-    ["autoCalcBtn","Apply the selected model or category size rules now."]
+    ["autoResizeBtn","Resize the current size using the selected scaling mode now."]
   ]){
     const button=control(key);
     assert.equal(await button.textContent(),expected);
@@ -186,24 +192,25 @@ try {
     assert.equal(await button.getAttribute("aria-label"),expected);
     assert.ok(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),key+" label must not be clipped");
   }
- for(const key of ["preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","snapStepDropdown","autoResizeBtn"])assert.ok(await control(key).isVisible());
+ for(const key of ["preserveScalingRatioCheckbox","preserveScalingSnapCheckbox","snapStepDropdown","autoSnapBtn","autoCalcBtn"])assert.equal(await control(key).count(),0);
+ assert.ok(await control("autoResizeBtn").isVisible());
  // A focused secondary handle must remain usable when the opposite
  // hit targets become too close, and the opposite target must not overlap it.
  for(const [secondary,primary,ratio] of [
    ["formatHandleLeft","formatHandleX",1/32],
    ["formatHandleBottom","formatHandleY",32]
  ]){
-   await page.evaluate(()=>{ctrl.node.properties.formatRatio=4/3;render();});
+   await page.evaluate(()=>{ctrl.resolutionIntentWidget.value=JSON.stringify({v:1,lock:"none",target:null,action:{kind:"ratio",value:4/3}});render();});
    const active=root.locator('[data-handle="'+secondary+'"]');
    await active.focus();
-   await page.evaluate(r=>{ctrl.node.properties.formatRatio=r;render();},ratio);
+   await page.evaluate(r=>{ctrl.resolutionIntentWidget.value=JSON.stringify({v:1,lock:"none",target:null,action:{kind:"ratio",value:r}});render();},ratio);
    assert.ok(await active.isVisible());
    assert.ok(await active.evaluate(el=>el===el.ownerDocument.activeElement));
    assert.ok(!(await root.locator('[data-handle="'+primary+'"]').isVisible()));
    await metricActions();
    await active.blur();
  }
- await page.evaluate(()=>{ctrl.node.properties.formatRatio=4/3;render();});
+ await page.evaluate(()=>{ctrl.resolutionIntentWidget.value=JSON.stringify({v:1,lock:"none",target:null,action:{kind:"ratio",value:4/3}});render();});
  const ratios=["1:1",...await root.locator(".rm-format-row button").allTextContents(),
    "1:11","1:12","1:13","1:14","19:1","20:1","21:1","22:1","23:1","24:1",
    "32:1","1:32","31.987:1","1:31.987"];
@@ -211,7 +218,7 @@ try {
    await root.evaluate((el,w)=>el.style.width=w+"px",width);
    for(const ratio of ratios){
      // Use actual rendered metric text, including the longest supported custom labels.
-     await page.evaluate(label=>{const [a,b]=label.split(":").map(Number);ctrl.node.properties.formatRatio=a/b;render();},ratio);
+     await page.evaluate(label=>{const [a,b]=label.split(":").map(Number);ctrl.resolutionIntentWidget.value=JSON.stringify({v:1,lock:"none",target:null,action:{kind:"ratio",value:a/b}});render();},ratio);
      assert.equal(await root.locator('[data-value="ratio"]').textContent(),ratio);
      assert.ok(await root.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
      await metricActions();
@@ -220,7 +227,7 @@ try {
  for(const zoom of [.5,2,4]){
    await root.evaluate((el,z)=>{el.style.transformOrigin="top left";el.style.transform="scale("+z+")";},zoom);
    for(const ratio of [4/3,1/32,32]){
-     await page.evaluate(r=>{ctrl.node.properties.formatRatio=r;render();},ratio);
+     await page.evaluate(r=>{ctrl.resolutionIntentWidget.value=JSON.stringify({v:1,lock:"none",target:null,action:{kind:"ratio",value:r}});render();},ratio);
      await metricActions();
    }
  }

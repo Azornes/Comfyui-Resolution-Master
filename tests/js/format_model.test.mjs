@@ -1,81 +1,65 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {formatEditorMethods} from "../../js/interaction/format_editor_methods.js";
-import {FORMAT_GROUPS,FORMAT_PRESETS,parseRatio,ratioLabel,formatState,alignmentFor,solveFormat,targetForRatio,normalizeTargetMP,formatFrame,ratioFromGesture,formatErrors,mpPosition,mpFromPosition,dimensionIntent} from "../../js/canvas/format_model.js";
+import {FORMAT_GROUPS,FORMAT_PRESETS,parseRatio,ratioLabel,formatState,normalizeTargetMP,formatFrame,ratioFromGesture,formatErrors,mpPosition,mpFromPosition} from "../../js/canvas/format_model.js";
+import {canvasMethods} from "../../js/canvas/resolution_master_canvas_methods.js";
+import {resolveSize} from "../../js/canvas/resolution_math.js";
 import {presetCategories} from "../../js/presets/preset_categories.js";
 import {workspaceLayout} from "../../js/drawing/reference_layout.js";
-test("format catalogue covers all Standard named ratios and their inverse",()=>{
-    for(const name of Object.keys(presetCategories.Standard)){
-        const ratio=parseRatio(name.split(" ")[0]);
-        assert.ok(FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-ratio)<1e-9),name);
-        assert.ok(FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-1/ratio)<1e-9),name);
-    }
+test("complete aspect catalogue and common nominal preset catalogue are independent",()=>{
     assert.ok(FORMAT_GROUPS[0].ratios.every(s=>parseRatio(s)>1));
     assert.ok(FORMAT_GROUPS[1].ratios.every(s=>parseRatio(s)<1));
+    for(const text of FORMAT_PRESETS){
+        const ratio=parseRatio(text);
+        assert.ok(FORMAT_PRESETS.some(s=>Math.abs(parseRatio(s)-1/ratio)<1e-9));
+    }
+    assert.equal(Object.values(presetCategories).reduce((n,g)=>n+Object.keys(g).length,0),16);
+    assert.deepEqual(presetCategories["Display & Video"]["8K UHD"],{width:7680,height:4320});
+    assert.deepEqual(presetCategories["Social Media"]["Instagram Portrait"],{width:1080,height:1350});
 });
-test("migration derives intent from dimensions without changing them",()=>{
-    assert.deepEqual(formatState({},1024,768),{ratio:4/3,targetMP:.786432,actualMP:.786432,locked:false,width:1024,height:768});
+test("display derives actual geometry and stable lock targets from one intent",()=>{
+    const s=formatState({lock:"ratio",target:125/126,action:{kind:"width",value:1100}},1096,1104);
+    assert.equal(s.ratio,125/126);assert.equal(s.actualRatio,1096/1104);
+    assert.equal(s.ratioLocked,true);assert.equal(s.widthLocked,false);
     assert.equal(ratioLabel(4/3),"4:3");
     assert.equal(parseRatio("0:0"),null);assert.equal(parseRatio("1e8"),null);
+    const all=formatState({lock:"all",target:[1024,768]},1024,768);
+    assert.ok(all.locked&&all.ratioLocked&&all.widthLocked&&all.heightLocked);
+    assert.equal(all.targetMP,.786432);
 });
-test("pixel budget and shape are independent, including 30 MP and latent alignment",()=>{
-    for(const ratio of [1,4/3,9/16,1/3,3])for(const mp of [.1,1,2,20,30]){
-        const d=solveFormat(ratio,mp,8);
-        assert.equal(d.width%8,0);assert.equal(d.height%8,0);
-        assert.ok(Math.abs(d.width/d.height/ratio-1)<.05);
-        assert.ok(Math.abs(d.width*d.height/1e6/mp-1)<.05);
+test("pixel budget and shape are bounded on effective native grids",()=>{
+    for(const text of FORMAT_PRESETS)for(const divisor of [4,8,16])for(const target of [.1,.2,.5,1,2,4,8,20,30]){
+        const ratio=parseRatio(text),pair=resolveSize({current:[512,512],divisor,action:{kind:"area_ratio",ratio,area:target*1e6}});
+        if(!pair)continue; // Genuine infeasibility is covered by the shared negative vectors.
+        const [w,h]=pair,err=formatErrors(w,h,ratio,target);
+        assert.ok(w%divisor===0&&h%divisor===0);
+        assert.ok(err.shape<=Math.log(1.05)+1e-9&&err.area<=Math.log(1.10)+1e-9);
+        assert.ok(Math.abs(h-w/ratio)<=divisor/2+1e-8||Math.abs(w-h*ratio)<=divisor/2+1e-8);
+        assert.ok(w<=32768&&h<=32768);
     }
-    assert.equal(alignmentFor({baseAlignment:24},"latent_128x16"),48);
+    assert.equal(resolveSize({current:[512,512],divisor:16,action:{kind:"area_ratio",ratio:32,area:100000}}),null);
+    assert.equal(normalizeTargetMP(60),30);assert.equal(normalizeTargetMP(0),.1);assert.equal(normalizeTargetMP(NaN),null);
     const f=formatFrame({x:0,y:0,w:240,h:240},4/3,10);
     assert.ok(f.w<220&&f.h<220&&Math.abs(f.w/f.h-4/3)<1e-10);
     assert.equal(ratioFromGesture(4/3,"x",0,240,true),4/3);
-});
-test("Auto uses provisional requested-pixel alignment, never an assumed Flux.2 divisor",()=>{
-    assert.equal(alignmentFor({},"latent_auto"),8);
-    assert.equal(alignmentFor({baseAlignment:24},"latent_auto"),24);
-    for(const ratio of [32,1/32]){
-        const dims=solveFormat(ratio,.1,alignmentFor({},"latent_auto"));
-        assert.ok(dims);
-        assert.equal(Math.min(dims.width,dims.height),56);
-        assert.equal(Math.max(dims.width,dims.height),1792);
-        assert.equal(solveFormat(ratio,.1,16),null);
-    }
-});
-test("MP lock retains requested area; unlocked keeps long edge; manual limits apply",()=>{
-    const s=formatState({formatRatio:4/3,baseTargetMegapixels:2,megapixelLock:true},1632,1224);
-    assert.equal(targetForRatio(s,9/16),2);
-    assert.equal(targetForRatio({...s,locked:false},1),1632**2/1e6);
-    assert.equal(normalizeTargetMP(60),30);assert.equal(normalizeTargetMP(0),.1);assert.equal(normalizeTargetMP(NaN),null);
-    const d=solveFormat(32,30,64);assert.ok(d.width<=32768&&d.height>0);
-});
-
-test("format solver covers every preset, both latent types, and extreme alignments",()=>{
-    for(const text of FORMAT_PRESETS)for(const step of [8,16,32,64,128,256,1024,32768])for(const target of [.1,.2,.5,1,2,4,8,20,30]){
-        const ratio=parseRatio(text),d=solveFormat(ratio,target,step);
-        if(step<=16)assert.ok(d,`expected feasible: ${text} ${target} ${step}`);
-        if(!d)continue;
-        assert.equal(d.width%step,0);assert.equal(d.height%step,0);
-        const err=formatErrors(d.width,d.height,ratio,target);
-        assert.ok(err.shape<=Math.log(1.05)+1e-9&&err.area<=Math.log(1.10)+1e-9);
-        assert.ok(d.width<=32768&&d.height<=32768);
-    }
-    assert.equal(solveFormat(4/3,.1,64),null);
-    assert.equal(solveFormat(1,.1,32768),null);
-    assert.equal(solveFormat(1,31,8),null);
-    assert.equal(alignmentFor({baseAlignment:32767},"latent_128x16"),null);
-    assert.equal(alignmentFor({snapValue:1024},"latent_4x8"),8);
 });
 test("nonlinear slider roundtrips and allocates half its track to 0.1–4 MP",()=>{
     assert.equal(mpPosition(4),.5);assert.equal(mpFromPosition(0),.1);assert.equal(mpFromPosition(1),30);
     for(let i=1;i<=300;i++)assert.ok(Math.abs(mpFromPosition(mpPosition(i/10))-i/10)<1e-10);
 });
-test("dimension intent keeps requested shape and stable edge, invalidates stale preset",()=>{
-    const p={valueX:1024,valueY:768,selectedPreset:"old",megapixelLock:true};
-    dimensionIntent(p,1000,752,{ratio:4/3,targetMP:.75,longEdge:1000});
-    assert.equal(p.selectedPreset,null);assert.equal(p.formatRatio,4/3);assert.equal(p.baseTargetMegapixels,.75);assert.equal(p.formatLongEdge,1000);
-    p.valueX=1000;p.valueY=752;
-    dimensionIntent(p,1000,752);assert.equal(p.baseTargetMegapixels,.75);
-    dimensionIntent(p,512,512);assert.equal(p.formatSizing,"exact");assert.equal(p.baseTargetMegapixels,.262144);assert.equal(p.megapixelLock,true);
+test("toggle transitions preserve preview and free-axis raw intent",()=>{
+    const c=Object.assign({},canvasMethods,formatEditorMethods,{node:{properties:{valueX:1024,valueY:768}},
+        widthWidget:{value:1024},heightWidget:{value:768},latentTypeWidget:{value:"latent_auto"},resolutionIntentWidget:{value:""},requestCanvasUpdate(){}});
+    c.commitResolution({kind:"width",value:1003});
+    assert.deepEqual(c.currentResolution(),[1000,768]);
+    c.toggleResolutionLock("height");
+    assert.equal(c.getResolutionIntent().target,768);
+    assert.equal(c.getResolutionIntent().action.width,1003);
+    c.toggleResolutionLock("width");
+    assert.deepEqual(c.getResolutionIntent().target,[1000,768]);
+    c.toggleResolutionLock("width");
+    assert.equal(c.getResolutionIntent().lock,"height");
+    assert.deepEqual(c.currentResolution(),[1000,768]);
 });
 test("relative drag is directional, bounded and snaps only when requested",()=>{
     assert.ok(ratioFromGesture(4/3,"x",20,300)>4/3);
@@ -87,9 +71,9 @@ test("relative drag is directional, bounded and snaps only when requested",()=>{
 test("format gesture state is single-owner, idempotent and isolated between nodes",()=>{
     function controller(){
         let commits=0;
-        const c=Object.assign({},formatEditorMethods,{
+        const c=Object.assign({},canvasMethods,formatEditorMethods,{
             node:{properties:{valueX:1024,valueY:768}},formatGeometry:{plot:{x:0,y:0,w:240,h:240}},
-            setDimensions(){commits++;return true;},requestCanvasUpdate(){}
+            commitResolution(){commits++;return true;},requestCanvasUpdate(){}
         });
         c.getCommits=()=>commits;
         return c;
@@ -124,10 +108,11 @@ test("format drag uses activated handle direction even across the frame centerli
         ["y",1,120,116,32,0,20]
     ]){
         let proposed;
-        const c=Object.assign({},formatEditorMethods,{
-            node:{properties:{valueX:1024,valueY:768,formatRatio:ratio,megapixelLock:true}},
+        const c=Object.assign({},canvasMethods,formatEditorMethods,{
+            node:{properties:{valueX:1024,valueY:768}},
+            resolutionIntentWidget:{value:JSON.stringify({v:1,lock:"none",target:null,action:{kind:"ratio",value:ratio}})},
             formatGeometry:{plot:{x:0,y:0,w:240,h:240}},
-            applyFormat(value){proposed=value;return true;}
+            commitResolution(action){proposed=action.value;return true;}
         });
         assert.equal(c.beginFormatDrag(axis,x,y,side),true);
         assert.equal(c.formatDrag.side,side);

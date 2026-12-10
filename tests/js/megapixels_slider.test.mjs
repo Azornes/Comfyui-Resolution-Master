@@ -9,27 +9,22 @@ import { DEFAULT_NODE_PROPERTIES } from "../../js/node/default_node_properties.j
 
 function scalingController(properties={}) {
     return Object.assign({}, nodeLifecycleMethods, autoDetectMethods, calculationMethods, interactionMethods, {
-        node:{properties:{...DEFAULT_NODE_PROPERTIES, ...properties, selectedCategory:""}, inputs:[]},
+        node:{properties:{...DEFAULT_NODE_PROPERTIES, ...properties, selectedPresetGroup:""}, inputs:[]},
         widthWidget:{value:512},heightWidget:{value:512},rescaleValueWidget:{value:1},rescaleModeWidget:{value:"manual"},
-        backendFallbackWidgets:{upscaleValue:{value:1},targetMegapixels:{value:2},targetResolution:{value:1080},snapValue:{value:64}},
-        requestCanvasUpdate(){}
+        backendFallbackWidgets:{upscaleValue:{value:1},targetMegapixels:{value:2},targetResolution:{value:1080}},
+        getVisiblePresetsJSON:()=>"[]",requestCanvasUpdate(){}
     });
 }
 
-test("snap priority checkbox toggles independently and synchronizes the workflow", () => {
-    const calls = [];
-    const context = {
-        node: { properties: { preserveScalingRatio: true, preserveScalingSnap: false } },
-        syncBackendFallbackWidgets() { calls.push("sync"); },
-        updateRescaleValue() { calls.push("rescale"); },
-        requestCanvasUpdate() { calls.push("canvas"); }
-    };
-    interactionMethods.handleCheckboxClick.call(context, "preserveScalingSnapCheckbox");
-    assert.equal(context.node.properties.preserveScalingSnap, true);
-    assert.equal(context.node.properties.preserveScalingRatio, true);
-    assert.deepEqual(calls, ["sync", "rescale", "canvas"]);
-    interactionMethods.handleCheckboxClick.call(context, "preserveScalingSnapCheckbox");
-    assert.equal(context.node.properties.preserveScalingSnap, false);
+test("automatic Fit and Resize toggle independently without a selected group",()=>{
+    const c=scalingController();
+    c.handleCheckboxClick("autoFitCheckbox");
+    c.handleCheckboxClick("autoResizeCheckbox");
+    assert.equal(c.node.properties.autoFitOnChange,true);
+    assert.equal(c.node.properties.autoResizeOnChange,true);
+    c.handleCheckboxClick("autoFitCheckbox");
+    assert.equal(c.node.properties.autoFitOnChange,false);
+    assert.equal(c.node.properties.autoResizeOnChange,true);
 });
 
 test("dragging the megapixels slider preserves configured precision and notifies consumers", () => {
@@ -57,7 +52,7 @@ test("manual scaling follows configured precision up to three decimal places", (
     }
 });
 
-test("resolution dropdown, snap and native property edits commit the same execution settings", () => {
+test("resolution dropdown and native property edits commit the same execution settings", () => {
     const c=scalingController({rescaleMode:"resolution"});
     let callback;
     c.resolutions=["720p","1080p"];
@@ -68,9 +63,6 @@ test("resolution dropdown, snap and native property edits commit the same execut
     assert.equal(c.rescaleValueWidget.value,720*(4/3)/512);
     callback("720garbage");
     assert.equal(c.backendFallbackWidgets.targetResolution.value,720);
-    c.showReferenceSnapMenu({});
-    callback("128");
-    assert.equal(c.backendFallbackWidgets.snapValue.value,128);
     c.node.properties.targetResolution=1440;
     c.handleNativePropertyChange("targetResolution");
     assert.equal(c.backendFallbackWidgets.targetResolution.value,1440);
