@@ -1,0 +1,83 @@
+name: CCI image lifecycle
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'ci/image/**'
+      - '.github/workflows/ci-image.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ci/image/**'
+      - '.github/workflows/ci-image.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: cci-image-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validate exact image-input candidate
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+          test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
+          version=$(cat ci/image/VERSION)
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if git cat-file -e "$BASE_SHA:ci/image/VERSION" 2>/dev/null; then
+            test "$version" != "$(git show "$BASE_SHA:ci/image/VERSION")"
+          fi
+          inputs=$(git rev-parse HEAD:ci/image HEAD:.github/workflows/ci-image.yml | sha256sum | cut -d' ' -f1)
+          for script in ci/image/*.sh; do bash -n "$script"; done
+          df -h .
+          time docker build --platform linux/amd64 --progress plain --tag resolution-master-ci:candidate \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "io.resolution-master.ci.inputs=$inputs" ci/image
+          bash ci/image/validate.sh resolution-master-ci:candidate
+          printf 'head=%s\nbase=%s\ncandidate=%s\ntree=%s\ninputs=%s\nversion=%s\n' \
+            "$HEAD_SHA" "$BASE_SHA" "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$inputs" "$version" \
+            | tee "$RUNNER_TEMP/validation.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker system df
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cci-image-validation
+          path: ${{ runner.temp }}/validation.txt
+          if-no-files-found: error
+          retention-days: 30
+  publish-image:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      packages: write
+    concurrency:
+      group: cci-image-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish reviewed immutable image inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/image/publish.sh
