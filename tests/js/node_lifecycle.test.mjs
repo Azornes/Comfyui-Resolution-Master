@@ -1274,4 +1274,53 @@ test("widget.draw skips applyVueCompatAutoSize while user resize drag is active"
 });
 
 
+test("normalizeInputSlots preserves non-image widget slots and keeps the linked IMAGE slot", () => {
+    const comboSlot = { name: "mode", localized_name: "mode", type: "COMBO", widget: { name: "mode" }, link: null };
+    const staleImageSlot = { name: "input_image", type: "IMAGE", link: null };
+    const linkedImageSlot = { name: "input_image", type: "IMAGE", link: 42 };
+    const controller = createLifecycleController({
+        inputs: [comboSlot, staleImageSlot, linkedImageSlot]
+    });
+
+    controller.applyCompactSlotLabels();
+
+    assert.equal(controller.node.inputs.length, 2);
+    assert.equal(controller.node.inputs[0], comboSlot);
+    assert.equal(comboSlot.name, "mode");
+    assert.equal(comboSlot.type, "COMBO");
+    assert.equal(controller.node.inputs[1], linkedImageSlot);
+    assert.equal(linkedImageSlot.name, "input_image");
+    assert.equal(linkedImageSlot.type, "IMAGE");
+    assert.equal(linkedImageSlot.label, "input_image");
+    assert.equal(controller.node.getInputLabel(0), "mode");
+    assert.equal(controller.node.getInputLabel(1), "input_image");
+
+    controller.collapsedSections.extraControls = true;
+    controller.applyCompactSlotLabels();
+
+    assert.equal(comboSlot.name, "mode");
+    assert.equal(linkedImageSlot.label, " ");
+    assert.equal(controller.node.getInputLabel(0), "mode");
+    assert.equal(controller.node.getInputLabel(1), " ");
+});
+
+
+test("normalizeInputSlots ignores corrupted COMBO slot named input_image when real IMAGE slot exists", () => {
+    const corruptedComboSlot = { name: "input_image", localized_name: "input_image", type: "COMBO", widget: { name: "mode" }, link: null };
+    const realImageSlot = { name: "image", type: "IMAGE", link: 77 };
+    const controller = createLifecycleController({
+        inputs: [corruptedComboSlot, realImageSlot]
+    });
+
+    controller.normalizeInputSlots();
+
+    assert.equal(controller.node.inputs.length, 2);
+    assert.equal(controller.node.inputs[0], corruptedComboSlot);
+    assert.equal(corruptedComboSlot.type, "COMBO");
+    assert.equal(controller.node.inputs[1], realImageSlot);
+    assert.equal(realImageSlot.name, "input_image");
+    assert.equal(realImageSlot.type, "IMAGE");
+});
+
+
 

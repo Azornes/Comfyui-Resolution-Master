@@ -1,5 +1,6 @@
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
+import { findImageInputSlot, isImageInputSlot } from "./input_slot_utils.js";
 
 const log = createModuleLogger('resolution_master_node_lifecycle');
 const RESOLUTION_MASTER_AUX_ID = "Azornes/Comfyui-Resolution-Master";
@@ -1260,16 +1261,36 @@ export const nodeLifecycleMethods = {
     },
 
     normalizeInputSlots() {
-        if (!Array.isArray(this.node.inputs) || this.node.inputs.length <= 1) {
+        const inputs = this.node?.inputs;
+        if (!Array.isArray(inputs) || inputs.length === 0) {
             return;
         }
 
-        const inputCount = this.node.inputs.length;
-        const keepIndex = this.node.inputs.findIndex(input => input?.link != null);
-        const canonicalInput = this.node.inputs[keepIndex >= 0 ? keepIndex : 0];
+        const imageIndices = [];
+        for (let index = 0; index < inputs.length; index++) {
+            if (isImageInputSlot(inputs[index])) {
+                imageIndices.push(index);
+            }
+        }
+        if (imageIndices.length === 0) {
+            return;
+        }
+
+        const linkedImageIndex = imageIndices.find(index => inputs[index]?.link != null);
+        const keepImageIndex = linkedImageIndex ?? imageIndices[0];
+        const canonicalInput = inputs[keepImageIndex];
         canonicalInput.name = canonicalInput.localized_name = "input_image";
+        canonicalInput.type = "IMAGE";
         canonicalInput.hidden = false;
-        this.node.inputs = [canonicalInput];
+
+        if (imageIndices.length <= 1) {
+            return;
+        }
+
+        const inputCount = inputs.length;
+        const duplicateSet = new Set(imageIndices);
+        duplicateSet.delete(keepImageIndex);
+        this.node.inputs = inputs.filter((_, index) => !duplicateSet.has(index));
 
         const nodeId = this.node.id ?? null;
         if (nodeId !== -1 && !this.node._resolutionMasterLoggedInputSlotNormalization) {
@@ -1277,7 +1298,8 @@ export const nodeLifecycleMethods = {
             log.debug('Normalized duplicate ResolutionMaster input slots', {
                 nodeId,
                 inputCount,
-                keptIndex: keepIndex >= 0 ? keepIndex : 0
+                duplicateImageCount: imageIndices.length,
+                keptIndex: keepImageIndex
             });
         }
     },
@@ -1285,21 +1307,22 @@ export const nodeLifecycleMethods = {
     applyCompactSlotLabels() {
         this.normalizeInputSlots();
         const isCompact = this.collapsedSections?.extraControls || false;
+        const imageInput = findImageInputSlot(this.node.inputs);
 
-        this.node.inputs?.forEach(input => {
-            input.name = "input_image";
-            input.hidden = false;
+        if (imageInput) {
+            imageInput.name = "input_image";
+            imageInput.hidden = false;
 
             if (isCompact) {
-                input.label = " ";
-                input.localized_name = " ";
-                input.displayName = " ";
+                imageInput.label = " ";
+                imageInput.localized_name = " ";
+                imageInput.displayName = " ";
             } else {
-                input.label = "input_image";
-                input.localized_name = "input_image";
-                input.displayName = "input_image";
+                imageInput.label = "input_image";
+                imageInput.localized_name = "input_image";
+                imageInput.displayName = "input_image";
             }
-        });
+        }
 
         if (!this.node._resolutionMasterHasStoredGetInputLabel) {
             this.node._resolutionMasterOriginalGetInputLabel = this.node.getInputLabel;
@@ -1307,17 +1330,19 @@ export const nodeLifecycleMethods = {
         }
         if (isCompact) {
             this.node.getInputLabel = function(slot) {
-                if (slot === 0) return " ";
+                const slotInput = this.inputs?.[slot];
+                if (isImageInputSlot(slotInput)) return " ";
                 return this._resolutionMasterOriginalGetInputLabel
                     ? this._resolutionMasterOriginalGetInputLabel.call(this, slot)
-                    : this.inputs?.[slot]?.localized_name || this.inputs?.[slot]?.name || " ";
+                    : slotInput?.localized_name || slotInput?.name || " ";
             };
         } else if (this.node._resolutionMasterHasStoredGetInputLabel) {
             this.node.getInputLabel = function(slot) {
-                if (slot === 0) return "input_image";
+                const slotInput = this.inputs?.[slot];
+                if (isImageInputSlot(slotInput)) return "input_image";
                 return this._resolutionMasterOriginalGetInputLabel
                     ? this._resolutionMasterOriginalGetInputLabel.call(this, slot)
-                    : this.inputs?.[slot]?.localized_name || this.inputs?.[slot]?.name || "";
+                    : slotInput?.localized_name || slotInput?.name || "";
             };
         }
 

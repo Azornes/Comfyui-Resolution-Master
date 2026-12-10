@@ -1,5 +1,6 @@
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { normalizeCalculationSettings } from "../calculations/calculation_settings.js";
+import { findImageInputLink } from "../node/input_slot_utils.js";
 import { isLivePreviewWidget } from "./source_detectors/shared.js";
 import {
     attachSourceDetectorWatchers,
@@ -409,8 +410,12 @@ export const autoDetectMethods = {
         this.setBackendFallbackWidgetValue('autoDetectPresetsJSON', settings.presetsJson);
     },
 
+    getImageInputLink() {
+        return findImageInputLink(this.node?.inputs);
+    },
+
     getAutoDetectLiveStatus() {
-        if (!this.node.inputs?.[0]?.link) {
+        if (!this.getImageInputLink()) {
             return {
                 text: "Live: no input",
                 color: [150, 150, 150],
@@ -465,7 +470,7 @@ export const autoDetectMethods = {
         this._isCheckingDimensions = true;
         try {
             this.refreshLivePreviewWatcher(false);
-            if (!node.inputs?.[0]?.link) {
+            if (!this.getImageInputLink()) {
                 if (this.detectedDimensions) {
                     log.debug('Auto-detect dimensions cleared because input is disconnected', {
                         nodeId: node.id ?? null
@@ -605,7 +610,7 @@ export const autoDetectMethods = {
     },
 
     getConnectedSourceNode() {
-        const inputLink = this.node.inputs?.[0]?.link;
+        const inputLink = this.getImageInputLink();
         if (!inputLink || !this.app?.graph?.links) return null;
 
         const link = this.app.graph.links[inputLink];

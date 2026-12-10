@@ -291,3 +291,46 @@ test("async source widget callbacks notify watchers and are restored on teardown
     assert.equal(widget.callback, originalCallback);
     assert.equal(state.controller.watchedLivePreviewWidgets.size, 0);
 });
+
+
+test("auto-detect finds IMAGE slot even when widget slots precede it", async () => {
+    const sourceNode = {
+        id: 9,
+        imgs: [{ naturalWidth: 1024, naturalHeight: 768, src: "preview-slot.png" }],
+        widgets: []
+    };
+    const state = createController(sourceNode);
+    state.controller.node.inputs = [
+        { name: "mode", type: "COMBO", widget: { name: "mode" }, link: 99 },
+        { name: "input_image", type: "IMAGE", link: 1 }
+    ];
+
+    assert.equal(state.controller.getImageInputLink(), 1);
+    assert.equal(state.controller.getConnectedSourceNode(), sourceNode);
+    assert.equal(state.controller.getAutoDetectLiveStatus().text, "Live: supported");
+
+    await state.controller.checkForImageDimensions();
+
+    assert.deepEqual(state.requests, [{
+        action: "auto_detect",
+        payload: { width: 1024, height: 768 }
+    }]);
+});
+
+
+test("auto-detect treats input_image as disconnected when only non-image widget slot is linked", async () => {
+    const state = createController({ id: 9, imgs: [], widgets: [] });
+    state.controller.node.inputs = [
+        { name: "mode", type: "COMBO", widget: { name: "mode" }, link: 99 },
+        { name: "input_image", type: "IMAGE", link: null }
+    ];
+
+    assert.equal(state.controller.getImageInputLink(), null);
+    assert.equal(state.controller.getConnectedSourceNode(), null);
+    assert.equal(state.controller.getAutoDetectLiveStatus().text, "Live: no input");
+
+    await state.controller.checkForImageDimensions();
+
+    assert.equal(state.requests.length, 0);
+    assert.equal(state.controller.detectedDimensions, null);
+});
