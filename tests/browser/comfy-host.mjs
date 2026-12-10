@@ -209,11 +209,23 @@ try {
         const light=await waitPaint(dark.wanted);
         assert.notDeepEqual(light.actual,dark.actual);
         await checkMetricActions();
-        await surface.locator('[data-control="compactToggleBtn"]').click();
-        await page.waitForTimeout(300);
+        const toggleView=async()=>{
+            const expected=await surface.getAttribute("data-compact")==="false";
+            await surface.locator('[data-control="compactToggleBtn"]').click();
+            // The product measures content after rendering; the host then
+            // applies the new DOM-widget bounds. Wait for both, not elapsed time.
+            await page.waitForFunction(({id,expected})=>{
+                const c=window.app.graph.getNodeById(id)?.resolutionMaster;
+                const root=c?.workspaceSurface?.root;
+                if(!root?.isConnected||root.dataset.compact!==String(expected))return false;
+                const bounds=root.getBoundingClientRect(),size=c.getWorkspaceSize(),zoom=window.app.canvas.ds.scale;
+                return c.isCompactWorkspace()===expected&&size[1]===root.querySelector(".rm-content").offsetHeight&&
+                    Math.abs(bounds.width-size[0]*zoom)<1.5&&Math.abs(bounds.height-size[1]*zoom)<1.5;
+            },{id:nodeId,expected},{timeout:300});
+        };
+        await toggleView();
         await checkMetricActions();
-        await surface.locator('[data-control="compactToggleBtn"]').click();
-        await page.waitForTimeout(300);
+        await toggleView();
         await setPalette("dark");
         await waitPaint(light.wanted);
         // Individually colored node backgrounds are still owned by the host;
@@ -429,7 +441,11 @@ try {
         },nodeId);
         for(const zoom of [.5,1,2,4]){
             await page.evaluate(({id,zoom})=>{const app=window.app,n=app.graph.getNodeById(id);app.canvas.ds.scale=zoom;app.canvas.ds.offset=[-n.pos[0]+50/zoom,-n.pos[1]+80/zoom];app.graph.setDirtyCanvas(true,true);},{id:nodeId,zoom});
-            await page.waitForTimeout(400);
+            await page.waitForFunction(({id,zoom})=>{
+                const root=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root;
+                return root?.isConnected&&root.offsetWidth>0&&Math.abs(root.getBoundingClientRect().width/root.offsetWidth-zoom)<.06;
+            },{id:nodeId,zoom},{timeout:400});
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             const actual=await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth);
             assert.ok(Math.abs(actual-zoom)<.06,"Graph zoom must actually transform the DOM: "+actual+" vs "+zoom);
             await assertWorkspaceGeometry(surface);

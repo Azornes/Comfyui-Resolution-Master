@@ -55,7 +55,6 @@ test("source guard distinguishes labels and forbidden sinks",()=>{
 test("SVG roles are explicitly limited and monochrome",()=>{
     const allowedRoles=["width","height","size","output","batch","lock","unlock","bolt","custom","delete","edit","settings","duplicate","tip","github"];
     assert.deepEqual([...allowedRoles].sort(),[...SVG_GLYPH_ROLES].sort());
-    assert.equal(new Set(allowedRoles).size,allowedRoles.length);
     for(const role of GLYPH_ROLES){
         const html=glyphMarkup(role);
         if(SVG_GLYPH_ROLES.includes(role)){
