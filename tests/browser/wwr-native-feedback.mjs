@@ -6,7 +6,7 @@ import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
 // for the actual product selector and its stale-result rejection.
 export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
     const observations=[];
-    const save=()=>writeFile("host-artifacts/wwr-native-feedback.json",JSON.stringify({
+    const save=()=>writeFile("regression-artifacts/host/wwr-native-feedback.json",JSON.stringify({
         dpr,commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,observations
     },null,2));
     const setRenderer=async enabled=>{
@@ -191,7 +191,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         result:c.latentExecutionFeedback?.data,label:c.workspaceSurface.root.querySelector('[data-control="headerLatValueArea"]').dataset.latentLabel,
                         batch:c.batchSizeWidget.value,scale:c.node.properties.rescaleValue};
                 });
-                const prefix="host-artifacts/wwr-auto-"+(mode?"vue":"classic");
+                const prefix="regression-artifacts/host/wwr-auto-"+(mode?"vue":"classic");
                 const before=await autoSnapshot();
                 assert.equal(before.label,"LAT Auto · 128×16");
                 await assertOwnedRendering(surface,"real evaluated Auto selector in Compact");
@@ -203,9 +203,8 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
                 await assertOwnedRendering(surface,"real evaluated Auto selector in Expanded");
                 await page.mouse.move(1500,1250);
-                await surface.screenshot({path:prefix+"-expanded.png",animations:"disabled"});
                 const after=await autoSnapshot();
-                assert.deepEqual(after,before,"Auto screenshot pair changed execution settings");
+                assert.deepEqual(after,before,"Auto view transition changed execution settings");
                 await writeFile(prefix+"-evidence.json",JSON.stringify({
                     commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,dpr,renderer:record.renderer,
                     before,after,promptId:record.cases[0].promptId

@@ -258,7 +258,7 @@ if __name__ != "__main__":
         MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, MLIContractDimensions, MLIContractSink,
         MLIContractLatentSink, MLIContractFill)}
 else:
-    root = Path("host-artifacts/mli-native")
+    root = Path("regression-artifacts/host/mli-native")
     root.mkdir(parents=True, exist_ok=True)
 
     def request(path, payload=None):

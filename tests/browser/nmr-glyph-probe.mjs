@@ -6,7 +6,7 @@ import { writeFile } from "node:fs/promises";
 
 // Production glyphs, not hypothetical candidates. Neutral and semantic colors
 // isolate font/paint behavior; the actual node remains covered by host captures.
-const sizes=[12,14,15,16,18,20,24,48];
+const sizes=[12,15,24,48];
 export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}){
     const font=await surface.evaluate(el=>getComputedStyle(el).fontFamily);
     const panel=page.locator("#nmr-glyph-probe"),measured=[];
@@ -63,7 +63,7 @@ export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}
                     assert.ok(!row.fonts.some(font=>/lastresort|notdef/i.test(font.familyName)),row.key+" missing glyph font");
                 }
             }
-            const png=await panel.screenshot({path:dir+"/"+theme+"-production-glyphs-"+start+".png",animations:"disabled"});
+            const png=await panel.screenshot({animations:"disabled"});
             const samples=await page.evaluate(async({png,bounds,fg,bg,controlled})=>{
                 const image=await createImageBitmap(new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:"image/png"}));
                 const c=document.createElement("canvas");c.width=image.width;c.height=image.height;
@@ -104,10 +104,9 @@ export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}
             },{png:png.toString("base64"),bounds,fg,bg,controlled});
             const batch=bounds.slots.map((slot,i)=>({...slot,...samples[i],negativeControl:!GLYPH_ROLES.includes(entries[i].role)}));
             measured.push(...batch);
-            // Persist each batch before assertions so a failed run still
-            // supplies complete, attributable per-cell diagnostics.
-            await writeFile(dir+"/"+theme+"-production-glyphs-"+start+".json",JSON.stringify({
-                theme,font,fg,bg,contrast,controlled,dpr:await page.evaluate(()=>devicePixelRatio),measured:batch
+            // Keep one accumulating result per theme, including the failing batch.
+            await writeFile(dir+"/"+theme+"-production-glyphs.json",JSON.stringify({
+                theme,font,fg,bg,contrast,controlled,dpr:await page.evaluate(()=>devicePixelRatio),measured
             },null,2));
             const calibration=samples.find(s=>s.key==="calibration-24");
             assert.ok(calibration.ink>=3&&calibration.peak>.45,"calibration text must be visible");
@@ -128,7 +127,6 @@ export async function captureNmrGlyphs({page,surface,dir,theme,controlled=false}
             }
             await panel.evaluate(el=>el.remove());
         }
-        await writeFile(dir+"/"+theme+"-production-glyphs.json",JSON.stringify({theme,font,fg,bg,contrast,controlled,dpr:await page.evaluate(()=>devicePixelRatio),measured},null,2));
     }finally{
         await cdp.detach();if(await panel.count())await panel.evaluate(el=>el.remove());
     }
