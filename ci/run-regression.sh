@@ -72,7 +72,9 @@ case "$EVENT" in
 esac
 test "$(uname -m)" = x86_64
 test "$(id -u)" = 1001
-test -w "$PWD" && test -w "$HOME" && test -w /opt/ComfyUI/custom_nodes
+test -w "$PWD"
+test -w "$HOME"
+test -w /opt/ComfyUI/custom_nodes
 test ! -w /var/run/docker.sock
 test ! -w /opt/ci-js/node_modules
 test "$(command -v python)" = /opt/venv/bin/python
@@ -86,7 +88,8 @@ df -h "$PWD" /dev/shm
 test "$(git -C /opt/ComfyUI rev-parse HEAD)" = "$COMFYUI_COMMIT"
 test "$(git -C /opt/ComfyUI/custom_nodes/SourceFirstLayerForge rev-parse HEAD)" = "$LAYERFORGE_COMMIT"
 printf '%s  /opt/ci/frontend.zip\n' "$FRONTEND_SHA256" | sha256sum --check --strict
-test ! -e node_modules && test ! -L node_modules
+test ! -e node_modules
+test ! -L node_modules
 ln -s /opt/ci-js/node_modules node_modules
 linked=true
 
