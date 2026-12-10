@@ -32,6 +32,13 @@
 .resolution-master-json-editor-dialog .jsoneditor .ace-jsoneditor :is(.ace_comment,.ace_gutter) {color: var(--rm-editor-muted);}
 .resolution-master-json-editor-dialog :is(.jsoneditor-selected,.jsoneditor-highlight),
 .resolution-master-json-editor-dialog .jsoneditor .ace-jsoneditor :is(.ace_active-line,.ace_gutter-active-line,.ace_selection) {background: var(--rm-editor-active);}
+.resolution-master-json-editor-dialog .jsoneditor :is(.jsoneditor-field,.jsoneditor-value):is(.jsoneditor-highlight,.jsoneditor-highlight-active,[contenteditable=true]:hover,[contenteditable=true]:focus) {
+  background-color: var(--rm-editor-active);
+  border-color: var(--rm-editor-border);
+}
+.resolution-master-json-editor-dialog .jsoneditor :is(.jsoneditor-field,.jsoneditor-value):is(.jsoneditor-highlight-active,.jsoneditor-highlight-active:hover,.jsoneditor-highlight-active:focus,[contenteditable=true]:focus) {
+  border-color: var(--rm-editor-fg);
+}
 .resolution-master-json-editor-dialog .jsoneditor .ace-jsoneditor .ace_cursor {color: var(--rm-editor-fg);border-color: var(--rm-editor-fg);}
 .resolution-master-json-editor-dialog .jsoneditor :is(.ace_editor,textarea,pre.jsoneditor-preview) {font-family:var(--rm-editor-mono);}
 .resolution-master-json-editor-dialog :is(.jsoneditor input,.jsoneditor select,.jsoneditor textarea,.jsoneditor-modal input,.jsoneditor-modal select,.jsoneditor-modal textarea) {

@@ -372,6 +372,44 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
                     assert.ok(paint.scalarForeground.length,mode+" must render numeric preset values");
                     for(const foreground of paint.scalarForeground)assert.equal(foreground,paint.expectedForeground,mode+" numeric value foreground");
                 }
+                if(mode==="tree"){
+                    // A plain scalar can have correct paint while the vendor's
+                    // more specific focus/search rules make white text unreadable.
+                    const highlightPaint=locator=>locator.evaluate(el=>{
+                        const dialog=el.closest(".resolution-master-json-editor-dialog");
+                        const probe=document.createElement("span");
+                        probe.style.backgroundColor="var(--muted, var(--content-hover-bg, #555))";
+                        probe.style.color="var(--foreground, var(--input-text, #ddd))";
+                        dialog.append(probe);
+                        try{
+                            const style=getComputedStyle(el),expected=getComputedStyle(probe);
+                            return {background:style.backgroundColor,foreground:style.color,border:style.borderTopColor,
+                                expectedBackground:expected.backgroundColor,expectedForeground:expected.color,focused:el.matches(":focus")};
+                        }finally{probe.remove();}
+                    });
+                    const assertHighlight=(actual,label)=>{
+                        assert.notEqual(actual.expectedBackground,"rgba(0, 0, 0, 0)",label+" native active background");
+                        assert.equal(actual.background,actual.expectedBackground,label+" native background");
+                        assert.equal(actual.foreground,actual.expectedForeground,label+" native foreground");
+                        assert.equal(actual.border,actual.expectedForeground,label+" visible active border");
+                    };
+                    const editable=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").first();
+                    await editable.focus();
+                    paint.treeFocus=await highlightPaint(editable);
+                    assert.ok(paint.treeFocus.focused,"Native JSON tree scalar must receive focus");
+                    assertHighlight(paint.treeFocus,"Focused JSON scalar");
+                    if(renderer==="vue"){
+                        const search=editor.locator(".jsoneditor-search input");
+                        await search.fill(fixtureName);
+                        const active=editor.locator(".jsoneditor-field.jsoneditor-highlight-active").filter({hasText:fixtureName});
+                        await active.waitFor({state:"visible"});
+                        paint.treeSearch=await highlightPaint(active);
+                        assertHighlight(paint.treeSearch,"Active JSON search match");
+                        await search.fill("");
+                        await active.waitFor({state:"hidden"});
+                    }
+                    assert.deepEqual(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor.get(),nodeId),editorData,"Focus and search must not edit data");
+                }
             }
             if(renderer==="vue"){
                 const editorBody=editor.locator(".resolution-master-json-editor-container");
