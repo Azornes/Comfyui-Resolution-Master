@@ -1,218 +1,78 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canvasMethods, calculateCanvasAxisValue } from "../../js/canvas/resolution_master_canvas_methods.js";
-
-// Mock minimal performance diagnostics
-globalThis.performanceDiagnostics = {
-    start: () => "token",
-    end: () => {}
-};
-
-test("updateCanvasValueWidth maps, snaps, and calls setDimensions", () => {
-    const dimensions = [];
-    const context = {
-        node: {
-            properties: {
-                canvas_min_x: 320,
-                canvas_max_x: 2560,
-                canvas_step_x: 64,
-                canvas_decimals_x: 0,
-                valueX: 512,
-                valueY: 512
-            },
-            intpos: { x: 0 }
-        },
-        heightWidget: { value: 512 }
-    };
-    Object.assign(context, canvasMethods);
-    context.setDimensions = (w, h, opts) => {
-        dimensions.push({ w, h, opts });
-    };
-
-    // Coordinate half way through w
-    context.updateCanvasValueWidth(100, 200, false); // x/w = 0.5 (snapped value should be 1472)
-
-    assert.equal(context.node.intpos.x, 18 * (64 / 2240));
-    assert.deepEqual(dimensions, [{ w: 1472, h: 512, opts: { syncPosition: false } }]);
-});
-
-test("updateCanvasValueHeight maps, snaps, and calls setDimensions", () => {
-    const dimensions = [];
-    const context = {
-        node: {
-            properties: {
-                canvas_min_y: 320,
-                canvas_max_y: 2560,
-                canvas_step_y: 64,
-                canvas_decimals_y: 0,
-                valueX: 512,
-                valueY: 512
-            },
-            intpos: { y: 0 }
-        },
-        widthWidget: { value: 512 }
-    };
-    Object.assign(context, canvasMethods);
-    context.setDimensions = (w, h, opts) => {
-        dimensions.push({ w, h, opts });
-    };
-
-    // Coordinate half way through h
-    // Note: Y coordinate maps to 1 - y/h, so y=100 with h=200 maps to 1 - 0.5 = 0.5
-    context.updateCanvasValueHeight(100, 200, false);
-
-    assert.equal(context.node.intpos.y, 18 * (64 / 2240));
-    assert.deepEqual(dimensions, [{ w: 512, h: 1472, opts: { syncPosition: false } }]);
-});
-
-test("updateCanvasValueWidth maps without snap when ctrlKey is true", () => {
-    const dimensions = [];
-    const context = {
-        node: {
-            properties: {
-                canvas_min_x: 320,
-                canvas_max_x: 2560,
-                canvas_step_x: 64,
-                canvas_decimals_x: 0,
-                valueX: 512,
-                valueY: 512
-            },
-            intpos: { x: 0 }
-        },
-        heightWidget: { value: 512 }
-    };
-    Object.assign(context, canvasMethods);
-    context.setDimensions = (w, h, opts) => {
-        dimensions.push({ w, h, opts });
-    };
-
-    // Half way coordinate, bypass snap
-    context.updateCanvasValueWidth(100, 200, true);
-
-    assert.equal(context.node.intpos.x, 0.5);
-    // min + range * 0.5 = 320 + 2240 * 0.5 = 1440
-    assert.deepEqual(dimensions, [{ w: 1440, h: 512, opts: { syncPosition: false } }]);
-});
-
-test("updateCanvasValue maps and snaps both 2D axes when ctrlKey is false", () => {
-    const dimensions = [];
-    const context = {
-        node: {
-            properties: {
-                canvas_min_x: 320,
-                canvas_max_x: 2560,
-                canvas_step_x: 64,
-                canvas_decimals_x: 0,
-                canvas_min_y: 320,
-                canvas_max_y: 2560,
-                canvas_step_y: 64,
-                canvas_decimals_y: 0,
-                valueX: 512,
-                valueY: 512
-            },
-            intpos: { x: 0, y: 0 }
-        }
-    };
-    Object.assign(context, canvasMethods);
-    context.setDimensions = (w, h, opts) => {
-        dimensions.push({ w, h, opts });
-    };
-
-    context.updateCanvasValue(100, 100, 200, 200, false, false);
-
-    assert.equal(context.node.intpos.x, 18 * (64 / 2240));
-    assert.equal(context.node.intpos.y, 18 * (64 / 2240));
-    assert.deepEqual(dimensions, [{ w: 1472, h: 1472, opts: { syncPosition: false } }]);
-});
-
-test("updateCanvasValue maps without snap when ctrlKey is true and shiftKey is false", () => {
-    const dimensions = [];
-    const context = {
-        node: {
-            properties: {
-                canvas_min_x: 320,
-                canvas_max_x: 2560,
-                canvas_step_x: 64,
-                canvas_decimals_x: 0,
-                canvas_min_y: 320,
-                canvas_max_y: 2560,
-                canvas_step_y: 64,
-                canvas_decimals_y: 0,
-                valueX: 512,
-                valueY: 512
-            },
-            intpos: { x: 0, y: 0 }
-        }
-    };
-    Object.assign(context, canvasMethods);
-    context.setDimensions = (w, h, opts) => {
-        dimensions.push({ w, h, opts });
-    };
-
-    context.updateCanvasValue(100, 100, 200, 200, false, true);
-
-    assert.equal(context.node.intpos.x, 0.5);
-    assert.equal(context.node.intpos.y, 0.5);
-    assert.deepEqual(dimensions, [{ w: 1440, h: 1440, opts: { syncPosition: false } }]);
-});
-
-test("calculateCanvasAxisValue maps coordinate with inversion and step snap", () => {
-    // Y-axis scenario: coord 50 in size 200, inverted (1 - 50/200 = 0.75)
-    // min: 100, max: 900 (range: 800), step: 100
-    // stepScale = 100 / 800 = 0.125
-    // normPos = Math.round(0.75 / 0.125) * 0.125 = 6 * 0.125 = 0.75
-    // value = 100 + 800 * 0.75 = 700
-    const res = calculateCanvasAxisValue({
-        coord: 50,
-        size: 200,
-        isInverse: true,
-        min: 100,
-        max: 900,
-        step: 100,
-        decimals: 0,
-        shouldSnap: true
+import { canvasMethods } from "../../js/canvas/resolution_master_canvas_methods.js";
+test("central dimension commit enforces positive native grid bounds and rejects linked state",()=>{
+    const c=Object.assign({},canvasMethods,{
+        node:{properties:{canvas_min_x:0,canvas_min_y:0,canvas_max_x:2048,canvas_max_y:2048},intpos:{x:0,y:0}},
+        widthWidget:{value:512},heightWidget:{value:512},latentTypeWidget:{value:"latent_128x16"},
+        updateRescaleValue(){},requestCanvasUpdate(){}
     });
-
-    assert.equal(res.normalizedPos, 0.75);
-    assert.equal(res.value, 700);
+    assert.equal(c.setDimensions(0,40000),false);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[512,512]);
+    assert.equal(c.setDimensions(1,40000),true);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[16,32768]);
+    assert.equal(c.setDimensions(Infinity,512),false);
+    c.hasLinkedParameter=()=>true;
+    assert.equal(c.setDimensions(1024,768),false);
+    assert.deepEqual([c.widthWidget.value,c.heightWidget.value],[16,32768]);
 });
 
-test("calculateCanvasAxisValue supports normalizedPos input and decimal rounding without snap", () => {
-    const res = calculateCanvasAxisValue({
-        normalizedPos: 0.333333,
-        min: 0,
-        max: 10,
-        step: 1,
-        decimals: 2,
-        shouldSnap: false
-    });
-
-    assert.equal(res.normalizedPos, 0.333333);
-    assert.equal(res.value, 3.33);
+test("dimension commits invalidate presets and keep original independent axis requests",()=>{
+    const c=Object.assign({},canvasMethods,{node:{properties:{valueX:1024,valueY:768,selectedPreset:"old"}},
+        widthWidget:{value:1024},heightWidget:{value:768},latentTypeWidget:{value:"latent_auto"},resolutionIntentWidget:{value:""},updateRescaleValue(){},requestCanvasUpdate(){}});
+    assert.equal(c.commitResolution({kind:"width",value:1003}),true);
+    assert.deepEqual(c.currentResolution(),[1000,768]);
+    assert.equal(c.node.properties.selectedPreset,null);
+    assert.deepEqual(c.getResolutionIntent().action,{kind:"width",value:1003,other:768});
+    assert.equal(c.commitResolution({kind:"height",value:667}),true);
+    assert.deepEqual(c.currentResolution(),[1000,664]);
+    assert.deepEqual(c.getResolutionIntent().action,{kind:"height",value:667,other:1003});
+    assert.equal(c.commitResolution(c.getResolutionIntent().action,{latent:"latent_128x16",divisor:16}),true);
+    assert.deepEqual(c.currentResolution(),[1008,672]);
+    assert.equal(c.getResolutionIntent().action.other,1003);
 });
 
-test("calculateCanvasAxisValue clamps out-of-bounds coordinates to [0, 1]", () => {
-    const resLow = calculateCanvasAxisValue({
-        coord: -50,
-        size: 100,
-        isInverse: false,
-        min: 0,
-        max: 100,
-        step: 10,
-        shouldSnap: true
+test("redraw coalesces by frame handle including zero and uses the node's owning graph",t=>{
+    const frames=new Map(),calls=[];
+    let next=0;
+    for(const [name,value] of Object.entries({
+        requestAnimationFrame:fn=>{const id=next++;frames.set(id,fn);return id;},
+        cancelAnimationFrame:id=>frames.delete(id)
+    })){
+        const previous=Object.getOwnPropertyDescriptor(globalThis,name);
+        Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});
+        t.after(()=>previous?Object.defineProperty(globalThis,name,previous):delete globalThis[name]);
+    }
+    const c=Object.assign({},canvasMethods,{
+        node:{graph:{setDirtyCanvas(){calls.push("owner");}}},
+        app:{graph:{setDirtyCanvas(){calls.push("app");}}},
+        workspaceSurface:{requestDraw(){calls.push("draw");}}
     });
-    assert.equal(resLow.normalizedPos, 0);
-    assert.equal(resLow.value, 0);
+    c.requestCanvasUpdate();c.requestCanvasUpdate(true);
+    assert.equal(frames.size,1);
+    assert.equal(c._canvasUpdateFrame,0);
+    assert.equal(Object.hasOwn(c,"_canvasUpdateScheduled"),false);
+    const callback=frames.get(0);frames.delete(0);callback();
+    assert.deepEqual(calls,["draw","owner"]);
+    assert.equal(c._canvasUpdateFrame,null);
+    c.requestCanvasUpdate();
+    c._disposed=true;
+    const pending=frames.get(1);frames.delete(1);pending();
+    assert.deepEqual(calls,["draw","owner"]);
+    assert.equal(c._canvasUpdateFrame,null);
+});
 
-    const resHigh = calculateCanvasAxisValue({
-        coord: 150,
-        size: 100,
-        isInverse: false,
-        min: 0,
-        max: 100,
-        step: 10,
-        shouldSnap: true
+test("a later free-axis edit retains the other nominal scaled request",()=>{
+    const c=Object.assign({},canvasMethods,{
+        node:{properties:{valueX:1000,valueY:664}},
+        widthWidget:{value:1000},heightWidget:{value:664},latentTypeWidget:{value:"latent_auto"},resolutionIntentWidget:{value:""},
+        updateRescaleValue(){},requestCanvasUpdate(){}
     });
-    assert.equal(resHigh.normalizedPos, 1);
-    assert.equal(resHigh.value, 100);
+    const action={kind:"automation",base:[1000,664],automatic:false,steps:[{kind:"resize",factor:.5,width:500,height:332}]};
+    assert.equal(c.commitResolution(action),true);
+    assert.deepEqual(c.currentResolution(),[496,328]);
+    assert.equal(c.commitResolution({kind:"width",value:803}),true);
+    assert.equal(c.getResolutionIntent().action.other,332);
+    assert.equal(c.commitResolution(c.getResolutionIntent().action,{latent:"latent_128x16",divisor:16}),true);
+    assert.deepEqual(c.currentResolution(),[800,336]);
 });

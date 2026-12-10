@@ -24,7 +24,6 @@ from logging.handlers import RotatingFileHandler
 import traceback
 
 
-# Log levels
 class LogLevel(IntEnum):
     DEBUG = 10
     INFO = 20
@@ -34,7 +33,6 @@ class LogLevel(IntEnum):
     NONE = 100
 
 
-# Level mapping
 LEVEL_MAP = {
     LogLevel.DEBUG: logging.DEBUG,
     LogLevel.INFO: logging.INFO,
@@ -44,10 +42,8 @@ LEVEL_MAP = {
     LogLevel.NONE: logging.CRITICAL + 1,
 }
 
-# ANSI reset sequence (all coloring uses LEVEL_THEME RGB values)
 ANSI_RESET = "\033[0m"
 
-# RGB color theme per log level
 LEVEL_THEME = {
     "DEBUG": (155, 89, 182),     # #9B59B6
     "INFO": (46, 204, 113),      # #2ECC71
@@ -56,7 +52,6 @@ LEVEL_THEME = {
     "FATAL": (231, 76, 60),      # #E74C3C — brighter red than ERROR
 }
 
-# Default configuration
 DEFAULT_CONFIG = {
     "global_level": LogLevel.INFO,
     "module_settings": {},
@@ -193,7 +188,6 @@ class ColoredFormatter(logging.Formatter):
         self.include_brackets = include_brackets
 
     def format(self, record):
-        # Get the formatted message from the record
         message = record.getMessage()
         if record.exc_info:
             message += "\n" + self.formatException(record.exc_info)
@@ -307,13 +301,12 @@ class AzLogsLogger:
         if self._initialized:
             return
 
-        self.config = DEFAULT_CONFIG.copy()
+        self.config = {**DEFAULT_CONFIG, "module_settings": {}}
         self.enabled = True
         self.loggers = {}
         self.file_handlers = {}
         self._lock = threading.RLock()
 
-        # Load configuration from environment variables
         self._load_config_from_env()
 
         self._initialized = True
@@ -321,37 +314,22 @@ class AzLogsLogger:
     def _load_config_from_env(self):
         """Load configuration from environment variables"""
 
-        # Global level
-        if "AZLOGS_LOG_LEVEL" in os.environ:
-            level_name = os.environ["AZLOGS_LOG_LEVEL"].upper()
-            if hasattr(LogLevel, level_name):
-                self.config["global_level"] = getattr(LogLevel, level_name)
-
-        # Module settings
         if "AZLOGS_MODULE_LEVELS" in os.environ:
             try:
                 module_settings = json.loads(os.environ["AZLOGS_MODULE_LEVELS"])
-                for module, level_name in module_settings.items():
-                    if hasattr(LogLevel, level_name.upper()):
-                        self.config["module_settings"][module] = getattr(
-                            LogLevel, level_name.upper()
-                        )
+                if isinstance(module_settings, dict):
+                    for module, level_name in module_settings.items():
+                        if isinstance(level_name, str):
+                            level = LogLevel.__members__.get(level_name.upper())
+                            if level is not None:
+                                self.config["module_settings"][module] = level
             except json.JSONDecodeError:
                 pass
 
-        # Other settings
         if "AZLOGS_USE_COLORS" in os.environ:
             self.config["use_colors"] = (
                 os.environ["AZLOGS_USE_COLORS"].lower() == "true"
             )
-
-        if "AZLOGS_LOG_TO_FILE" in os.environ:
-            self.config["log_to_file"] = (
-                os.environ["AZLOGS_LOG_TO_FILE"].lower() == "true"
-            )
-
-        if "AZLOGS_LOG_DIR" in os.environ:
-            self.config["log_dir"] = os.environ["AZLOGS_LOG_DIR"]
 
         if "AZLOGS_MAX_FILE_SIZE_MB" in os.environ:
             try:
@@ -375,7 +353,6 @@ class AzLogsLogger:
         if self.config.get("use_colors"):
             _enable_windows_virtual_terminal_processing()
 
-        # If file logging is enabled, ensure the directory exists
         if self.config.get("log_to_file") and self.config.get("log_dir"):
             try:
                 os.makedirs(self.config["log_dir"], exist_ok=True)
@@ -385,7 +362,6 @@ class AzLogsLogger:
                     f"[FATAL] Could not create log directory: {self.config['log_dir']}. Error: {e}"
                 )
                 traceback.print_exc()
-                # Disable file logging to avoid further errors
                 self.config["log_to_file"] = False
 
         return self
@@ -410,16 +386,13 @@ class AzLogsLogger:
         if not self.enabled:
             return False
 
-        # Determine effective logging level, considering module and global settings
         effective_level = self.config["module_settings"].get(
             module, self.config["global_level"]
         )
 
-        # If effective level is NONE, logging is completely disabled
         if effective_level == LogLevel.NONE:
             return False
 
-        # Otherwise check if log level is high enough
         return level >= effective_level
 
     def _sanitize_logger_name(self, value):
@@ -497,12 +470,10 @@ class AzLogsLogger:
             if module in self.loggers:
                 return self.loggers[module]
 
-            # Create new logger
             new_logger = logging.getLogger(f"azlogs.{module}")
             new_logger.setLevel(logging.DEBUG)  # Set lowest level, filtering will be done later
             new_logger.propagate = False
 
-            # Add console handler
             if self.config["use_colors"]:
                 _enable_windows_virtual_terminal_processing()
 
@@ -519,7 +490,6 @@ class AzLogsLogger:
             console_handler.setFormatter(console_formatter)
             new_logger.addHandler(console_handler)
 
-            # Add file handler if file logging is enabled
             if self.config["log_to_file"]:
                 try:
                     file_handler = self._get_file_handler(module)
@@ -542,18 +512,14 @@ class AzLogsLogger:
 
         logger = self._get_logger(module)
 
-        # Convert arguments to string
         message = " ".join(str(arg) for arg in args)
 
-        # Extract known kwargs
         exc_info = kwargs.get("exc_info", None)
         stacklevel = kwargs.get("stacklevel", 1)
         extra = kwargs.get("extra", None)
 
-        # Map LogLevel to logging level
         log_level = LEVEL_MAP.get(level, logging.INFO)
 
-        # Write log
         logger.log(log_level, message, exc_info=exc_info, stacklevel=stacklevel, extra=extra)
 
     def debug(self, module, *args, **kwargs):
@@ -582,11 +548,9 @@ class AzLogsLogger:
         self.log(module, LogLevel.FATAL, *args, **kwargs)
 
 
-# Singleton
 logger = AzLogsLogger()
 
 
-# Helper functions
 def debug(module, *args, **kwargs):
     """Log at DEBUG level"""
     logger.log(module, LogLevel.DEBUG, *args, **kwargs)
@@ -618,7 +582,6 @@ def fatal(module, *args, **kwargs):
     logger.log(module, LogLevel.FATAL, *args, **kwargs)
 
 
-# Function to quickly enable/disable debugging
 def set_debug(enabled=True):
     """Enable/disable debugging globally"""
     if enabled:
@@ -628,7 +591,6 @@ def set_debug(enabled=True):
     return logger
 
 
-# Function to enable/disable file logging
 def set_file_logging(enabled=True, log_dir=None):
     """Enable/disable logging to file"""
     logger.config["log_to_file"] = enabled
@@ -636,6 +598,5 @@ def set_file_logging(enabled=True, log_dir=None):
         logger.config["log_dir"] = log_dir
         os.makedirs(log_dir, exist_ok=True)
 
-    # Reset loggers to apply new settings
     logger.reset_loggers()
     return logger

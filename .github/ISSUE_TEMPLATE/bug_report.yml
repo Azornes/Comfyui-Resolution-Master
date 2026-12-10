@@ -1,5 +1,5 @@
 name: 🐞 Bug Report
-description: 'Report something that is not working correctly'
+description: Report an issue with this repository's Resolution Master
 title: "[BUG] "
 labels: [bug]
 body:
@@ -7,38 +7,49 @@ body:
     attributes:
       label: Prerequisites
       options:
-        - label: I have searched existing(open/closed) issues and Read [Known Issues / Compatibility](https://github.com/Azornes/Comfyui-Resolution-Master?tab=readme-ov-file#%EF%B8%8F-known-issues--compatibility) to make sure this isn't a duplicate
+        - label: I have searched existing issues and read the [Known Issues / Compatibility](https://github.com/Justify87/Comfyui-Resolution-Master#known-issues--compatibility) section.
           required: true
-        - label: I am running the latest version of [ComfyUI](https://github.com/Comfy-Org/ComfyUI/releases)
-          required: true
-        - label: I am running the latest version of [ComfyUI_frontend](https://github.com/Comfy-Org/ComfyUI_frontend/releases)
-          required: true
-        - label: I am running the latest version of Resolution Master [Github](https://github.com/Azornes/Comfyui-Resolution-Master/releases) | [Manager](https://registry.comfy.org/publishers/azornes/nodes/Comfyui-Resolution-Master)
-          required: true
-
+  - type: input
+    id: resolution-master
+    attributes:
+      label: Resolution Master source and revision
+      description: Specify this fork's commit SHA or the upstream release/registry version. Include a repository URL if using another fork.
+      placeholder: Fork commit SHA or upstream version
+    validations:
+      required: true
+  - type: input
+    id: comfyui
+    attributes:
+      label: ComfyUI backend version or commit
+      description: Report the actual installed version; it need not be the latest.
+    validations:
+      required: true
+  - type: input
+    id: frontend
+    attributes:
+      label: ComfyUI frontend version
+      description: Report the actual installed version (or unknown if unavailable).
+    validations:
+      required: true
   - type: textarea
     id: description
     attributes:
       label: What happened?
-      description: A clear and concise description of the bug. Include screenshots or videos if helpful.
-      placeholder: |
-        Example: "When I connect a image to an Input, the connection line appears but the workflow fails to execute with an error message..."
+      description: Describe the bug and expected behavior. Include screenshots or videos if helpful.
     validations:
       required: true
-
   - type: textarea
     id: reproduce
     attributes:
       label: Steps to Reproduce
-      description: How can I reproduce this issue? Please attach your workflow (JSON or PNG) if needed.
+      description: Please attach a minimal workflow (JSON or PNG) if needed.
       placeholder: |
-        1. Connect Image to Input
-        2. Click Scale button
-        3. Click Queue Prompt
-        4. See error
+        1. Connect an image source to Resolution Master.
+        2. Open the Scaling tab and click Apply on the Multiplier row.
+        3. Queue the workflow if relevant.
+        4. Describe the observed result.
     validations:
       required: true
-
   - type: dropdown
     id: severity
     attributes:
@@ -51,12 +62,10 @@ body:
         - Minor inconvenience
     validations:
       required: true
-    
   - type: dropdown
     id: browser
     attributes:
       label: Browser
-      description: Which browser are you using?
       options:
         - Chrome/Chromium
         - Firefox
@@ -65,31 +74,20 @@ body:
         - Other
     validations:
       required: true
-
-  - type: markdown
-    attributes:
-      value: |
-        ## Additional Information (Optional)
-        *The following fields help me debug complex issues but are not required for most bug reports.*
-
   - type: textarea
     id: console-errors
     attributes:
       label: Console Errors
-      description: If you see red error messages in the browser console (F12), paste them here
+      description: Paste relevant browser console errors (F12).
       render: javascript
-
   - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: If relevant, paste any terminal/server logs here
+      description: Paste relevant terminal/server logs.
       render: shell
-
   - type: textarea
     id: additional
     attributes:
-      label: Additional Context, Environment (OS, ComfyUI versions, ResolutionMaster version)
-      description: Any other information that might help (OS, GPU, specific nodes involved, etc.)
-
-      
+      label: Additional Context
+      description: OS, GPU, browser version, Classic or Vue Nodes, other extensions, or other relevant details.

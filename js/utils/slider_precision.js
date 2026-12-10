@@ -1,4 +1,4 @@
-export function getSliderStepDecimals(step) {
+function getSliderStepDecimals(step) {
     const numericStep = Number(step);
     if (!Number.isFinite(numericStep) || numericStep <= 0) return 1;
 
@@ -11,10 +11,3 @@ export function roundSliderValue(value, step) {
     return Number(value.toFixed(getSliderStepDecimals(step)));
 }
 
-export function formatMegapixels(value, step) {
-    return `${value.toFixed(Math.max(1, getSliderStepDecimals(step)))}MP`;
-}
-
-export function formatScaling(value, step) {
-    return `${value.toFixed(Math.max(1, getSliderStepDecimals(step)))}x`;
-}

@@ -54,7 +54,6 @@ try:
 except ImportError as e:
     _initialized = False
     _logger.error(f"Failed to initialize logger: {e}")
-    # Provide fallback values when import fails
     LOG_MODULE_NAME = None
     PROJECT_ALIASES = []
 
@@ -65,24 +64,18 @@ def _normalize_module_name(module_name):
     Strips common prefixes (custom_nodes, project aliases) and ``__init__``
     suffixes to produce a clean, readable module path.
 
-    ComfyUI sets ``__name__`` to hybrid values like
-    ``E:\\...\\comfyui-model-resolver.core.sources.model_list`` where the
-    first dotted segment is a full OS path.  We detect this and convert
-    the path portion to a dotted name before applying the normal logic.
+    ComfyUI can set ``__name__`` to a hybrid filesystem path and dotted
+    module name. Normalize the path before stripping package prefixes.
     """
     module_name = str(module_name or "").strip()
     if not module_name or module_name == "__main__":
         return _default_module_name
 
-    # --- path-to-dots conversion (required for ComfyUI's __name__) ---
     if os.sep in module_name or "/" in module_name:
-        # Replace all path separators with dots so the rest of the logic
-        # can work uniformly on dotted segments.
         normalized = module_name.replace("\\", ".").replace("/", ".")
         # Remove drive letter prefix (e.g. "E:." → "")
         if len(normalized) >= 2 and normalized[1] == ":":
             normalized = normalized[2:].lstrip(".")
-        # Strip .py extension if present
         if normalized.endswith(".py"):
             normalized = normalized[:-3]
         module_name = normalized
@@ -91,11 +84,9 @@ def _normalize_module_name(module_name):
     if not parts:
         return _default_module_name
 
-    # Strip __init__ suffix
     if parts[-1] == "__init__":
         parts = parts[:-1]
 
-    # Strip LOG_MODULE_NAME prefix if present (re-added later)
     if LOG_MODULE_NAME and parts and parts[0] == LOG_MODULE_NAME:
         parts = parts[1:]
 
@@ -104,7 +95,6 @@ def _normalize_module_name(module_name):
         idx = parts.index("custom_nodes")
         parts = parts[idx + 2:]  # skip custom_nodes + package folder
 
-    # Strip project aliases from config
     for alias in PROJECT_ALIASES:
         if alias in parts:
             parts = parts[parts.index(alias) + 1:]

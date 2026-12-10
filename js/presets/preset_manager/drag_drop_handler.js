@@ -1,26 +1,20 @@
-// drag_drop_handler.js - Drag & Drop handling for preset_manager_dialog
 
-/**
- * Helper class for handling drag & drop operations
- */
 export class DragDropHandler {
     /**
      * Sets a drop indicator line at the top of an element
      * @param {HTMLElement} element - The element to show the indicator on
-     * @param {string} color - Color of the indicator (default: #5af for reorder, #fa0 for move, #f00 for error, #0f0 for clone)
+     * @param {string} operation - reorder, move, error, or clone
      */
-    static setDropIndicatorTop(element, color = '#5af') {
+    static setDropIndicatorTop(element, operation = 'reorder') {
         if (!element) return;
         
-        // Remove all indicator classes first
         element.classList.remove('resolution-master-drag-drop-indicator-top', 'resolution-master-drag-drop-indicator-top-move', 'resolution-master-drag-drop-indicator-top-error', 'resolution-master-drag-drop-indicator-top-clone');
         
-        // Add appropriate class based on color
-        if (color === '#fa0') {
+        if (operation === 'move') {
             element.classList.add('resolution-master-drag-drop-indicator-top-move');
-        } else if (color === '#f00') {
+        } else if (operation === 'error') {
             element.classList.add('resolution-master-drag-drop-indicator-top-error');
-        } else if (color === '#0f0') {
+        } else if (operation === 'clone') {
             element.classList.add('resolution-master-drag-drop-indicator-top-clone');
         } else {
             element.classList.add('resolution-master-drag-drop-indicator-top');
@@ -30,20 +24,18 @@ export class DragDropHandler {
     /**
      * Sets a drop indicator line at the bottom of an element
      * @param {HTMLElement} element - The element to show the indicator on
-     * @param {string} color - Color of the indicator (default: #5af for reorder, #fa0 for move, #f00 for error, #0f0 for clone)
+     * @param {string} operation - reorder, move, error, or clone
      */
-    static setDropIndicatorBottom(element, color = '#5af') {
+    static setDropIndicatorBottom(element, operation = 'reorder') {
         if (!element) return;
         
-        // Remove all indicator classes first
         element.classList.remove('resolution-master-drag-drop-indicator-bottom', 'resolution-master-drag-drop-indicator-bottom-move', 'resolution-master-drag-drop-indicator-bottom-error', 'resolution-master-drag-drop-indicator-bottom-clone');
         
-        // Add appropriate class based on color
-        if (color === '#fa0') {
+        if (operation === 'move') {
             element.classList.add('resolution-master-drag-drop-indicator-bottom-move');
-        } else if (color === '#f00') {
+        } else if (operation === 'error') {
             element.classList.add('resolution-master-drag-drop-indicator-bottom-error');
-        } else if (color === '#0f0') {
+        } else if (operation === 'clone') {
             element.classList.add('resolution-master-drag-drop-indicator-bottom-clone');
         } else {
             element.classList.add('resolution-master-drag-drop-indicator-bottom');
@@ -57,7 +49,6 @@ export class DragDropHandler {
     static clearDropIndicator(element) {
         if (!element) return;
         
-        // Remove all indicator classes
         element.classList.remove(
             'resolution-master-drag-drop-indicator-top',
             'resolution-master-drag-drop-indicator-top-move',

@@ -589,9 +589,6 @@ class Logger {
         }
         return null;
     }
-    /**
-     * Save logs to localStorage
-     */
     saveLogs() {
         if (typeof localStorage !== 'undefined' && this.config.saveToStorage) {
             try {
@@ -603,9 +600,6 @@ class Logger {
             }
         }
     }
-    /**
-     * Load logs from localStorage
-     */
     loadLogs() {
         if (typeof localStorage !== 'undefined' && this.config.saveToStorage) {
             try {
@@ -621,9 +615,6 @@ class Logger {
             }
         }
     }
-    /**
-     * Save configuration to localStorage
-     */
     saveConfig() {
         if (typeof localStorage !== 'undefined') {
             try {
@@ -634,9 +625,6 @@ class Logger {
             }
         }
     }
-    /**
-     * Load configuration from localStorage
-     */
     loadConfig() {
         if (typeof localStorage !== 'undefined') {
             try {
@@ -651,9 +639,6 @@ class Logger {
             }
         }
     }
-    /**
-     * Clear all logs
-     */
     clearLogs() {
         this.logs = [];
         if (typeof localStorage !== 'undefined') {
@@ -752,12 +737,6 @@ class Logger {
     }
 }
 export const logger = new Logger();
-export const debug = (module, ...args) => logger.debug(module, ...args);
-export const info = (module, ...args) => logger.info(module, ...args);
-export const warn = (module, ...args) => logger.warn(module, ...args);
-export const error = (module, ...args) => logger.error(module, ...args);
-export const exception = (module, ...args) => logger.exception(module, ...args);
-export const fatal = (module, ...args) => logger.fatal(module, ...args);
 if (typeof window !== 'undefined') {
     window[WINDOW_LOGGER_KEY] = logger;
 }

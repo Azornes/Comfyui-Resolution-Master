@@ -1,53 +1,10 @@
-import { createAspectLock, getAspectLockedDimensions } from "./aspect_ratio_math.js";
+import { resolveSize, readResolutionIntent, pairAction, requestedPair, nextLock, captureLock, nearestGrid } from "./resolution_math.js";
+import { currentLatentReceipt } from "../node/latent_feedback.js";
+import { findInputIndex, isInputConnected } from "../node/graph_inputs.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { performanceDiagnostics } from "../utils/performance_diagnostics.js";
 
 const log = createModuleLogger('resolution_master_canvas_methods');
-
-/**
- * Maps a coordinate or normalized position to a value along a canvas axis,
- * applying optional step snapping and decimal rounding.
- *
- * @param {Object} params
- * @param {number} [params.coord] - Raw coordinate on the axis
- * @param {number} [params.size] - Axis dimension size
- * @param {number} [params.normalizedPos] - Pre-calculated normalized position [0..1]
- * @param {boolean} [params.isInverse=false] - Whether coordinate is inverted (e.g., Y axis)
- * @param {number} params.min - Minimum value for the axis
- * @param {number} params.max - Maximum value for the axis
- * @param {number} params.step - Step snapping interval
- * @param {number} [params.decimals=0] - Number of decimal places
- * @param {boolean} [params.shouldSnap=true] - Whether to snap to step
- * @returns {{ normalizedPos: number, value: number }}
- */
-export function calculateCanvasAxisValue({
-    coord,
-    size,
-    normalizedPos,
-    isInverse = false,
-    min,
-    max,
-    step,
-    decimals = 0,
-    shouldSnap = true
-}) {
-    let normPos = normalizedPos !== undefined
-        ? normalizedPos
-        : (isInverse ? 1 - coord / size : coord / size);
-    normPos = Math.max(0, Math.min(1, normPos));
-
-    const range = max - min;
-    if (shouldSnap && range > 0 && step > 0) {
-        const stepScale = step / range;
-        normPos = Math.round(normPos / stepScale) * stepScale;
-    }
-
-    let value = min + range * normPos;
-    const rn = Math.pow(10, decimals);
-    value = Math.round(rn * value) / rn;
-
-    return { normalizedPos: normPos, value };
-}
 
 export const canvasMethods = {
     /**
@@ -57,28 +14,29 @@ export const canvasMethods = {
     requestCanvasUpdate(force = false) {
         const diagnosticsToken = performanceDiagnostics.start("requestCanvasUpdate");
         try {
+            if (this._disposed) return;
             if (this._isInitializing && !force) {
                 this._pendingCanvasUpdate = true;
                 return;
             }
 
-            const graph = this.app?.graph;
+            const graph = this.node?.graph ?? this.app?.graph;
             if (!graph) {
                 this._pendingCanvasUpdate = true;
                 return;
             }
 
-            if (!this._canvasUpdateScheduled) {
+            if (this._canvasUpdateFrame == null) {
                 const scheduledAt = performanceDiagnostics.isEnabled() ? performanceDiagnostics.now() : null;
-                this._canvasUpdateScheduled = true;
-                requestAnimationFrame(() => {
+                this._canvasUpdateFrame = requestAnimationFrame(() => {
+                    this._canvasUpdateFrame = null;
                     performanceDiagnostics.recordSince("requestCanvasUpdate.frameDelay", scheduledAt);
                     const dirtyToken = performanceDiagnostics.start("requestCanvasUpdate.setDirtyCanvas");
                     try {
-                        this._canvasUpdateScheduled = false;
                         this._pendingCanvasUpdate = false;
-                        this.requestVueCompatWidgetDraw(true);
-                        this.app?.graph?.setDirtyCanvas(true);
+                        if (this._disposed) return;
+                        this.workspaceSurface?.requestDraw();
+                        (this.node?.graph ?? this.app?.graph)?.setDirtyCanvas(true);
                     } finally {
                         performanceDiagnostics.end(dirtyToken);
                     }
@@ -103,45 +61,124 @@ export const canvasMethods = {
         });
     },
 
-    syncCanvasPositionFromDimensions(width = this.node.properties.valueX, height = this.node.properties.valueY) {
-        const props = this.node.properties;
-        const rangeX = props.canvas_max_x - props.canvas_min_x;
-        const rangeY = props.canvas_max_y - props.canvas_min_y;
+    currentResolution(){
+        const p=this.node.properties;
+        return [this.widthWidget?.value??p.valueX,this.heightWidget?.value??p.valueY];
+    },
 
-        if (rangeX > 0) {
-            this.node.intpos.x = (width - props.canvas_min_x) / rangeX;
-            this.node.intpos.x = Math.max(0, Math.min(1, this.node.intpos.x));
+    getResolutionIntent(current=this.currentResolution()){
+        return readResolutionIntent(this.resolutionIntentWidget?.value,current);
+    },
+
+    getResolutionGrid(latent=this.latentTypeWidget?.value){
+        if(latent==="latent_128x16")return 16;
+        if(latent==="latent_auto"&&latent===this.latentTypeWidget?.value){
+            const receipt=currentLatentReceipt(this);
+            if(receipt?.phase==="evaluated"&&receipt.data?.connected&&Number.isSafeInteger(receipt.data.spatial))return receipt.data.spatial;
         }
-        if (rangeY > 0) {
-            this.node.intpos.y = (height - props.canvas_min_y) / rangeY;
-            this.node.intpos.y = Math.max(0, Math.min(1, this.node.intpos.y));
+        return 8;
+    },
+
+    syncNativeResolutionStep(){
+        const divisor=this.getResolutionGrid();
+        for(const widget of [this.widthWidget,this.heightWidget]){
+            if(!widget?.options)continue;
+            if(widget.options.step2!==divisor)widget.options.step2=divisor;
+            if(widget.options.step!==divisor*10)widget.options.step=divisor*10;
         }
     },
 
-    setDimensions(width, height, options = {}) {
-        const diagnosticsToken = performanceDiagnostics.start("setDimensions");
-        try {
-            if (!this.validateWidgets()) {
-                this.reportMissingDimensionWidgets('setDimensions');
-                return;
+    // Every base-size commit uses this resolver. Widget values are the
+    // current preview, and the declared intent preserves the original
+    // request for native execution on a potentially different MODEL grid.
+    commitResolution(action,options={}){
+        const token=performanceDiagnostics.start("setDimensions");
+        try{
+            if(this._disposed||(!options.native&&this.hasLinkedParameter?.()))return false;
+            if(!this.validateWidgets()){
+                this.reportMissingDimensionWidgets("commitResolution");
+                return false;
             }
-            this.node.properties.valueX = width;
-            this.node.properties.valueY = height;
-            this.widthWidget.value = width;
-            this.heightWidget.value = height;
-            if (options.syncPosition !== false) {
-                this.syncCanvasPositionFromDimensions(width, height);
+            const current=options.current??this.currentResolution();
+            const intent=options.intent??this.getResolutionIntent(current);
+            const divisor=options.divisor??this.getResolutionGrid(options.latent??this.latentTypeWidget?.value);
+            const fail=message=>{
+                this.formatNotice={short:"Target rejected",detail:message};
+                this.requestCanvasUpdate?.(true);
+                return false;
+            };
+            if(!intent)return fail("Invalid saved resolution intent");
+            const {lock,target}=intent;
+            if(lock==="width"&&target!==current[0]||lock==="height"&&target!==current[1]||
+                lock==="all"&&(target[0]!==current[0]||target[1]!==current[1]))
+                return fail("Current dimensions conflict with a fixed resolution lock");
+            // Native linked inputs are fixed by the backend, not by the
+            // editor's last widget value. Never disconnect or rewrite them.
+            if(options.native&&["width","height"].includes(action.kind)&&isInputConnected(this.node,findInputIndex(this.node,action.kind)))return false;
+            if(["width","height"].includes(action.kind)&&!["ratio","mp"].includes(lock)){
+                const raw=requestedPair(intent,current);
+                action={...action,other:action.other??raw[action.kind==="width"?1:0]};
             }
-            if (options.updateBackend !== false) {
-                this.updateRescaleValue();
-            }
+            if(action.kind==="area"&&!action.ratio)action={...action,ratio:current[0]/current[1]};
+            if(action.kind==="ratio"&&action.edge==null)action={...action,edge:Math.max(...current)};
+            const pair=resolveSize({current,lock,target,divisor,action});
+            if(!pair)return fail("Incompatible resolution / "+lock+" lock on "+divisor+"px latent grid");
+            if(options.expected&&(pair[0]!==options.expected[0]||pair[1]!==options.expected[1]))
+                return fail("Automation result does not match the native sizing contract");
+            const [width,height]=pair,p=this.node.properties;
+            // Swap is an operation, not a replay command: serialize its
+            // resolved nominal pair, otherwise execution would swap again.
+            const committedAction=action.kind==="swap"?pairAction(current[1],current[0]):action;
+            const serialized=JSON.stringify({v:1,lock,target,action:committedAction});
+            this.cancelBackendCalculation?.();
+            if(options.latent!==undefined&&this.latentTypeWidget)this.latentTypeWidget.value=options.latent;
+            const selected=p.selectedPreset;
+            if(width!==p.valueX||height!==p.valueY)p.selectedPreset=null;
+            p.valueX=width;p.valueY=height;
+            this.widthWidget.value=width;this.heightWidget.value=height;
+            if(this.resolutionIntentWidget)this.resolutionIntentWidget.value=serialized;
+            // Reprojection on another latent grid must keep a preset whose
+            // nominal intent still matches. Other edits invalidate its identity.
+            this.reconcileExactPreset?.(selected);
+            this.formatNotice=null;
+            this.endAutomatedOrigin?.();
+            this.syncNativeResolutionStep();
+            if(options.updateBackend!==false)this.updateRescaleValue?.();
+            if(options.updateCanvas!==false)this.requestCanvasUpdate?.();
+            return true;
+        }finally{performanceDiagnostics.end(token);}
+    },
 
-            if (options.updateCanvas !== false) {
-                this.requestCanvasUpdate();
-            }
-        } finally {
-            performanceDiagnostics.end(diagnosticsToken);
-        }
+    setDimensions(width,height,options={}){
+        // Detection candidates may be larger than the native allocation bound;
+        // the common resolver owns their projection. Non-positive explicit
+        // edits are invalid, not silently turned into a different request.
+        return this.commitResolution({kind:options.actionKind??(options.preserveDetected?"detect":"pair"),
+            width:Number(width),height:Number(height)},options);
+    },
+
+    toggleResolutionLock(axis){
+        if(this._disposed||this.hasLinkedParameter?.()||!this.resolutionIntentWidget)return false;
+        const current=this.currentResolution(),intent=this.getResolutionIntent(current);
+        if(!intent)return false;
+        const lock=nextLock(intent.lock,axis);
+        if(!lock)return false;
+        const state=this.getFormatState(),target=captureLock(lock,current,this.getResolutionGrid(),
+            intent.lock,state.ratio,state.targetMP*1e6);
+        this.cancelBackendCalculation?.();
+        // A lock toggle is not a size edit. Retain raw free-axis requests
+        // when they still realize the current preview; exact locks capture
+        // actual pixels. Do not replay an old operation under a new lock.
+        const raw=requestedPair(intent,current),divisor=this.getResolutionGrid();
+        const nominal=raw.map((v,i)=>nearestGrid(v,divisor)===current[i]?v:current[i]);
+        if(lock==="width"||lock==="all")nominal[0]=current[0];
+        if(lock==="height"||lock==="all")nominal[1]=current[1];
+        this.resolutionIntentWidget.value=JSON.stringify({v:1,lock,target,action:pairAction(...nominal)});
+        this.formatNotice=null;
+        this.endAutomatedOrigin?.();
+        this.syncNativeResolutionStep();
+        this.requestCanvasUpdate?.(true);
+        return true;
     },
 
     updateCanvasFromWidgets(options = {}) {
@@ -156,7 +193,6 @@ export const canvasMethods = {
             const props = node.properties;
             props.valueX = this.widthWidget.value;
             props.valueY = this.heightWidget.value;
-            this.syncCanvasPositionFromDimensions(this.widthWidget.value, this.heightWidget.value);
             if (options.updateBackend !== false) {
                 this.updateRescaleValue();
             }
@@ -164,145 +200,5 @@ export const canvasMethods = {
         } finally {
             performanceDiagnostics.end(diagnosticsToken);
         }
-    },
-
-    updateCanvasValue(x, y, w, h, shiftKey, ctrlKey) {
-        const diagnosticsToken = performanceDiagnostics.start("updateCanvasValue");
-        try {
-            const node = this.node;
-            const props = node.properties;
-
-            let resX;
-            let resY;
-
-            if (shiftKey) {
-                let vX = Math.max(0, Math.min(1, x / w));
-                let vY = Math.max(0, Math.min(1, 1 - y / h));
-                let newX = props.canvas_min_x + (props.canvas_max_x - props.canvas_min_x) * vX;
-                let newY = props.canvas_min_y + (props.canvas_max_y - props.canvas_min_y) * vY;
-                const snapToGrid = !ctrlKey;
-                const lockedDimensions = this.getAspectLockedDimensions(newX, newY, snapToGrid);
-                vX = (lockedDimensions.width - props.canvas_min_x) / (props.canvas_max_x - props.canvas_min_x);
-                vY = (lockedDimensions.height - props.canvas_min_y) / (props.canvas_max_y - props.canvas_min_y);
-
-                resX = calculateCanvasAxisValue({
-                    normalizedPos: vX,
-                    min: props.canvas_min_x,
-                    max: props.canvas_max_x,
-                    step: props.canvas_step_x,
-                    decimals: props.canvas_decimals_x,
-                    shouldSnap: false
-                });
-                resY = calculateCanvasAxisValue({
-                    normalizedPos: vY,
-                    min: props.canvas_min_y,
-                    max: props.canvas_max_y,
-                    step: props.canvas_step_y,
-                    decimals: props.canvas_decimals_y,
-                    shouldSnap: false
-                });
-            } else {
-                resX = calculateCanvasAxisValue({
-                    coord: x,
-                    size: w,
-                    isInverse: false,
-                    min: props.canvas_min_x,
-                    max: props.canvas_max_x,
-                    step: props.canvas_step_x,
-                    decimals: props.canvas_decimals_x,
-                    shouldSnap: !ctrlKey
-                });
-                resY = calculateCanvasAxisValue({
-                    coord: y,
-                    size: h,
-                    isInverse: true,
-                    min: props.canvas_min_y,
-                    max: props.canvas_max_y,
-                    step: props.canvas_step_y,
-                    decimals: props.canvas_decimals_y,
-                    shouldSnap: !ctrlKey
-                });
-            }
-
-            node.intpos.x = resX.normalizedPos;
-            node.intpos.y = resY.normalizedPos;
-
-            if (props.valueX !== resX.value || props.valueY !== resY.value) {
-                this.setDimensions(resX.value, resY.value, { syncPosition: false });
-            }
-        } finally {
-            performanceDiagnostics.end(diagnosticsToken);
-        }
-    },
-
-    createAspectLock() {
-        const width = Math.max(1, Math.round(Number(this.widthWidget?.value) || this.node.properties.valueX || 1));
-        const height = Math.max(1, Math.round(Number(this.heightWidget?.value) || this.node.properties.valueY || 1));
-        return createAspectLock(width, height);
-    },
-
-    getCanvasAspectLock() {
-        if (!this.canvasDragAspectLock) {
-            this.canvasDragAspectLock = this.createAspectLock();
-        }
-        return this.canvasDragAspectLock;
-    },
-
-    getAspectLockedDimensions(targetWidth, targetHeight, snapToGrid = false) {
-        return getAspectLockedDimensions(
-            targetWidth,
-            targetHeight,
-            this.node.properties,
-            this.getCanvasAspectLock(),
-            snapToGrid
-        );
-    },
-
-    updateCanvasValueDimension(axis, coord, size, ctrlKey) {
-        const axisUpper = axis.toUpperCase();
-        const diagnosticsToken = performanceDiagnostics.start(`updateCanvasValueDimension${axisUpper}`);
-        try {
-            const node = this.node;
-            const props = node.properties;
-            const isX = axis === 'x';
-
-            const res = calculateCanvasAxisValue({
-                coord,
-                size,
-                isInverse: !isX,
-                min: props[`canvas_min_${axis}`],
-                max: props[`canvas_max_${axis}`],
-                step: props[`canvas_step_${axis}`],
-                decimals: props[`canvas_decimals_${axis}`],
-                shouldSnap: !ctrlKey
-            });
-
-            node.intpos[axis] = res.normalizedPos;
-
-            const propName = isX ? 'valueX' : 'valueY';
-            if (props[propName] !== res.value) {
-                if (isX) {
-                    this.setDimensions(res.value, this.heightWidget.value, { syncPosition: false });
-                } else {
-                    this.setDimensions(this.widthWidget.value, res.value, { syncPosition: false });
-                }
-            }
-        } finally {
-            performanceDiagnostics.end(diagnosticsToken);
-        }
-    },
-
-    updateCanvasValueWidth(x, w, ctrlKey) {
-        this.updateCanvasValueDimension('x', x, w, ctrlKey);
-    },
-
-    updateCanvasValueHeight(y, h, ctrlKey) {
-        this.updateCanvasValueDimension('y', y, h, ctrlKey);
-    },
-
-    isPointInControl(x, y, control) {
-        if (!control) return false;
-        return x >= control.x && x <= control.x + control.w &&
-               y >= control.y && y <= control.y + control.h;
     }
 };

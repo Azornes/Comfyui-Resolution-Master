@@ -1,57 +1,75 @@
-/**
- * Stylesheet Loader
- * Loads all CSS files for the resolution master components
- */
-
-import { addStylesheet, getUrl } from "../utils/resource_manager.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
 
 const log = createModuleLogger('stylesheet_loader');
-let stylesLoaded = false;
+const loads = new WeakMap();
+const editorLoads = new WeakMap();
+const cssFiles = [
+    './design-tokens.css',
+    './shared-components.css',
+    './aspect-ratio-selector.css',
+    './preset-manager-dialog.css',
+    './searchable-dropdown.css',
+    './rename-dialog.css',
+    './json-editor-dialog.css',
+    './preset-list-view.css',
+    './preset-editor-view.css',
+    './preset-drag-drop.css'
+];
 
-/**
- * Loads all CSS files for the application
- */
-export function loadAllStyles() {
-    try {
-        if (stylesLoaded) {
-            log.debug('CSS files already loaded, skipping');
-            return;
+const editorFiles = ['../lib/jsoneditor.min.css', '../lib/jsoneditor.theme_native.css'];
+
+const orderedFiles = [...cssFiles, ...editorFiles];
+
+function loadStyle(doc, file) {
+    const href = new URL(file, import.meta.url).href;
+    const existing = Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'))
+        .find(link => link.href === href);
+    if (existing?.sheet) return Promise.resolve();
+
+    const link = existing ?? doc.createElement('link');
+    return new Promise((resolve, reject) => {
+        const cleanup = () => {
+            link.removeEventListener('load', onLoad);
+            link.removeEventListener('error', onError);
+        };
+        const onLoad = () => { cleanup(); resolve(); };
+        const onError = () => {
+            cleanup();
+            link.remove();
+            reject(new Error(`Could not load stylesheet: ${href}`));
+        };
+        link.addEventListener('load', onLoad);
+        link.addEventListener('error', onError);
+        if (!existing) {
+            link.rel = 'stylesheet';
+            link.href = href;
+            const later = orderedFiles.slice(orderedFiles.indexOf(file) + 1).map(path => new URL(path, import.meta.url).href);
+            const next = Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'))
+                .find(candidate => later.includes(candidate.href));
+            doc.head.insertBefore(link, next ?? null);
         }
-
-        log.info('Loading CSS files...');
-        
-        // Load all CSS files using getUrl for proper path resolution
-        const cssFiles = [
-            './styles/design-tokens.css',              // Design tokens - MUST BE FIRST!
-            './styles/shared-components.css',          // Shared component styles using cascade
-            './styles/aspect-ratio-selector.css',
-            './styles/preset-manager-dialog.css',
-            './styles/searchable-dropdown.css',
-            './styles/rename-dialog.css',
-            './styles/json-editor-dialog.css',
-            './styles/preset-manager-components.css',
-            './styles/preset-list-view.css',
-            './styles/preset-editor-view.css',
-            './styles/preset-drag-drop.css'
-        ];
-        
-        cssFiles.forEach(file => {
-            addStylesheet(getUrl(file));
-            log.debug(`Loaded: ${file}`);
-        });
-        
-        stylesLoaded = true;
-        log.info('All CSS files loaded successfully');
-    } catch (error) {
-        log.error('Error loading CSS files:', error);
-    }
+    });
 }
 
-/**
- * Call this function when the ResolutionMaster node is actually created/used
- * to load styles only when needed, preventing global UI interference
- */
-export function loadStylesWhenNeeded() {
-    loadAllStyles();
+// One readiness promise per document; retain successful links on a retry.
+function loadGroup(doc, files, cache) {
+    if (cache.has(doc)) return cache.get(doc);
+    const ready = Promise.allSettled(files.map(file => loadStyle(doc, file))).then(results => {
+        const failure = results.find(result => result.status === 'rejected');
+        if (failure) {
+            cache.delete(doc);
+            throw failure.reason;
+        }
+        log.info('All CSS files loaded successfully');
+    });
+    cache.set(doc, ready);
+    return ready;
+}
+
+export function loadStylesWhenNeeded(doc = document) {
+    return loadGroup(doc, cssFiles, loads);
+}
+
+export function loadEditorStyles(doc = document) {
+    return loadGroup(doc, editorFiles, editorLoads);
 }

@@ -37,8 +37,8 @@ const longAnimationFrames = [];
 const eventTimings = [];
 const frameGaps = [];
 const eventLoopGaps = [];
-const liteGraphOriginalMethods = new Map();
-const graphCanvasProfiledHandlers = new Set();
+const liteGraphProfilers = new Map();
+const graphCanvasProfilers = new Map();
 
 let enabled = false;
 let autoReport = false;
@@ -53,10 +53,10 @@ let frameGapMonitorId = null;
 let lastFrameAt = null;
 let eventLoopMonitorId = null;
 let lastEventLoopAt = null;
-let liteGraphProfilerInstalled = false;
 let liteGraphProfilerUnavailableLogged = false;
-let graphCanvasHandlerProfilerInstalled = false;
 let graphCanvasHandlerProfilerUnavailableLogged = false;
+let graphCanvasInstallFrame = null;
+let graphCanvasInstallTimer = null;
 
 function getNow() {
     return globalThis.performance?.now?.() ?? Date.now();
@@ -589,8 +589,48 @@ function getLiteGraphCanvasPrototype() {
     return globalThis.LGraphCanvas?.prototype || globalThis.LiteGraph?.LGraphCanvas?.prototype || null;
 }
 
+function profileProperty(target, key, operationName, profiles, restore) {
+    const original = target[key];
+    if (typeof original !== "function" || original.__resolutionMasterPerfWrapped) return false;
+
+    const wrapped = function(...args) {
+        // A later extension may retain this function in its own wrapper.
+        // Once ownership ends, it must stay inert even after re-enable.
+        if (profiles.get(key)?.wrapped !== wrapped || target[key] !== wrapped) return original.apply(this, args);
+        const token = start(operationName);
+        try {
+            return original.apply(this, args);
+        } finally {
+            end(token);
+        }
+    };
+    tagProfilerWrapper(wrapped, original, operationName);
+    try {
+        target[key] = wrapped;
+    } catch (error) {
+        log.warn("Could not profile property", key, error);
+        return false;
+    }
+    if (target[key] !== wrapped) return false;
+    profiles.set(key, { target, wrapped, restore: () => restore(original) });
+    return true;
+}
+
+function restoreProfiledProperties(profiles) {
+    for (const [key, { target, wrapped, restore }] of profiles) {
+        // Never overwrite another extension's subsequent replacement.
+        if (target[key] !== wrapped) continue;
+        try {
+            restore();
+        } catch (error) {
+            log.warn("Could not restore profiled property", key, error);
+        }
+    }
+    profiles.clear();
+}
+
 function installLiteGraphProfiler() {
-    if (liteGraphProfilerInstalled || !enabled) return;
+    if (liteGraphProfilers.size || !enabled) return;
 
     const prototype = getLiteGraphCanvasPrototype();
     if (!prototype) {
@@ -601,28 +641,16 @@ function installLiteGraphProfiler() {
         return;
     }
 
-    const installedMethods = [];
-    LITEGRAPH_CANVAS_METHODS.forEach(([methodName, operationName]) => {
-        const original = prototype[methodName];
-        if (typeof original !== "function" || original.__resolutionMasterPerfWrapped) return;
-
-        const wrapped = function(...args) {
-            const token = start(operationName);
-            try {
-                return original.apply(this, args);
-            } finally {
-                end(token);
-            }
-        };
-        tagProfilerWrapper(wrapped, original, operationName);
-        liteGraphOriginalMethods.set(methodName, original);
-        prototype[methodName] = wrapped;
-        installedMethods.push(methodName);
-    });
-
-    liteGraphProfilerInstalled = installedMethods.length > 0 || liteGraphOriginalMethods.size > 0;
-    if (installedMethods.length) {
-        log.info("LiteGraph canvas profiler enabled", { methods: installedMethods });
+    for (const [methodName, operationName] of LITEGRAPH_CANVAS_METHODS) {
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, methodName);
+        profileProperty(prototype, methodName, operationName, liteGraphProfilers, original => {
+            if (!descriptor && Object.hasOwn(prototype, methodName)) delete prototype[methodName];
+            else if (descriptor && "value" in descriptor) Object.defineProperty(prototype, methodName, descriptor);
+            else prototype[methodName] = original;
+        });
+    }
+    if (liteGraphProfilers.size) {
+        log.info("LiteGraph canvas profiler enabled", { methods: [...liteGraphProfilers.keys()] });
     }
 }
 
@@ -634,9 +662,13 @@ function getGraphCanvasElement() {
 }
 
 function installGraphCanvasHandlerProfiler() {
-    if (graphCanvasHandlerProfilerInstalled || !enabled) return;
+    if (!enabled) return;
 
     const canvas = getGraphCanvasElement();
+    if ([...graphCanvasProfilers.values()].some(entry => entry.target !== canvas)) {
+        restoreProfiledProperties(graphCanvasProfilers);
+    }
+    if (graphCanvasProfilers.size) return;
     if (!canvas) {
         if (!graphCanvasHandlerProfilerUnavailableLogged) {
             graphCanvasHandlerProfilerUnavailableLogged = true;
@@ -645,34 +677,19 @@ function installGraphCanvasHandlerProfiler() {
         return;
     }
 
-    const installedHandlers = [];
-    GRAPH_CANVAS_HANDLER_EVENTS.forEach(eventName => {
+    for (const eventName of GRAPH_CANVAS_HANDLER_EVENTS) {
         const propertyName = `on${eventName}`;
-        const original = canvas[propertyName];
-        if (typeof original !== "function" || original.__resolutionMasterPerfWrapped) return;
-
-        const operationName = `dom.graphCanvas.${propertyName}`;
-        const wrapped = function(...args) {
-            const token = start(operationName);
-            try {
-                return original.apply(this, args);
-            } finally {
-                end(token);
-            }
-        };
-        tagProfilerWrapper(wrapped, original, operationName);
-        canvas[propertyName] = wrapped;
-        graphCanvasProfiledHandlers.add(propertyName);
-        installedHandlers.push(propertyName);
-    });
-
-    graphCanvasHandlerProfilerInstalled = installedHandlers.length > 0 || graphCanvasProfiledHandlers.size > 0;
-    if (installedHandlers.length) {
-        log.info("Graph canvas handler profiler enabled", { handlers: installedHandlers });
+        profileProperty(canvas, propertyName, `dom.graphCanvas.${propertyName}`, graphCanvasProfilers,
+            original => { canvas[propertyName] = original; });
+    }
+    if (graphCanvasProfilers.size) {
+        log.info("Graph canvas handler profiler enabled", { handlers: [...graphCanvasProfilers.keys()] });
     }
 }
 
 function diagnosticsState() {
+    const active = profiles => [...profiles].filter(([key, entry]) => entry.target[key] === entry.wrapped).map(([key]) => key);
+    const methods = active(liteGraphProfilers), handlers = active(graphCanvasProfilers);
     return {
         enabled,
         autoReport,
@@ -684,10 +701,10 @@ function diagnosticsState() {
         eventTimingObserverActive: !!eventTimingObserver,
         frameGapMonitorActive: frameGapMonitorId !== null,
         eventLoopMonitorActive: eventLoopMonitorId !== null,
-        liteGraphProfilerActive: liteGraphProfilerInstalled,
-        liteGraphProfiledMethods: [...liteGraphOriginalMethods.keys()],
-        graphCanvasHandlerProfilerActive: graphCanvasHandlerProfilerInstalled,
-        graphCanvasProfiledHandlers: [...graphCanvasProfiledHandlers],
+        liteGraphProfilerActive: methods.length > 0,
+        liteGraphProfiledMethods: methods,
+        graphCanvasHandlerProfilerActive: handlers.length > 0,
+        graphCanvasProfiledHandlers: handlers,
         ...getRuntimeState()
     };
 }
@@ -821,8 +838,16 @@ function enable(options = {}) {
     startEventLoopMonitor();
     installLiteGraphProfiler();
     installGraphCanvasHandlerProfiler();
-    globalThis.requestAnimationFrame?.(() => installGraphCanvasHandlerProfiler());
-    globalThis.setTimeout?.(() => installGraphCanvasHandlerProfiler(), 1000);
+    if (!graphCanvasProfilers.size) {
+        graphCanvasInstallFrame ??= globalThis.requestAnimationFrame?.(() => {
+            graphCanvasInstallFrame = null;
+            installGraphCanvasHandlerProfiler();
+        }) ?? null;
+        graphCanvasInstallTimer ??= globalThis.setTimeout?.(() => {
+            graphCanvasInstallTimer = null;
+            installGraphCanvasHandlerProfiler();
+        }, 1000) ?? null;
+    }
     if (options.persist !== false) {
         setStoredEnabled(true);
     }
@@ -844,6 +869,12 @@ function disable(options = {}) {
     stopEventTimingObserver();
     stopFrameGapMonitor();
     stopEventLoopMonitor();
+    if (graphCanvasInstallFrame !== null) globalThis.cancelAnimationFrame?.(graphCanvasInstallFrame);
+    if (graphCanvasInstallTimer !== null) globalThis.clearTimeout?.(graphCanvasInstallTimer);
+    graphCanvasInstallFrame = null;
+    graphCanvasInstallTimer = null;
+    restoreProfiledProperties(liteGraphProfilers);
+    restoreProfiledProperties(graphCanvasProfilers);
     if (options.persist !== false) {
         setStoredEnabled(false);
     }

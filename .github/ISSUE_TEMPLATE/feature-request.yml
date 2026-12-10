@@ -12,13 +12,7 @@ body:
         1. You are using the latest version of the project  
         2. The functionality you want to propose does not already exist  
 
-        I also recommend using an AI assistant to check whether the feature is already included.  
-        To do this, simply:
-
-        - Copy and paste the entire **README.md** file  
-        - Ask if your desired feature is already covered  
-
-        This helps to avoid duplicate requests for features that are already available.
+        Check the current README and existing issues before submitting.
   - type: markdown
     attributes:
       value: |

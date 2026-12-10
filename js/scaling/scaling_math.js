@@ -1,55 +1,60 @@
-import { gcd } from "../canvas/aspect_ratio_math.js";
+import { normalizeCalculationDimension, normalizeCalculationSettings } from "../calculations/calculation_settings.js";
+
+// Use the same ties-to-even rounding as an unconstrained backend resize.
+function roundUnsnapped(value) {
+    const lower = Math.floor(value);
+    return value - lower === 0.5 ? lower + lower % 2 : Math.round(value);
+}
 
 export function calculateScaleFactor(width, height, props, mode = props.rescaleMode) {
-    const safeWidth = Math.max(1, Number(width) || 1);
-    const safeHeight = Math.max(1, Number(height) || 1);
+    let safeWidth, safeHeight;
+    try {
+        safeWidth = normalizeCalculationDimension(width);
+        safeHeight = normalizeCalculationDimension(height);
+    } catch (error) {
+        if (error instanceof RangeError) return null;
+        throw error;
+    }
     const currentPixels = Math.max(1, safeWidth * safeHeight);
+    const settings = normalizeCalculationSettings(props);
 
     if (mode === 'manual') {
-        return Math.max(0, Number(props.upscaleValue) || 0);
+        return settings.upscaleValue;
     }
-    if (mode === 'megapixels') {
-        return Math.sqrt(Math.max(0, Number(props.targetMegapixels) || 0) * 1000000 / currentPixels);
-    }
-
-    const targetResolution = Math.max(1, Number(props.targetResolution) || 1080);
-    const targetPixels = (targetResolution * (16 / 9)) * targetResolution;
+    const targetPixels = mode === 'megapixels'
+        ? settings.targetMegapixels * 1000000
+        : (settings.targetResolution * (16 / 9)) * settings.targetResolution;
     return Math.sqrt(targetPixels / currentPixels);
 }
 
-export function calculateScaledDimensions(width, height, scale, preserveRatio, preserveSnap = false, snapValue = 64) {
-    const safeWidth = Math.max(1, Math.round(Number(width) || 1));
-    const safeHeight = Math.max(1, Math.round(Number(height) || 1));
-    const snap = Math.max(1, Math.round(Number(snapValue) || 64));
-
-    if (!preserveRatio) {
-        if (preserveSnap) {
-            return {
-                width: Math.max(snap, Math.round(safeWidth * scale / snap) * snap),
-                height: Math.max(snap, Math.round(safeHeight * scale / snap) * snap)
-            };
-        }
-        return {
-            width: Math.max(1, Math.round(safeWidth * scale)),
-            height: Math.max(1, Math.round(safeHeight * scale))
-        };
+// Output intent estimates integer pixel dimensions, not an actual resize.
+// Exact ratio, snap and model constraints belong to the backend actions.
+export function calculateOutputDimensions(width, height, scale) {
+    let safeWidth, safeHeight;
+    try {
+        safeWidth = normalizeCalculationDimension(width);
+        safeHeight = normalizeCalculationDimension(height);
+    } catch (error) {
+        if (error instanceof RangeError) return null;
+        throw error;
     }
-
-    const divisor = gcd(safeWidth, safeHeight);
-    const ratioX = safeWidth / divisor;
-    const ratioY = safeHeight / divisor;
-    const targetPixels = safeWidth * safeHeight * scale * scale;
-    const ratioPixels = ratioX * ratioY;
-    const multiplierStep = preserveSnap ? snap : 1;
-    const ratioScale = Math.max(multiplierStep, Math.round(Math.sqrt(targetPixels / ratioPixels) / multiplierStep) * multiplierStep);
-
+    if (!Number.isFinite(scale) || scale <= 0 ||
+        !Number.isSafeInteger(Math.ceil(safeWidth * scale)) ||
+        !Number.isSafeInteger(Math.ceil(safeHeight * scale))) return null;
     return {
-        width: ratioX * ratioScale,
-        height: ratioY * ratioScale
+        width: Math.max(1, roundUnsnapped(safeWidth * scale)),
+        height: Math.max(1, roundUnsnapped(safeHeight * scale))
     };
 }
 
-export function formatClosestPResolution(width, height) {
-    const pValue = Math.sqrt(width * height * 9 / 16);
-    return `(${Math.round(pValue)}p)`;
+// Editable values retain the stored decimal intent; only derived factors are rounded.
+export function formatScalingValue(value, unit) {
+    if (!Number.isFinite(value) || value < 0) return "—";
+    return (Number(value.toFixed(2))===value ? value.toFixed(2) : String(value))+unit;
+}
+
+export function formatScaleFactor(factor, exact = false) {
+    if (!Number.isFinite(factor) || factor < 0) return "—";
+    if (exact) return formatScalingValue(factor,"×");
+    return (factor > 0 && factor < 0.1 ? factor.toPrecision(3) : factor.toFixed(2)) + "×";
 }

@@ -1,10 +1,5 @@
-// aspect_ratio_utils.js - Shared utilities for aspect ratio calculations and rendering
 import { gcd } from "../canvas/aspect_ratio_math.js";
 
-/**
- * Utility class for aspect ratio calculations and icon generation
- * Used by aspect_ratio_selector and preset_manager_dialog
- */
 export class AspectRatioUtils {
     /**
      * Calculate aspect ratio from width and height
@@ -17,7 +12,6 @@ export class AspectRatioUtils {
         const w = width / divisor;
         const h = height / divisor;
         
-        // Round to common aspect ratios
         const ratio = w / h;
         const commonRatios = {
             '21:9': 21/9,
@@ -33,7 +27,7 @@ export class AspectRatioUtils {
             '9:21': 9/21
         };
         
-        // Find closest common ratio (within 2% tolerance)
+        // Match common ratios within an absolute ratio difference of 0.02.
         let closestRatio = `${w}:${h}`;
         let minDiff = Infinity;
         
@@ -49,36 +43,30 @@ export class AspectRatioUtils {
     }
 
     /**
-     * Dynamically generate SVG icon for aspect ratio
-     * @param {number} width - Width in pixels
-     * @param {number} height - Height in pixels
-     * @returns {string} SVG markup as string
+     * Fit the silhouette's nominal geometry inside the existing 20px slot.
+     * Invalid dimensions have no meaningful silhouette; never emit invalid CSS.
      */
-    static getAspectRatioIcon(width, height) {
-        const iconSize = 20;
-        const padding = 2;
-        const maxDim = iconSize - padding * 2;
-        
-        const aspect = width / height;
-        
-        let rectWidth, rectHeight;
-        
-        if (aspect > 1) {
-            rectWidth = maxDim;
-            rectHeight = maxDim / aspect;
-        } else {
-            rectHeight = maxDim;
-            rectWidth = maxDim * aspect;
-        }
-        
-        const x = (iconSize - rectWidth) / 2;
-        const y = (iconSize - rectHeight) / 2;
-        const radius = Math.min(2, rectWidth / 4, rectHeight / 4);
-        
-        return `<svg width="20" height="20" viewBox="0 0 ${iconSize} ${iconSize}" fill="none">
-            <rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${rectWidth.toFixed(2)}" height="${rectHeight.toFixed(2)}" 
-                  rx="${radius.toFixed(2)}" stroke="currentColor" stroke-width="1.5" fill="none" opacity="0.9"/>
-        </svg>`;
+    static fitSilhouette(width, height) {
+        if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+        const max = Math.max(width, height);
+        const w = 16 * (width / max);
+        const h = 16 * (height / max);
+        return { width: w, height: h, radius: Math.min(2, w / 4, h / 4) };
+    }
+
+    static createAspectRatioSilhouette(width, height) {
+        const slot = document.createElement('span');
+        slot.className = 'resolution-master-ratio-silhouette';
+        slot.setAttribute('aria-hidden', 'true');
+        const fit = this.fitSilhouette(width, height);
+        if (!fit) return slot;
+        const shape = document.createElement('span');
+        shape.className = 'resolution-master-ratio-silhouette-shape';
+        shape.style.width = fit.width + 'px';
+        shape.style.height = fit.height + 'px';
+        shape.style.borderRadius = fit.radius + 'px';
+        slot.appendChild(shape);
+        return slot;
     }
 
     /**
@@ -106,7 +94,6 @@ export class AspectRatioUtils {
             });
         }
         
-        // Sort presets within each group by pixel count (descending)
         for (const ratio in grouped) {
             grouped[ratio].sort((a, b) => b.pixels - a.pixels);
         }
@@ -124,91 +111,6 @@ export class AspectRatioUtils {
         }
         
         return sortedGrouped;
-    }
-
-    /**
-     * Creates a preset column with list of presets for a given aspect ratio
-     * Unified method used by both aspect_ratio_selector and preset_add_view_renderer
-     * @param {string} ratio - Aspect ratio string (e.g., "16:9")
-     * @param {Array} presetList - Array of preset objects
-     * @param {Object} options - Configuration options
-     * @param {Function} options.renderPresetItem - Function to render individual preset item
-     * @returns {HTMLElement} Column element
-     */
-    static createPresetColumn(ratio, presetList, options = {}) {
-        const column = document.createElement('div');
-        column.className = 'resolution-master-aspect-ratio-column';
-
-        // Icon at the top
-        const firstPreset = presetList[0];
-        const iconContainer = document.createElement('div');
-        iconContainer.className = 'resolution-master-aspect-ratio-column-icon';
-        iconContainer.innerHTML = this.getAspectRatioIcon(firstPreset.width, firstPreset.height);
-        column.appendChild(iconContainer);
-
-        // Ratio text below icon
-        const ratioText = document.createElement('div');
-        ratioText.className = 'resolution-master-aspect-ratio-column-title';
-        ratioText.textContent = ratio;
-        column.appendChild(ratioText);
-
-        // Preset list (vertical scrollable)
-        const presetListContainer = document.createElement('div');
-        presetListContainer.className = 'resolution-master-aspect-ratio-column-list';
-
-        // Render each preset using provided function
-        presetList.forEach(preset => {
-            const presetItem = options.renderPresetItem 
-                ? options.renderPresetItem(preset)
-                : this.createDefaultPresetItem(preset, options);
-            presetListContainer.appendChild(presetItem);
-        });
-
-        column.appendChild(presetListContainer);
-        return column;
-    }
-
-    /**
-     * Creates a default preset item (used by aspect_ratio_selector)
-     * @param {Object} preset - Preset object
-     * @param {Object} options - Configuration options
-     * @returns {HTMLElement} Preset item element
-     */
-    static createDefaultPresetItem(preset, options = {}) {
-        const { selectedPreset, customPresetIcon, onPresetClick } = options;
-        const isSelected = selectedPreset === preset.name;
-        
-        const presetItem = document.createElement('div');
-        presetItem.className = 'resolution-master-aspect-ratio-preset-item' + (isSelected ? ' selected' : '');
-        presetItem.setAttribute('data-preset-item', 'true');
-        presetItem.setAttribute('data-preset-name', preset.name);
-        presetItem.setAttribute('data-preset-dimensions', `${preset.width}×${preset.height}`);
-
-        // Preset name with custom icon if applicable
-        const nameDiv = document.createElement('div');
-        nameDiv.className = 'resolution-master-aspect-ratio-preset-item-name';
-        nameDiv.textContent = preset.name;
-        if (preset.isCustom && customPresetIcon) {
-            const iconImg = document.createElement('img');
-            iconImg.src = customPresetIcon.src;
-            iconImg.className = 'resolution-master-aspect-ratio-preset-custom-icon';
-            nameDiv.appendChild(iconImg);
-        }
-        
-        // Dimensions below name
-        const dimensionsDiv = document.createElement('div');
-        dimensionsDiv.className = 'resolution-master-aspect-ratio-preset-item-dims';
-        dimensionsDiv.textContent = `${preset.width}×${preset.height}`;
-
-        presetItem.appendChild(nameDiv);
-        presetItem.appendChild(dimensionsDiv);
-
-        // Click handler
-        if (onPresetClick) {
-            presetItem.addEventListener('click', () => onPresetClick(preset.name));
-        }
-
-        return presetItem;
     }
 
     /**
@@ -251,12 +153,10 @@ export class AspectRatioUtils {
             const needsIndicator = scrollWrapper.scrollWidth > scrollWrapper.clientWidth;
             
             if (needsIndicator && !state.indicator) {
-                // Create and add indicator
                 state.indicator = document.createElement('div');
                 state.indicator.className = 'resolution-master-aspect-ratio-horizontal-scroll-indicator';
                 state.indicator.textContent = '→ Scroll right for more';
                 
-                // Enable horizontal scrolling with mouse wheel over the indicator
                 state.indicator.addEventListener('wheel', (e) => {
                     e.preventDefault();
                     scrollWrapper.scrollLeft += e.deltaY;
@@ -264,7 +164,6 @@ export class AspectRatioUtils {
                 
                 container.appendChild(state.indicator);
             } else if (!needsIndicator && state.indicator) {
-                // Remove indicator (with safety check to prevent errors)
                 if (state.indicator.parentNode === container) {
                     container.removeChild(state.indicator);
                 }
