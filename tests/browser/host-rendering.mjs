@@ -311,6 +311,10 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
                 },nodeId);
                 assert.equal(actual.mode,mode);
                 assert.deepEqual(actual.data,editorData,"JSON roundtrip in "+mode);
+                if(["tree","form","view"].includes(mode)){
+                    await editor.locator("button.jsoneditor-expand-all").click();
+                    await editor.locator(".jsoneditor-value.jsoneditor-number").first().waitFor({state:"visible"});
+                }
                 await checkRendering(theme+"-json-"+mode,editor);
                 // The general rendering guard deliberately excludes vendor DOM.
                 const paint=await editor.evaluate((dialog,mode)=>{
@@ -329,14 +333,45 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
                         if(["code","text","preview"].includes(mode)){
                             result.font=getComputedStyle(mono).fontFamily;result.expectedFont=expected.fontFamily;
                         }
+                        if(mode==="code"){
+                            const parts=[".ace_scroller",".ace_content",".ace_text-layer"];
+                            result.codeSurfaces=parts.map(selector=>{
+                                const part=target.querySelector(selector);
+                                if(!part)throw Error("Missing Ace surface: "+selector);
+                                const style=getComputedStyle(part);
+                                return {selector,background:style.backgroundColor,foreground:style.color};
+                            });
+                            result.tokens=[...target.querySelectorAll(".ace_text-layer :is(.ace_variable,.ace_string,.ace_constant)")]
+                                .filter(el=>el.getClientRects().length&&el.textContent.trim())
+                                .map(el=>getComputedStyle(el).color);
+                        }
+                        if(mode==="preview")result.previewForeground=getComputedStyle(mono).color;
+                        if(["tree","form","view"].includes(mode)){
+                            result.scalarForeground=[...target.querySelectorAll(".jsoneditor-value.jsoneditor-number:not(.jsoneditor-readonly)")]
+                                .filter(el=>el.getClientRects().length)
+                                .map(el=>getComputedStyle(el).color);
+                        }
                         return result;
                     }finally{probe.remove();}
                 },mode);
+                rows.at(-1).editorPaint=paint;
                 assert.notEqual(paint.expectedBackground,"rgba(0, 0, 0, 0)",mode+" native background must be real");
                 assert.equal(paint.background,paint.expectedBackground,mode+" native editor background");
                 assert.equal(paint.foreground,paint.expectedForeground,mode+" native editor foreground");
                 if(paint.expectedFont!==undefined)assert.equal(paint.font,paint.expectedFont,mode+" native editor monospace font");
-                rows.at(-1).editorPaint=paint;
+                if(mode==="code"){
+                    for(const part of paint.codeSurfaces){
+                        if(part.selector!==".ace_text-layer")assert.equal(part.background,paint.expectedBackground,part.selector+" native background");
+                        assert.equal(part.foreground,paint.expectedForeground,part.selector+" native foreground");
+                    }
+                    assert.ok(paint.tokens.length,"Actual Ace syntax tokens must be rendered");
+                    for(const foreground of paint.tokens)assert.equal(foreground,paint.expectedForeground,"Ace syntax token foreground");
+                }
+                if(mode==="preview")assert.equal(paint.previewForeground,paint.expectedForeground,"Preview text foreground");
+                if(["tree","form","view"].includes(mode)){
+                    assert.ok(paint.scalarForeground.length,mode+" must render numeric preset values");
+                    for(const foreground of paint.scalarForeground)assert.equal(foreground,paint.expectedForeground,mode+" numeric value foreground");
+                }
             }
             if(renderer==="vue"){
                 const editorBody=editor.locator(".resolution-master-json-editor-container");
