@@ -115,6 +115,11 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
     def snap(value):
         return nearest_grid(value, d)
 
+    def optional(key, default):
+        # JSON null and an absent optional field both mean no override.
+        value = action.get(key)
+        return default if value is None else value
+
     def shape(ratio):
         if fw is not None:
             return fw, fh if fh is not None else snap(fw / ratio)
@@ -174,10 +179,10 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
             return None
         if kind == "width":
             w = snap(action["value"])
-            h = fh if fh is not None else snap(w / target) if lock == "ratio" else snap(target / w) if lock == "mp" else snap(action.get("other", H))
+            h = fh if fh is not None else snap(w / target) if lock == "ratio" else snap(target / w) if lock == "mp" else snap(optional("other", H))
         else:
             h = snap(action["value"])
-            w = fw if fw is not None else snap(h * target) if lock == "ratio" else snap(target / h) if lock == "mp" else snap(action.get("other", W))
+            w = fw if fw is not None else snap(h * target) if lock == "ratio" else snap(target / h) if lock == "mp" else snap(optional("other", W))
     elif kind == "swap":
         if lock == "ratio" and W != H:
             return None
@@ -194,7 +199,7 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
         elif fw is not None or fh is not None:
             w, h = shape(want_ratio)
         else:
-            edge = snap(action.get("edge", max(W, H)))
+            edge = snap(optional("edge", max(W, H)))
             if edge is None:
                 return None
             w, h = (edge, snap(edge / want_ratio)) if want_ratio >= 1 else (snap(edge * want_ratio), edge)
@@ -202,7 +207,7 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
         if lock in ("mp", "all"):
             return None
         want_area = action.get("value") if kind == "area" else action.get("area")
-        want_ratio = target if lock == "ratio" else action.get("ratio", W / H)
+        want_ratio = target if lock == "ratio" else optional("ratio", W / H)
         if not positive(want_area) or not positive(want_ratio):
             return None
         if (fw is not None or fh is not None) and lock != "ratio" and kind == "area":

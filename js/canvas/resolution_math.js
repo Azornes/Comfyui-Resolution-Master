@@ -83,6 +83,7 @@ function legacyLockMode(old){
 }
 
 function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}}={}){
+    linked??={};
     if(!Array.isArray(current)||current.length!==2||!current.every(validDimension)||!validGrid(d)||
         !LOCKS.includes(lock)||!action||!linked||typeof linked!=="object"||Array.isArray(linked)||
         (["ratio","mp"].includes(lock)&&!positive(target)))return null;

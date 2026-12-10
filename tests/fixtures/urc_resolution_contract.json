@@ -927,6 +927,91 @@
         1024,
         1024
       ]
+    },
+    {
+      "name": "optional null width companion",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "width",
+        "value": 1003,
+        "other": null
+      },
+      "expected": [
+        1000,
+        768
+      ]
+    },
+    {
+      "name": "optional null height companion",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "height",
+        "value": 1003,
+        "other": null
+      },
+      "expected": [
+        1024,
+        1000
+      ]
+    },
+    {
+      "name": "optional null ratio edge",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "ratio",
+        "value": 2,
+        "edge": null
+      },
+      "expected": [
+        1024,
+        512
+      ]
+    },
+    {
+      "name": "optional null area ratio",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "action": {
+        "kind": "area",
+        "value": 786432,
+        "ratio": null
+      },
+      "expected": [
+        1024,
+        768
+      ]
+    },
+    {
+      "name": "optional null link map",
+      "current": [
+        1024,
+        768
+      ],
+      "divisor": 8,
+      "linked": null,
+      "action": {
+        "kind": "width",
+        "value": 1003
+      },
+      "expected": [
+        1000,
+        768
+      ]
     }
   ],
   "migration": [
