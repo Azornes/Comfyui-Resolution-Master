@@ -425,7 +425,9 @@ try {
         assert.ok(await lockElement.evaluate(el=>el.isConnected&&el===el.ownerDocument.activeElement));
         await lockElement.dispose();
         await clickControl("megapixelLockBtn");
+        await waitLock("mp",["baseMPSlider"]);
         await clickControl("megapixelLockBtn");
+        await waitLock("none",[],["baseMPSlider"]);
         await surface.getByRole("slider",{name:"Base target megapixels",exact:true}).press("Home");
         const min=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
         assert.equal(min.targetMP,.1);
