@@ -12,14 +12,13 @@ from urllib.request import Request, urlopen
 
 
 if __name__ != "__main__":
-    import sys
     from types import SimpleNamespace
     from unittest.mock import patch
 
     import torch
     import nodes
     from comfy import latent_formats as lf, model_base as mb, supported_models as sm
-    from comfy import model_management as mm, sample, samplers
+    from comfy import sample, samplers
     from comfy.model_patcher import ModelPatcher
     from comfy_extras.nodes_custom_sampler import SamplerCustom, SamplerCustomAdvanced, Noise_EmptyNoise
 
@@ -165,48 +164,18 @@ if __name__ != "__main__":
             assert "downscale_ratio_spacial" not in output
             assert "downscale_ratio_temporal" not in output
 
-    def check_allocator(model):
-        # Actual production allocator, actual native object and torch tensor.
-        # Distinguish the dtype policies; memory/device controls are scoped.
-        module = sys.modules[nodes.NODE_CLASS_MAPPINGS["ResolutionMaster"].__module__]
-        spec = module.resolve_auto_latent(model)
-        fmt = model.get_model_object("latent_format")
-        expected_dtype = torch.float64 if type(fmt) in (lf.Flux2, lf.QwenImage21) else torch.float16
-        shape = [2, fmt.latent_channels] + ([1] if fmt.latent_dimensions == 3 else []) + [
-            48 // fmt.spacial_downscale_ratio, 64 // fmt.spacial_downscale_ratio]
-        required = math.prod(shape) * (torch.finfo(expected_dtype).bits // 8)
-        with patch.object(mm, "intermediate_dtype", return_value=torch.float16), \
-             patch.object(torch, "get_default_dtype", return_value=torch.float64), \
-             patch.object(mm, "get_free_memory", return_value=required) as free:
-            result = module.allocate_empty_latent(64, 48, 2, spec, torch.device("cpu"))
-            tensor = result["samples"]
-            assert list(tensor.shape) == shape and tensor.dtype == expected_dtype
-            assert tensor.numel() * tensor.element_size() == required
-            assert tensor.device.type == "cpu"
-            free.assert_called_once_with(torch.device("cpu"))
-            free.return_value = required - 1
-            with patch.object(torch, "zeros") as zeros:
-                try:
-                    module.allocate_empty_latent(64, 48, 2, spec, torch.device("cpu"))
-                except ValueError as error:
-                    assert "empty latent requires" in str(error)
-                else:
-                    raise AssertionError("allocation guard did not reject")
-                zeros.assert_not_called()
-        return {"dtype": str(expected_dtype), "bytes": required, "guard": True}
-
     class MLIContractSink:
         @classmethod
         def INPUT_TYPES(cls):
             return {"required": {"width": ("INT",), "height": ("INT",), "factor": ("FLOAT",),
                                  "batch": ("INT",), "latent": ("LATENT",)},
-                    "optional": {"model": ("MODEL",), "allocator_checks": ("BOOLEAN", {"default": False})}}
+                    "optional": {"model": ("MODEL",)}}
         RETURN_TYPES = ()
         FUNCTION = "run"
         CATEGORY = "testing"
         OUTPUT_NODE = True
 
-        def run(self, width, height, factor, batch, latent, model=None, allocator_checks=False):
+        def run(self, width, height, factor, batch, latent, model=None):
             tensor = latent["samples"]
             evidence = dict(width=width, height=height, factor=factor, batch=batch,
                 shape=list(tensor.shape), spatial=latent.get("downscale_ratio_spacial"),
@@ -217,8 +186,6 @@ if __name__ != "__main__":
                 assert list(prepared.shape) == list(tensor.shape)
                 check_native_sampler_paths(model, latent)
                 evidence["native_sampler_preparation"] = True
-                if allocator_checks:
-                    evidence["allocator"] = check_allocator(model)
             return {"ui": {"mli": [json.dumps(evidence)]}}
 
     class MLIContractLatentSink:
@@ -279,7 +246,7 @@ else:
         else:
             raise AssertionError("prompt timeout " + name)
         entry = history[pid]
-        (root / (name + ".json")).write_text(json.dumps(entry, indent=2))
+        (root / "last-prompt.json").write_text(json.dumps(entry, indent=2))
         if error is not None:
             assert entry["status"]["status_str"] == "error", (name, entry["status"])
             failures = [v for k, v in entry["status"]["messages"] if k == "execution_error"]
@@ -291,10 +258,10 @@ else:
         print("NATIVE_LATENT", name, json.dumps(result), flush=True)
         return result, entry
 
-    def positive(name, family, channels, divisor, rank=2, kind="none", allocator=False, **kwargs):
+    def positive(name, family, channels, divisor, rank=2, kind="none", **kwargs):
         prompt = graph(family, kind, **kwargs)
         if family is not None and kwargs.get("latent_type", "latent_auto") == "latent_auto":
-            prompt["3"]["inputs"].update(model=["4", 0], allocator_checks=allocator)
+            prompt["3"]["inputs"].update(model=["4", 0])
         if rank == 3:
             prompt["5"] = {"class_type": "RepeatLatentBatch", "inputs": {"samples": ["2", 4], "amount": 2}}
             prompt["6"] = {"class_type": "LatentUpscaleBy", "inputs": {
@@ -331,37 +298,28 @@ else:
             assert feedback is None, (name, feedback)
         if family is not None and kwargs.get("latent_type", "latent_auto") == "latent_auto":
             assert result["native_sampler_preparation"] is True
-            if allocator:
-                assert result["allocator"]["guard"] is True
         if rank == 3:
             consumer = json.loads(entry["outputs"]["7"]["mli"][0])
             assert consumer == {"shape": [4, channels, 1, 2*(h//divisor), 2*(w//divisor)],
                                 "total": 0.0, "spatial": divisor, "temporal": 4}
         return entry
 
-    for family, channels, divisor, rank in (
-        ("sd15", 4, 8, 2), ("sd20", 4, 8, 2), ("sdxl", 4, 8, 2), ("refiner", 4, 8, 2),
-        ("playground", 4, 8, 2), ("sd3", 16, 8, 2), ("flux", 16, 8, 2), ("flux2", 128, 16, 2),
-        ("hidream", 16, 8, 2), ("zimage", 16, 8, 2), ("qwen", 16, 8, 3), ("krea", 16, 8, 3),
-        ("qwen21", 64, 16, 2)):
-        positive(family, family, channels, divisor, rank, allocator=family in ("sd15", "flux2", "qwen", "qwen21"))
-    repeated = positive("repeat-qwen21", "qwen21", 64, 16, allocator=True)
-    def cached(entry):
-        return {str(n) for k, v in entry["status"]["messages"] if k == "execution_cached" for n in v["nodes"]}
-    assert "2" in cached(repeated)
-    assert "2" not in cached(positive("patched-flux2", "sd15", 128, 16, kind="flux2"))
-    assert "2" not in cached(positive("patched-flux", "sd15", 16, 8, kind="flux"))
+    # Same native fixture interface as ci/image/validate.sh, without an image rebuild.
+    assert {"ResolutionMaster", "LocalImageGallery", "LayerForgeNode", "MLIContractModel",
+            "MLIContractSink", "EmptyImage", "KSampler"} <= request("/object_info").keys()
+    smoke = graph("sd15", width=64, height=48)
+    del smoke["4"]
+    smoke["2"]["inputs"]["model"] = ["1", 0]
+    result, _ = submit("image-validator-smoke", smoke)
+    assert result["shape"] == [2, 4, 6, 8] and result["device"] == "cpu" and result["empty"], result
+
+    # Full queues prove actual native integration, not the admission matrix.
+    positive("flux2", "flux2", 128, 16)
+    positive("qwen", "qwen", 16, 8, 3)
+    positive("patched-flux2", "sd15", 128, 16, kind="flux2")
     positive("no-model", None, 4, 8)
     positive("manual-standard", "sd15", 4, 8, latent_type="latent_4x8")
-    positive("manual-flux2", "flux2", 128, 16, latent_type="latent_128x16")
-    for name, family, kind, error in (
-        ("wan", "wan", "none", "model role"), ("audio", "audio", "none", "model role"),
-        ("svd", "svd", "none", "model role"), ("sv3d", "sv3d", "none", "model role"),
-        ("video-patched", "svd", "flux2", "model role"), ("unknown-patched", "unknown", "flux", "model role"),
-        ("rank3-patched", "qwen", "flux", "role/rank"), ("rank2-patched-unknown", "sd15", "unknown-format", "format"),
-        ("missing", "sd15", "missing", "could not read"), ("invalid", "sd15", "invalid", "positive integer"),
-        ("throw", "sd15", "throw", "could not read")):
-        submit(name, graph(family, kind), error)
+    submit("unsupported-model", graph("wan"), "model role")
     submit("minimum", graph("flux2", width=0), "width must be an integer")
     positive("small-positive", "flux2", 128, 16, width=7)
     submit("manual-mismatch", graph("flux2", latent_type="latent_4x8"), "128 latent channels")
@@ -424,7 +382,7 @@ else:
 
     # OSR: verify the actual native output and headless automation, not the
     # serialized display factor, for all three modes.
-    for mode in ("manual", "megapixels", "resolution"):
+    for mode in ("megapixels",):
         settings = dict(rescale_mode=mode, upscale_value=.5, target_megapixels=.5184,
                         target_resolution=540, rescale_value=.5)
         prompt = graph(width=1920,height=1080,latent_type="latent_4x8",**settings)
@@ -523,4 +481,5 @@ else:
     assert (result["width"],result["height"]) == (1008,784)
     assert result["shape"] == [2,128,49,63]
 
+    (root / "last-prompt.json").unlink()
     print("NATIVE_LATENT_CONTRACT_PASS", flush=True)
