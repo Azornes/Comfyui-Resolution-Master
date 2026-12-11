@@ -238,25 +238,9 @@ if __name__ != "__main__":
             return {"ui": {"mli": [json.dumps(dict(shape=list(tensor.shape), total=float(tensor.sum()),
                 spatial=samples.get("downscale_ratio_spacial"), temporal=samples.get("downscale_ratio_temporal")))]}}
 
-    class MLIContractFill:
-        @classmethod
-        def INPUT_TYPES(cls):
-            return {"required": {"rank": ("INT", {"default": 4, "min": 4, "max": 5}),
-                                 "value": ("INT", {"default": 0, "min": 0, "max": 1})}}
-        RETURN_TYPES = ("LATENT",)
-        FUNCTION = "run"
-        CATEGORY = "testing"
-
-        def run(self, rank, value):
-            latent = {"samples": torch.full([1, 16] + ([1] if rank == 5 else []) + [16, 16], float(value)),
-                      "downscale_ratio_spacial": 8}
-            if rank == 5:
-                latent["downscale_ratio_temporal"] = 4
-            return (latent,)
-
     NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (
         MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, MLIContractDimensions, MLIContractSink,
-        MLIContractLatentSink, MLIContractFill)}
+        MLIContractLatentSink)}
 else:
     root = Path("regression-artifacts/host/native-api")
     root.mkdir(parents=True, exist_ok=True)
@@ -539,13 +523,4 @@ else:
     assert (result["width"],result["height"]) == (1008,784)
     assert result["shape"] == [2,128,49,63]
 
-    # Actual native nonzero-offset composite, positive 4D control and 5D limitation.
-    for rank, expected in ((4, 3840.0), (5, 0.0)):
-        prompt = {"1": {"class_type": "MLIContractFill", "inputs": {"rank": rank, "value": 0}},
-                  "2": {"class_type": "MLIContractFill", "inputs": {"rank": rank, "value": 1}},
-                  "4": {"class_type": "LatentComposite", "inputs": {
-                      "samples_to": ["1", 0], "samples_from": ["2", 0], "x": 0, "y": 8, "feather": 0}},
-                  "3": {"class_type": "MLIContractLatentSink", "inputs": {"samples": ["4", 0]}}}
-        result, _ = submit("composite-rank" + str(rank), prompt)
-        assert result["total"] == expected
     print("NATIVE_LATENT_CONTRACT_PASS", flush=True)

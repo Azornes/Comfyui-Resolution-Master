@@ -1,5 +1,6 @@
 import asyncio
 import sys
+import threading
 import types
 
 import pytest
@@ -112,3 +113,50 @@ def test_decode_work_is_bounded(roots, monkeypatch):
     monkeypatch.setattr(source_geometry, "_MAX_BYTES", 1)
     with pytest.raises(ValueError):
         source_geometry.resolve_file_geometry(native("ok.png"))
+
+
+def test_cancelled_decode_retains_slot_until_worker_finishes(monkeypatch):
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        slots = asyncio.Semaphore(2)
+        started = {key: asyncio.Event() for key in ("first", "second")}
+        finish = {key: threading.Event() for key in started}
+
+        def decode(key):
+            if key in started:
+                loop.call_soon_threadsafe(started[key].set)
+                assert finish[key].wait(10), "test did not release decoder"
+            return (173, 91)
+
+        monkeypatch.setattr(source_geometry, "_slots", slots)
+        monkeypatch.setattr(source_geometry, "resolve_file_geometry", decode)
+        tasks = [asyncio.create_task(source_geometry.read_file_geometry(key)) for key in started]
+        try:
+            for event in started.values():
+                await asyncio.wait_for(event.wait(), 5)
+            with pytest.raises(ValueError, match="busy"):
+                await source_geometry.read_file_geometry("third")
+            tasks[0].cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await tasks[0]
+            with pytest.raises(ValueError, match="busy"):
+                await source_geometry.read_file_geometry("third")
+
+            finish["first"].set()
+            # Wait for the worker completion callback to return its actual slot.
+            await asyncio.wait_for(slots.acquire(), 5)
+            slots.release()
+            assert await source_geometry.read_file_geometry("third") == (173, 91)
+            finish["second"].set()
+            assert await asyncio.wait_for(tasks[1], 5) == (173, 91)
+            # Both original slots must now be available, not only one.
+            await asyncio.wait_for(slots.acquire(), 5)
+            await asyncio.wait_for(slots.acquire(), 5)
+            slots.release()
+            slots.release()
+        finally:
+            for event in finish.values():
+                event.set()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    asyncio.run(scenario())

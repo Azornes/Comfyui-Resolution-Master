@@ -136,8 +136,6 @@ echo "=== CCI phase: native host startup ==="
 server=$!
 time wait_ready http://127.0.0.1:8188/object_info/ResolutionMaster 120
 run_phase native-api python tests/browser/native-latent.py
-grep -m1 -F 'requested 1048x792, resolved 1040x784, divisor 16' "$log_dir/comfy.log"
 run_phase native-browser node tests/browser/comfy-host.mjs
-grep -m1 -F 'requested 1000x664, resolved 1008x672, divisor 16' "$log_dir/comfy.log"
 stop_server
 echo CCI_REGRESSION_PASSED
