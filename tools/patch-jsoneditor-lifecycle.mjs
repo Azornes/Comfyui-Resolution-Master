@@ -30,11 +30,11 @@ const edits=[
   ],
   [
     "this._debouncedOnChangeValue=(0,E.debounce)(this._onChangeValue.bind(this),S.prototype.DEBOUNCE_INTERVAL),this._debouncedOnChangeField=(0,E.debounce)(this._onChangeField.bind(this),S.prototype.DEBOUNCE_INTERVAL)",
-    "this._debouncedOnChangeValue=this.editor._debounceTree(this._onChangeValue.bind(this),S.prototype.DEBOUNCE_INTERVAL),this._debouncedOnChangeField=this.editor._debounceTree(this._onChangeField.bind(this),S.prototype.DEBOUNCE_INTERVAL)"
+    "this._debouncedOnChangeValue=this._lazyTreeChange(this._onChangeValue),this._debouncedOnChangeField=this._lazyTreeChange(this._onChangeField)"
   ],
   [
     "{key:\"getMaxVisibleChilds\",value:function()",
-    "{key:\"_belongsToTree\",value:function(){\n  let node=this;\n  while(node.parent){\n    if(!node.parent.childs?.includes(node))return false;\n    node=node.parent;\n  }\n  return node===this.editor.node&&!!this.editor._treeTasks;\n}},{key:\"getMaxVisibleChilds\",value:function()"
+    "{key:\"_belongsToTree\",value:function(){\n  let node=this;\n  while(node.parent){\n    if(!node.parent.childs?.includes(node))return false;\n    node=node.parent;\n  }\n  return node===this.editor?.node&&!!this.editor._treeTasks;\n}},{key:\"_lazyTreeChange\",value:function(callback){\n  // Node also serves as a prototype with no editor during module initialization.\n  // Resolve its owner only when the live node schedules an edit.\n  let debounced;\n  return ()=>{\n    if(this._belongsToTree()){\n      debounced??=this.editor._debounceTree(callback.bind(this),S.prototype.DEBOUNCE_INTERVAL);\n      debounced();\n    }\n  };\n}},{key:\"getMaxVisibleChilds\",value:function()"
   ],
   [
     "{key:\"_onChangeValue\",value:function(){var e,t=this.editor.getDomSelection()",
