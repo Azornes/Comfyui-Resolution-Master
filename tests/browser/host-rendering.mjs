@@ -115,13 +115,34 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
         const before=await getData();
         assert.equal(before.live.customPresets[category][name].width,776);
         assert.deepEqual(before.saved,before.live,"fixture must already be persisted");
-        const value=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").filter({hasText:/^776$/});
-        await value.fill("832");
+        const numeric=n=>editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").filter({hasText:new RegExp("^"+n+"$")});
+        const documentValue=()=>page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor.get(),nodeId);
+        // Live editing still owns normal undo/redo history. Wait for the
+        // observable history action, not an arbitrary time before closing.
+        await numeric(776).fill("824");
+        await page.keyboard.press("Tab");
+        const undo=editor.locator("button.jsoneditor-undo"),redo=editor.locator("button.jsoneditor-redo");
+        await page.waitForFunction(()=>!document.querySelector(".resolution-master-json-editor-dialog button.jsoneditor-undo")?.disabled);
+        await undo.click();
+        assert.deepEqual(await documentValue(),before.live);
+        await redo.click();
+        assert.equal((await documentValue()).customPresets[category][name].width,824);
+        // A mode change replaces the tree while field history may still be pending.
+        const field=editor.locator(".jsoneditor-field[contenteditable=true]").filter({hasText:new RegExp("^"+name+"$")});
+        await field.fill("Portrait renamed");
+        await chooseMode("code");
+        const renamed=JSON.parse(JSON.stringify(before.live));
+        delete renamed.customPresets[category][name];
+        renamed.customPresets[category]["Portrait renamed"]={width:824,height:1024};
+        assert.deepEqual(await documentValue(),renamed);
+        await chooseMode("tree");
+        await editor.locator("button.jsoneditor-expand-all").click();
+        await numeric(824).fill("832");
         // The text-based locator identifies the original value only. Fill
         // changes its match; commit using the keyboard's current focus.
         await page.keyboard.press("Tab");
-        const expected=JSON.parse(JSON.stringify(before.live));
-        expected.customPresets[category][name].width=832;
+        const expected=renamed;
+        expected.customPresets[category]["Portrait renamed"].width=832;
         const edited=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor.get(),nodeId);
         assert.deepEqual(edited,expected,"tree edit must change exactly the intended field");
         await editor.locator("#json-editor-apply-btn").click();
