@@ -117,13 +117,22 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
         assert.deepEqual(before.saved,before.live,"fixture must already be persisted");
         const value=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").filter({hasText:/^776$/});
         await value.fill("832");
-        await value.press("Tab");
+        // The text-based locator identifies the original value only. Fill
+        // changes its match; commit using the keyboard's current focus.
+        await page.keyboard.press("Tab");
         const expected=JSON.parse(JSON.stringify(before.live));
         expected.customPresets[category][name].width=832;
+        const edited=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor.get(),nodeId);
+        assert.deepEqual(edited,expected,"tree edit must change exactly the intended field");
         await editor.locator("#json-editor-apply-btn").click();
         await editor.waitFor({state:"hidden"});
         assert.deepEqual(await getData(),{live:expected,saved:expected});
         await manager.locator(".resolution-master-preset-manager-close-btn").click();
+        console.log("Native theme and JSONEditor edit/save passed");
+    } catch(error) {
+        await page.screenshot({path:"regression-artifacts/host/editor-failure.png"})
+            .catch(captureError=>console.warn("Could not capture editor failure:",captureError.message));
+        throw error;
     } finally {
         await page.evaluate(({id,backup})=>{
             const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
