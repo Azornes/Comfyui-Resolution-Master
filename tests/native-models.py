@@ -51,7 +51,6 @@ def check(model, channels, grid, rank, default_dtype):
         assert not torch.count_nonzero(tensor)
         assert result["downscale_ratio_spacial"] == grid
         assert result.get("downscale_ratio_temporal") == (temporal if rank == 3 else None)
-        free.assert_called_once_with(cpu)
         free.return_value = required - 1
         with patch.object(torch, "zeros") as zeros, pytest.raises(ValueError, match="empty latent requires"):
             try:

@@ -16,7 +16,7 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
     try {
         await page.evaluate(async({id,category,name,palette})=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
-            if(!c.presetManagerDialog.manager.addPreset(category,name,768,1024))throw Error("Fixture creation failed");
+            if(!c.presetManagerDialog.manager.addPreset(category,name,776,1024))throw Error("Fixture creation failed");
             await window.app.extensionManager.colorPalette.addCustomColorPalette({
                 version:102,id:palette,name:"Regression palette",colors:{node_slot:{},litegraph_base:{
                     WIDGET_BGCOLOR:"#26364a",WIDGET_TEXT_COLOR:"#e8efff",WIDGET_SECONDARY_TEXT_COLOR:"#d0d9eb",
@@ -78,8 +78,9 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
             await editor.locator("button.jsoneditor-expand-all").click();
             const tree=editor.locator(".jsoneditor-tree").first();
             await assertPaint(tree);
-            const scalar=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").filter({hasText:/^768$/}).first();
+            const scalar=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").filter({hasText:/^776$/});
             await scalar.waitFor({state:"visible"});
+            assert.equal(await scalar.count(),1,"fixture width must identify exactly one editable scalar");
             await scalar.focus();
             const highlight=async locator=>{
                 const paint=await locator.evaluate(el=>{
@@ -109,7 +110,9 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
         }
         // Edit a real tree value, then apply using the actual dialog action.
         const before=await getData();
-        const value=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").filter({hasText:/^768$/}).first();
+        assert.equal(before.live.customPresets[category][name].width,776);
+        assert.deepEqual(before.saved,before.live,"fixture must already be persisted");
+        const value=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").filter({hasText:/^776$/});
         await value.fill("832");
         await value.press("Tab");
         const expected=JSON.parse(JSON.stringify(before.live));

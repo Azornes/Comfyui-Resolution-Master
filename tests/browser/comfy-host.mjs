@@ -181,6 +181,7 @@ try {
         await setPalette("light");
         const light=await waitPaint(dark.wanted);
         assert.notDeepEqual(light.actual,dark.actual);
+        if(mode)await surface.screenshot({path:"regression-artifacts/host/workspace-light.png",animations:"disabled"});
         const toggleView=async()=>{
             const expected=await surface.getAttribute("data-compact")==="false";
             await surface.locator('[data-control="compactToggleBtn"]').click();
@@ -283,14 +284,20 @@ try {
                     return root?.isConnected&&root.offsetWidth>0&&Math.abs(root.getBoundingClientRect().width/root.offsetWidth-zoom)<.06;
                 },{id:nodeId,zoom});
             };
+            // Exact grid-aligned starting pairs separate pointer/focus behavior
+            // from whether an arbitrary retained edge can represent an extreme ratio.
             const ratioAt=async ratio=>{
                 await page.evaluate(({id,ratio})=>{
                     const c=window.app.graph.getNodeById(id).resolutionMaster;
-                    c.setBaseTargetMP(2);
-                    if(!c.selectFormatRatio(ratio))throw Error("Infeasible host ratio fixture");
+                    const width=ratio>=1?2048:2048*ratio,height=ratio>=1?2048/ratio:2048;
+                    if(c.getFormatState().lockMode!=="none"||!c.setDimensions(width,height))
+                        throw Error("Cannot establish unlocked interaction fixture "+JSON.stringify({ratio,width,height,notice:c.formatNotice,state:c.getFormatState()}));
                 },{id:nodeId,ratio});
-                await page.waitForFunction(({id,ratio})=>Math.abs(window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio-ratio)<1e-8,{id:nodeId,ratio});
-                await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+                await page.waitForFunction(({id,ratio})=>{
+                    const c=window.app.graph.getNodeById(id).resolutionMaster;
+                    const handle=c.workspaceSurface.root.querySelector('[data-handle="formatHandleX"]');
+                    return c.getFormatState().ratio===ratio&&Number(handle?.getAttribute("aria-valuenow"))===ratio;
+                },{id:nodeId,ratio});
             };
             const drag=async(key,zoom,ox,oy,dx,dy,side)=>{
                 const handle=surface.locator('[data-handle="'+key+'"]'),box=await handle.boundingBox();
@@ -331,6 +338,7 @@ try {
                 const active=surface.locator('[data-handle="'+secondary+'"]');
                 await active.focus();
                 await ratioAt(ratio);
+                // The same DOM update that paints the ratio must retain the focused side.
                 assert.ok(await active.isVisible());
                 assert.ok(await active.evaluate(el=>el===el.ownerDocument.activeElement));
                 assert.equal(await surface.locator('[data-handle="'+primary+'"]').isVisible(),false);
