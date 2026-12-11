@@ -14,6 +14,9 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
     },nodeId);
     const palette="rtc_native_custom";
     try {
+        // Capture the established dark palette before registration can affect
+        // host theme state. Do not require a second change if already selected.
+        const dark=await waitPaint();
         await page.evaluate(async({id,category,name,palette})=>{
             const c=window.app.graph.getNodeById(id).resolutionMaster;
             if(!c.presetManagerDialog.manager.addPreset(category,name,776,1024))throw Error("Fixture creation failed");
@@ -24,9 +27,9 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
                 },comfy_base:{"fg-color":"#e8efff","bg-color":"#202b39","comfy-input-bg":"#26364a",
                     "input-text":"#e8efff","descrip-text":"#d0d9eb","border-color":"#5d738a"}}});
         },{id:nodeId,category,name,palette});
-        const dark=await waitPaint();
         await setPalette(palette);
         const custom=await waitPaint(dark.wanted);
+        assert.deepEqual(custom.actual,["rgb(38, 54, 74)"],"custom native palette must actually paint the workspace");
         await surface.screenshot({path:"regression-artifacts/host/workspace-custom.png",animations:"disabled"});
         await surface.locator('[data-control="menuBtn"]').click();
         await page.locator(".resolution-master-searchable-dropdown").filter({visible:true}).getByText("Manage presets",{exact:true}).click();

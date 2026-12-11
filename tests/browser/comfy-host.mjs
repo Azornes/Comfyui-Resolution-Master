@@ -17,11 +17,12 @@ function isOwnedPageError(error){
 
 const browser=await chromium.launch({headless:true});
 await mkdir("regression-artifacts/host",{recursive:true});
+let page;
 try {
     const dpr=1;
     // Native numeric parsing uses navigator.languages and Intl.NumberFormat.
     // Pin the browser locale via Playwright, not a host/parser override.
-    const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr,locale:"en-US"});
+    page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr,locale:"en-US"});
     const errors=[];
     page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
     await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
@@ -349,7 +350,7 @@ try {
                 const app=window.app,c=app.graph.getNodeById(id).resolutionMaster;
                 c.setDimensions(1024,768);app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];app.graph.setDirtyCanvas(true,true);
             },nodeId);
-            console.log("RTC_NATIVE_POINTER_ZOOM_PASS");
+            console.log("Native pointer, keyboard, focus and zoom passed");
         }
 
         if(mode)await assertHostRendering({page,nodeId,surface,setPalette,waitPaint});
@@ -681,7 +682,7 @@ try {
             const cached=history.status.messages.filter(m=>m[0]==="execution_cached").flatMap(m=>m[1].nodes??[]).map(String);
             return {promptId:prompt_id,shape,acknowledgment:marker,raw:[inputs.auto_detect_width,inputs.auto_detect_height],cached};
         };
-        // Leave A06 pointer/lifecycle assertions above intact. Use a separate graph branch.
+        // Independently prepare the source graph.
         const coreFirst=await page.evaluate(async ()=>{
             const app=window.app,lg=window.LiteGraph;
             const source=lg.createNode("LoadImage"),outputSource=lg.createNode("LoadImageOutput"),rm=lg.createNode("ResolutionMaster"),sink=lg.createNode("SaveLatent");
@@ -1257,7 +1258,7 @@ try {
     const isolation=await page.evaluate(({id,secondId})=>{
         const a=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
         const b=window.app.graph.getNodeById(secondId).resolutionMaster.presetManagerDialog;
-        const category="NMR | isolated",name='<img src=x onerror=alert(1)> | portrait';
+        const category="Independent presets",name='<img src=x onerror=alert(1)> | portrait';
         const beforeA=a.manager.exportToJSON(),beforeB=b.manager.exportToJSON();
         try {
             a.manager.addPreset(category,name,768,1024);b.manager.addPreset(category,name,768,1024);
@@ -1289,14 +1290,14 @@ try {
     const pointerBackup=await page.evaluate(id=>{
         const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
         const backup=p.manager.exportToJSON();
-        if(p.manager.categoryExists("NMR pointer"))throw Error("pointer fixture already exists");
-        p.manager.addPreset("NMR pointer","First",640,480);
-        p.manager.addPreset("NMR pointer","Second",800,600);
+        if(p.manager.categoryExists("Reorder presets"))throw Error("pointer fixture already exists");
+        p.manager.addPreset("Reorder presets","First",640,480);
+        p.manager.addPreset("Reorder presets","Second",800,600);
         p.show();return backup;
     },nodeId);
     const pointerManager=page.locator(".resolution-master-preset-manager-dialog");
-    const pointerRow=name=>pointerManager.locator('[data-category="NMR pointer"][data-preset-name="'+name+'"]');
-    const pointerOrder=()=>page.evaluate(id=>Object.keys(window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.getCustomPresets()["NMR pointer"]),nodeId);
+    const pointerRow=name=>pointerManager.locator('[data-category="Reorder presets"][data-preset-name="'+name+'"]');
+    const pointerOrder=()=>page.evaluate(id=>Object.keys(window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.getCustomPresets()["Reorder presets"]),nodeId);
     try{
         const target=pointerRow("Second");
         const box=await target.boundingBox();
@@ -1324,30 +1325,29 @@ try {
             p.hide();if(!p.manager.importFromJSON(backup,false))throw Error("pointer fixture restore failed");
         },{id:nodeId,backup:pointerBackup});
     }
-    // M08: document ownership across a pending parent import and a pending
-    // editor drop. Ordinary chooser/mode roundtrips are in NMR baseline.
-    const m08Backup=await page.evaluate(id=>{
+    // Native preset import and inline rename, including Escape cancellation.
+    const importBackup=await page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster;
         const raw=c.node.properties.customPresetsJSON;
         c.presetManagerDialog.show();return raw;
     },nodeId);
-    const m08Parent=page.locator(".resolution-master-preset-manager-dialog");
-    const m08File={ "RCR M08": { Imported: {width:1024,height:768} } };
+    const importManager=page.locator(".resolution-master-preset-manager-dialog");
+    const importData={ "Imported presets": { Imported: {width:1024,height:768} } };
     const modalAnswer=pattern=>page.waitForEvent("dialog").then(async dialog=>{
         assert.match(dialog.message(),pattern);await dialog.accept();
     });
     try {
         const chooser=page.waitForEvent("filechooser");
         const imported=modalAnswer(/Presets imported successfully/);
-        await m08Parent.locator("#import-btn").click();
-        await (await chooser).setFiles({name:"preset-import.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(m08File))});
+        await importManager.locator("#import-btn").click();
+        await (await chooser).setFiles({name:"preset-import.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(importData))});
         await imported;
-        assert.equal(await m08Parent.locator("#edit-json-btn").isEnabled(),true);
-        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager.getCustomPresets()["RCR M08"].Imported.width,nodeId),1024);
+        assert.equal(await importManager.locator("#edit-json-btn").isEnabled(),true);
+        assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager.getCustomPresets()["Imported presets"].Imported.width,nodeId),1024);
 
         // Both the list renderer and Escape restoration expose a strong name
         // inside the same preset row, but use different styling classes.
-        const row=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Imported"]');
+        const row=importManager.locator('[data-category="Imported presets"][data-preset-name="Imported"]');
         const name=row.locator("strong").filter({hasText:/^Imported$/});
         const rename=row.locator('input[type="text"]');
         const renameState=()=>page.evaluate(id=>{
@@ -1364,18 +1364,18 @@ try {
         assert.equal(await rename.count(),0);
         const afterEscape=await renameState();
         assert.deepEqual(afterEscape,beforeRename,"Escape must preserve the exact stored and exported document");
-        assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Discarded"]').count(),0);
+        assert.equal(await importManager.locator('[data-category="Imported presets"][data-preset-name="Discarded"]').count(),0);
 
         await name.dblclick();await rename.fill("Renamed");await rename.press("Enter");
-        const renamedRow=m08Parent.locator('[data-category="RCR M08"][data-preset-name="Renamed"]');
+        const renamedRow=importManager.locator('[data-category="Imported presets"][data-preset-name="Renamed"]');
         await renamedRow.locator("strong").filter({hasText:/^Renamed$/}).waitFor({state:"visible"});
         assert.equal(await renamedRow.count(),1);
         assert.equal(await row.count(),0);
         assert.equal(await renamedRow.locator('input[type="text"]').count(),0);
-        assert.equal(await m08Parent.locator('[data-category="RCR M08"][data-preset-name="Discarded"]').count(),0);
+        assert.equal(await importManager.locator('[data-category="Imported presets"][data-preset-name="Discarded"]').count(),0);
         const expectedRename=JSON.parse(beforeRename.raw);
-        expectedRename.customPresets["RCR M08"]=Object.fromEntries(
-            Object.entries(expectedRename.customPresets["RCR M08"]).map(([key,value])=>[key==="Imported"?"Renamed":key,value]));
+        expectedRename.customPresets["Imported presets"]=Object.fromEntries(
+            Object.entries(expectedRename.customPresets["Imported presets"]).map(([key,value])=>[key==="Imported"?"Renamed":key,value]));
         const afterEnter=await renameState();
         assert.notEqual(afterEnter.raw,beforeRename.raw);
         assert.deepEqual(JSON.parse(afterEnter.raw),expectedRename);
@@ -1385,7 +1385,7 @@ try {
             const c=window.app.graph.getNodeById(id).resolutionMaster;
             c.presetManagerDialog.hide();c.node.properties.customPresetsJSON=backup;
             c.customPresetsManager.loadCustomPresets();c.requestCanvasUpdate(true);
-        },{id:nodeId,backup:m08Backup});
+        },{id:nodeId,backup:importBackup});
     }
     // Real recovery route, including export of the exact damaged bytes and
     // user-confirmed repair. A failed load is not an empty writable document.
@@ -1488,6 +1488,10 @@ try {
     if(otherErrors.length)console.warn("Unattributed/non-extension host page errors:",JSON.stringify(otherErrors,null,2));
     assert.deepEqual(ownedErrors,[],"Resolution Master must not cause uncaught page errors");
     console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
+} catch(error) {
+    if(page&&!page.isClosed())await page.screenshot({path:"regression-artifacts/host/browser-failure.png"})
+        .catch(captureError=>console.warn("Could not capture browser failure:",captureError.message));
+    throw error;
 } finally {await browser.close();}
 
 
