@@ -5,7 +5,7 @@ import pytest
 
 from core.resolution_math import nearest_grid, resolve_size
 
-FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "urc_resolution_contract.json").read_text())
+FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "resolution_contract.json").read_text())
 
 
 @pytest.mark.parametrize("case", FIXTURE["rounding"])

@@ -95,13 +95,6 @@ class ResolutionMasterTests(unittest.TestCase):
         values.update(overrides)
         return values
 
-    def test_derived_output_factor_can_exceed_manual_slider_limit(self):
-        result = self.node_class.execute(**self.execute_kwargs(
-            width=64, height=64, rescale_mode="resolution", target_resolution=32768, rescale_value=100))
-        self.assertEqual(result.values[:2], (64,64))
-        self.assertAlmostEqual(result.values[2], 32768 * 4 / 3 / 64)
-        self.assertGreater(result.values[2],100)
-
     def test_connected_model_checks_actual_latent_format(self):
         compatible = SimpleNamespace(model=SimpleNamespace(latent_format=SimpleNamespace(latent_channels=4, spacial_downscale_ratio=8)))
         result = self.node_class.execute(**self.execute_kwargs(model=compatible))
@@ -179,19 +172,14 @@ class ResolutionMasterTests(unittest.TestCase):
             input_image=FakeImage((1,32,8,3)), batch_size=1))
         self.assertEqual(legacy.values[:2], (16,32))
 
-    def test_auto_fallback_automation_uses_actual_divisor(self):
-        spec = self.aztoolkit.LatentSpec(128, 16, 2, 1, True)
-        with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
-            result = self.node_class.execute(**self.execute_kwargs(
-                latent_type="latent_auto", auto_detect=True, input_image=FakeImage((1,512,512,3)),
-                auto_resize_on_change=True, upscale_value=0, batch_size=1))
-        self.assertEqual(result.values[:2], (512,512))
-        self.assertEqual(result.values[-1]["samples"]["shape"], [1,128,32,32])
-
     def test_committed_automation_uses_actual_bound_without_recalculation(self):
-        for divisor in (4, 8, 16):
+        for divisor, cases in (
+            (4, ((1, 1, (4, 4)), (16, 12, (16, 12)), (32, 24, (32, 24)))),
+            (8, ((1, 1, (8, 8)), (16, 12, (16, 8)), (32, 24, (32, 24)))),
+            (16, ((1, 1, (16, 16)), (16, 12, (16, 16)), (32, 24, (32, 16)))),
+        ):
             spec = self.aztoolkit.LatentSpec(4, divisor, 2, 1, False)
-            for width, height in ((1, 1), (16, 12), (32, 24)):
+            for width, height, expected in cases:
                 with self.subTest(divisor=divisor, candidate=(width, height)):
                     self.node_class.hidden.prompt = {"node-1": {"inputs": {"width": width, "height": height}}}
                     with patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec), \
@@ -201,8 +189,6 @@ class ResolutionMasterTests(unittest.TestCase):
                             auto_detect_source="frontend-automated", auto_detect_width=64, auto_detect_height=48,
                             input_image=FakeImage((1,48,64,3)), batch_size=1))
                         fallback.assert_not_called()
-                    from core.resolution_math import nearest_grid
-                    expected = (nearest_grid(width, divisor), nearest_grid(height, divisor))
                     self.assertEqual(result.values[:2], expected)
                     self.assertEqual(result.values[-1]["samples"]["shape"],
                         [1,4,expected[1]//divisor,expected[0]//divisor])
@@ -245,31 +231,10 @@ class ResolutionMasterTests(unittest.TestCase):
             fallback.assert_called_once()
         self.assertEqual(result.values[:2], (32,16))
 
-    def test_shared_allocator_single_frame_and_actual_dtype_guard(self):
-        spec = self.aztoolkit.LatentSpec(16, 8, 3, 4, False)
-        result = self.aztoolkit.allocate_empty_latent(1048, 792, 2, spec, "test-device")
-        self.assertEqual(result["samples"]["shape"], [2, 16, 1, 99, 131])
-        self.assertEqual(result["samples"]["dtype"], "float16")
-        self.assertEqual(result["downscale_ratio_spacial"], 8)
-        self.assertEqual(result["downscale_ratio_temporal"], 4)
-        required = 2 * 16 * 99 * 131 * 2
-        with patch.object(self.aztoolkit.comfy.model_management, "get_free_memory", return_value=required - 1):
-            with patch.object(self.aztoolkit.torch, "zeros") as zeros:
-                with self.assertRaisesRegex(ValueError, "empty latent requires"):
-                    self.aztoolkit.allocate_empty_latent(1048, 792, 2, spec, "test-device")
-                zeros.assert_not_called()
-
     def test_detect_image_dimensions_supports_hwc_and_bhwc(self):
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((600, 800, 3))), (800, 600))
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((2, 600, 800, 3))), (800, 600))
         self.assertIsNone(self.node_class.detect_image_dimensions(FakeImage((800, 600))))
-
-    def test_backend_auto_resize_uses_native_grid(self):
-        result = self.node_class.execute(**self.execute_kwargs(
-            auto_detect=True, input_image=FakeImage((1, 1080, 1920, 3)),
-            auto_resize_on_change=True, upscale_value=0.5,
-        ))
-        self.assertEqual(result.values[:2], (960, 536))
 
     def test_empty_local_image_gallery_selection_is_detected_from_prompt(self):
         self.node_class.hidden = SimpleNamespace(

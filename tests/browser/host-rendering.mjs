@@ -1,7 +1,7 @@
 // Assert the checked-out production renderer in the actual native host.
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
+import { assertOwnedRendering } from "./rendering-contract.mjs";
 import { GLYPH_ROLES } from "../../js/utils/semantic_glyphs.js";
 
 export async function assertHostRendering({page,nodeId,surface,renderer,setPalette,waitPaint}) {
@@ -115,7 +115,8 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
             const loadedFaces=[...document.fonts].filter(f=>f.status==="loaded"&&families.includes(f.family.replace(/^["']|["']$/g,"").toLowerCase())).map(f=>f.family);
             return {font,loadedFaces:[...new Set(loadedFaces)].sort()};
         });
-        // One complete behavioral pass per native renderer.
+        // Real renderer-specific workspace/overlay paths in both hosts;
+        // document-owned preset and vendor-editor functional cases once.
         {
             const theme="dark";
             for(const mode of ["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"]){
@@ -216,123 +217,239 @@ export async function assertHostRendering({page,nodeId,surface,renderer,setPalet
             await control("menuBtn").click();
             await dropdown.getByText("Manage presets",{exact:true}).click();
             await checkRendering(theme+"-preset-list",manager);
-            const fullPresets=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
-            try {
-                await page.evaluate(id=>{
-                    const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
-                    const entries=Object.entries(p.manager.getCustomPresets()).flatMap(([category,presets])=>Object.keys(presets).map(name=>[category,name]));
-                    if(!entries.length||!p.manager.deletePresets(entries))throw Error("Could not clear populated preset fixture: "+(p.manager.lastError||"no custom presets"));
-                    p.renderDialog();
-                },nodeId);
-                await manager.locator('[data-rm-glyph="empty"]').waitFor({state:"visible"});
-                await checkRendering(theme+"-preset-list-empty",manager);
-            }finally{
-                await page.evaluate(({id,backup})=>{
-                    const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
-                    if(!p.manager.importFromJSON(backup,false))throw Error("restore preset fixture failed");p.renderDialog();
-                },{id:nodeId,backup:fullPresets});
-            }
-            const select=manager.locator(".resolution-master-preset-list-checkbox").first();
-            await select.check();await checkRendering(theme+"-preset-selected",manager);await select.uncheck();
-            await manager.locator(".resolution-master-preset-list-edit-btn").first().click();
-            await checkRendering(theme+"-preset-edit",manager);await manager.locator("#back-btn").click();
-            await manager.locator("#add-preset-btn").click();
-            await checkRendering(theme+"-preset-add-empty",manager);
-            await manager.locator("#category-select-btn").click();
-            await checkRendering(theme+"-category-dropdown",dropdown);
-            await dropdown.getByText(fixtureCategory,{exact:true}).click();
-            await manager.locator("#quick-width-input").fill("32");
-            await manager.locator('#width-error-msg [data-rm-glyph="warning"]').waitFor({state:"visible"});
-            assert.ok(await manager.locator("#quick-add-button").isDisabled());
-            await checkRendering(theme+"-preset-invalid-width",manager);
-            await manager.locator("#quick-width-input").fill("");
-            const silhouettes=manager.locator(".resolution-master-ratio-silhouette");
-            assert.ok(await silhouettes.count()>0,"Live preset columns must contain native silhouettes");
-            const geometry=await silhouettes.first().evaluate(el=>{
-                const shape=el.firstElementChild,style=getComputedStyle(shape);
-                return {slot:[el.offsetWidth,el.offsetHeight],ratio:parseFloat(shape.style.width)/parseFloat(shape.style.height),tag:shape.localName,outline:style.outlineStyle,mask:style.maskImage,vector:el.querySelector("svg,img")!==null};
-            });
-            assert.deepEqual(geometry.slot,[20,20]);
-            assert.ok(Math.abs(geometry.ratio-3/4)<1e-10,"Portrait fixture silhouette must preserve ratio");
-            assert.equal(geometry.tag,"span");assert.equal(geometry.outline,"solid");
-            assert.equal(geometry.mask,"none");assert.equal(geometry.vector,false);
-            await checkRendering(theme+"-preset-add-ratios",manager);
-            await manager.locator(".resolution-master-preset-add-rename-category-btn").click();
-            const rename=page.locator(".resolution-master-rename-dialog");
-            await checkRendering(theme+"-rename-category",rename);
-            await rename.locator("#renameCancelBtn").click();
-            await manager.locator("#back-btn").click();
-            const exported=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
-            const downloadEvent=page.waitForEvent("download");
-            await manager.locator("#export-btn").click();
-            const download=await downloadEvent;
-            assert.equal(download.suggestedFilename(),"custom-presets.json");
-            assert.deepEqual(JSON.parse(await readFile(await download.path(),"utf8")),JSON.parse(exported));
-            const importFile=async(data,expected)=>{
-                const chooserEvent=page.waitForEvent("filechooser");
-                await manager.locator("#import-btn").click();
-                const chooser=await chooserEvent;
-                const message=page.waitForEvent("dialog").then(async dialog=>{
-                    const msg=dialog.message();await dialog.accept();return msg;
+            assert.ok(await manager.evaluate(el=>el.parentElement===document.body),"Preset overlay must be document-owned");
+            if(renderer==="vue"){
+                const fullPresets=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
+                try {
+                    await page.evaluate(id=>{
+                        const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+                        const entries=Object.entries(p.manager.getCustomPresets()).flatMap(([category,presets])=>Object.keys(presets).map(name=>[category,name]));
+                        if(!entries.length||!p.manager.deletePresets(entries))throw Error("Could not clear populated preset fixture: "+(p.manager.lastError||"no custom presets"));
+                        p.renderDialog();
+                    },nodeId);
+                    await manager.locator('[data-rm-glyph="empty"]').waitFor({state:"visible"});
+                    await checkRendering(theme+"-preset-list-empty",manager);
+                }finally{
+                    await page.evaluate(({id,backup})=>{
+                        const p=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog;
+                        if(!p.manager.importFromJSON(backup,false))throw Error("restore preset fixture failed");p.renderDialog();
+                    },{id:nodeId,backup:fullPresets});
+                }
+                const select=manager.locator(".resolution-master-preset-list-checkbox").first();
+                await select.check();await checkRendering(theme+"-preset-selected",manager);await select.uncheck();
+                await manager.locator(".resolution-master-preset-list-edit-btn").first().click();
+                await checkRendering(theme+"-preset-edit",manager);await manager.locator("#back-btn").click();
+                await manager.locator("#add-preset-btn").click();
+                await checkRendering(theme+"-preset-add-empty",manager);
+                await manager.locator("#category-select-btn").click();
+                await checkRendering(theme+"-category-dropdown",dropdown);
+                await dropdown.getByText(fixtureCategory,{exact:true}).click();
+                await manager.locator("#quick-width-input").fill("32");
+                await manager.locator('#width-error-msg [data-rm-glyph="warning"]').waitFor({state:"visible"});
+                assert.ok(await manager.locator("#quick-add-button").isDisabled());
+                await checkRendering(theme+"-preset-invalid-width",manager);
+                await manager.locator("#quick-width-input").fill("");
+                const silhouettes=manager.locator(".resolution-master-ratio-silhouette");
+                assert.ok(await silhouettes.count()>0,"Live preset columns must contain native silhouettes");
+                const geometry=await silhouettes.first().evaluate(el=>{
+                    const shape=el.firstElementChild,style=getComputedStyle(shape);
+                    return {slot:[el.offsetWidth,el.offsetHeight],ratio:parseFloat(shape.style.width)/parseFloat(shape.style.height),tag:shape.localName,outline:style.outlineStyle,mask:style.maskImage,vector:el.querySelector("svg,img")!==null};
                 });
-                await chooser.setFiles({name:"nmr-roundtrip.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});
-                assert.match(await message,expected);
-            };
+                assert.deepEqual(geometry.slot,[20,20]);
+                assert.ok(Math.abs(geometry.ratio-3/4)<1e-10,"Portrait fixture silhouette must preserve ratio");
+                assert.equal(geometry.tag,"span");assert.equal(geometry.outline,"solid");
+                assert.equal(geometry.mask,"none");assert.equal(geometry.vector,false);
+                await checkRendering(theme+"-preset-add-ratios",manager);
+                await manager.locator(".resolution-master-preset-add-rename-category-btn").click();
+                const rename=page.locator(".resolution-master-rename-dialog");
+                await checkRendering(theme+"-rename-category",rename);
+                await rename.locator("#renameCancelBtn").click();
+                await manager.locator("#back-btn").click();
+            }
+            const exported=await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.manager.exportToJSON(),nodeId);
             const originalData=JSON.parse(exported);
             const modified=JSON.parse(exported);
             modified.customPresets[fixtureCategory][fixtureName].width=832;
             assert.notDeepEqual(modified,originalData);
-            await importFile(modified,/imported successfully/i);
-            assert.deepEqual(await presetState(),{live:modified,persisted:modified});
             const invalid=JSON.parse(JSON.stringify(modified));
             invalid.customPresets[fixtureCategory][fixtureName].width=896;
             invalid.hiddenBuiltInPresets.General="not-an-array";
-            await importFile(invalid,/Error importing presets/i);
-            assert.deepEqual(await presetState(),{live:modified,persisted:modified});
+            if(renderer==="vue"){
+                const downloadEvent=page.waitForEvent("download");
+                await manager.locator("#export-btn").click();
+                const download=await downloadEvent;
+                assert.equal(download.suggestedFilename(),"custom-presets.json");
+                assert.deepEqual(JSON.parse(await readFile(await download.path(),"utf8")),JSON.parse(exported));
+                const importFile=async(data,expected)=>{
+                    const chooserEvent=page.waitForEvent("filechooser");
+                    await manager.locator("#import-btn").click();
+                    const chooser=await chooserEvent;
+                    const message=page.waitForEvent("dialog").then(async dialog=>{
+                        const msg=dialog.message();await dialog.accept();return msg;
+                    });
+                    await chooser.setFiles({name:"nmr-roundtrip.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});
+                    assert.match(await message,expected);
+                };
+                await importFile(modified,/imported successfully/i);
+                assert.deepEqual(await presetState(),{live:modified,persisted:modified});
+                await importFile(invalid,/Error importing presets/i);
+                assert.deepEqual(await presetState(),{live:modified,persisted:modified});
+            }
+            const editorData=renderer==="vue"?modified:originalData;
             await manager.locator("#edit-json-btn").click();
             await editor.waitFor({state:"visible"});
+            assert.ok(await editor.evaluate(el=>el.parentElement===document.body),"JSON editor must be document-owned");
             await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
-            for(const mode of ["code","tree","form","text","view","preview"]){
-                const actual=await page.evaluate(({id,mode})=>{
+            // The body-mounted vendor editor and its data/mode implementation
+            // are shared. Keep a real editor interaction in Classic as well.
+            for(const mode of renderer==="vue"?["code","tree","form","text","view","preview"]:["tree"]){
+                await editor.locator("button.jsoneditor-modes").click();
+                await editor.locator("button.jsoneditor-type-modes").filter({hasText:new RegExp("^"+mode+"$","i")}).click();
+                const actual=await page.evaluate(id=>{
                     const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
-                    e.setMode(mode);return {mode:e.getMode(),data:e.get()};
-                },{id:nodeId,mode});
+                    return {mode:e.getMode(),data:e.get()};
+                },nodeId);
                 assert.equal(actual.mode,mode);
-                assert.deepEqual(actual.data,modified,"JSON roundtrip in "+mode);
+                assert.deepEqual(actual.data,editorData,"JSON roundtrip in "+mode);
+                if(["tree","form","view"].includes(mode)){
+                    await editor.locator("button.jsoneditor-expand-all").click();
+                    await editor.locator(".jsoneditor-value.jsoneditor-number").first().waitFor({state:"visible"});
+                }
                 await checkRendering(theme+"-json-"+mode,editor);
+                // The general rendering guard deliberately excludes vendor DOM.
+                const paint=await editor.evaluate((dialog,mode)=>{
+                    const target=dialog.querySelector(mode==="code"?".ace_editor":mode==="text"?"textarea.jsoneditor-text":mode==="preview"?".jsoneditor-outer":".jsoneditor-tree");
+                    const mono=mode==="preview"?dialog.querySelector("pre.jsoneditor-preview"):target;
+                    if(!target||!mono)throw Error("Missing actual editor mode surface: "+mode);
+                    const probe=document.createElement("span");
+                    probe.style.backgroundColor="var(--input, var(--comfy-input-bg, #222))";
+                    probe.style.color="var(--foreground, var(--input-text, #ddd))";
+                    probe.style.fontFamily="var(--font-mono, monospace)";
+                    dialog.append(probe);
+                    try{
+                        const expected=getComputedStyle(probe),style=getComputedStyle(target);
+                        const result={background:style.backgroundColor,foreground:style.color,
+                            expectedBackground:expected.backgroundColor,expectedForeground:expected.color};
+                        if(["code","text","preview"].includes(mode)){
+                            result.font=getComputedStyle(mono).fontFamily;result.expectedFont=expected.fontFamily;
+                        }
+                        if(mode==="code"){
+                            const parts=[".ace_scroller",".ace_content",".ace_text-layer"];
+                            result.codeSurfaces=parts.map(selector=>{
+                                const part=target.querySelector(selector);
+                                if(!part)throw Error("Missing Ace surface: "+selector);
+                                const style=getComputedStyle(part);
+                                return {selector,background:style.backgroundColor,foreground:style.color};
+                            });
+                            result.tokens=[...target.querySelectorAll(".ace_text-layer :is(.ace_variable,.ace_string,.ace_constant)")]
+                                .filter(el=>el.getClientRects().length&&el.textContent.trim())
+                                .map(el=>getComputedStyle(el).color);
+                        }
+                        if(mode==="preview")result.previewForeground=getComputedStyle(mono).color;
+                        if(["tree","form","view"].includes(mode)){
+                            result.scalarForeground=[...target.querySelectorAll(".jsoneditor-value.jsoneditor-number:not(.jsoneditor-readonly)")]
+                                .filter(el=>el.getClientRects().length)
+                                .map(el=>getComputedStyle(el).color);
+                        }
+                        return result;
+                    }finally{probe.remove();}
+                },mode);
+                rows.at(-1).editorPaint=paint;
+                assert.notEqual(paint.expectedBackground,"rgba(0, 0, 0, 0)",mode+" native background must be real");
+                assert.equal(paint.background,paint.expectedBackground,mode+" native editor background");
+                assert.equal(paint.foreground,paint.expectedForeground,mode+" native editor foreground");
+                if(paint.expectedFont!==undefined)assert.equal(paint.font,paint.expectedFont,mode+" native editor monospace font");
+                if(mode==="code"){
+                    for(const part of paint.codeSurfaces){
+                        if(part.selector!==".ace_text-layer")assert.equal(part.background,paint.expectedBackground,part.selector+" native background");
+                        assert.equal(part.foreground,paint.expectedForeground,part.selector+" native foreground");
+                    }
+                    assert.ok(paint.tokens.length,"Actual Ace syntax tokens must be rendered");
+                    for(const foreground of paint.tokens)assert.equal(foreground,paint.expectedForeground,"Ace syntax token foreground");
+                }
+                if(mode==="preview")assert.equal(paint.previewForeground,paint.expectedForeground,"Preview text foreground");
+                if(["tree","form","view"].includes(mode)){
+                    assert.ok(paint.scalarForeground.length,mode+" must render numeric preset values");
+                    for(const foreground of paint.scalarForeground)assert.equal(foreground,paint.expectedForeground,mode+" numeric value foreground");
+                }
+                if(mode==="tree"){
+                    // A plain scalar can have correct paint while the vendor's
+                    // more specific focus/search rules make white text unreadable.
+                    const highlightPaint=locator=>locator.evaluate(el=>{
+                        const dialog=el.closest(".resolution-master-json-editor-dialog");
+                        const probe=document.createElement("span");
+                        probe.style.backgroundColor="var(--muted, var(--content-hover-bg, #555))";
+                        probe.style.color="var(--foreground, var(--input-text, #ddd))";
+                        dialog.append(probe);
+                        try{
+                            const style=getComputedStyle(el),expected=getComputedStyle(probe);
+                            return {background:style.backgroundColor,foreground:style.color,border:style.borderTopColor,
+                                expectedBackground:expected.backgroundColor,expectedForeground:expected.color,focused:el.matches(":focus")};
+                        }finally{probe.remove();}
+                    });
+                    const assertHighlight=(actual,label)=>{
+                        assert.notEqual(actual.expectedBackground,"rgba(0, 0, 0, 0)",label+" native active background");
+                        assert.equal(actual.background,actual.expectedBackground,label+" native background");
+                        assert.equal(actual.foreground,actual.expectedForeground,label+" native foreground");
+                        assert.equal(actual.border,actual.expectedForeground,label+" visible active border");
+                    };
+                    const editable=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").first();
+                    await editable.focus();
+                    paint.treeFocus=await highlightPaint(editable);
+                    assert.ok(paint.treeFocus.focused,"Native JSON tree scalar must receive focus");
+                    assertHighlight(paint.treeFocus,"Focused JSON scalar");
+                    if(renderer==="vue"){
+                        const search=editor.locator(".jsoneditor-search input");
+                        await search.fill(fixtureName);
+                        const active=editor.locator(".jsoneditor-field.jsoneditor-highlight-active").filter({hasText:fixtureName});
+                        await active.waitFor({state:"visible"});
+                        paint.treeSearch=await highlightPaint(active);
+                        assertHighlight(paint.treeSearch,"Active JSON search match");
+                        await search.fill("");
+                        await active.waitFor({state:"hidden"});
+                    }
+                    assert.deepEqual(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor.get(),nodeId),editorData,"Focus and search must not edit data");
+                }
             }
-            const editorBody=editor.locator(".resolution-master-json-editor-container");
-            await editorBody.evaluate(el=>{
-                const files=new DataTransfer();files.items.add(new File(["not JSON"],"nmr-invalid.txt",{type:"text/plain"}));
-                el.dispatchEvent(new DragEvent("dragover",{bubbles:true,cancelable:true,dataTransfer:files}));
-            });
-            await checkRendering(theme+"-json-file-drag",editor);
-            await editorBody.evaluate(el=>{
-                const files=new DataTransfer();files.items.add(new File(["not JSON"],"nmr-invalid.txt",{type:"text/plain"}));
-                el.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:files}));
-            });
-            await editor.getByText(/Please drop a \.json file/).waitFor({state:"visible"});
-            assert.equal(await editor.locator('[data-rm-glyph="error"]').count(),1);
-            await checkRendering(theme+"-json-error",editor);
-            await page.evaluate(({id,invalid})=>{
+            if(renderer==="vue"){
+                const editorBody=editor.locator(".resolution-master-json-editor-container");
+                await editorBody.evaluate(el=>{
+                    const files=new DataTransfer();files.items.add(new File(["not JSON"],"nmr-invalid.txt",{type:"text/plain"}));
+                    el.dispatchEvent(new DragEvent("dragover",{bubbles:true,cancelable:true,dataTransfer:files}));
+                });
+                await checkRendering(theme+"-json-file-drag",editor);
+                await editorBody.evaluate(el=>{
+                    const files=new DataTransfer();files.items.add(new File(["not JSON"],"nmr-invalid.txt",{type:"text/plain"}));
+                    el.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:files}));
+                });
+                await editor.getByText(/Please drop a \.json file/).waitFor({state:"visible"});
+                assert.equal(await editor.locator('[data-rm-glyph="error"]').count(),1);
+                await checkRendering(theme+"-json-error",editor);
+                await page.evaluate(({id,invalid})=>{
+                    const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
+                    e.setMode("tree");e.set(invalid);
+                },{id:nodeId,invalid});
+                await editor.locator("#json-editor-apply-btn").click();
+                await editor.getByText(/Failed to apply changes/).waitFor({state:"visible"});
+                assert.deepEqual(await presetState(),{live:modified,persisted:modified});
+            }
+            // Prove actual editor commit and persistence in both hosts. Vue
+            // restores the imported fixture; Classic writes the changed value.
+            const appliedData=renderer==="vue"?originalData:modified;
+            await page.evaluate(({id,appliedData})=>{
                 const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
-                e.setMode("tree");e.set(invalid);
-            },{id:nodeId,invalid});
-            await editor.locator("#json-editor-apply-btn").click();
-            await editor.getByText(/Failed to apply changes/).waitFor({state:"visible"});
-            assert.deepEqual(await presetState(),{live:modified,persisted:modified});
-            // Restore via the real editor, proving Apply changes persisted data.
-            await page.evaluate(({id,originalData})=>{
-                const e=window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor;
-                e.set(originalData);
-            },{id:nodeId,originalData});
+                e.set(appliedData);
+            },{id:nodeId,appliedData});
             await editor.locator("#json-editor-apply-btn").click();
             await editor.waitFor({state:"hidden"});
-            assert.deepEqual(await presetState(),{live:originalData,persisted:originalData});
+            assert.deepEqual(await presetState(),{live:appliedData,persisted:appliedData});
             await manager.locator(".resolution-master-preset-manager-close-btn").click();
         }
         const observed=new Set(rows.flatMap(r=>r.roles));
-        assert.deepEqual([...observed].sort(),[...GLYPH_ROLES].sort(),"Every registry role must have a real visible consumer");
+        // Shared preset empty/invalid and editor error states are exercised in Vue.
+        // All other roles must still have real consumers in each host.
+        const expectedRoles=renderer==="vue"?GLYPH_ROLES:GLYPH_ROLES.filter(role=>!["empty","warning","error"].includes(role));
+        assert.deepEqual([...observed].sort(),[...expectedRoles].sort(),"Every selected registry role must have a real visible consumer in "+renderer);
     } finally {
         // Preserve the existing host regression state, even on a failed capture.
         await page.evaluate(({id,original,fixtureCreated,originalPresets})=>{

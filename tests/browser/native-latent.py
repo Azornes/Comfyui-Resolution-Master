@@ -258,7 +258,7 @@ if __name__ != "__main__":
         MLIContractModel, MLIContractPatch, MLIContractVolatilePatch, MLIContractDimensions, MLIContractSink,
         MLIContractLatentSink, MLIContractFill)}
 else:
-    root = Path("regression-artifacts/host/mli-native")
+    root = Path("regression-artifacts/host/native-api")
     root.mkdir(parents=True, exist_ok=True)
 
     def request(path, payload=None):
@@ -304,7 +304,7 @@ else:
             return None, entry
         assert entry["status"]["status_str"] == "success", (name, entry["status"])
         result = json.loads(entry["outputs"]["3"]["mli"][0])
-        print("MLI_NATIVE", name, json.dumps(result), flush=True)
+        print("NATIVE_LATENT", name, json.dumps(result), flush=True)
         return result, entry
 
     def positive(name, family, channels, divisor, rank=2, kind="none", allocator=False, **kwargs):
@@ -447,14 +447,14 @@ else:
         result,_ = submit("osr-output-"+mode,prompt)
         assert (result["width"],result["height"]) == (1920,1080),result
         assert math.isclose(result["factor"],.5),result
-        prompt["2"]["inputs"].update(auto_detect=True,auto_resize_on_change=True,input_image=["8",2])
+        prompt["2"]["inputs"].update(width=1024,height=768,auto_detect=True,auto_resize_on_change=True,input_image=["8",2])
         prompt["8"] = {"class_type":"MLIContractDimensions","inputs":{"width":1920,"height":1080}}
         result,_ = submit("osr-auto-"+mode,prompt)
         assert (result["width"],result["height"]) == (960,536),result
         assert math.isclose(result["factor"],.5 if mode=="manual" else math.sqrt(518400/(960*536))),result
     high_factor=32768*4/3/64
     result,_=submit("osr-high-derived-factor",graph(width=64,height=64,
-        latent_type="latent_4x8",rescale_mode="resolution",target_resolution=32768,rescale_value=high_factor))
+        latent_type="latent_4x8",rescale_mode="resolution",target_resolution=32768,rescale_value=100))
     assert (result["width"],result["height"])==(64,64),result
     assert math.isclose(result["factor"],high_factor) and result["factor"]>100,result
 
@@ -548,4 +548,4 @@ else:
                   "3": {"class_type": "MLIContractLatentSink", "inputs": {"samples": ["4", 0]}}}
         result, _ = submit("composite-rank" + str(rank), prompt)
         assert result["total"] == expected
-    print("MLI_NATIVE_CONTRACT_PASS", flush=True)
+    print("NATIVE_LATENT_CONTRACT_PASS", flush=True)

@@ -1,13 +1,17 @@
 // A glyph panel is not a screenshot of the node or an alternative renderer.
 import assert from "node:assert/strict";
-import { GLYPH_ROLES, glyphMarkup } from "../../js/utils/semantic_glyphs.js";
-import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
+import { GLYPH_ROLES, SVG_GLYPH_ROLES, glyphMarkup } from "../../js/utils/semantic_glyphs.js";
+import { assertOwnedRendering } from "./rendering-contract.mjs";
 import { writeFile } from "node:fs/promises";
 
 // Production glyphs, not hypothetical candidates. Neutral and semantic colors
 // isolate font/paint behavior; the actual node remains covered by host captures.
-const sizes=[12,15,24,48];
-export async function assertGlyphRendering({page,font,dir,theme}){
+// Text can select a different font face or rasterization at each size.
+// Static SVG paths share one viewBox-to-slot transform; test the demanding
+// small raster and a large raster, while real hosts check glyph slot geometry.
+const textSizes=[12,15,24,48],vectorSizes=[12,48];
+export async function assertGlyphRendering({page,font,dir,theme,textOnly=false}){
+    const roles=textOnly?GLYPH_ROLES.filter(role=>!SVG_GLYPH_ROLES.includes(role)):GLYPH_ROLES;
     const panel=page.locator("#nmr-glyph-probe"),measured=[];
     const cdp=await page.context().newCDPSession(page);
     const fg=theme==="light"?[25,25,25]:theme==="custom"?[150,220,180]:[230,230,230];
@@ -17,12 +21,13 @@ export async function assertGlyphRendering({page,font,dir,theme}){
     assert.ok(contrast>=4.5,"probe foreground must be legible");
     try{
         await cdp.send("DOM.enable");await cdp.send("CSS.enable");
-        for(let start=0;start<GLYPH_ROLES.length;start+=13){
-            const entries=GLYPH_ROLES.slice(start,start+13).flatMap(role=>sizes.map(size=>({role,size,html:glyphMarkup(role,{size})})));
+        for(let start=0;start<roles.length;start+=13){
+            const entries=roles.slice(start,start+13).flatMap(role=>(SVG_GLYPH_ROLES.includes(role)?vectorSizes:textSizes).map(size=>({role,size,html:glyphMarkup(role,{size})})));
             // A same-font missing-codepoint reference is a conservative tofu
             // check, not a universal proof of glyph coverage. Negative controls
             // prove that visible-ink and color assertions are not vacuous.
-            entries.push(...sizes.map(size=>({role:"missing",size,html:'<span style="font-size:'+size+'px;line-height:1">\u{10ffff}</span>'})),
+            const missingSizes=[...new Set(entries.filter(entry=>!SVG_GLYPH_ROLES.includes(entry.role)).map(entry=>entry.size))];
+            entries.push(...missingSizes.map(size=>({role:"missing",size,html:'<span style="font-size:'+size+'px;line-height:1">\u{10ffff}</span>'})),
                 {role:"blank",size:16,html:'<span style="font-size:16px;visibility:hidden">A</span>'},
                 {role:"wrong-color",size:16,html:'<span style="font-size:16px;color:rgb(255,0,0)">A</span>'},
                 {role:"calibration",size:24,html:'<span style="font-size:24px">Aa ↑</span>'},

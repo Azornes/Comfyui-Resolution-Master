@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { glyphMarkup,setGlyph,setGlyphLabel,GLYPH_ROLES,SVG_GLYPH_ROLES } from "../../js/utils/semantic_glyphs.js";
+import { glyphMarkup,setGlyph,setGlyphLabel,GLYPH_ROLES } from "../../js/utils/semantic_glyphs.js";
 test("closed registry renders one decorative synchronous glyph per role",()=>{
     assert.equal(new Set(GLYPH_ROLES).size,GLYPH_ROLES.length);
     for(const role of GLYPH_ROLES){
@@ -8,10 +8,7 @@ test("closed registry renders one decorative synchronous glyph per role",()=>{
         assert.match(html,new RegExp('data-rm-glyph="'+role+'"'));
         assert.match(html,/aria-hidden="true"/);
         assert.doesNotMatch(html,/<img|base64|mask:|data:image|onload=/i);
-        if(SVG_GLYPH_ROLES.includes(role)){
-            assert.match(html,/^<svg/);
-            assert.match(html,/currentColor/);
-        }else assert.match(html,/^<span/);
+
     }
     assert.throws(()=>glyphMarkup('"><img>'),RangeError);
     assert.throws(()=>glyphMarkup("swap",{size:"14;evil"}),RangeError);

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { assertOwnedRendering } from "./nmr-rendering-contract.mjs";
+import { assertOwnedRendering } from "./rendering-contract.mjs";
 
 // Real host regression: the native job snapshot is independent evidence
 // for the actual product selector and its stale-result rejection.
-export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
+export async function probeNativeFeedback(page,dpr,dismissTemplates){
     const observations=[];
-    const save=()=>writeFile("regression-artifacts/host/wwr-native-feedback.json",JSON.stringify({
+    const save=()=>writeFile("regression-artifacts/host/native-feedback.json",JSON.stringify({
         dpr,commit:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,observations
     },null,2));
     const setRenderer=async enabled=>{
@@ -29,7 +29,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     const {api}=await import("/scripts/api.js");
                     const app=window.app,g=app.rootGraph,lg=window.LiteGraph;
                     const state={events:[],completions:[],listeners:[],graph:g,terminal:null};
-                    window.__wwrNativeProbe=state;
+                    window.__nativeFeedbackProbe=state;
                     const kinds=["execution_start","executing","execution_cached","executed","execution_error","execution_interrupted","execution_success"];
                     for(const kind of kinds){
                         const listener=async({detail:d})=>{
@@ -80,7 +80,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 },mode?[1064,808]:[1048,792]);
                 const submit=async(label,channels,spatial,{cached,error=false,changed=false,downstreamFailed=false,expectedPair=null}={})=>{
                     const pending=page.waitForResponse(response=>response.request().method()==="POST"&&new URL(response.url()).pathname.endsWith("/prompt"),{timeout:30000});
-                    assert.equal(await page.evaluate(async()=>await window.app.queuePrompt(0,1,[String(window.__wwrNativeProbe.sink.id)])),true,label);
+                    assert.equal(await page.evaluate(async()=>await window.app.queuePrompt(0,1,[String(window.__nativeFeedbackProbe.sink.id)])),true,label);
                     const response=await pending;assert.ok(response.ok(),label);
                     const body=response.request().postDataJSON(),prompt=body.prompt;
                     const rmEntries=Object.entries(prompt).filter(([,n])=>n.class_type==="ResolutionMaster");
@@ -90,10 +90,10 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         submitted:prompt};
                     record.cases.push(evidence);
                     try{
-                        await page.waitForFunction(id=>window.__wwrNativeProbe.completions.some(e=>e.terminal.promptId===id),promptId,{timeout:120000});
+                        await page.waitForFunction(id=>window.__nativeFeedbackProbe.completions.some(e=>e.terminal.promptId===id),promptId,{timeout:120000});
                     }finally{
                         Object.assign(evidence,await page.evaluate(id=>{
-                            const s=window.__wwrNativeProbe;
+                            const s=window.__nativeFeedbackProbe;
                             return {events:s.events.filter(e=>e.promptId===id),completion:s.completions.find(e=>e.terminal.promptId===id)};
                         },promptId));
                         await save();
@@ -141,7 +141,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                             batch:rm.inputs.batch_size}];
                         assert.deepEqual(payload,expected,label+" authoritative allocation metadata");
                         if(!downstreamFailed){
-                            const sinkId=await page.evaluate(()=>String(window.__wwrNativeProbe.sink.id));
+                            const sinkId=await page.evaluate(()=>String(window.__nativeFeedbackProbe.sink.id));
                             const latent=JSON.parse(job.outputs[sinkId].mli[0]);
                             assert.deepEqual(latent.shape,[rm.inputs.batch_size,channels,represented[1]/spatial,represented[0]/spatial],label+" downstream tensor geometry");
                         }
@@ -150,14 +150,14 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         if(cached!==undefined)assert.equal(cacheIds.includes(rmId),cached,label+" cache classification");
                     }
                     const expectedPhase=changed?"stale":error?"failed":"evaluated";
-                    await page.waitForFunction(phase=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback?.phase===phase,expectedPhase);
+                    await page.waitForFunction(phase=>window.__nativeFeedbackProbe.rm.resolutionMaster.latentExecutionFeedback?.phase===phase,expectedPhase);
                     if(label!=="subgraph"){
                         const expectedLabel=changed?"LAT Auto · stale":error?"LAT Auto · run failed":payload[0].connected
                             ?"LAT Auto · "+channels+"×"+spatial:"LAT Auto · no MODEL";
-                        await page.waitForFunction(label=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                        await page.waitForFunction(label=>window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root
                             .querySelector('[data-control="headerLatValueArea"]').dataset.latentLabel===label,expectedLabel);
                         evidence.selector=await page.evaluate(()=>{
-                            const button=window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root.querySelector('[data-control="headerLatValueArea"]');
+                            const button=window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root.querySelector('[data-control="headerLatValueArea"]');
                             return {label:button.dataset.latentLabel,phase:button.dataset.latentState,tooltip:button.title,
                                 glyph:button.querySelector("[data-rm-glyph]")?.dataset.rmGlyph??null};
                         });
@@ -169,7 +169,7 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                         }else assert.notEqual(evidence.selector.glyph,"success",label);
                         if(expectedPair&&!changed&&!error){
                             assert.deepEqual(payload[0].represented,expectedPair);
-                            console.log("URC_PRODUCT_NATIVE_INTENT",JSON.stringify({inputs:rm.inputs,metadata:payload[0],selector:evidence.selector}));
+                            console.log("NATIVE_SIZING_INTENT",JSON.stringify({inputs:rm.inputs,metadata:payload[0],selector:evidence.selector}));
                         }
                         if(error)await assertOwnedRendering(page.locator('[data-resolution-master-workspace="true"]').filter({visible:true}),
                             "real failed Auto selector");
@@ -186,20 +186,20 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 });
                 const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
                 const autoSnapshot=()=>page.evaluate(()=>{
-                    const c=window.__wwrNativeProbe.rm.resolutionMaster;
+                    const c=window.__nativeFeedbackProbe.rm.resolutionMaster;
                     return {format:c.getFormatState(),latent:c.latentTypeWidget.value,
                         result:c.latentExecutionFeedback?.data,label:c.workspaceSurface.root.querySelector('[data-control="headerLatValueArea"]').dataset.latentLabel,
                         batch:c.batchSizeWidget.value,scale:c.node.properties.rescaleValue};
                 });
-                const prefix="regression-artifacts/host/wwr-auto-"+(mode?"vue":"classic");
+                const prefix="regression-artifacts/host/native-feedback-auto-"+(mode?"vue":"classic");
                 const before=await autoSnapshot();
                 assert.equal(before.label,"LAT Auto · 128×16");
                 await assertOwnedRendering(surface,"real evaluated Auto selector in Compact");
                 await page.mouse.move(1500,1250);
                 await surface.screenshot({path:prefix+"-compact.png",animations:"disabled"});
                 await surface.locator('[data-control="compactToggleBtn"]').click();
-                await page.waitForFunction(()=>!window.__wwrNativeProbe.rm.resolutionMaster.isCompactWorkspace());
-                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                await page.waitForFunction(()=>!window.__nativeFeedbackProbe.rm.resolutionMaster.isCompactWorkspace());
+                await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
                 await assertOwnedRendering(surface,"real evaluated Auto selector in Expanded");
                 await page.mouse.move(1500,1250);
@@ -210,139 +210,144 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     before,after,promptId:record.cases[0].promptId
                 },null,2));
                 await surface.locator('[data-control="compactToggleBtn"]').click();
-                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.isCompactWorkspace());
+                await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.isCompactWorkspace());
                 await submit("cached",128,16,{cached:true});
-                // Exercise the real product's native declared intent, not
-                // the M01 temporary serializeValue projection. Invalidate the
-                // exact receipt via a real upstream change before the edit.
-                await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
-                    s.urcIntentRestore=[c.widthWidget.value,c.heightWidget.value];
-                    c.withWorkspaceChange(()=>s.set(s.patch,"kind","flux"));
-                });
-                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback?.phase==="stale");
-                record.urcIntentTransport=await page.evaluate(async()=>{
-                    const app=window.app,s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
-                    c.withWorkspaceChange(()=>{
-                        s.set(s.patch,"kind","flux2");
-                        if(c.getResolutionGrid()!==8||!c.setDimensions(960,640)||!c.toggleResolutionLock("ratio")||
-                            !c.setReferenceDimension("width",1003))throw Error("URC product intent setup failed");
+                // Shared native prompt/receipt semantics need one exhaustive pass.
+                // Both renderers still exercise actual execution, cache, stale,
+                // failure, reload and subgraph feedback in their own host.
+                if(mode){
+                    // Exercise the real product's native declared intent, not
+                    // the M01 temporary serializeValue projection. Invalidate the
+                    // exact receipt via a real upstream change before the edit.
+                    await page.evaluate(()=>{
+                        const s=window.__nativeFeedbackProbe,c=s.rm.resolutionMaster;
+                        s.urcIntentRestore=[c.widthWidget.value,c.heightWidget.value];
+                        c.withWorkspaceChange(()=>s.set(s.patch,"kind","flux"));
                     });
-                    const {workflow,output}=await app.graphToPrompt();
-                    const saved=workflow.nodes.find(n=>String(n.id)===String(s.rm.id));
-                    return {width:c.widthWidget.value,height:c.heightWidget.value,grid:c.getResolutionGrid(),
-                        inputs:output[String(s.rm.id)].inputs,workflowValues:saved.widgets_values,
-                        named:saved.widgets_values_named??null};
-                });
-                assert.deepEqual([record.urcIntentTransport.width,record.urcIntentTransport.height],[1000,664]);
-                assert.equal(record.urcIntentTransport.grid,8);
-                assert.deepEqual(JSON.parse(record.urcIntentTransport.inputs.resolution_intent),
-                    {v:1,lock:"ratio",target:1.5,action:{kind:"width",value:1003}});
-                await save();
-                await submit("urc-product-raw-intent",128,16,{cached:false,expectedPair:[1008,672]});
-                await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
-                    c.withWorkspaceChange(()=>{
-                        c.toggleResolutionLock("ratio");
-                        if(!c.setDimensions(...s.urcIntentRestore))throw Error("URC intent restore failed");
-                    });
-                });
-                // URC-M01: equal upstream API prompt inputs do NOT imply equal
-                // native MODEL output. The fixture uses the host's supported
-                // IS_CHANGED mechanism to alternate effective latent formats.
-                const modelIdentity=async()=>page.evaluate(async()=>{
-                    const s=window.__wwrNativeProbe,app=window.app;
-                    const {promptSignature}=await import("/extensions/ResolutionMaster/node/latent_feedback.js");
-                    const {output}=await app.graphToPrompt();
-                    const id=String(s.rm.id),link=output[id].inputs.model;
-                    return {root:promptSignature(output,id),model:promptSignature(output,String(link[0])),
-                        width:output[id].inputs.width,height:output[id].inputs.height,
-                        phase:s.rm.resolutionMaster.latentExecutionFeedback?.phase??null};
-                });
-                await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
-                    s.urcDimensions=[c.widthWidget.value,c.heightWidget.value];
-                    const n=window.LiteGraph.createNode("MLIContractVolatilePatch");
-                    if(!n)throw Error("Missing URC volatile native MODEL fixture");
-                    s.graph.add(n);s.volatile=n;
-                    s.model.connect(0,n,n.inputs.findIndex(x=>x.name==="model"));
-                    n.connect(0,s.rm,s.rm.inputs.findIndex(x=>x.name==="model"));
-                });
-                await submit("urc-volatile-first",128,16,{cached:false});
-                record.urcModelIdentity={first:await modelIdentity(),edits:[]};
-                for(const delta of [16,32]){
-                    await page.evaluate(delta=>{
-                        const s=window.__wwrNativeProbe;
-                        const c=s.rm.resolutionMaster;
+                    await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.latentExecutionFeedback?.phase==="stale");
+                    record.urcIntentTransport=await page.evaluate(async()=>{
+                        const app=window.app,s=window.__nativeFeedbackProbe,c=s.rm.resolutionMaster;
                         c.withWorkspaceChange(()=>{
-                            if(!c.setDimensions(s.urcDimensions[0]+delta,s.urcDimensions[1]))
-                                throw Error("URC dimension edit failed");
+                            s.set(s.patch,"kind","flux2");
+                            if(c.getResolutionGrid()!==8||!c.setDimensions(960,640)||!c.toggleResolutionLock("ratio")||
+                                !c.setReferenceDimension("width",1003))throw Error("URC product intent setup failed");
                         });
-                    },delta);
-                    await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback?.phase==="stale");
-                    const snapshot=await modelIdentity();
-                    record.urcModelIdentity.edits.push(snapshot);
+                        const {workflow,output}=await app.graphToPrompt();
+                        const saved=workflow.nodes.find(n=>String(n.id)===String(s.rm.id));
+                        return {width:c.widthWidget.value,height:c.heightWidget.value,grid:c.getResolutionGrid(),
+                            inputs:output[String(s.rm.id)].inputs,workflowValues:saved.widgets_values,
+                            named:saved.widgets_values_named??null};
+                    });
+                    assert.deepEqual([record.urcIntentTransport.width,record.urcIntentTransport.height],[1000,664]);
+                    assert.equal(record.urcIntentTransport.grid,8);
+                    assert.deepEqual(JSON.parse(record.urcIntentTransport.inputs.resolution_intent),
+                        {v:1,lock:"ratio",target:1.5,action:{kind:"width",value:1003}});
                     await save();
-                    assert.equal(snapshot.model,record.urcModelIdentity.first.model,"dimension edit leaves MODEL prompt closure unchanged");
-                    assert.notEqual(snapshot.root,record.urcModelIdentity.first.root,"full result receipt must change");
+                    await submit("urc-product-raw-intent",128,16,{cached:false,expectedPair:[1008,672]});
+                    await page.evaluate(()=>{
+                        const s=window.__nativeFeedbackProbe,c=s.rm.resolutionMaster;
+                        c.withWorkspaceChange(()=>{
+                            c.toggleResolutionLock("ratio");
+                            if(!c.setDimensions(...s.urcIntentRestore))throw Error("URC intent restore failed");
+                        });
+                    });
+                    // URC-M01: equal upstream API prompt inputs do NOT imply equal
+                    // native MODEL output. The fixture uses the host's supported
+                    // IS_CHANGED mechanism to alternate effective latent formats.
+                    const modelIdentity=async()=>page.evaluate(async()=>{
+                        const s=window.__nativeFeedbackProbe,app=window.app;
+                        const {promptSignature}=await import("/extensions/ResolutionMaster/node/latent_feedback.js");
+                        const {output}=await app.graphToPrompt();
+                        const id=String(s.rm.id),link=output[id].inputs.model;
+                        return {root:promptSignature(output,id),model:promptSignature(output,String(link[0])),
+                            width:output[id].inputs.width,height:output[id].inputs.height,
+                            phase:s.rm.resolutionMaster.latentExecutionFeedback?.phase??null};
+                    });
+                    await page.evaluate(()=>{
+                        const s=window.__nativeFeedbackProbe,c=s.rm.resolutionMaster;
+                        s.urcDimensions=[c.widthWidget.value,c.heightWidget.value];
+                        const n=window.LiteGraph.createNode("MLIContractVolatilePatch");
+                        if(!n)throw Error("Missing URC volatile native MODEL fixture");
+                        s.graph.add(n);s.volatile=n;
+                        s.model.connect(0,n,n.inputs.findIndex(x=>x.name==="model"));
+                        n.connect(0,s.rm,s.rm.inputs.findIndex(x=>x.name==="model"));
+                    });
+                    await submit("urc-volatile-first",128,16,{cached:false});
+                    record.urcModelIdentity={first:await modelIdentity(),edits:[]};
+                    for(const delta of [16,32]){
+                        await page.evaluate(delta=>{
+                            const s=window.__nativeFeedbackProbe;
+                            const c=s.rm.resolutionMaster;
+                            c.withWorkspaceChange(()=>{
+                                if(!c.setDimensions(s.urcDimensions[0]+delta,s.urcDimensions[1]))
+                                    throw Error("URC dimension edit failed");
+                            });
+                        },delta);
+                        await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.latentExecutionFeedback?.phase==="stale");
+                        const snapshot=await modelIdentity();
+                        record.urcModelIdentity.edits.push(snapshot);
+                        await save();
+                        assert.equal(snapshot.model,record.urcModelIdentity.first.model,"dimension edit leaves MODEL prompt closure unchanged");
+                        assert.notEqual(snapshot.root,record.urcModelIdentity.first.root,"full result receipt must change");
+                    }
+                    await submit("urc-volatile-second",16,8,{cached:false});
+                    record.urcModelIdentity.second=await modelIdentity();
+                    console.log("EFFECTIVE_MODEL_IDENTITY",JSON.stringify(record.urcModelIdentity));
+                    assert.equal(record.urcModelIdentity.second.model,record.urcModelIdentity.first.model,"same MODEL prompt, different effective format");
+                    await save();
+                    await page.evaluate(()=>{
+                        const s=window.__nativeFeedbackProbe;
+                        s.graph.remove(s.volatile);
+                        s.patch.connect(0,s.rm,s.rm.inputs.findIndex(x=>x.name==="model"));
+                        if(!s.rm.resolutionMaster.setDimensions(...s.urcDimensions))throw Error("URC diagnostic restore failed");
+                    });
+                    await page.evaluate(()=>{
+                        const s=window.__nativeFeedbackProbe,c=s.rm.resolutionMaster;
+                        s.originalDimensions=[c.widthWidget.value,c.heightWidget.value];
+                        // Each renderer uses a distinct uncached allocation.
+                        if(!c.setDimensions(s.originalDimensions[0]+80,s.originalDimensions[1]+64))
+                            throw Error("Cannot set downstream failure fixture size");
+                        s.set(s.sink,"fail",true);
+                    });
+                    await submit("downstream-error-after-latent",128,16,{downstreamFailed:true});
+                    await page.evaluate(()=>{
+                        const s=window.__nativeFeedbackProbe;
+                        if(!s.rm.resolutionMaster.setDimensions(...s.originalDimensions))throw Error("Cannot restore fixture dimensions");
+                        s.set(s.sink,"fail",false);
+                    });
+                    await submit("restored-after-downstream-error",128,16);
                 }
-                await submit("urc-volatile-second",16,8,{cached:false});
-                record.urcModelIdentity.second=await modelIdentity();
-                console.log("URC_M01_MODEL_IDENTITY",JSON.stringify(record.urcModelIdentity));
-                assert.equal(record.urcModelIdentity.second.model,record.urcModelIdentity.first.model,"same MODEL prompt, different effective format");
-                await save();
-                await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe;
-                    s.graph.remove(s.volatile);
-                    s.patch.connect(0,s.rm,s.rm.inputs.findIndex(x=>x.name==="model"));
-                    if(!s.rm.resolutionMaster.setDimensions(...s.urcDimensions))throw Error("URC diagnostic restore failed");
-                });
-                await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe,c=s.rm.resolutionMaster;
-                    s.originalDimensions=[c.widthWidget.value,c.heightWidget.value];
-                    // Each renderer uses a distinct uncached allocation.
-                    if(!c.setDimensions(s.originalDimensions[0]+80,s.originalDimensions[1]+64))
-                        throw Error("Cannot set downstream failure fixture size");
-                    s.set(s.sink,"fail",true);
-                });
-                await submit("downstream-error-after-latent",128,16,{downstreamFailed:true});
-                await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe;
-                    if(!s.rm.resolutionMaster.setDimensions(...s.originalDimensions))throw Error("Cannot restore fixture dimensions");
-                    s.set(s.sink,"fail",false);
-                });
-                await submit("restored-after-downstream-error",128,16);
                 // A real native graph transaction that changes only the
                 // presentation must keep a matching successful receipt.
                 await page.evaluate(()=>{
-                    const c=window.__wwrNativeProbe.rm.resolutionMaster;
+                    const c=window.__nativeFeedbackProbe.rm.resolutionMaster;
                     c.setFocusMode(!c.isCompactWorkspace());
                 });
-                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
                 // Unrelated native prompt changes must not invalidate an
                 // upstream model receipt (e.g. sampler control-after-generate).
                 await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe;
+                    const s=window.__nativeFeedbackProbe;
                     s.rm.resolutionMaster.withWorkspaceChange(()=>{
                         const n=window.LiteGraph.createNode("MLIContractModel");
                         if(!n)throw Error("Missing independent model fixture");
                         s.graph.add(n);s.set(n,"family","flux");s.unrelated=n;
                     });
                 });
-                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
                 await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe;
+                    const s=window.__nativeFeedbackProbe;
                     s.rm.resolutionMaster.withWorkspaceChange(()=>s.set(s.patch,"kind","flux"));
                 });
-                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="stale");
                 await submit("effective-patch",16,8,{cached:false});
                 // A native workflow load must clear transient feedback even
                 // when the saved node IDs and execution inputs are identical.
                 await page.evaluate(async()=>{
-                    const app=window.app,s=window.__wwrNativeProbe;
+                    const app=window.app,s=window.__nativeFeedbackProbe;
                     const old=s.rm.resolutionMaster,ids=Object.fromEntries(
                         ["model","patch","rm","sink"].map(key=>[key,s[key].id]));
                     const workflow=structuredClone(app.rootGraph.serialize());
@@ -355,15 +360,15 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                     if(s.rm.resolutionMaster===old)throw Error("Native reload did not replace the node instance");
                 });
                 await dismissTemplates();
-                await page.waitForFunction(()=>window.__wwrNativeProbe.rm.resolutionMaster.workspaceSurface.root
+                await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="pending");
-                assert.equal(await page.evaluate(()=>window.__wwrNativeProbe.rm.resolutionMaster.latentExecutionFeedback??null),null);
+                assert.equal(await page.evaluate(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.latentExecutionFeedback??null),null);
                 await submit("reloaded-workflow",16,8);
                 // The native positional roundtrip must preserve the appended
                 // intent as well as native values. Reduced-schema migration is
                 // exercised separately and finalized in M04.
                 record.urcLegacyWorkflow=await page.evaluate(async()=>{
-                    const app=window.app,s=window.__wwrNativeProbe;
+                    const app=window.app,s=window.__nativeFeedbackProbe;
                     const {workflow,output}=await app.graphToPrompt();
                     const saved=structuredClone(workflow);
                     const legacy=saved.nodes.find(n=>String(n.id)===String(s.rm.id));
@@ -384,12 +389,12 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 });
                 await save();
                 assert.deepEqual(record.urcLegacyWorkflow.after,record.urcLegacyWorkflow.before.inputs,"legacy positional workflow restores native prompt values");
-                console.log("URC_PRODUCT_POSITIONAL_WORKFLOW",JSON.stringify(record.urcLegacyWorkflow));
+                console.log("NATIVE_POSITIONAL_WORKFLOW",JSON.stringify(record.urcLegacyWorkflow));
                 await dismissTemplates();
                 // Load the historical v1 native widget order into the actual
                 // reduced ResolutionMaster schema in each host renderer.
                 record.urcSchema=await page.evaluate(async()=>{
-                    const app=window.app,s=window.__wwrNativeProbe;
+                    const app=window.app,s=window.__nativeFeedbackProbe;
                     const {workflow}=await app.graphToPrompt();
                     const ids=Object.fromEntries(["model","patch","rm","sink"].map(key=>[key,s[key].id]));
                     const previous=structuredClone(workflow);
@@ -436,27 +441,27 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
                 }
                 assert.equal(record.urcSchema.positional.intent.lock,"mp","old explicit MP lock wins over old ratio flag");
                 assert.equal(record.urcSchema.named.intent.lock,"ratio");
-                console.log("URC_PRODUCT_SCHEMA_MIGRATION",JSON.stringify(record.urcSchema));
+                console.log("NATIVE_SCHEMA_MIGRATION",JSON.stringify(record.urcSchema));
                 await dismissTemplates();
                 // Change the real editor after native prompt serialization
                 // but before its original POST reaches the backend. The old
                 // execution remains real, while the current patch is different.
                 await page.route("**/prompt",async route=>{
                     try{
-                        await page.evaluate(()=>{const s=window.__wwrNativeProbe;s.set(s.patch,"kind","flux2");});
+                        await page.evaluate(()=>{const s=window.__nativeFeedbackProbe;s.set(s.patch,"kind","flux2");});
                         await route.continue();
                     }catch(error){await route.abort();throw error;}
                 },{times:1});
                 await submit("obsolete-queued-patch",16,8,{changed:true});
-                await page.evaluate(()=>{const s=window.__wwrNativeProbe;s.set(s.patch,"kind","throw");});
+                await page.evaluate(()=>{const s=window.__nativeFeedbackProbe;s.set(s.patch,"kind","throw");});
                 await submit("resolver-error",null,null,{error:true});
                 await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe;s.set(s.patch,"kind","flux2");
+                    const s=window.__nativeFeedbackProbe;s.set(s.patch,"kind","flux2");
                     s.rm.disconnectInput(s.rm.inputs.findIndex(i=>i.name==="model"));
                 });
                 await submit("disconnected-fallback",4,8);
                 await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe;
+                    const s=window.__nativeFeedbackProbe;
                     s.patch.connect(0,s.rm,s.rm.inputs.findIndex(i=>i.name==="model"));
                     const result=s.graph.convertToSubgraph(new Set([s.rm]));
                     const inner=result.subgraph.nodes.find(n=>n.type==="ResolutionMaster");
@@ -469,8 +474,8 @@ export async function probeWwrNativeFeedback(page,dpr,dismissTemplates){
             }finally{
                 await save();
                 await page.evaluate(()=>{
-                    const s=window.__wwrNativeProbe;
-                    if(s){s.dispose?.();s.graph.clear();delete window.__wwrNativeProbe;}
+                    const s=window.__nativeFeedbackProbe;
+                    if(s){s.dispose?.();s.graph.clear();delete window.__nativeFeedbackProbe;}
                 });
             }
         }
