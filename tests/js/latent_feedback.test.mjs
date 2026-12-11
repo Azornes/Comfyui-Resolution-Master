@@ -89,7 +89,7 @@ test("replacement, reset and duplicate end event do not deliver an obsolete rece
     assert.equal(f.api.lookups,count);
 });
 
-test("in-flight native job lookup cannot publish after graph reset",async()=>{
+test("in-flight native job lookup cannot publish after disconnect",async()=>{
     const f=fixture();await f.start();
     const original=f.api.getJobDetail;
     let release,entered;
@@ -97,7 +97,7 @@ test("in-flight native job lookup cannot publish after graph reset",async()=>{
     const begun=new Promise(resolve=>{entered=resolve;});
     f.api.getJobDetail=async()=>{entered();await gate;return original();};
     const finishing=f.finish();await begun;
-    f.runtime.reset();release();await finishing;
+    await f.emit("reconnecting");release();await finishing;
     assert.notEqual(f.status().phase,"success");
 });
 

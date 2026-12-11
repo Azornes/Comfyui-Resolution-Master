@@ -231,7 +231,15 @@ try {
             await control("baseMP_20").click();
             const lock=control("megapixelLockBtn"),identity=await lock.elementHandle();
             await lock.focus();await lock.press("Space");
-            await page.waitForFunction(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState().lockMode==="mp",nodeId);
+            // Controller commit is synchronous; the real DOM updates on the next draw.
+            const waitLock=async locked=>page.waitForFunction(({id,locked})=>{
+                const c=window.app.graph.getNodeById(id).resolutionMaster;
+                const root=c.workspaceSurface.root;
+                return c.getFormatState().lockMode===(locked?"mp":"none")&&
+                    root.querySelector('[data-control="megapixelLockBtn"]').getAttribute("aria-pressed")===String(locked)&&
+                    root.querySelector('[data-control="baseMPSlider"]').disabled===locked;
+            },{id:nodeId,locked});
+            await waitLock(true);
             assert.equal(await lock.getAttribute("aria-pressed"),"true");
             assert.ok(await identity.evaluate(el=>el.isConnected&&el===document.activeElement));
             await identity.dispose();
@@ -244,20 +252,24 @@ try {
             assert.deepEqual([landscape.width,landscape.height],[portrait.height,portrait.width]);
             assert.equal(landscape.targetMP,20);
             await lock.click();
+            await waitLock(false);
             await control("baseMPSlider").press("Home");
             assert.equal((await state()).targetMP,.1);
             await control("baseMPSlider").press("End");
             assert.equal((await state()).targetMP,30);
             await control("tab_scaling").click();
             const group=surface.getByRole("radiogroup",{name:"Scaling method"});
+            await group.waitFor({state:"visible"});
             await assertScalingMethodGeometry(group);
             const base=await state();
             await group.getByRole("radio",{name:"Factor",exact:true}).click();
             await group.getByRole("radio",{name:"Factor",exact:true}).press("ArrowRight");
+            await control("megapixelsSlider").waitFor({state:"visible"});
             assert.ok(await group.getByRole("radio",{name:"Megapixels",exact:true}).isChecked());
             assert.ok(await group.getByRole("radio",{name:"Megapixels",exact:true}).evaluate(el=>el===document.activeElement));
             assert.deepEqual(await state(),base);
             await control("tab_resolution").click();
+            await control("baseMPSlider").waitFor({state:"visible"});
             // The real graph canvas owns the transform; use actual hit testing.
             const zoomTo=async zoom=>{
                 await page.evaluate(({id,zoom})=>{
@@ -295,20 +307,36 @@ try {
                 return (await state()).ratio;
             };
             const ratios=[];
-            for(const zoom of [.5,1]){
+            for(const zoom of [.5,1,2]){
                 await zoomTo(zoom);await ratioAt(1);
                 await assertWorkspaceGeometry(surface);
                 ratios.push(await drag("formatHandleX",zoom,0,0,20,0));
             }
-            assert.ok(ratios[0]>1&&Math.abs(ratios[1]/ratios[0]-1)<.015);
+            assert.ok(ratios.every(r=>r>1&&Math.abs(r/ratios[0]-1)<.015));
+            await zoomTo(1);
             for(const [ratio,key,ox,oy,dx,dy] of [[1/32,"formatHandleX",-9,0,20,0],[32,"formatHandleY",0,9,0,-20]]){
                 await ratioAt(ratio);
+                await assertWorkspaceGeometry(surface);
                 const changed=await drag(key,1,ox,oy,dx,dy,ratio<1?1:-1);
                 assert.ok(ratio<1?changed>ratio:changed<ratio);
             }
             await ratioAt(1);
             await surface.locator('[data-handle="formatHandleX"]').press("ArrowRight");
             assert.ok((await state()).ratio>1);
+            // Retain a focused secondary handle when opposite hit targets overlap.
+            for(const [secondary,primary,ratio] of [
+                ["formatHandleLeft","formatHandleX",1/32],["formatHandleBottom","formatHandleY",32]
+            ]){
+                await ratioAt(1);
+                const active=surface.locator('[data-handle="'+secondary+'"]');
+                await active.focus();
+                await ratioAt(ratio);
+                assert.ok(await active.isVisible());
+                assert.ok(await active.evaluate(el=>el===el.ownerDocument.activeElement));
+                assert.equal(await surface.locator('[data-handle="'+primary+'"]').isVisible(),false);
+                await assertWorkspaceGeometry(surface);
+                await active.blur();
+            }
             await page.evaluate(id=>{
                 const app=window.app,c=app.graph.getNodeById(id).resolutionMaster;
                 c.setDimensions(1024,768);app.canvas.ds.scale=.85;app.canvas.ds.offset=[0,0];app.graph.setDirtyCanvas(true,true);

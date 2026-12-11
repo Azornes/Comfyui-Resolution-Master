@@ -334,7 +334,7 @@ else:
         except HTTPError as error:
             body = json.load(error)
             assert error.code == 400 and "2" in body["node_errors"], body
-            (root / (name + ".json")).write_text(json.dumps(body, indent=2))
+            print("NATIVE_PROMPT_REJECTED", name, flush=True)
         else:
             raise AssertionError("invalid native prompt accepted: " + name)
 

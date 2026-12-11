@@ -36,6 +36,12 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
         await editor.waitFor({state:"visible"});
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
         assert.ok(await editor.evaluate(el=>el.parentElement===document.body));
+        // One check of the public chooser; only code/tree need our CSS outcome checks.
+        await editor.locator("button.jsoneditor-modes").click();
+        const choices=editor.locator("button.jsoneditor-type-modes");
+        for(const mode of ["code","tree","form","text","view","preview"])
+            assert.ok(await choices.filter({hasText:new RegExp("^"+mode+"$","i")}).isVisible());
+        await choices.filter({hasText:/^code$/i}).click();
         const chooseMode=async mode=>{
             if(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor.getMode(),nodeId)===mode)return;
             await editor.locator("button.jsoneditor-modes").click();
