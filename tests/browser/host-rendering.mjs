@@ -122,18 +122,25 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
         await numeric(776).fill("824");
         await page.keyboard.press("Tab");
         const undo=editor.locator("button.jsoneditor-undo"),redo=editor.locator("button.jsoneditor-redo");
-        await page.waitForFunction(()=>!document.querySelector(".resolution-master-json-editor-dialog button.jsoneditor-undo")?.disabled);
+        await page.waitForFunction(()=>document.querySelector(".resolution-master-json-editor-dialog button.jsoneditor-undo")?.disabled===false);
         await undo.click();
         assert.deepEqual(await documentValue(),before.live);
         await redo.click();
         assert.equal((await documentValue()).customPresets[category][name].width,824);
         // A mode change replaces the tree while field history may still be pending.
         const field=editor.locator(".jsoneditor-field[contenteditable=true]").filter({hasText:new RegExp("^"+name+"$")});
-        await field.fill("Portrait renamed");
-        await chooseMode("code");
+        // A single real DOM input event plus the vendor's public mode API
+        // makes replacement-before-debounce deterministic, without test waits.
+        await field.evaluate((el,id)=>{
+            el.focus();
+            el.textContent="Portrait renamed";
+            el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:"Portrait renamed"}));
+            window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor.setMode("code");
+        },nodeId);
         const renamed=JSON.parse(JSON.stringify(before.live));
+        const renamedPreset=renamed.customPresets[category][name];
         delete renamed.customPresets[category][name];
-        renamed.customPresets[category]["Portrait renamed"]={width:824,height:1024};
+        renamed.customPresets[category]["Portrait renamed"]={...renamedPreset,width:824};
         assert.deepEqual(await documentValue(),renamed);
         await chooseMode("tree");
         await editor.locator("button.jsoneditor-expand-all").click();

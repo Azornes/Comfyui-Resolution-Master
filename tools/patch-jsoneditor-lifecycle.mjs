@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 const [input,output]=process.argv.slice(2);
 if(!input||!output)throw Error("Usage: node tools/patch-jsoneditor-lifecycle.mjs ORIGINAL OUTPUT");
 const bytes=readFileSync(input);
-const hash=createHash("sha1").update("blob "+bytes.length+"\\0".replace("\\0","\0")).update(bytes).digest("hex");
+const hash=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
 if(hash!=="f5bedcd601d3039883c4efcf7c7ad8a4fae4c0f3")throw Error("Unexpected original JSONEditor Git blob: "+hash);
 let source=bytes.toString("utf8");
 const edits=[
@@ -26,7 +26,7 @@ const edits=[
   ],
   [
     "clear:function(){this.node&&(this.node.hide(),delete this.node),this.treePath&&this.treePath.reset()},_setRoot:",
-    "_deferTree:function(callback,delay){\n  const scope=this._treeTasks;\n  if(!scope)return ()=>{};\n  const cancel=()=>{clearTimeout(timer);scope.delete(cancel);};\n  const timer=setTimeout(()=>{\n    scope.delete(cancel);\n    if(this._treeTasks===scope)callback();\n  },delay);\n  scope.add(cancel);\n  return cancel;\n},_debounceTree:function(callback,delay){\n  let cancel;\n  return (...args)=>{\n    cancel?.();\n    cancel=this._deferTree(()=>{\n      cancel=undefined;\n      callback(...args);\n    },delay);\n  };\n},_resetTreeTasks:function(){\n  if(this._treeTasks)for(const cancel of this._treeTasks)cancel();\n  this._treeTasks=this.container?new Set():null;\n  this.stopAutoScroll();\n  delete this.animateTimeout;\n  delete this.animateCallback;\n},clear:function(){this.node&&(this.node.hide(),delete this.node),this._resetTreeTasks(),this.treePath&&this.treePath.reset()},_setRoot:"
+    "_deferTree:function(callback,delay){\n  const scope=this._treeTasks;\n  if(!scope)return ()=>{};\n  const cancel=()=>{if(scope.delete(cancel))clearTimeout(timer);};\n  const timer=setTimeout(()=>{\n    scope.delete(cancel);\n    if(this._treeTasks===scope)callback();\n  },delay);\n  scope.add(cancel);\n  return cancel;\n},_debounceTree:function(callback,delay){\n  const editor=this;\n  let cancel;\n  return function(...args){\n    cancel?.();\n    cancel=editor._deferTree(()=>{\n      cancel=undefined;\n      callback.apply(this,args);\n    },delay);\n  };\n},_resetTreeTasks:function(){\n  if(this._treeTasks)for(const cancel of this._treeTasks)cancel();\n  this._treeTasks=this.container?new Set():null;\n  this.stopAutoScroll();\n  delete this.animateTimeout;\n  delete this.animateCallback;\n},clear:function(){this.node&&(this.node.hide(),delete this.node),this._resetTreeTasks(),this.treePath&&this.treePath.reset()},_setRoot:"
   ],
   [
     "this._debouncedOnChangeValue=(0,E.debounce)(this._onChangeValue.bind(this),S.prototype.DEBOUNCE_INTERVAL),this._debouncedOnChangeField=(0,E.debounce)(this._onChangeField.bind(this),S.prototype.DEBOUNCE_INTERVAL)",
@@ -79,10 +79,6 @@ const edits=[
   [
     "i.animateTimeout=setTimeout(s,50)",
     "i.animateTimeout=i._deferTree(s,50)"
-  ],
-  [
-    "b.select=function(e){setTimeout(function(){(0,E.selectContentEditable)(e)},0)}",
-    "b.select=function(e){var node=b.getNodeFromTarget(e);if(node)node.editor._deferTree(function(){if(node._belongsToTree()&&e.isConnected)(0,E.selectContentEditable)(e)},0)}"
   ],
   [
     "(i=this,setTimeout(function(){var e;!n||!(\"focus\"===i.options.autocomplete.trigger",
