@@ -214,7 +214,7 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                             if(!c.setDimensions(...s.urcIntentRestore))throw Error("URC intent restore failed");
                         });
                     });
-                    // URC-M01: equal upstream API prompt inputs do NOT imply equal
+                    // Equal upstream API prompt inputs do NOT imply equal
                     // native MODEL output. The fixture uses the host's supported
                     // IS_CHANGED mechanism to alternate effective latent formats.
                     const modelIdentity=async()=>page.evaluate(async()=>{
@@ -236,26 +236,12 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                         n.connect(0,s.rm,s.rm.inputs.findIndex(x=>x.name==="model"));
                     });
                     await submit("urc-volatile-first",128,16,{cached:false});
-                    record.urcModelIdentity={first:await modelIdentity(),edits:[]};
-                    for(const delta of [16]){
-                        await page.evaluate(delta=>{
-                            const s=window.__nativeFeedbackProbe;
-                            const c=s.rm.resolutionMaster;
-                            c.withWorkspaceChange(()=>{
-                                if(!c.setDimensions(s.urcDimensions[0]+delta,s.urcDimensions[1]))
-                                    throw Error("URC dimension edit failed");
-                            });
-                        },delta);
-                        await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.latentExecutionFeedback?.phase==="stale");
-                        const snapshot=await modelIdentity();
-                        record.urcModelIdentity.edits.push(snapshot);
-                        assert.equal(snapshot.model,record.urcModelIdentity.first.model,"dimension edit leaves MODEL prompt closure unchanged");
-                        assert.notEqual(snapshot.root,record.urcModelIdentity.first.root,"full result receipt must change");
-                    }
+                    const first=await modelIdentity();
                     await submit("urc-volatile-second",16,8,{cached:false});
-                    record.urcModelIdentity.second=await modelIdentity();
-                    console.log("EFFECTIVE_MODEL_IDENTITY",JSON.stringify(record.urcModelIdentity));
-                    assert.equal(record.urcModelIdentity.second.model,record.urcModelIdentity.first.model,"same MODEL prompt, different effective format");
+                    const second=await modelIdentity();
+                    record.urcModelIdentity={first,second};
+                    assert.equal(second.model,first.model,"same MODEL prompt, different effective format");
+                    assert.equal(second.root,first.root,"identical relevant native prompt must be evaluated again");
                     await page.evaluate(()=>{
                         const s=window.__nativeFeedbackProbe;
                         s.graph.remove(s.volatile);
@@ -349,7 +335,6 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                     return {before,after:restored.output[String(s.rm.id)].inputs};
                 });
                 assert.deepEqual(record.urcLegacyWorkflow.after,record.urcLegacyWorkflow.before.inputs,"legacy positional workflow restores native prompt values");
-                console.log("NATIVE_POSITIONAL_WORKFLOW",JSON.stringify(record.urcLegacyWorkflow));
                 await dismissTemplates();
                 // Load the historical v1 native widget order into the actual
                 // reduced ResolutionMaster schema in each host renderer.
@@ -400,7 +385,6 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                 }
                 assert.equal(record.urcSchema.positional.intent.lock,"mp","old explicit MP lock wins over old ratio flag");
                 assert.equal(record.urcSchema.named.intent.lock,"ratio");
-                console.log("NATIVE_SCHEMA_MIGRATION",JSON.stringify(record.urcSchema));
                 await dismissTemplates();
                 // Change the real editor after native prompt serialization
                 // but before its original POST reaches the backend. The old

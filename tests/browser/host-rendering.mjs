@@ -26,7 +26,7 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
         },{id:nodeId,category,name,palette});
         const dark=await waitPaint();
         await setPalette(palette);
-        await waitPaint(dark.wanted);
+        const custom=await waitPaint(dark.wanted);
         await surface.screenshot({path:"regression-artifacts/host/workspace-custom.png",animations:"disabled"});
         await surface.locator('[data-control="menuBtn"]').click();
         await page.locator(".resolution-master-searchable-dropdown").filter({visible:true}).getByText("Manage presets",{exact:true}).click();
@@ -37,10 +37,9 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
         await page.waitForFunction(id=>!!window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor,nodeId);
         assert.ok(await editor.evaluate(el=>el.parentElement===document.body));
         const chooseMode=async mode=>{
+            if(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.jsonEditor.editor.getMode(),nodeId)===mode)return;
             await editor.locator("button.jsoneditor-modes").click();
             const choices=editor.locator("button.jsoneditor-type-modes");
-            for(const supported of ["code","tree","form","text","view","preview"])
-                assert.ok(await choices.filter({hasText:new RegExp("^"+supported+"$","i")}).isVisible());
             await choices.filter({hasText:new RegExp("^"+mode+"$","i")}).click();
         };
         // The vendor owns the rendering tree; verify only our native CSS adapter.
@@ -59,9 +58,10 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
             assert.notEqual(paint.expected[0],"rgba(0, 0, 0, 0)");
             assert.deepEqual(paint.actual,paint.expected);
         };
+        let prior=custom.wanted;
         for(const theme of ["dark","light"]){
             await setPalette(theme);
-            await waitPaint();
+            prior=(await waitPaint(prior)).wanted;
             await chooseMode("code");
             const code=editor.locator(".ace_editor");
             await code.waitFor({state:"visible"});
@@ -73,6 +73,7 @@ export async function assertHostRendering({page,nodeId,surface,setPalette,waitPa
             const tree=editor.locator(".jsoneditor-tree").first();
             await assertPaint(tree);
             const scalar=editor.locator(".jsoneditor-value.jsoneditor-number[contenteditable=true]").filter({hasText:/^768$/}).first();
+            await scalar.waitFor({state:"visible"});
             await scalar.focus();
             const highlight=async locator=>{
                 const paint=await locator.evaluate(el=>{

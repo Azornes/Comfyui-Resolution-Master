@@ -20,8 +20,7 @@ await mkdir("regression-artifacts/host",{recursive:true});
 try {
     const dpr=1;
     // Native numeric parsing uses navigator.languages and Intl.NumberFormat.
-    // Pin the browser locale via Playwright's supported context option, not a
-    // host/parser override. The previous diagnostic failed before widget commit.
+    // Pin the browser locale via Playwright, not a host/parser override.
     const page=await browser.newPage({viewport:{width:1600,height:1300},deviceScaleFactor:dpr,locale:"en-US"});
     const errors=[];
     page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
@@ -117,7 +116,7 @@ try {
         assert.equal(await surface.locator(".rm-format-heading [data-control=swapBtn]").count(),0);
         await assertWorkspaceGeometry(surface);
     };
-    for(const mode of [false,true]){
+    async function rendererJourney(mode){
         await page.evaluate(async enabled=>{
             const app=window.app;
             if(app.extensionManager?.setting?.set)await app.extensionManager.setting.set("Comfy.VueNodes.Enabled",enabled);
@@ -281,13 +280,16 @@ try {
                 await page.waitForFunction(({id,ratio})=>Math.abs(window.app.graph.getNodeById(id).resolutionMaster.getFormatState().ratio-ratio)<1e-8,{id:nodeId,ratio});
                 await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
             };
-            const drag=async(key,zoom,ox,oy,dx,dy)=>{
+            const drag=async(key,zoom,ox,oy,dx,dy,side)=>{
                 const handle=surface.locator('[data-handle="'+key+'"]'),box=await handle.boundingBox();
                 assert.ok(box);
                 const x=box.x+box.width/2+ox*zoom,y=box.y+box.height/2+oy*zoom;
                 assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest("[data-handle]")?.dataset.handle,{x,y}),key);
                 await page.mouse.move(x,y);await page.mouse.down();
-                try{await page.mouse.move(x+dx*zoom,y+dy*zoom,{steps:4});}
+                try{
+                    if(side)assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.formatDrag?.side,nodeId),side);
+                    await page.mouse.move(x+dx*zoom,y+dy*zoom,{steps:4});
+                }
                 finally{await page.mouse.up();}
                 assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.formatDrag,nodeId),null);
                 return (await state()).ratio;
@@ -301,7 +303,7 @@ try {
             assert.ok(ratios[0]>1&&Math.abs(ratios[1]/ratios[0]-1)<.015);
             for(const [ratio,key,ox,oy,dx,dy] of [[1/32,"formatHandleX",-9,0,20,0],[32,"formatHandleY",0,9,0,-20]]){
                 await ratioAt(ratio);
-                const changed=await drag(key,1,ox,oy,dx,dy);
+                const changed=await drag(key,1,ox,oy,dx,dy,ratio<1?1:-1);
                 assert.ok(ratio<1?changed>ratio:changed<ratio);
             }
             await ratioAt(1);
@@ -314,7 +316,6 @@ try {
             console.log("RTC_NATIVE_POINTER_ZOOM_PASS");
         }
 
-        // The shared stylesheet failure/retry mechanism has direct DOM lifecycle coverage.
         if(mode)await assertHostRendering({page,nodeId,surface,setPalette,waitPaint});
         console.log("Native host workspace:",mode?"Vue":"Classic");
         // Exercise the actual DOM and native graph callbacks in both renderers.
@@ -590,8 +591,9 @@ try {
                 await nativeCommitProbe.dispose();
             }
         }
-        if(!mode)continue;
-        // A separate native source graph, shared by both renderers.
+    }
+    async function sourceJourney(){
+        await page.evaluate(()=>window.app.graph.clear());
         const metadataRequests=[];
         const recordMetadata=request=>{
             if(request.method()==="POST"&&new URL(request.url()).pathname.endsWith("/resolutionmaster/calculate")){
@@ -644,7 +646,7 @@ try {
             return {promptId:prompt_id,shape,acknowledgment:marker,raw:[inputs.auto_detect_width,inputs.auto_detect_height],cached};
         };
         // Leave A06 pointer/lifecycle assertions above intact. Use a separate graph branch.
-        const coreFirst=await page.evaluate(async ({mode,dpr})=>{
+        const coreFirst=await page.evaluate(async ()=>{
             const app=window.app,lg=window.LiteGraph;
             const source=lg.createNode("LoadImage"),outputSource=lg.createNode("LoadImageOutput"),rm=lg.createNode("ResolutionMaster"),sink=lg.createNode("SaveLatent");
             if(!source||!outputSource||!rm||!sink)throw Error("Missing core-first host fixtures");
@@ -658,7 +660,7 @@ try {
             for(const [w,h] of [[80,48],[96,64],[2048,1152]]){
                 const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
                 const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
-                const form=new FormData();form.append("image",blob,"rcr-core-"+mode+"-"+dpr+"-"+w+".png");
+                const form=new FormData();form.append("image",blob,"rtc-core-"+w+".png");
                 form.append("type","input");form.append("overwrite","true");
                 const response=await fetch("/upload/image",{method:"POST",body:form});
                 if(!response.ok)throw Error("Core-first fixture upload failed");
@@ -666,7 +668,7 @@ try {
             }
             const outputCanvas=document.createElement("canvas");outputCanvas.width=144;outputCanvas.height=88;
             const outputBlob=await new Promise(resolve=>outputCanvas.toBlob(resolve,"image/png"));
-            const outputForm=new FormData();outputForm.append("image",outputBlob,"rcr-output-"+mode+"-"+dpr+".png");
+            const outputForm=new FormData();outputForm.append("image",outputBlob,"rtc-output.png");
             outputForm.append("type","output");outputForm.append("subfolder","rcr-core");outputForm.append("overwrite","true");
             const outputResponse=await fetch("/upload/image",{method:"POST",body:outputForm});
             if(!outputResponse.ok)throw Error("Native output fixture upload failed");
@@ -681,7 +683,7 @@ try {
             c.handleToggleClick("autoDetectToggle");
             app.graph.setDirtyCanvas(true,true);
             return {source:source.id,outputSource:outputSource.id,rm:rm.id,sink:sink.id,names,outputName};
-        },{mode,dpr});
+        });
         try{
             await page.waitForFunction(({source,rm,names})=>{
                 const n=window.app.graph.getNodeById(source),c=window.app.graph.getNodeById(rm).resolutionMaster;
@@ -863,8 +865,9 @@ try {
             page.off("request",recordMetadata);
             await page.evaluate(({source,outputSource,rm,sink})=>{for(const id of [sink,rm,source,outputSource]){const n=window.app.graph.getNodeById(id);if(n)window.app.graph.remove(n);}},coreFirst);
         }
-        // Paired real frontend/native prompt acceptance: committed automation
-        // and exact dimensions differ by the existing acknowledgment string.
+    }
+    async function automationJourney(){
+        await page.evaluate(()=>window.app.graph.clear());
         {
             const selectedCases=[
                 {name:"auto-quarter",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.25,editor:[16,8],backend:[16,16],origin:"frontend-automated"},
@@ -1004,7 +1007,14 @@ try {
             console.log("Native automation intent and execution passed");
         }
     }
-    // Isolate actual UI actions from the established WWR/MLI fixtures.
+    await rendererJourney(false);
+    await rendererJourney(true);
+    await sourceJourney();
+    await automationJourney();
+    // Native scaling, persistence and history have a fresh graph.
+    nodeId=await createGraph();
+    await surface.waitFor({state:"visible"});
+    await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.setFocusMode(false),nodeId);
     const osrNode=await page.evaluate(()=>{
         const app=window.app,node=window.LiteGraph.createNode("ResolutionMaster");
         node.pos=[1800,100];app.graph.add(node);
@@ -1286,7 +1296,6 @@ try {
         c.presetManagerDialog.show();return raw;
     },nodeId);
     const m08Parent=page.locator(".resolution-master-preset-manager-dialog");
-    const m08Editor=page.locator(".resolution-master-json-editor-dialog");
     const m08File={ "RCR M08": { Imported: {width:1024,height:768} } };
     const modalAnswer=pattern=>page.waitForEvent("dialog").then(async dialog=>{
         assert.match(dialog.message(),pattern);await dialog.accept();
