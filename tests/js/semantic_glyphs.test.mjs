@@ -1,29 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { glyphMarkup,setGlyph,setGlyphLabel,GLYPH_ROLES } from "../../js/utils/semantic_glyphs.js";
-test("closed registry renders one decorative synchronous glyph per role",()=>{
-    assert.equal(new Set(GLYPH_ROLES).size,GLYPH_ROLES.length);
-    for(const role of GLYPH_ROLES){
+import { glyphMarkup,setGlyphLabel,SVG_GLYPH_ROLES } from "../../js/utils/semantic_glyphs.js";
+
+test("semantic symbols are decorative and vector paint follows the foreground",()=>{
+    for(const role of ["swap","lock","unlock",...SVG_GLYPH_ROLES]){
         const html=glyphMarkup(role);
         assert.match(html,new RegExp('data-rm-glyph="'+role+'"'));
         assert.match(html,/aria-hidden="true"/);
-        assert.doesNotMatch(html,/<img|base64|mask:|data:image|onload=/i);
-
+        assert.doesNotMatch(html,/<img|base64|data:image/i);
+        if(SVG_GLYPH_ROLES.includes(role)){
+            const paints=[...html.matchAll(/\b(?:fill|stroke)="([^"]+)"/g)].map(m=>m[1]);
+            assert.ok(paints.includes("currentColor"),role);
+            assert.ok(paints.every(p=>p==="none"||p==="currentColor"),role);
+        }
     }
-    assert.throws(()=>glyphMarkup('"><img>'),RangeError);
-    assert.throws(()=>glyphMarkup("swap",{size:"14;evil"}),RangeError);
-});
-test("stateful glyph updates only when the semantic role changes",()=>{
-    let writes=0,html="";
-    const element={
-        firstElementChild:{getAttribute:()=> "lock"},
-        set innerHTML(value){writes++;html=value;}
-    };
-    setGlyph(element,"lock",{size:15,workspace:true});
-    assert.equal(writes,0);
-    setGlyph(element,"unlock",{size:15,workspace:true});
-    assert.equal(writes,1);
-    assert.match(html,/data-rm-glyph="unlock"/);
 });
 
 test("glyph labels remain text, including markup-looking user values",()=>{

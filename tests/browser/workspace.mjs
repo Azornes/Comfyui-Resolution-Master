@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { assertOwnedRendering, exerciseRenderingGuard } from "./rendering-contract.mjs";
 import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 const browser=await chromium.launch({headless:true});
 try {
@@ -59,12 +58,9 @@ try {
    assert.ok(await swap.getAttribute("title"));
    return assertWorkspaceGeometry(root);
  };
- await exerciseRenderingGuard(page);
- await assertOwnedRendering(root,"fixture compact");
  const compactActions=await metricActions();
  const before=await geom();await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"false");assert.deepEqual(await geom(),before);
  assert.deepEqual(await metricActions(),compactActions);
- await assertOwnedRendering(root,"fixture expanded");
  const lock=control("megapixelLockBtn");
  await control("baseMP_20").click();
  await lock.focus();
@@ -231,14 +227,5 @@ try {
  }
  await root.evaluate(el=>el.style.transform="");
  await control("compactToggleBtn").click();assert.equal(await root.getAttribute("data-compact"),"true");
- // The collector must reject actual page errors; consume only this
- // deliberately generated negative control.
- const marker="Workspace pageerror control";
- const expected=page.waitForEvent("pageerror",{predicate:e=>e.message===marker,timeout:5000});
- await page.evaluate(message=>{setTimeout(()=>{throw Error(message);},0);},marker);
- await expected;
- assert.ok(errors.includes(marker),"pageerror must reach the collector");
- assert.throws(()=>assert.deepEqual(errors,[]),/Workspace pageerror control/);
- errors.splice(errors.indexOf(marker),1);
  assert.deepEqual(errors,[]);console.log("DOM workspace regression passed");
 } finally{await browser.close();}

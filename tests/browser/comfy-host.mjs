@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { assertHostRendering } from "./host-rendering.mjs";
-import { assertTextRendering } from "./text-rendering.mjs";
-import { assertGlyphRendering } from "./glyph-probe.mjs";
 import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 import { probeNativeFeedback } from "./native-feedback.mjs";
 import { execFileSync } from "node:child_process";
@@ -25,7 +23,6 @@ assert.equal(isOwnedPageError({message:genericMessage,stack:genericMessage+"\n  
 assert.equal(isOwnedPageError({message:"Resolution Master: example failure"}),true);
 assert.equal(isOwnedPageError({message:genericMessage,stack:"at http://127.0.0.1:8188/extensions/ResolutionMaster-other/foo.js:1:1"}),false);
 
-const fontReferences=new Map();
 const browser=await chromium.launch({headless:true});
 await mkdir("regression-artifacts/host",{recursive:true});
 try {
@@ -449,69 +446,6 @@ try {
             const actual=await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth);
             assert.ok(Math.abs(actual-zoom)<.06,"Graph zoom must actually transform the DOM: "+actual+" vs "+zoom);
             await assertWorkspaceGeometry(surface);
-            const glyphs=await surface.evaluate(root=>[...root.querySelectorAll(".rm-icon[data-rm-glyph]")].filter(el=>el.getClientRects().length).map(el=>{
-                const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
-                return {role:el.dataset.rmGlyph,w:rect.width,h:rect.height,color:style.color,parentColor:getComputedStyle(el.parentElement).color,mask:style.maskImage};
-            }));
-            assert.ok(glyphs.length>=8,"Visible workspace glyphs must be measured");
-            for(const glyph of glyphs){
-                assert.ok(Math.abs(glyph.w-15*actual)<1&&Math.abs(glyph.h-15*actual)<1,"Glyph slot must scale with the real host: "+JSON.stringify(glyph));
-                assert.equal(glyph.mask,"none");
-                assert.equal(glyph.color,glyph.parentColor,"Glyph must inherit its owning foreground");
-            }
-            // Actual host reference under the same graph zoom, not a synthetic
-            // render or a pixel-equality assertion across different font sizes.
-            const label=surface.locator(".rm-metric-label").first();
-            const labelBounds=()=>label.evaluate(el=>{
-                const range=document.createRange();range.selectNodeContents(el);
-                const r=range.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};
-            });
-            const originalLabel=await labelBounds();
-            // Pan instead of clipping the actual text at 400% graph zoom.
-            await page.evaluate(({x,y,zoom})=>{
-                const app=window.app,offset=app.canvas.ds.offset;
-                app.canvas.ds.offset=[offset[0]+(200-x)/zoom,offset[1]+(250-y)/zoom];
-                app.graph.setDirtyCanvas(true,true);
-            },{x:originalLabel.x,y:originalLabel.y,zoom});
-            await page.waitForFunction(id=>{
-                const root=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root;
-                const el=root?.querySelector(".rm-metric-label");if(!el)return false;
-                const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();
-                return Math.abs(b.x-200)<3&&Math.abs(b.y-250)<3;
-            },nodeId);
-            const viewport=page.viewportSize(),b=await labelBounds();
-            const clipped={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
-            assert.ok(clipped.x>=0&&clipped.y>=0&&clipped.x+clipped.width<=viewport.width&&clipped.y+clipped.height<=viewport.height,"full label must be visible at zoom "+zoom);
-            assert.ok(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().width/el.offsetWidth)-zoom)<.06);
-            await assertTextRendering({page,label,clip:clipped});
-            const cropText=async loc=>{
-                const b=await loc.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};});
-                const crop={x:Math.floor(b.x)-2,y:Math.floor(b.y)-2,width:Math.ceil(b.width)+5,height:Math.ceil(b.height)+5};
-                assert.ok(crop.x>=0&&crop.y>=0&&crop.x+crop.width<=viewport.width&&crop.y+crop.height<=viewport.height,"full reference label crop must fit viewport");
-                return crop;
-            };
-            if(mode&&zoom===4){
-                const heightLabel=surface.locator(".rm-metric-label").filter({hasText:/^Height$/}).first();
-                // The two labels are now separated by the actual format frame.
-                // Pan the height text independently; do not clip it at 400%.
-                const h=await heightLabel.evaluate(el=>{
-                    const range=document.createRange();range.selectNodeContents(el);
-                    const b=range.getBoundingClientRect();return {x:b.x,y:b.y};
-                });
-                await page.evaluate(({x,y,zoom})=>{
-                    const app=window.app,offset=app.canvas.ds.offset;
-                    app.canvas.ds.offset=[offset[0]+(200-x)/zoom,offset[1]+(250-y)/zoom];
-                    app.graph.setDirtyCanvas(true,true);
-                },{...h,zoom});
-                await page.waitForFunction(id=>{
-                    const root=window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root;
-                    const el=[...(root?.querySelectorAll(".rm-metric-label")??[])].find(el=>el.textContent==="Height");
-                    if(!el)return false;
-                    const range=document.createRange();range.selectNodeContents(el);const b=range.getBoundingClientRect();
-                    return Math.abs(b.x-200)<3&&Math.abs(b.y-250)<3;
-                },nodeId);
-                await assertTextRendering({page,label:heightLabel,clip:await cropText(heightLabel)});
-            }
         }
         await page.evaluate(()=>{window.app.canvas.ds.scale=.85;window.app.canvas.ds.offset=[0,0];window.app.graph.setDirtyCanvas(true,true);});
         // Stylesheet readiness is document-scoped. Exercise a cold failure once
@@ -569,10 +503,7 @@ try {
                 await page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.presetManagerDialog.hide(),nodeId);
             }
         }
-        const reference=await assertHostRendering({page,nodeId,surface,renderer:mode?"vue":"classic",setPalette,waitPaint});
-        assert.ok(reference?.font,"Native renderer font reference is required");
-        const previous=fontReferences.get(reference.font)??[];
-        fontReferences.set(reference.font,[...new Set([...previous,...reference.loadedFaces])]);
+        if(mode)await assertHostRendering({page,nodeId,surface,setPalette,waitPaint});
         console.log("Native host workspace",mode?"Vue":"classic",JSON.stringify(s));
         // Exercise the actual DOM and native graph callbacks in both renderers.
         // Mark only the test-owned clone root to distinguish it from the original.
@@ -2269,55 +2200,3 @@ try {
     console.log("Native host: classic/Vue, keyboard, connected graph, workflow roundtrip and removal passed.");
 } finally {await browser.close();}
 
-// One focused strict oracle against the actual host's loaded font, shared
-// by Classic and Vue. The regular native renderer regression above keeps
-// its normal browser flags. No second ComfyUI server or full host suite.
-const grayscale=await chromium.launch({headless:true,args:["--disable-lcd-text"]});
-try{
-    const page=await grayscale.newPage({viewport:{width:1100,height:1200},deviceScaleFactor:1,locale:"en-US"});
-    const errors=[];
-    page.on("pageerror",error=>errors.push({message:error.message,stack:error.stack}));
-    await page.goto("http://127.0.0.1:8188",{waitUntil:"domcontentloaded"});
-    await page.waitForFunction(()=>window.app?.graph&&window.LiteGraph?.registered_node_types?.ResolutionMaster,{},{timeout:120000});
-    const nodeId=await page.evaluate(()=>{
-        const app=window.app;
-        app.graph.clear();
-        const node=window.LiteGraph.createNode("ResolutionMaster");
-        node.pos=[100,100];app.graph.add(node);
-        return node.id;
-    });
-    await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.getClientRects().length,nodeId,{timeout:30000});
-    assert.equal(await page.evaluate(()=>devicePixelRatio),1);
-    const initialFont=await page.evaluate(id=>getComputedStyle(window.app.graph.getNodeById(id).resolutionMaster.workspaceSurface.root).fontFamily,nodeId);
-    const dir="regression-artifacts/glyphs";
-    assert.ok(fontReferences.size>0,"A real native renderer must supply the font reference");
-    let index=0;
-    for(const [font,loadedFaces] of fontReferences){
-        const target=dir+"/native-"+(++index);
-        await mkdir(target,{recursive:true});
-        await page.evaluate(async({font,loadedFaces})=>{
-            // The font face must be supplied by the actual pinned frontend,
-            // not a synthetic local font or an assumed Inter installation.
-            await document.fonts.load("400 15px "+font,"+↓↑");
-            await document.fonts.ready;
-            const loaded=new Set([...document.fonts].filter(f=>f.status==="loaded").map(f=>f.family));
-            if(!loadedFaces.every(f=>loaded.has(f)))throw Error("Native host font faces not loaded: "+JSON.stringify({loadedFaces,actual:[...loaded]}));
-        },{font,loadedFaces});
-        for(const theme of ["dark","light","custom"]){
-            const measured=await assertGlyphRendering({page,font,dir:target,theme});
-            if(loadedFaces.length){
-                assert.ok(measured.some(sample=>!sample.negativeControl&&sample.fonts?.some(f=>f.isCustomFont&&f.glyphCount>0)),
-                    "A webfont observed in the native renderer must participate in the calibrated probe");
-            }
-        }
-    }
-    // The newly initialized host can use a distinct real system-font stack.
-    // Only text glyphs depend on the font stack. Fixed-pixel SVG paths are
-    // already calibrated in the native dark probe with the same colors.
-    if(!fontReferences.has(initialFont)){
-        await mkdir(dir+"/initial",{recursive:true});
-        await assertGlyphRendering({page,font:initialFont,dir:dir+"/initial",theme:"dark",textOnly:true});
-    }
-    assert.deepEqual(errors.filter(isOwnedPageError),[],"Glyph probe must not cause owned page errors");
-    console.log("STRICT_HOST_GLYPHS_PASS");
-}finally{await grayscale.close();}

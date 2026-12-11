@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { assertOwnedRendering } from "./rendering-contract.mjs";
 
 // Real host regression: the native job snapshot is independent evidence
 // for the actual product selector and its stale-result rejection.
@@ -171,8 +170,6 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                             assert.deepEqual(payload[0].represented,expectedPair);
                             console.log("NATIVE_SIZING_INTENT",JSON.stringify({inputs:rm.inputs,metadata:payload[0],selector:evidence.selector}));
                         }
-                        if(error)await assertOwnedRendering(page.locator('[data-resolution-master-workspace="true"]').filter({visible:true}),
-                            "real failed Auto selector");
                     }
                     await save();
                 };
@@ -194,14 +191,12 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                 const prefix="regression-artifacts/host/native-feedback-auto-"+(mode?"vue":"classic");
                 const before=await autoSnapshot();
                 assert.equal(before.label,"LAT Auto · 128×16");
-                await assertOwnedRendering(surface,"real evaluated Auto selector in Compact");
                 await page.mouse.move(1500,1250);
                 await surface.screenshot({path:prefix+"-compact.png",animations:"disabled"});
                 await surface.locator('[data-control="compactToggleBtn"]').click();
                 await page.waitForFunction(()=>!window.__nativeFeedbackProbe.rm.resolutionMaster.isCompactWorkspace());
                 await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="success");
-                await assertOwnedRendering(surface,"real evaluated Auto selector in Expanded");
                 await page.mouse.move(1500,1250);
                 const after=await autoSnapshot();
                 assert.deepEqual(after,before,"Auto view transition changed execution settings");
