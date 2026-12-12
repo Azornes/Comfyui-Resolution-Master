@@ -415,3 +415,15 @@ test("preset transport extracts nominal values without serializing incidental cu
         {group:"Custom",name:"Visible",width:640,height:480},{group:"Other",name:"Cyclic",width:1024,height:1024}
     ]);
 });
+
+test("future scale settings do not discard an image event in flight",async t=>{
+    const {c,pending,commits,reply}=detectionFixture(t);
+    const reading=c.checkForImageDimensions();
+    c.commitScalingSetting("upscaleValue",2);
+    c.handleNativePropertyChange("upscaleValue");
+    c.node.properties.autoResizeOnChange=true;
+    assert.equal(pending[0].options.signal.aborted,false);
+    reply(0,640);
+    await reading;
+    assert.deepEqual(commits,[640]);
+});

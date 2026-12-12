@@ -98,7 +98,7 @@ export function workspaceFeedback(controller,width,height,state){
     const pending=p.autoDetect&&!available&&!(run&&source.executionOnly);
     const context=latent.phase==="stale"?"Preview · run outdated"
         :pending?host.label:host.awaitingBound?"Preview · model grid pending"
-        :adjustment||constraint||runSize||(available||source.onEnable?host.label:preview);
+        :adjustment||runSize||(available||source.onEnable?host.label:preview);
     const short=failures[0]||(differs?runSize:context);
     const details=[...new Set([
         ...failures,notice?.detail,runSize,preview+" · "+width+" × "+height+" · "+state.actualMP+" MP",

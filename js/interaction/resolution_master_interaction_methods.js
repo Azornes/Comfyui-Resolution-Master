@@ -124,7 +124,7 @@ export const interactionMethods = {
 
     handleCheckboxClick(checkboxName) {
         const props = this.node.properties;
-        this.cancelBackendCalculation?.();
+        if(!this.imageInFlight?.())this.cancelBackendCalculation?.();
         if (checkboxName === 'autoFitCheckbox') {
             props.autoFitOnChange = !props.autoFitOnChange;
         } else if (checkboxName === 'autoResizeCheckbox') {
@@ -142,7 +142,7 @@ export const interactionMethods = {
             resolutionRadio: 'resolution',
             megapixelsRadio: 'megapixels'
         };
-        if (props.rescaleMode !== radioMap[radioName]) this.cancelBackendCalculation?.();
+        if (!this.imageInFlight?.()&&props.rescaleMode !== radioMap[radioName]) this.cancelBackendCalculation?.();
         props.rescaleMode = radioMap[radioName];
         this.updateRescaleValue();
         this.requestCanvasUpdate(true);

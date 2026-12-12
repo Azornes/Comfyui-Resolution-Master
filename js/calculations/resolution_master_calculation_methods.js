@@ -70,7 +70,11 @@ export const calculationMethods = {
         let baseline;
         const snapshot = () => {
             const p = this.node.properties;
-            return JSON.stringify([this.buildCalculationPayload(action), this.latentTypeWidget?.value,
+            // An image event owns its captured rules. Later scale and rule
+            // edits affect the next image, while geometry still invalidates it.
+            const payload=this.buildCalculationPayload(action);
+            const state=options.autoDetection?[payload.current,payload.divisor]:payload;
+            return JSON.stringify([state, this.latentTypeWidget?.value,
                 this.resolutionIntentWidget?.value, p.autoDetect]);
         };
         // Explicit actions can override the live dimensions or mode; compare live
@@ -166,13 +170,17 @@ export const calculationMethods = {
         this.node.properties.selectedPreset=this.getSelectedPreset(name)?.name??null;
     },
 
+    imageInFlight(){
+        return ["pending","applying"].includes(this._sourceObservation?.state);
+    },
+
     commitScalingSetting(key, value) {
         if (this._disposed || this.hasLinkedParameter?.()) return false;
         const normalized = normalizeScalingSetting(key, value);
         const widget=this.backendFallbackWidgets?.[key];
         if (this.node.properties[key] === normalized && (!widget||widget.value===normalized)) return true;
         const change=()=>{
-            this.cancelBackendCalculation();
+            if(!this.imageInFlight())this.cancelBackendCalculation();
             this.setBackendFallbackWidgetValue(key, normalized);
             this.updateRescaleValue();
             this.requestCanvasUpdate(true);

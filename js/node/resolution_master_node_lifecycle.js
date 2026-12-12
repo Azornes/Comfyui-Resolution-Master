@@ -323,7 +323,7 @@ export const nodeLifecycleMethods = {
     },
     handleNativePropertyChange(property) {
         if(Object.hasOwn(SCALING_LIMITS,property)) {
-            this.cancelBackendCalculation?.();
+            if(!this.imageInFlight?.())this.cancelBackendCalculation?.();
             this.commitScalingSetting(property,this.node.properties[property]);
         } else if(property==="mode") this.setWorkspaceMode(this.node.properties.mode);
         else if(property==="section_extraControls_collapsed"){

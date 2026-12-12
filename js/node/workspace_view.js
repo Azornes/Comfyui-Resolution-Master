@@ -228,7 +228,7 @@ export function createWorkspaceView(controller,root){
             latentButton.dataset.latentState=latentPhase;
             latentButton.dataset.latentLabel=latentLabel;
         }
-        const latentDetails=[controller.tooltips?.headerLatValueArea,...status.latent.details].filter(Boolean).join("\n");
+        const latentDetails=[latentLabel,controller.tooltips?.headerLatValueArea,...status.latent.details].filter(Boolean).join("\n");
         latentButton.title=latentDetails;
         latentButton.setAttribute("aria-description",latentDetails);
         const factor=Number(p.rescaleValue);
@@ -311,6 +311,11 @@ export function createWorkspaceView(controller,root){
             }
         }
         set("manualWidth",width);set("manualHeight",height);
+        for(const key of ["presetDropdown","resolutionDropdown","scaleValueArea","megapixelsValueArea"]){
+            const button=control(key);
+            button.setAttribute("aria-description",button.textContent+" · "+button.title);
+        }
+        if(swapBlocked)feedback.details+="\n"+control("swapBtn").title;
         controller.workspaceFeedback=feedback;
         set("workspaceStatusBtn",feedback.short+"  ›");
         const statusButton=control("workspaceStatusBtn");
