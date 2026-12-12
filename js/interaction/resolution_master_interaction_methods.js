@@ -2,11 +2,12 @@ import { formatEditorMethods } from "./format_editor_methods.js";
 import { mpFromPosition } from "../canvas/format_model.js";
 import { resolveSize } from "../canvas/resolution_math.js";
 import { createModuleLogger } from "../log_system/log_funcs.js";
-import { glyphMarkup } from "../utils/semantic_glyphs.js";
+import { lockLabel } from "./reference_controls.js";
+import { baseScalePreview } from "../scaling/scaling_math.js";
 import { roundSliderValue } from "../utils/slider_precision.js";
 
 const log = createModuleLogger('resolution_master_interaction_methods');
-const HELP_DIALOG_SCALE = 0.7;
+
 
 export const interactionMethods = {
     ...formatEditorMethods,
@@ -22,10 +23,10 @@ export const interactionMethods = {
             aspectLockBtn: () => this.toggleResolutionLock("ratio"),
             widthLockBtn: () => this.toggleResolutionLock("width"),
             heightLockBtn: () => this.toggleResolutionLock("height"),
-            liveHeaderBtn: () => this.handleDetectedClick(),
+            runStepsBtn: () => this.runImageSteps(),
             autoFitBtn: () => this.handleAutoFit(),
             autoResizeBtn: () => this.handleAutoResize(),
-            detectedInfo: () => this.handleDetectedClick(),
+
             managePresetsBtn: () => this.handleManagePresets(),
             compactHelpBtn: () => this.showHelpDialog()
         };
@@ -34,94 +35,76 @@ export const interactionMethods = {
 
     showWorkspaceStatus() {
         this.closeWorkspaceStatus();
-        if(typeof document==="undefined"||!this.workspaceFeedback)return;
-        const dialog=document.createElement("dialog");
-        dialog.setAttribute("aria-label","Resolution Master status");
-        dialog.style.cssText="background:var(--popover,var(--comfy-menu-bg,#222));color:var(--foreground,var(--fg-color,#ddd));border:1px solid var(--border,var(--border-color,#666));border-radius:var(--node-radius,8px);padding:20px;max-width:min(440px,90vw);font-family:inherit;font-size:14px";
-        const title=document.createElement("h3");title.textContent="Workspace status";
-        const details=document.createElement("p");details.style.whiteSpace="pre-wrap";details.style.lineHeight="1.5";details.textContent=this.workspaceFeedback.details;
-        const close=document.createElement("button");close.textContent="Close";close.type="button";close.addEventListener("click",()=>this.closeWorkspaceStatus());
-        dialog.addEventListener("close",()=>{dialog.remove();if(this.workspaceStatusDialog===dialog)this.workspaceStatusDialog=null;});
-        dialog.addEventListener("keydown",event=>event.stopPropagation());
-        dialog.append(title,details,close);document.body.append(dialog);
-        this.workspaceStatusDialog=dialog;dialog.showModal();close.focus();
+        if(!this.workspaceFeedback)return;
+        const dialog=this.showInfo("Workspace status",this.workspaceFeedback.details);
+        this.workspaceStatusDialog=dialog;
+        if(this.workspaceFeedback.canUse){
+            const use=document.createElement("button");
+            use.type="button";use.textContent="Use image size";
+            use.onclick=()=>{this.closeWorkspaceStatus();this.handleDetectedClick();};
+            dialog.lastChild.before(use);
+        }
     },
     closeWorkspaceStatus() {
-        const dialog=this.workspaceStatusDialog;if(!dialog)return;
-        this.workspaceStatusDialog=null;dialog.close();dialog.remove();
+        this.workspaceStatusDialog?.close();
+        this.workspaceStatusDialog=null;
     },
-
-    showHelpDialog() {
+    showInfo(title,content){
+        const dialog=document.createElement("dialog");
+        dialog.setAttribute("aria-label",title);
+        dialog.style.cssText="background:var(--popover,var(--comfy-menu-bg,#222));color:var(--foreground,var(--fg-color,#ddd));border:1px solid var(--border,var(--border-color,#666));border-radius:var(--node-radius,8px);padding:20px;max-width:min(480px,90vw);max-height:90vh;overflow:auto;font-family:inherit;font-size:14px";
+        const heading=document.createElement("h3");heading.textContent=title;
+        const details=document.createElement("p");details.style.cssText="white-space:pre-wrap;line-height:1.55;overflow-wrap:anywhere;margin:12px 0";details.textContent=content;
+        const close=document.createElement("button");close.textContent="Close";close.type="button";close.onclick=()=>dialog.close();
+        dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+        dialog.addEventListener("keydown",event=>event.stopPropagation());
+        dialog.append(heading,details,close);document.body.append(dialog);
+        dialog.showModal();close.focus();
+        return dialog;
+    },
+    showHelpDialog(){
         this.closeHelpDialog();
-
-        const overlay = document.createElement('div');
-        this.helpDialogOverlay = overlay;
-        overlay.style.cssText = `
-            position: fixed; inset: 0; background: rgba(0,0,0,0.62);
-            z-index: 9999; display: flex; align-items: center; justify-content: center;
-            padding: 24px; box-sizing: border-box; backdrop-filter: blur(2px);
-        `;
-        overlay.addEventListener('mousedown', (e) => {
-            if (e.target === overlay) this.closeHelpDialog();
-        });
-
-        const dialog = document.createElement('div');
-        dialog.addEventListener('mousedown', (e) => e.stopPropagation());
-        dialog.style.cssText = `
-            width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 40px);
-            overflow: auto; box-sizing: border-box;
-            background: var(--popover, var(--comfy-menu-bg, #222));
-            border: 1px solid var(--border, var(--border-color, #666));
-            border-radius: var(--node-radius, 8px); box-shadow: 0 24px 70px var(--shadow-color, rgba(0,0,0,.5));
-            color: var(--foreground, var(--fg-color, #ddd)); font-family: inherit; padding: 0;
-            transform: scale(${HELP_DIALOG_SCALE}); transform-origin: center center;
-        `;
-
-        dialog.innerHTML = `
-            <div style="padding:28px 40px 22px;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:30px;">
-                    <div style="font-size:36px; line-height:1.1; font-weight:800; color:inherit; letter-spacing:0;">Resolution Master Help</div>
-                    <button type="button" data-close aria-label="Close" style="width:50px; height:50px; border-radius:9px; border:1px solid var(--border,var(--border-color,#666)); background:var(--input,var(--comfy-input-bg,#222)); color:inherit; cursor:pointer; font-size:28px; line-height:1; ">&times;</button>
-                </div>
-
-                <section style="margin-bottom:30px;font-size:18px;line-height:1.55;">
-                    <h2>Format editor</h2>
-                    <p>Drag any colored handle to change only the requested aspect ratio. Choose Landscape or Portrait pills, Custom for a numeric ratio, or Swap to rotate the format.</p>
-                    <p>Lock width, height, aspect ratio or megapixels to constrain all sizing operations. A second different lock freezes every dimension; unlock one to keep its complementary lock. The selected latent format is the only pixel grid (Auto is provisional until native evaluation). Incompatible requests retain the previous dimensions. The megapixel slider spans 0.1–30 MP; larger presets retain their nominal sizes.</p>
-                    <p>Output Scaling configures the downstream factor without changing the base dimensions. Use Resize using scaling in Automation to apply the selected mode to the base size.</p>
-                    <p>Use Tab to focus controls and Enter or Space to activate them; use arrow keys to adjust sliders.</p>
-                </section>
-
-                <section>
-                    <div style="display:grid; grid-template-columns:26px minmax(0, 1fr); align-items:center; column-gap:10px; color:inherit;">
-                        <span style="display:flex; align-items:center; justify-content:center; width:26px; color:inherit;">${glyphMarkup("tip",{size:24})}</span>
-                        <div style="font-size:24px; line-height:1.2; font-weight:800; color:inherit;">Tip</div>
-                    </div>
-                    <div style="margin:13px 0 0 36px; color:var(--muted-foreground,var(--descrip-text,#999)); font-size:18px; line-height:1.45;">Click most numeric values to enter a custom value.</div>
-                </section>
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; padding:20px 40px 24px; border-top:1px solid var(--border,var(--border-color,#666));">
-                <div style="display:flex; align-items:center; gap:14px; min-width:0; color:var(--muted-foreground,var(--descrip-text,#999)); font-size:18px; line-height:1.4;">
-                    <span style="display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:50%; color:var(--warning,var(--input-text,#ddd)); background:var(--input,var(--comfy-input-bg,#222)); border:1px solid var(--border,var(--border-color,#666));">${glyphMarkup("star",{size:18})}</span>
-                    <span>If this node helps you, please consider <span style="color:inherit; font-weight:700;">starring</span> the repository.</span>
-                </div>
-                <a href="https://github.com/Azornes/Comfyui-Resolution-Master" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:44px; padding:0 18px; border:1px solid var(--border,var(--border-color,#666)); border-radius:7px; color:inherit; background:var(--input,var(--comfy-input-bg,#222)); text-decoration:none; font-size:18px; white-space:nowrap;">
-                    <span style="color:inherit;">${glyphMarkup("github",{size:18})}</span>
-                    <span>Go to GitHub</span>
-                </a>
-            </div>
-        `;
-
-        dialog.querySelector('[data-close]')?.addEventListener('click', () => this.closeHelpDialog());
-        overlay.appendChild(dialog);
-        document.body.appendChild(overlay);
+        this.helpDialogOverlay=this.showInfo("Resolution Master Help",[
+            "Choose a size preset or edit width, height or Base MP target. Drag a handle (Shift snaps), use arrows or select Custom. The center shows the projected pixel count.",
+            "Keep one value with its lock. Another lock replaces it. Use the menu to freeze both dimensions. Unlock or unfreeze to edit again. Escape cancels a dialog. Use graph Undo after an edit.",
+            "Connect MODEL in Auto to resolve the grid at execution. Connect width, height and latent to matching consumers. Check status for the run size.",
+            "For a downstream scaler, connect rescale_factor and set Factor to /2 for half size. To double the base itself, choose 2× and Apply to base. Applying that factor again downstream would quadruple the original.",
+            "Connect input_image and enable Follow image. Fit runs before Scale on new images. Use image size restores raw sizing through the grid. Toggle following off and on to refresh a replaced file with the same name."
+        ].join("\n\n"));
+    },
+    closeHelpDialog(){
+        this.helpDialogOverlay?.close();
+        this.helpDialogOverlay=null;
     },
 
-    closeHelpDialog() {
-        if (this.helpDialogOverlay?.parentNode) {
-            this.helpDialogOverlay.parentNode.removeChild(this.helpDialogOverlay);
+    openWorkspaceTab(tab){
+        this.selectWorkspaceTab(tab);
+        this.setFocusMode(false);
+        const root=this.workspaceSurface?.root;
+        requestAnimationFrame(()=>root?.querySelector('[data-control="tab_'+tab+'"]')?.focus({preventScroll:true}));
+    },
+
+    async handleAutoResize(){
+        if(this.applyingScale||!this.validateWidgets())return;
+        const preview=baseScalePreview(this);
+        if(preview.reason||preview.key!==this.displayedScaleKey){
+            this.requestCanvasUpdate(true);
+            return;
         }
-        this.helpDialogOverlay = null;
+        this.applyingScale=true;
+        this.requestCanvasUpdate(true);
+        try{
+            const result=await this.requestBackendCalculation("auto_resize");
+            if(!result?.resolution_action||baseScalePreview(this).key!==preview.key)return;
+            const [step]=result.resolution_action.steps;
+            if(result.width!==preview.pair[0]||result.height!==preview.pair[1]||
+                step?.kind!=="resize"||step.width!==preview.step.width||step.height!==preview.step.height)
+                return this.formatFailure("Scale result differs from the preview. Check the current size and settings.");
+            return this.applyBackendCalculationResult(result);
+        }finally{
+            this.applyingScale=false;
+            this.requestCanvasUpdate(true);
+        }
     },
 
     handleToggleClick(toggleName) {
@@ -170,13 +153,13 @@ export const interactionMethods = {
     },
 
     isResolutionControlDisabled(key){
-        if(!/^(widthValueArea|widthSlider|heightValueArea|heightSlider|format_|formatCustomBtn|baseMP_|baseMPSlider|baseMPValueArea|presetDropdown|swapBtn)/.test(key))return false;
+        if(!/^(widthValueArea|widthSlider|heightValueArea|heightSlider|format_|ratioBtn|autoFitBtn|formatCustomBtn|baseMP_|baseMPSlider|baseMPValueArea|presetDropdown|swapBtn)/.test(key))return false;
         const s=this.getFormatState();
         if(key==="widthValueArea"||key==="widthSlider")return s.widthLocked;
         if(key==="heightValueArea"||key==="heightSlider")return s.heightLocked;
-        if(key.startsWith("format_")||key==="formatCustomBtn")return s.ratioLocked;
+        if(key.startsWith("format_")||key==="ratioBtn"||key==="formatCustomBtn")return s.ratioLocked;
         if(key.startsWith("baseMP_")||["baseMPSlider","baseMPValueArea"].includes(key))return s.locked;
-        if(key==="presetDropdown")return s.lockMode==="all";
+        if(key==="presetDropdown"||key==="autoFitBtn")return s.lockMode==="all";
         if(key==="swapBtn"){
             const intent=this.getResolutionIntent();
             return s.lockMode==="all"||!intent||!resolveSize({current:this.currentResolution(),
@@ -187,11 +170,15 @@ export const interactionMethods = {
 
     showReferenceMenu(e) {
         const p=this.node.properties;
+        const mode=this.getResolutionIntent()?.lock;
+        const lock=axis=>()=>this.withWorkspaceChange(()=>this.toggleResolutionLock(axis));
         const commands=new Map([
             ["Manage presets",()=>this.handleManagePresets()],
-            ...["width","height","ratio","mp"].map(axis=>[(this.getResolutionIntent()?.lock===axis||this.getResolutionIntent()?.lock==="all"?"Unlock ":"Lock ")+axis,()=>this.toggleResolutionLock(axis)]),
+            ...["width","height","ratio","mp"].map(axis=>[lockLabel(mode,axis),lock(axis)]),
+            mode==="all"?["Unfreeze",lock("none")]:["Freeze size",lock("all")],
+            ...(mode!=="none"?[["Clear constraint",lock("none")]]:[]),
             ...(p.mode==="Manual Sliders"?[]:[[this.isCompactWorkspace()?"Expand workspace":"Compact workspace",()=>this.toggleWorkspaceView()]]),
-            ...["Manual","Manual Sliders","Common Resolutions","Aspect Ratios"].filter(mode=>mode!==p.mode).map(mode=>["Mode: "+mode,()=>this.setWorkspaceMode(mode)]),
+            [p.mode==="Manual Sliders"?"Back to editor":"Manual Sliders",()=>this.withWorkspaceChange(()=>this.setWorkspaceMode(p.mode==="Manual Sliders"?"Manual":"Manual Sliders"))],
             ["Help",()=>this.showHelpDialog()]
         ]);
         this.searchableDropdown.show([...commands.keys()],{event:e,title:"Resolution Master",callback:value=>commands.get(value)?.()});
@@ -240,7 +227,7 @@ export const interactionMethods = {
             }
         }
         items.push({text:"Manage presets…",key:"manage"});
-        this.searchableDropdown.show(items,{event:e,title:"Resolution preset",initialExpanded:p.dropdown_preset_expanded||false,
+        this.searchableDropdown.show(items,{event:e,title:"Size preset",initialExpanded:p.dropdown_preset_expanded||false,
             onExpandedChange:v=>{p.dropdown_preset_expanded=v;},
             callback:value=>{
                 if(value==="manage"){this.handleManagePresets();return;}
@@ -295,7 +282,8 @@ export const interactionMethods = {
             propertyKey = 'dropdown_resolution_expanded';
             callback = (value) => {
                 const resolutionValue = value.trim();
-                if (!/^\d+\s*p?$/i.test(resolutionValue)) return;
+                if (!/^\d+\s*p?$/i.test(resolutionValue)||!(parseInt(resolutionValue,10)>=1&&parseInt(resolutionValue,10)<=32768))
+                    return this.formatFailure("Enter an equivalent height from 1 to 32768 px");
                 this.commitScalingSetting('targetResolution', Number(resolutionValue.replace(/p$/i,"")));
             };
         }
@@ -312,21 +300,6 @@ export const interactionMethods = {
                 }
             });
         }
-    },
-
-    handleDetectedClick() {
-        if (!this.detectedDimensions || ["waiting","empty","disconnected"].includes(this.getAutoDetectLiveStatus?.()?.code)) {
-            log.debug("Detected click: No detected dimensions available");
-            return;
-        }
-
-        if (!this.widthWidget || !this.heightWidget) {
-            log.debug("Detected click: Width or height widget not found");
-            return;
-        }
-        this.setDimensions(this.detectedDimensions.width, this.detectedDimensions.height,{actionKind:"detect"});
-
-        log.debug(`Detected click applied: Set dimensions to ${this.detectedDimensions.width}x${this.detectedDimensions.height}`);
     },
 
     handleManagePresets() {

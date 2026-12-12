@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { workspaceFeedback } from "../../js/drawing/reference_status.js";
 import { resolveSize } from "../../js/canvas/resolution_math.js";
 import test from "node:test";
 import { autoDetectMethods } from "../../js/auto_detect/auto_detect_methods.js";
@@ -135,18 +136,18 @@ test("a response for a previous file cannot commit even before the next timer sa
     await c.checkForImageDimensions();assert.deepEqual(commits,[[640,480]]);
 });
 
-test("restored output and acknowledgment survive equal observed geometry, not a different size",async()=>{
+test("restore preserves manual geometry until the next selection, even one of equal size",async()=>{
     const {c,source,requests,commits}=fixture(gallery());
     Object.assign(c.node.properties,{autoDetectSource:"frontend",autoDetectWidth:640,autoDetectHeight:480});
     c.prepareAutoDetectWorkflowRestore();
     await c.checkForImageDimensions();assert.equal(requests.length,1);
     assert.deepEqual(commits,[]);assert.equal(c.node.properties.autoDetectSource,"frontend");
     source.properties.selected_image="b.png";await c.checkForImageDimensions();
-    assert.equal(requests.length,2);assert.deepEqual(commits,[]);
+    assert.equal(requests.length,2);assert.deepEqual(commits,[[640,480]]);
     source.properties.selected_image="c.png";
     c.requestBackendCalculation=async()=>({width:800,height:600,source_width:800,source_height:600});
     await c.checkForImageDimensions();
-    assert.deepEqual(commits,[[800,600]]);assert.equal(c.node.properties.autoDetectWidth,800);
+    assert.deepEqual(commits,[[640,480],[800,600]]);assert.equal(c.node.properties.autoDetectWidth,800);
 });
 
 test("failed file and malformed geometry never commit defaults or retry on unchanged samples",async()=>{
@@ -161,12 +162,12 @@ test("failed file and malformed geometry never commit defaults or retry on uncha
     assert.equal(c.node.properties.autoDetectWidth,0);
 });
 
-test("direct known geometry remains usable on failed automation but is not acknowledged",async()=>{
+test("a failed source calculation never substitutes or acknowledges an unverified fallback",async()=>{
     const {c}=fixture(layer());let fallback=0;
     c.requestBackendCalculation=async()=>null;
     c.setDimensions=(w,h)=>{assert.deepEqual([w,h],[640,480]);fallback++;};
     await c.checkForImageDimensions();await c.checkForImageDimensions();
-    assert.equal(fallback,1);assert.equal(c.node.properties.autoDetectSource,"backend");
+    assert.equal(fallback,0);assert.equal(c.getAutoDetectLiveStatus().code,"failed");assert.equal(c.node.properties.autoDetectSource,"backend");
 });
 
 test("explicit refresh rereads a replaced filename; renderer suspension alone does not",async()=>{
@@ -310,4 +311,107 @@ test("Auto file refresh and suspension preserve a committed candidate; a differe
     await c.checkForImageDimensions();
     assert.equal(c.node.properties.autoDetectSource,"backend");
     assert.equal(c.node.properties.autoDetectWidth,0);
+});
+
+test("only execution-only inputs claim run-time detection, only live inputs enable commands",async()=>{
+    const {c,source}=fixture(loader(""));
+    const p=c.node.properties;
+    Object.assign(p,{autoResizeOnChange:true,rescaleValue:2});
+    const feedback=(lockMode="none")=>workspaceFeedback(c,512,512,{ratio:1,targetMP:.262144,actualMP:.262144,lockMode});
+    assert.equal(feedback().source,"Select an image");
+    source.widgets[0].value="a.png";
+    assert.doesNotMatch(feedback().short,/Run to read/);
+    const read=c.checkForImageDimensions();
+    assert.match(feedback().short,/Reading/);
+    assert.equal(c.runImageSteps(),false);
+    await read;
+    assert.equal(feedback().canUse,true);
+    assert.equal(feedback().runReason,"");
+    assert.equal(feedback("all").canUse,false);
+    assert.equal(feedback("all").runReason,"Unfreeze size");
+    p.autoDetect=false;
+    source.widgets[0].value="b.png";
+    assert.equal(feedback().source,"Use current image on enable");
+    assert.equal(c.handleDetectedClick(),false);
+    p.autoDetect=true;
+    assert.equal(feedback().canUse,false);
+    c.requestBackendCalculation=async()=>null;
+    await c.checkForImageDimensions();
+    assert.equal(feedback().short,"Image read failed");
+    source.inputs=[{name:"image",link:2}];
+    assert.equal(feedback().short,"Run to read image size");
+    assert.doesNotMatch(feedback().details,/Run size/);
+    assert.equal(c.handleDetectedClick(),false);
+});
+
+test("repeated steps start from the raw image once, preserve the original fallback and support raw override",async()=>{
+    const {c}=fixture(layer(64,48));
+    const p=c.node.properties;
+    Object.assign(p,{autoResizeOnChange:true,upscaleValue:2,rescaleMode:"manual"});
+    let transactions=0;
+    Object.assign(c,canvasMethods,calculationMethods,{
+        latentTypeWidget:{value:"latent_auto"},resolutionIntentWidget:{value:""},
+        requestBackendCalculation:async(action,overrides)=>{
+            assert.equal(action,"auto_detect");
+            assert.deepEqual([overrides.width,overrides.height],[64,48]);
+            return automationReply(c,[64,48],overrides.auto_resize_on_change===false?null:2);
+        },
+        requestCanvasUpdate(){},syncBackendFallbackWidgets(){},
+        withWorkspaceChange(fn){
+            if(this.inChange)return fn();
+            this.inChange=true;transactions++;
+            try{return fn();}finally{this.inChange=false;}
+        }
+    });
+    await c.checkForImageDimensions();
+    const first=c.resolutionIntentWidget.value;
+    assert.deepEqual(c.currentResolution(),[128,96]);
+    assert.equal(p.autoDetectSource,"frontend-automated");
+    assert.equal(await c.runImageSteps(),true);
+    assert.equal(transactions,1);
+    assert.equal(c.resolutionIntentWidget.value,first);
+    assert.equal(await c.handleDetectedClick(),true);
+    assert.equal(transactions,2);
+    assert.equal(p.autoDetectSource,"frontend");
+    assert.deepEqual([p.autoDetectWidth,p.autoDetectHeight],[64,48]);
+    assert.deepEqual(c.currentResolution(),[64,48]);
+    assert.equal(p.autoResizeOnChange,true);
+    await c.checkForImageDimensions();
+    assert.equal(transactions,2);
+    assert.equal(await c.runImageSteps(),true);
+    assert.deepEqual(c.currentResolution(),[128,96]);
+    assert.equal(transactions,3);
+});
+
+test("a rejected image keeps its dimensions available without replacing the base or acknowledging success",async()=>{
+    const {c,commits}=fixture(layer(1,1));
+    Object.assign(c.node.properties,{autoResizeOnChange:true,rescaleValue:2});
+    c.getResolutionIntent=()=>({lock:"ratio"});
+    c.requestBackendCalculation=async()=>({width:512,height:512,skipped:["Detect"],
+        resolution_action:{kind:"automation",base:[512,512],automatic:true,steps:[]}});
+    await c.checkForImageDimensions();
+    assert.equal(await c.runImageSteps(),false);
+    assert.deepEqual(commits,[]);
+    assert.equal(c.node.properties.autoDetectSource,"backend");
+    const f=workspaceFeedback(c,512,512,{ratio:1,lockMode:"ratio",targetMP:.262144,actualMP:.262144});
+    assert.equal(f.short,"Ratio locked · Unlock ratio");
+    assert.equal(f.source,"Image 1 × 1");
+    assert.equal(f.canUse,true);
+});
+
+test("suspension cancels a pending raw command without replaying it as automation",async()=>{
+    const {c,commits}=fixture(layer());
+    await c.checkForImageDimensions();
+    c.node.properties.autoResizeOnChange=true;
+    let release,calls=0;
+    c.requestBackendCalculation=()=>{calls++;return new Promise(resolve=>{release=resolve;});};
+    const raw=c.handleDetectedClick();
+    assert.equal(c.getAutoDetectLiveStatus().code,"applying");
+    c.stopAutoDetect();
+    release({width:1280,height:960});
+    await raw;
+    await c.checkForImageDimensions();
+    assert.equal(calls,1);
+    assert.deepEqual(commits,[[640,480]]);
+    assert.equal(c.getAutoDetectLiveStatus().code,"live");
 });

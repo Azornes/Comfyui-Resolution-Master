@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {formatEditorMethods} from "../../js/interaction/format_editor_methods.js";
-import {FORMAT_GROUPS,FORMAT_PRESETS,parseRatio,ratioLabel,formatState,normalizeTargetMP,formatFrame,ratioFromGesture,formatErrors,mpPosition,mpFromPosition} from "../../js/canvas/format_model.js";
+import {numericField,inspectEdit,CustomValueDialogManager} from "../../js/dialogs/custom_value_dialog_manager.js";
+import {formatMP,FORMAT_GROUPS,FORMAT_PRESETS,parseRatio,ratioLabel,formatState,normalizeTargetMP,formatFrame,ratioFromGesture,formatErrors,mpPosition,mpFromPosition} from "../../js/canvas/format_model.js";
 import {canvasMethods} from "../../js/canvas/resolution_master_canvas_methods.js";
 import {resolveSize} from "../../js/canvas/resolution_math.js";
 import {presetCategories} from "../../js/presets/preset_categories.js";
@@ -56,9 +57,13 @@ test("toggle transitions preserve preview and free-axis raw intent",()=>{
     assert.equal(c.getResolutionIntent().target,768);
     assert.equal(c.getResolutionIntent().action.width,1003);
     c.toggleResolutionLock("width");
+    assert.equal(c.getResolutionIntent().lock,"width");
+    c.toggleResolutionLock("all");
     assert.deepEqual(c.getResolutionIntent().target,[1000,768]);
     c.toggleResolutionLock("width");
-    assert.equal(c.getResolutionIntent().lock,"height");
+    assert.equal(c.getResolutionIntent().lock,"width");
+    c.toggleResolutionLock("width");
+    assert.equal(c.getResolutionIntent().lock,"none");
     assert.deepEqual(c.currentResolution(),[1000,768]);
 });
 test("relative drag is directional, bounded and snaps only when requested",()=>{
@@ -149,4 +154,58 @@ test("WYSIWYG geometry reserves editable labels without distorting any supported
         placements.add(c.placement);
     }
     assert.deepEqual([...placements].sort(),["above","inside","left"]);
+});
+
+test("numeric requests distinguish unchanged display, nominal size and the next grid projection",async()=>{
+    let writes=0;
+    const c={...canvasMethods,...formatEditorMethods,node:{properties:{}},widthWidget:{},heightWidget:{},
+        resolutionIntentWidget:{},requestCanvasUpdate(){},withWorkspaceChange(fn){writes++;return fn();}};
+    const check=(key,value)=>inspectEdit(c,numericField(c,key),value);
+    const dialog=new CustomValueDialogManager(c);
+    for(const [w,h] of [[512,512],[1024,768],[1280,720],[1920,1080],[384,384],[1080,1350],[7680,4320],[1024,1024]]){
+        c.widthWidget.value=w;c.heightWidget.value=h===1350?1352:h;
+        c.resolutionIntentWidget.value=JSON.stringify({v:1,lock:"none",target:null,action:{kind:"preset",width:w,height:h}});
+        for(const [key,value] of [["baseMPValueArea",w*c.heightWidget.value/1e6],["widthValueArea",w],["heightValueArea",h]]){
+            assert.equal(numericField(c,key).original,value);
+            assert.deepEqual(check(key,String(value).replace(".",",")),{unchanged:true});
+        }
+    }
+    assert.equal(writes,0);
+    assert.equal(formatMP(c.getFormatState().targetMP),"≈1.05 MP");
+    for(const [text,mp] of [["1",1],["1,25",1.25],["1.250001",1.250001]]){
+        const {action,value,preview}=check("baseMPValueArea",text);
+        if(mp===1.250001)assert.match(preview,/another grid/);
+        assert.equal(await dialog.applyCustomValue("baseMP",value,action),true);
+        assert.equal(c.getFormatState().targetMP,mp);
+        assert.match(preview,new RegExp(c.currentResolution().join(" × ")));
+    }
+    assert.equal(writes,3);
+    c.toggleResolutionLock("width");
+    const {action,preview}=check("baseMPValueArea","2");
+    assert.match(preview,new RegExp("Preview "+c.widthWidget.value+" × "));
+    c.commitResolution(action);
+    assert.equal(c.getFormatState().ratio,c.widthWidget.value/c.heightWidget.value);
+    assert.match(check("widthValueArea","2000").error,/Unlock width/);
+    assert.match(check("heightValueArea","1003").preview,/× 1000 · 8 px grid/);
+});
+
+test("typed and pasted edits share strict locale, syntax, unit and range checks",()=>{
+    const c={node:{properties:{upscaleValue:1,targetMegapixels:2}},getResolutionGrid:()=>16,
+        getFormatState:()=>({targetMP:2}),getResolutionIntent:()=>null,currentResolution:()=>[1024,1024]};
+    const check=(key,text)=>inspectEdit(c,numericField(c,key),text);
+    assert.equal(check("scaleValueArea","1,5").value,1.5);
+    assert.equal(check("scaleValueArea","/2").value,.5);
+    assert.equal(check("scaleValueArea","/2,5").value,.4);
+    assert.equal(check("scaleValueArea","0").value,0);
+    assert.equal(check("megapixelsValueArea","0,014").value,.014);
+    assert.equal(check("batchSizeValueArea","4096").value,4096);
+    assert.equal(parseRatio("1,5 : 1"),1.5);
+    assert.equal(parseRatio("3/2"),1.5);
+    for(const text of ["1,2:1.3","1/0","1:2:3","1:2x","33"])assert.equal(parseRatio(text),null);
+    for(const [key,inputs] of [
+        ["batchSizeValueArea",["0","5000","1.5","2,5","1e2"]],
+        ["widthValueArea",["15","32769","22px"]],
+        ["baseMPValueArea",["0","30.1","/2"]],
+        ["scaleValueArea",["101","/0","/-2","0,1.0","1,000,000","1 000","1e9999","Infinity","4×","/",""]]
+    ])for(const text of inputs)assert.ok(check(key,text).error,[key,text].join(" "));
 });

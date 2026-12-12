@@ -111,3 +111,22 @@ test("actual completed latent metadata survives a later downstream failure",asyn
     assert.equal(f.status().phase,"success");
     assert.match(f.status().details.join(" "),/workflow did not complete successfully/);
 });
+
+test("only a matching Auto run owns measured geometry, skipped adoption and downstream failure have priority",async()=>{
+    const {workspaceFeedback}=await import("../../js/drawing/reference_status.js");
+    const f=fixture(),c=f.c;
+    const status=()=>workspaceFeedback(c,1048,792,{lockMode:"ratio",ratio:1048/792,targetMP:.830016,actualMP:.830016});
+    assert.equal(status().short,"Preview · model grid pending");
+    await f.start();await f.finish();
+    assert.equal(status().short,"Run size 1040 × 784 · 16 px grid");
+    c.widthWidget.value=1056;
+    assert.doesNotMatch(status().details,/Run size/);
+    c.widthWidget.value=1048;
+    await f.start();await f.finish({data:{...payload,skipped:["Detect"]}});
+    assert.equal(status().short,"Ratio locked · Unlock ratio");
+    assert.match(status().details,/Run size 1040 × 784/);
+    await f.start();await f.finish({failed:true});
+    assert.equal(status().short,"Latent created · workflow failed");
+    c.latentTypeWidget.value="latent_4x8";
+    assert.doesNotMatch(status().details,/Run size/);
+});

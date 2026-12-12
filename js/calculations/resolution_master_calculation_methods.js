@@ -11,6 +11,7 @@ const log = createModuleLogger('resolution_master_calculation_methods');
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
 const validCalculationResult = result => positiveInteger(result?.width) && positiveInteger(result?.height) &&
     Number.isFinite(result.rescale_factor) && result.rescale_factor >= 0 &&
+    (result.skipped===undefined || Array.isArray(result.skipped)&&result.skipped.every(step=>["Detect","Fit","Resize"].includes(step))) &&
     (result.selected_preset_identity==null||Array.isArray(result.selected_preset_identity)&&result.selected_preset_identity.length===2&&result.selected_preset_identity.every(v=>typeof v==="string"));
 
 export const calculationMethods = {
@@ -101,6 +102,9 @@ export const calculationMethods = {
             if (!validCalculationResult(data) || (["auto_detect","auto_fit","auto_resize"].includes(action) && data.resolution_action?.kind!=="automation")) {
                 throw new Error("Calculation response violates the result contract");
             }
+            if (action==="auto_detect" && !data.skipped?.includes("Detect") && data.resolution_action.steps?.[0]?.kind!=="detect") {
+                throw new Error("Missing image adoption in calculation result");
+            }
             if (overrides.file_source && (!positiveInteger(data.source_width) || !positiveInteger(data.source_height))) {
                 throw new Error("Calculation response has invalid source dimensions");
             }
@@ -165,27 +169,34 @@ export const calculationMethods = {
     commitScalingSetting(key, value) {
         if (this._disposed || this.hasLinkedParameter?.()) return false;
         const normalized = normalizeScalingSetting(key, value);
-        if (this.node.properties[key] !== normalized) this.cancelBackendCalculation();
-        this.setBackendFallbackWidgetValue(key, normalized);
-        this.updateRescaleValue();
-        this.requestCanvasUpdate(true);
-        return true;
+        const widget=this.backendFallbackWidgets?.[key];
+        if (this.node.properties[key] === normalized && (!widget||widget.value===normalized)) return true;
+        const change=()=>{
+            this.cancelBackendCalculation();
+            this.setBackendFallbackWidgetValue(key, normalized);
+            this.updateRescaleValue();
+            this.requestCanvasUpdate(true);
+            return true;
+        };
+        return this.withWorkspaceChange?this.withWorkspaceChange(change):change();
     },
 
     applyBackendCalculationResult(result) {
         if (!validCalculationResult(result) || this._disposed || this.hasLinkedParameter?.() ||
             result.resolution_action?.kind !== "automation") return false;
-        if(!this.commitResolution(result.resolution_action,{expected:[result.width,result.height]}))return false;
-        const identity=result.selected_preset_identity;
-        if(Array.isArray(identity)&&identity.length===2){
-            this.node.properties.selectedPresetGroup=identity[0];
-            this.reconcileExactPreset(identity[1]);
-        }
-        if(Array.isArray(result.skipped)&&result.skipped.length)
-            this.formatNotice={short:"Automation skipped a step",detail:"Skipped incompatible automatic operations: "+result.skipped.join(", ")};
-        this.syncBackendFallbackWidgets();
-        this.requestCanvasUpdate(true);
-        return true;
+        if(!result.resolution_action.steps?.length || result.skipped?.includes("Detect"))return false;
+        const change=()=>{
+            if(!this.commitResolution(result.resolution_action,{expected:[result.width,result.height]}))return false;
+            const identity=result.selected_preset_identity;
+            if(identity){
+                this.node.properties.selectedPresetGroup=identity[0];
+                this.reconcileExactPreset(identity[1]);
+            }
+            this.syncBackendFallbackWidgets();
+            this.requestCanvasUpdate(true);
+            return true;
+        };
+        return this.withWorkspaceChange?this.withWorkspaceChange(change):change();
     },
 
     async handleAutoFit() {
@@ -193,22 +204,20 @@ export const calculationMethods = {
         this.applyBackendCalculationResult(await this.requestBackendCalculation("auto_fit"));
     },
 
-    async handleAutoResize() {
-        if (!this.validateWidgets()) return;
-        this.applyBackendCalculationResult(await this.requestBackendCalculation("auto_resize"));
-    },
-
     async applyPreset(category,presetName) {
         if(this._disposed||this.hasLinkedParameter?.())return false;
         const preset=this.getAllPresets()[category]?.[presetName];
         if(!preset||preset.isHidden||!this.widthWidget||!this.heightWidget)return false;
         // A preset is a nominal pair, not a model-profile sizing policy.
-        if(this.setDimensions(preset.width,preset.height,{actionKind:"preset"})===false)return false;
-        this.node.properties.selectedPresetGroup=category;
-        this.reconcileExactPreset(presetName);
-        this.syncBackendFallbackWidgets();
-        this.requestCanvasUpdate(true);
-        return true;
+        const change=()=>{
+            if(this.setDimensions(preset.width,preset.height,{actionKind:"preset"})===false)return false;
+            this.node.properties.selectedPresetGroup=category;
+            this.reconcileExactPreset(presetName);
+            this.syncBackendFallbackWidgets();
+            this.requestCanvasUpdate(true);
+            return true;
+        };
+        return this.withWorkspaceChange?this.withWorkspaceChange(change):change();
     },
 
     updateRescaleValue() {

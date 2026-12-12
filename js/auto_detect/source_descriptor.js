@@ -49,8 +49,10 @@ export function readSourceDescriptor(node) {
     }
     if(isType(source,"LoadImage")||isType(source,"LoadImageOutput")){
         if(linked(source,"image"))return make("unknown");
-        const selection=widget(source,"image")?.value;
-        return typeof selection==="string"&&selection?make("file",{loader:"native",selection}):make("unknown");
+        const image=widget(source,"image"),selection=image?.value;
+        if(image&&selection==null)return make("empty");
+        if(typeof selection!=="string")return make("unknown");
+        return selection.trim()?make("file",{loader:"native",selection}):make("empty");
     }
     return make("unknown");
 }

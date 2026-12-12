@@ -171,6 +171,9 @@ class ResolutionMasterTests(unittest.TestCase):
                 input_image=FakeImage((1,96,128,3)), auto_resize_on_change=True,
                 upscale_value=.25, batch_size=1))
         self.assertEqual(result.values[:2], (32,16))
+        receipt = result.ui["resolution_master_latent"][0]
+        self.assertEqual(receipt["requested"], [16, 12])
+        self.assertEqual(receipt["represented"], [32, 16])
 
     def test_detect_image_dimensions_supports_hwc_and_bhwc(self):
         self.assertEqual(self.node_class.detect_image_dimensions(FakeImage((600, 800, 3))), (800, 600))
@@ -223,6 +226,26 @@ class ResolutionMasterTests(unittest.TestCase):
                     self.node_class.execute(**self.execute_kwargs(latent_type="latent_128x16",
                         width=1000, height=768, resolution_intent=intent))
             zeros.assert_not_called()
+
+    def test_failed_tensor_detection_and_native_replay_keep_saved_base(self):
+        from core.auto_detect import calculate_automation
+        intent = {"v": 1, "lock": "ratio", "target": 1,
+                  "action": {"kind": "pair", "width": 1024, "height": 1024}}
+        preview = calculate_automation("auto_detect", [1024, 1024], 8, "ratio", 1,
+                                       detected=(8, 8), resize=True, rescale_mode="manual", upscale_value=2)
+        self.assertEqual((preview["width"], preview["height"]), (16, 16))
+        for marker, raw, size, grid in (("backend", 1, 1024, 8), ("frontend-automated", 8, 16, 16)):
+            if marker == "frontend-automated":
+                intent["action"] = preview["resolution_action"]
+            spec = self.aztoolkit.LatentSpec(4, grid, 2, 1, False)
+            with self.subTest(marker=marker), patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):
+                result = self.node_class.execute(**self.execute_kwargs(
+                    latent_type="latent_auto", width=size, height=size, resolution_intent=json.dumps(intent),
+                    auto_detect=True, auto_detect_source=marker, auto_detect_width=raw, auto_detect_height=raw,
+                    input_image=FakeImage((1, raw, raw, 3)), auto_resize_on_change=True, upscale_value=2))
+                self.assertEqual(result.values[:3], (1024, 1024, 2))
+                self.assertEqual(result.values[4]["samples"]["shape"], [2, 4, 1024 // grid, 1024 // grid])
+                self.assertEqual(result.ui["resolution_master_latent"][0]["skipped"], ["Detect"])
 
     def test_unacknowledged_frontend_observation_runs_backend_automation(self):
         for marker, width, height in (("backend", 800, 600), ("backend", 512, 512), ("frontend", 1600, 1200)):

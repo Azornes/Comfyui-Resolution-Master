@@ -1,15 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { latentLabel } from "../../js/drawing/reference_layout.js";
-import { workspaceStatus } from "../../js/drawing/section_layout.js";
+import { referenceStatus, workspaceFeedback } from "../../js/drawing/reference_status.js";
 const {interactionMethods}=await import("../../js/interaction/resolution_master_interaction_methods.js");
 const {nodeLifecycleMethods}=await import("../../js/node/resolution_master_node_lifecycle.js");
 const {canvasMethods}=await import("../../js/canvas/resolution_master_canvas_methods.js");
 
 test("status uses real output state and automation guard",()=>{
     const props={rescaleMode:"resolution",rescaleValue:1.62,autoDetect:true,autoResizeOnChange:true};
-    assert.deepEqual(workspaceStatus(props),{scale:"Output: Preset · 1.62×",auto:"Auto on · Resize",autoEnabled:true});
-    assert.equal(workspaceStatus({...props,autoFitOnChange:true}).auto,"Auto on · Fit → Resize");
+    const c={node:{properties:props,inputs:[]},detectedDimensions:{width:512,height:512}};
+    const feedback=()=>workspaceFeedback(c,512,512,{ratio:1,targetMP:.262144,actualMP:.262144});
+    assert.equal(feedback().steps,"Scale");
+    props.autoFitOnChange=true;
+    assert.equal(feedback().steps,"Fit → Scale");
+    props.autoDetect=false;
+    assert.equal(feedback().steps,"Paused · Fit → Scale");
+    assert.equal(feedback().canUse,false);
+    assert.ok(feedback().runReason);
+    assert.doesNotMatch(feedback().source,/512/);
+    props.autoFitOnChange=false;props.autoResizeOnChange=false;
+    assert.equal(feedback().steps,"");
     assert.equal(latentLabel("latent_128x16"),"LAT 128×16");
 });
 test("ratio lock, stepper, unlock and bounds operate on native grid values",()=>{
@@ -52,25 +62,22 @@ test("coprime sizes grow on native grid without ratio target drift",()=>{
     }
 });
 test("status is not ready for stale detection or unverified connected model",async()=>{
-    const {referenceStatus}=await import("../../js/drawing/reference_status.js");
     const c={node:{properties:{autoDetect:true,rescaleValue:1},inputs:[]},detectedDimensions:{width:1024,height:768},getAutoDetectLiveStatus:()=>({code:"disconnected",text:"irrelevant"})};
     assert.equal(referenceStatus(c,1024,768).available,false);
     c.node.inputs=[{name:"model",link:0}];
     assert.match(referenceStatus(c,1024,768).latent.label,/unchecked/);
     assert.match(referenceStatus(c,1024,768).latent.details.join(" "),/compatibility is checked by the backend/);
-    assert.equal(referenceStatus(c,1024,768).footer,"Waiting for image");
+    assert.equal(referenceStatus(c,1024,768).label,"Connect an image");
     c.node.inputs=[{name:"input_image",link:0}];c.getAutoDetectLiveStatus=()=>({code:"waiting",text:"localized label"});
     assert.equal(referenceStatus(c,1024,768).label,"Waiting for image");
-    assert.equal(referenceStatus(c,1024,768).live,false);
     assert.equal(referenceStatus(c,1024,768).available,false);
 });
 
 test("restored off-grid preview reports normalization rather than a false ready claim",async()=>{
-    const {referenceStatus}=await import("../../js/drawing/reference_status.js");
     const c={node:{properties:{autoDetect:false,rescaleValue:1},inputs:[]},latentTypeWidget:{value:"latent_128x16"}};
     assert.match(referenceStatus(c,1025,769).latent.details.join(" "),/execution resolves/);
-    assert.equal(referenceStatus(c,1025,769).green,false);
-    assert.equal(referenceStatus(c,1024,768).green,true);
+    assert.equal(referenceStatus(c,1025,769).needsNormalization,true);
+    assert.equal(referenceStatus(c,1024,768).needsNormalization,false);
     assert.equal(referenceStatus(c,8,8).needsNormalization,true);
 });
 test("semantic control actions do not require mouse coordinates or hit testing",async()=>{
@@ -90,14 +97,13 @@ test("semantic control actions do not require mouse coordinates or hit testing",
 
 
 test("compact status preserves full warnings and automation separately",async()=>{
-    const {workspaceFeedback}=await import("../../js/drawing/reference_status.js");
     const c={node:{properties:{autoDetect:true,autoResizeOnChange:true,rescaleValue:1},inputs:[]},formatNotice:{short:"Target rejected",detail:"Incompatible target on native grid — change target"},latentTypeWidget:{value:"latent_4x8"}};
     const f=workspaceFeedback(c,1024,768,{ratio:4/3,targetMP:.786432,actualMP:.786432});
-    assert.equal(f.short,"Target rejected");assert.match(f.auto,/Auto on · Resize/);
-    assert.match(f.details,/Incompatible target/);assert.match(f.details,/No image input/);
-    c.formatNotice={short:"Automation skipped a step",detail:"Skipped incompatible automatic operations: Fit"};
+    assert.equal(f.short,"Target rejected");assert.equal(f.steps,"Scale");
+    assert.match(f.details,/Incompatible target/);assert.match(f.details,/Connect an image/);
+    c.formatNotice={image:true,skipped:["Fit","Resize"]};
     const skipped=workspaceFeedback(c,1024,768,{ratio:4/3,targetMP:.786432,actualMP:.786432});
-    assert.equal(skipped.short,"Automation skipped a step");assert.match(skipped.details,/Fit/);
+    assert.match(skipped.short,/Fit skipped/);assert.match(skipped.details,/Scale skipped/);
 });
 test("tab changes cancel active gesture without changing dimensions",()=>{
     const p={valueX:1024,valueY:768};
@@ -116,18 +122,15 @@ test("tab changes cancel active gesture without changing dimensions",()=>{
 });
 
 test("Auto status distinguishes a provisional connected MODEL from unaligned fallback preview",async()=>{
-    const {referenceStatus}=await import("../../js/drawing/reference_status.js");
     const c={node:{properties:{autoDetect:false,rescaleValue:1},inputs:[{name:"model",link:0}]},latentTypeWidget:{value:"latent_auto"}};
     const connected=referenceStatus(c,4,32);
     assert.equal(connected.valid,true);
     assert.equal(connected.latent.label,"LAT Auto · pending");
     assert.equal(connected.awaitingBound,true);
-    assert.equal(connected.green,false);
     assert.equal(referenceStatus(c,0,32).valid,false);
     c.node.inputs=[];
     assert.equal(referenceStatus(c,4,32).needsNormalization,true);
     assert.equal(referenceStatus(c,1,1).latent.label,"LAT Auto · no MODEL");
-    assert.equal(referenceStatus(c,1,1).green,false);
     c.latentTypeWidget.value="latent_4x8";
     assert.equal(referenceStatus(c,4,32).needsNormalization,true);
 });

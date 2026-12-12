@@ -283,6 +283,7 @@ export const nodeLifecycleMethods = {
         this.resizeWorkspace(true);
     },
     withWorkspaceChange(action) {
+        if(this._changingWorkspace)return action();
         const graph=this.node.graph;
         // Frontend 1.61 tracks the canvas before/after events, while legacy
         // integrations listen to graph callbacks. Follow the host's own
@@ -292,10 +293,11 @@ export const nodeLifecycleMethods = {
         const visible=canvas&&(canvas.graph===graph||canvas.subgraph===graph);
         const events=visible&&typeof canvas.emitBeforeChange==="function"&&typeof canvas.emitAfterChange==="function";
         if(transaction)graph.beforeChange(this.node);
+        this._changingWorkspace=true;
         try{
             if(events)canvas.emitBeforeChange();
             try{return action();}finally{if(events)canvas.emitAfterChange();}
-        }finally{if(transaction)graph.afterChange(this.node);}
+        }finally{this._changingWorkspace=false;if(transaction)graph.afterChange(this.node);}
     },
     refreshWorkspaceView({restoreExpanded=false}={}) {
         this.workspaceSurface?.cancelGesture?.();

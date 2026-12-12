@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { assertHostRendering } from "./host-rendering.mjs";
-import { assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
+import { assertWorkspaceFit, assertWorkspaceGeometry, assertScalingMethodGeometry } from "./workspace-geometry.mjs";
 import { probeNativeFeedback } from "./native-feedback.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -94,6 +94,14 @@ try {
     });
     let nodeId;
     const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
+    const dialog=page.locator(".litegraph-custom-input-dialog").filter({visible:true});
+    const draft=dialog.locator("#customValueInput");
+    const edit=async(button,value)=>{
+        await button.click();
+        await draft.fill(String(value));
+        await dialog.locator("#applyBtn").click();
+        await dialog.waitFor({state:"hidden"});
+    };
     const inspect=()=>page.evaluate(id=>{
         const node=window.app.graph.getNodeById(id),c=node.resolutionMaster;
         const root=c.workspaceSurface.root,box=root.getBoundingClientRect();const controls=Object.fromEntries([...root.querySelectorAll('[data-control],[data-handle]')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>{const b=e.getBoundingClientRect();return [e.dataset.control||e.dataset.handle,[b.x-box.x,b.y-box.y,b.width,b.height].map(v=>Math.round(v*10)/10)];}));
@@ -182,7 +190,7 @@ try {
         await setPalette("light");
         const light=await waitPaint(dark.wanted);
         assert.notDeepEqual(light.actual,dark.actual);
-        if(mode)await surface.screenshot({path:"regression-artifacts/host/workspace-light.png",animations:"disabled"});
+
         const toggleView=async()=>{
             const expected=await surface.getAttribute("data-compact")==="false";
             await surface.locator('[data-control="compactToggleBtn"]').click();
@@ -197,8 +205,35 @@ try {
                     Math.abs(bounds.width-size[0]*zoom)<1.5&&Math.abs(bounds.height-size[1]*zoom)<1.5;
             },{id:nodeId,expected},{timeout:300});
         };
+        const control=key=>surface.locator('[data-control="'+key+'"]');
+        const renderer=mode?"vue":"classic";
+        const capture=async name=>{
+            const label="workspace-"+renderer+"-"+name;
+            await surface.screenshot({path:"regression-artifacts/host/"+label+".png",animations:"disabled"});
+            await assertWorkspaceFit(surface,label);
+        };
+        const resize=async width=>{
+            const previous=await page.evaluate(({id,width})=>{
+                const n=window.app.graph.getNodeById(id),root=n.resolutionMaster.workspaceSurface.root;
+                const previous={outer:n.size[0],inner:root.clientWidth};
+                n.setSize([width,n.size[1]]);n.updateArea();window.app.graph.setDirtyCanvas(true,true);
+                return previous;
+            },{id:nodeId,width});
+            await page.waitForFunction(({id,width,previous})=>{
+                const n=window.app.graph.getNodeById(id),c=n.resolutionMaster,root=c.workspaceSurface.root;
+                return Math.abs(n.size[0]-width)<1&&
+                    Math.abs((root.clientWidth-previous.inner)-(width-previous.outer))<2&&
+                    c.getWorkspaceSize()[0]===root.clientWidth&&root.offsetHeight===root.querySelector(".rm-content").offsetHeight;
+            },{id:nodeId,width,previous});
+        };
+        await resize(560);
+        await capture("560-light-compact");
+        await toggleView();
+        await capture("560-light-expanded");
+        await toggleView();
         await setPalette("dark");
         await waitPaint(light.wanted);
+        await resize(600);
         // Individually colored node backgrounds are still owned by the host;
         // the extension must never paint its former outer shell over them.
         const transparent=await surface.evaluate(root=>getComputedStyle(root).backgroundColor);
@@ -211,25 +246,108 @@ try {
         assert.ok(s.image&&s.model&&s.downstream,"native graph links must survive renderer changes");
         assert.deepEqual(s.dims,[1024,768]);
         assert.equal(s.customCount,1);
-        assert.ok(s.controlKeys.includes("baseMPSlider")&&!s.controlKeys.includes("tab_resolution"));
+        assert.ok(["baseMPSlider","presetDropdown","autoDetectToggle","scaleShortcut","ratioBtn"].every(key=>s.controlKeys.includes(key)));
+        assert.ok(!s.controlKeys.includes("tab_resolution"));
         const compact=await inspect();
         await toggleView();
-        await surface.getByRole("tab",{name:"Resolution",exact:true}).focus();
-        await surface.getByRole("tab",{name:"Resolution",exact:true}).press("Enter");
+        await surface.getByRole("tab",{name:"Size",exact:true}).focus();
+        await surface.getByRole("tab",{name:"Size",exact:true}).press("Enter");
         const expanded=await inspect();
         assert.ok(expanded.workspace[1]>compact.workspace[1]&&expanded.bounds[3]>compact.bounds[3]);
         assert.deepEqual(expanded.stableControls,compact.stableControls);
         assert.deepEqual(expanded.dims,compact.dims);
         assert.ok(expanded.image&&expanded.model&&expanded.downstream);
         await checkMetricActions();
-        await surface.screenshot({path:"regression-artifacts/host/workspace-"+(mode?"vue":"classic")+"-expanded.png",animations:"disabled"});
+        await capture("600-dark-expanded");
         await toggleView();
         assert.deepEqual((await inspect()).dims,compact.dims);
-        if(mode)await surface.screenshot({path:"regression-artifacts/host/workspace-compact.png",animations:"disabled"});
-        await toggleView();
+        await capture("600-dark-compact");
         if(mode){
-            const control=key=>surface.locator('[data-control="'+key+'"]');
             const state=()=>page.evaluate(id=>window.app.graph.getNodeById(id).resolutionMaster.getFormatState(),nodeId);
+            const menu=async name=>{
+                await control("menuBtn").click();
+                await page.locator(".resolution-master-searchable-dropdown").filter({visible:true}).getByText(name,{exact:true}).click();
+            };
+            const preset=async dimensions=>{
+                await control("presetDropdown").click();
+                const dropdown=page.locator(".resolution-master-searchable-dropdown").filter({visible:true});
+                await dropdown.locator("input").fill(dimensions);
+                await dropdown.locator(".resolution-master-searchable-dropdown-item").click();
+            };
+            // Compact alone must support exact edits, portrait sizing, search and recovery.
+            await control("baseMPValueArea").press("Enter");
+            assert.equal(await draft.inputValue(),"0.786432");
+            await draft.press("Enter");
+            await dialog.waitFor({state:"hidden"});
+            assert.ok(await control("baseMPValueArea").evaluate(el=>el===document.activeElement));
+            assert.deepEqual((await inspect()).dims,compact.dims);
+            await control("format_9:16").click();
+            await edit(control("baseMPValueArea"),"2,0");
+            const vertical=await state();
+            assert.ok(vertical.width<vertical.height&&vertical.targetMP===2);
+            await control("swapBtn").click();
+            assert.deepEqual((await inspect()).dims,[vertical.height,vertical.width]);
+            const longName="Panorama export for the large photography exhibition";
+            await page.evaluate(({id,longName})=>{
+                const m=window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager;
+                if(!m.addPreset("Print",longName,1024,665))throw Error("Failed to create size fixture");
+            },{id:nodeId,longName});
+            await preset("1024x665");
+            await control("presetDropdown").filter({hasText:longName}).waitFor();
+            assert.deepEqual((await inspect()).dims,[1024,664]);
+            await capture("adjusted-preset");
+            await control("heightValueArea").click();
+            assert.equal(await draft.inputValue(),"665");
+            await draft.fill("675");
+            assert.match(await dialog.locator("#infoMessage").textContent(),/1024\s*×\s*672/);
+            await draft.press("Escape");
+            await dialog.waitFor({state:"hidden"});
+            assert.ok(await control("heightValueArea").evaluate(el=>el===document.activeElement));
+            await control("widthLockBtn").click();
+            await preset("1920x1080");
+            assert.deepEqual((await inspect()).dims,[1024,664]);
+            await control("presetDropdown").filter({hasText:longName}).waitFor();
+            await edit(control("ratioBtn"),"3:2");
+            assert.deepEqual((await inspect()).dims,[1024,680]);
+            await control("aspectLockBtn").click();
+            assert.equal((await state()).lockMode,"ratio");
+            await edit(control("widthValueArea"),"1200");
+            assert.deepEqual((await inspect()).dims,[1200,800]);
+            await menu("Freeze size");
+            await control("clearLockBtn").filter({hasText:"Unfreeze"}).waitFor();
+            assert.equal((await state()).lockMode,"all");
+            assert.ok(await control("widthValueArea").isDisabled());
+            await control("batchSizeValueArea").click();
+            await draft.fill("5000");
+            await draft.press("Enter");
+            assert.ok(await dialog.locator("#applyBtn").isDisabled());
+            assert.match(await dialog.locator("#validationMessage").textContent(),/4096/);
+            await draft.fill("2");
+            await draft.press("Enter");
+            await control("batchSizeValueArea").filter({hasText:"2"}).waitFor();
+            await control("clearLockBtn").click();
+            assert.equal((await state()).lockMode,"none");
+            assert.deepEqual((await inspect()).dims,[1200,800]);
+            assert.equal(await surface.getAttribute("data-compact"),"true");
+            await menu("Manual Sliders");
+            await control("widthSlider").waitFor();
+            await control("backBtn").click();
+            await control("scaleShortcut").waitFor();
+            await control("scaleShortcut").press("Enter");
+            await control("resolutionDropdown").waitFor();
+            await control("upscaleRadio").click();
+            await edit(control("scaleValueArea"),"2");
+            await control("widthLockBtn").click();
+            const scalePanel=surface.locator('[data-panel="scaling"]');
+            await scalePanel.filter({hasText:/1200\s*×\s*1600/}).waitFor();
+            assert.match(await scalePanel.innerText(),/2400\s*×\s*1600/);
+            await capture("scale-keep-width");
+            await control("autoResizeBtn").click();
+            await control("heightValueArea").filter({hasText:"1600"}).waitFor();
+            assert.deepEqual((await inspect()).dims,[1200,1600]);
+            await control("widthLockBtn").click();
+            await control("tab_resolution").click();
+            console.log("Compact edits, constraints, recovery and direct scaling passed");
             await control("baseMP_20").click();
             const lock=control("megapixelLockBtn"),identity=await lock.elementHandle();
             await lock.focus();await lock.press("Space");
@@ -267,8 +385,8 @@ try {
             await group.getByRole("radio",{name:"Factor",exact:true}).click();
             await group.getByRole("radio",{name:"Factor",exact:true}).press("ArrowRight");
             await control("megapixelsSlider").waitFor({state:"visible"});
-            assert.ok(await group.getByRole("radio",{name:"Megapixels",exact:true}).isChecked());
-            assert.ok(await group.getByRole("radio",{name:"Megapixels",exact:true}).evaluate(el=>el===document.activeElement));
+            assert.ok(await group.getByRole("radio",{name:"Scale to MP",exact:true}).isChecked());
+            assert.ok(await group.getByRole("radio",{name:"Scale to MP",exact:true}).evaluate(el=>el===document.activeElement));
             assert.deepEqual(await state(),base);
             await control("tab_resolution").click();
             await control("baseMPSlider").waitFor({state:"visible"});
@@ -353,6 +471,7 @@ try {
             console.log("Native pointer, keyboard, focus and zoom passed");
         }
 
+        if(!mode)await toggleView();
         if(mode)await assertHostRendering({page,nodeId,surface,setPalette,waitPaint});
         console.log("Native host workspace:",mode?"Vue":"Classic");
         // Exercise the actual DOM and native graph callbacks in both renderers.
@@ -694,7 +813,7 @@ try {
             rm.connect(rm.outputs.findIndex(x=>x.name==="latent"),sink,sink.inputs.findIndex(x=>x.type==="LATENT"));
             c.setDimensions(512,512);
             const names=[];
-            for(const [w,h] of [[80,48],[96,64],[2048,1152]]){
+            for(const [w,h] of [[88,56],[96,64],[2048,1152]]){
                 const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
                 const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
                 const form=new FormData();form.append("image",blob,"rtc-core-"+w+".png");
@@ -725,8 +844,9 @@ try {
             await page.waitForFunction(({source,rm,names})=>{
                 const n=window.app.graph.getNodeById(source),c=window.app.graph.getNodeById(rm).resolutionMaster;
                 return n.widgets.find(w=>w.name==="image").value===names[0]&&
-                    c.detectedDimensions?.width===80&&c.node.properties.autoDetectSource==="frontend";
+                    c.detectedDimensions?.width===88&&c.node.properties.autoDetectSource==="frontend";
             },coreFirst,{timeout:30000});
+            const control=key=>surface.locator('[data-control="'+key+'"]');
             const modelId=await page.evaluate(({rm})=>{
                 const app=window.app,n=app.graph.getNodeById(rm),c=n.resolutionMaster;
                 if(c.latentTypeWidget.value!=="latent_4x8")throw Error("New native node lost historical latent default");
@@ -744,9 +864,21 @@ try {
             try{
                 await page.waitForFunction(({rm})=>{
                     const c=window.app.graph.getNodeById(rm).resolutionMaster;
-                    return c.widthWidget.value===80&&c.heightWidget.value===48&&c.node.properties.autoDetectSource==="frontend";
+                    return c.widthWidget.value===88&&c.heightWidget.value===56&&c.node.properties.autoDetectSource==="frontend";
                 },coreFirst,{timeout:30000});
-                await queueLatent(coreFirst,[80,48],"frontend",[80,48],undefined,{id:modelId});
+                // Configure future steps without resizing the current selection.
+                await control("compactToggleBtn").click();
+                await control("tab_automation").click();
+                await control("detectedInfo").waitFor();
+                await control("autoFitCheckbox").check();
+                await control("autoResizeCheckbox").check();
+                await control("compactToggleBtn").click();
+                await control("stepsBtn").filter({hasText:/Fit.*Scale/}).waitFor();
+                await queueLatent(coreFirst,[80,48],"frontend",[88,56],undefined,{id:modelId});
+                await control("workspaceStatusBtn").filter({hasText:/Run size 80 × 48 · 16 px grid/}).waitFor();
+                assert.equal(await control("widthValueArea").textContent(),"88");
+                await surface.screenshot({path:"regression-artifacts/host/workspace-rules-run.png",animations:"disabled"});
+                await assertWorkspaceFit(surface,"active steps and different native size");
             }finally{
                 await page.evaluate(({rm,modelId})=>{
                     const app=window.app,n=app.graph.getNodeById(rm);
@@ -755,10 +887,36 @@ try {
                     const model=app.graph.getNodeById(modelId);if(model)app.graph.remove(model);
                 },{rm:coreFirst.rm,modelId});
             }
+            await control("stepsBtn").click();
+            const runSteps=async()=>{
+                await control("runStepsBtn").click();
+                await page.waitForFunction(({rm})=>{
+                    const c=window.app.graph.getNodeById(rm).resolutionMaster;
+                    return c.getAutoDetectLiveStatus().code==="live"&&c.node.properties.autoDetectSource==="frontend-automated";
+                },coreFirst);
+                return page.evaluate(({rm})=>window.app.graph.getNodeById(rm).resolutionMaster.getResolutionIntent(),coreFirst);
+            };
+            const first=await runSteps();
+            assert.deepEqual(first.action.steps.map(step=>step.kind),["detect","preset","resize"]);
+            assert.deepEqual(await runSteps(),first,"Run steps now must preserve the original base on repeat");
+            await surface.screenshot({path:"regression-artifacts/host/workspace-image.png",animations:"disabled"});
+            await assertWorkspaceFit(surface,"image actions");
+            await control("detectedInfo").click();
+            await page.waitForFunction(({rm})=>{
+                const c=window.app.graph.getNodeById(rm).resolutionMaster,p=c.node.properties;
+                return c.widthWidget.value===88&&c.heightWidget.value===56&&p.autoDetectSource==="frontend"&&p.autoResizeOnChange&&p.autoFitOnChange;
+            },coreFirst);
+            await queueLatent(coreFirst,[88,56],"frontend",[88,56]);
+            await control("autoDetectToggle").click();
+            await control("stepsBtn").filter({hasText:/Paused/}).waitFor();
+            assert.ok(await control("runStepsBtn").isDisabled());
+            await control("autoFitCheckbox").uncheck();
+            await control("autoResizeCheckbox").uncheck();
             await page.evaluate(({source,names})=>{
                 const n=window.app.graph.getNodeById(source),w=n.widgets.find(w=>w.name==="image");
                 w.value=names[1];w.callback?.(names[1]);window.app.graph.setDirtyCanvas(true,true);
             },coreFirst);
+            await control("autoDetectToggle").click();
             await page.waitForFunction(({rm})=>{
                 const c=window.app.graph.getNodeById(rm).resolutionMaster;
                 return c.detectedDimensions?.width===96&&c.widthWidget.value===96&&c.node.properties.autoDetectSource==="frontend";
@@ -847,6 +1005,8 @@ try {
                     return [c.widthWidget.value,c.heightWidget.value,c.getAutoDetectLiveStatus().code];
                 },coreFirst);
                 assert.deepEqual(editor,[512,384,"waiting"]);
+                await control("workspaceStatusBtn").filter({hasText:/Run to read image size/}).waitFor();
+                assert.doesNotMatch(await surface.innerText(),/Run size/);
                 // Real Gallery node and server-owned roots. Exercise its native
                 // saved-property serializers (not a synthetic thumbnail or click).
                 const gallery=await add("LocalImageGallery");
@@ -907,6 +1067,7 @@ try {
         await page.evaluate(()=>window.app.graph.clear());
         {
             const selectedCases=[
+                {name:"blocked-replay",latent:"latent_auto",family:"flux2",raw:[8,8],scale:2,editor:[16,16],backend:[1024,1024],origin:"frontend-automated"},
                 {name:"auto-quarter",latent:"latent_auto",family:"flux2",raw:[64,48],scale:.25,editor:[16,8],backend:[16,16],origin:"frontend-automated"},
                 {name:"raw-scaled-intent",latent:"latent_auto",family:"flux2",raw:[1000,664],scale:.5,editor:[496,328],backend:[496,336],origin:"frontend-automated"}
             ];
@@ -927,6 +1088,8 @@ try {
                     const family=model.widgets.find(w=>w.name==="family");
                     family.value=test.family;family.callback?.(test.family);
                     if(!c.changeLatentFormat(test.latent))throw Error("F05 diagnostic latent selection failed");
+                    if(test.name==="blocked-replay"&&(!c.setDimensions(1024,1024)||!c.toggleResolutionLock("ratio")))
+                        throw Error("Cannot configure the locked replay fixture");
                     c.handleRadioClick("upscaleRadio");
                     for(const [name,value] of Object.entries({
                         autoFitOnChange:false,autoResizeOnChange:test.scale!==null
@@ -969,6 +1132,7 @@ try {
                     assert.equal(entry?.status?.status_str,"success",label);
                     const result=JSON.parse(entry.outputs[String(fixture.sink)].mli[0]);
                     assert.deepEqual([result.width,result.height],expected,label);
+                    if(test.name==="blocked-replay")assert.deepEqual(entry.outputs[String(fixture.rm)].resolution_master_latent[0].skipped,["Detect"]);
                     assert.equal(result.factor,test.scale??1,label);
                     assert.equal(result.batch,1,label);
                     const divisor=test.family==="flux2"?16:8,channels=test.family==="flux2"?128:4;
@@ -1065,7 +1229,6 @@ try {
     const osrRoot=page.locator('[data-osr-fixture="true"]').filter({visible:true});
     const osrControl=key=>osrRoot.locator('[data-control="'+key+'"]');
     const osrDropdown=page.locator(".resolution-master-searchable-dropdown").filter({visible:true});
-    const osrDialog=page.locator(".litegraph-custom-input-dialog").filter({visible:true});
     const osrState=()=>page.evaluate(id=>{
         const c=window.app.graph.getNodeById(id).resolutionMaster,p=c.node.properties;
         return {base:[c.widthWidget.value,c.heightWidget.value],estimate:c.calculateScalingPreview(),factor:c.rescaleValueWidget.value,
@@ -1081,13 +1244,7 @@ try {
         await page.evaluate(({id,width,height})=>window.app.graph.getNodeById(id).resolutionMaster.setDimensions(width,height),{id:osrNode.id,width,height});
         await osrWaitBase(width,height);
     };
-    const osrEdit=async(key,value)=>{
-        await osrControl(key).click();
-        await osrDialog.waitFor({state:"visible"});
-        await osrDialog.locator("#customValueInput").fill(String(value));
-        await osrDialog.locator("#applyBtn").click();
-        await osrDialog.waitFor({state:"hidden"});
-    };
+    const osrEdit=(key,value)=>edit(osrControl(key),value);
     const osrSelect=async(key,value,custom=false)=>{
         await osrControl(key).click();
         await osrDropdown.waitFor({state:"visible"});
@@ -1124,8 +1281,8 @@ try {
         assert.equal(tinyFactor.native[0],.014);
         assert.equal(tinyFactor.factor,.014);
         assert.equal(await osrRoot.locator('[data-value="outputFactor"]').textContent(),"0.014×");
-        assert.equal(await osrRoot.locator('[data-value="output"]').textContent(),"Factor · 0.014×");
-        await osrEdit("scaleValueArea",.5);
+        assert.match(await osrRoot.locator('[data-value="output"]').textContent(),/0\.014×/);
+        await osrEdit("scaleValueArea","/2");
         await osrControl("megapixelsRadio").click();
         await osrEdit("megapixelsValueArea",.004);
         await page.waitForFunction(id=>window.app.graph.getNodeById(id).properties.targetMegapixels===.004,osrNode.id);
@@ -1152,18 +1309,15 @@ try {
         assert.ok(Math.abs(recalculated.factor-Math.sqrt(518400/(960*536)))<1e-12);
         assert.equal(recalculated.preset,540);
         assert.deepEqual(recalculated.estimate,{width:964,height:538});
-        await osrSetBase(1920,1080);
-        await osrControl("tab_automation").click();
-
-        for(const [button,mode] of [["resolutionRadio","resolution"]]){
+        for(const [button,mode] of [["resolutionRadio","resolution"],["upscaleRadio","manual"]]){
             await osrSetBase(1920,1080);
-            await osrControl("tab_scaling").click();
             await osrControl(button).click();
             const before=await osrState();
             assert.equal(before.mode,mode);
             assert.deepEqual(before.estimate,{width:960,height:540});
             assert.equal(before.factor,.5);
-            await osrControl("tab_automation").click();
+            await osrRoot.locator('[data-value="outputResolution"]').filter({hasText:/960\s*×\s*540/}).waitFor();
+            await assertWorkspaceFit(osrRoot,"scale-"+mode);
             await osrControl("autoResizeBtn").click();
             await osrWaitBase(960,536);
             const after=await osrState();

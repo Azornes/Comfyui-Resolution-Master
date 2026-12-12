@@ -1,4 +1,4 @@
-import { formatState, normalizeTargetMP, parseRatio, FORMAT_PRESETS, TABS, ratioFromGesture } from "../canvas/format_model.js";
+import { formatState, normalizeTargetMP, TABS, ratioFromGesture } from "../canvas/format_model.js";
 
 export const formatEditorMethods = {
     getFormatState(){
@@ -11,13 +11,14 @@ export const formatEditorMethods = {
     selectFormatRatio(ratio,state=this.getFormatState(),edge=Math.max(state.width,state.height)){
         if(!Number.isFinite(ratio)||ratio<1/32||ratio>32)return this.formatFailure("Aspect ratio must be between 1:32 and 32:1");
         if(state.ratioLocked)return this.formatFailure("Aspect ratio is locked");
-        if(Math.abs(ratio/state.ratio-1)<1e-8){this.formatNotice=null;this.requestCanvasUpdate(true);return true;}
+        if(ratio===state.ratio){this.formatNotice=null;this.requestCanvasUpdate(true);return true;}
         return this.commitResolution({kind:"ratio",value:ratio,edge});
     },
     setBaseTargetMP(value){
         const target=normalizeTargetMP(value);
         if(target===null)return false;
-        return this.commitResolution({kind:"area",value:target*1e6,ratio:this.getFormatState().ratio});
+        const state=this.getFormatState();
+        return target===state.targetMP||this.commitResolution({kind:"area",value:target*1e6,ratio:state.ratio});
     },
     changeLatentFormat(value){
         if(!["latent_4x8","latent_128x16","latent_auto"].includes(value)||!this.latentTypeWidget||this.hasLinkedParameter?.())return false;
@@ -27,12 +28,8 @@ export const formatEditorMethods = {
     },
     toggleMegapixelLock(){return this.toggleResolutionLock("mp");},
     swapFormat(){return this.commitResolution({kind:"swap"});},
-    showCustomRatio(e){
-        if(this.getFormatState().ratioLocked)return;
-        this.searchableDropdown.show(FORMAT_PRESETS.map(String),{
-            event:e,title:"Aspect ratio (W:H)",allowCustomValues:true,
-            callback:value=>{const ratio=parseRatio(value);if(ratio!==null)this.selectFormatRatio(ratio);else this.formatFailure("Enter an aspect ratio between 1:32 and 32:1");}
-        });
+    showCustomRatio(){
+        if(!this.getFormatState().ratioLocked)this.customValueDialogManager.showCustomValueDialog("ratio");
     },
     selectWorkspaceTab(tab){
         if(!TABS.includes(tab)||tab===(this.activeFormatTab||"resolution"))return;

@@ -1,328 +1,187 @@
 import { STALE_CALCULATION } from "../calculations/calculation_request.js";
-import { createModuleLogger } from "../log_system/log_funcs.js";
-import { SCALING_LIMITS, finiteNumber } from "../calculations/calculation_settings.js";
-import { formatScaleFactor, formatScalingValue } from "../scaling/scaling_math.js";
-import { createModalWrapper } from "../utils/dialog_helper.js";
+import { SCALING_LIMITS } from "../calculations/calculation_settings.js";
+import { MP_MIN, MP_MAX, parseDecimal, parseRatio, ratioLabel } from "../canvas/format_model.js";
+import { requestedPair } from "../canvas/resolution_math.js";
 
-const log = createModuleLogger('custom_value_dialog_manager');
+export function numericField(rm, key) {
+    const p = rm.node.properties;
+    switch (key) {
+        case "widthValueArea":
+        case "heightValueArea": {
+            const width = key === "widthValueArea";
+            const nominal = requestedPair(rm.getResolutionIntent(), rm.currentResolution());
+            return {name: width ? "width" : "height", label: width ? "Width (px)" : "Height (px)",
+                original: nominal[width ? 0 : 1], integer: true, get min() { return rm.getResolutionGrid(); }, max: 32768};
+        }
+        case "baseMPValueArea":
+            return {name: "baseMP", label: "Base MP target", original: rm.getFormatState().targetMP,
+                min: MP_MIN, max: MP_MAX, hint: "Enter 0.1–30 MP. The slider uses 0.1 MP steps."};
+        case "ratio":
+            return {name: "ratio", label: "Aspect ratio", original: rm.getFormatState().ratio,
+                hint: "Enter width:height or a decimal, from 1:32 to 32:1."};
+        case "batchSizeValueArea":
+            return {name: "batch_size", label: "Batch", original: rm.batchSizeWidget?.value ?? p.batch_size ?? 1,
+                integer: true, min: 1, max: 4096};
+        case "scaleValueArea":
+            return {name: "upscaleValue", label: "Scale factor (×)", original: p.upscaleValue,
+                min: 0, max: SCALING_LIMITS.upscaleValue, factor: true, hint: "Enter a factor or /2 for half size."};
+        case "megapixelsValueArea":
+            return {name: "targetMegapixels", label: "Scale to MP", original: p.targetMegapixels,
+                min: 0, max: SCALING_LIMITS.targetMegapixels};
+        case "resolutionValueArea":
+            return {name: "targetResolution", label: "Calculate from factor (×)", original: rm.getScaleFactor("resolution"),
+                factor: true, hint: "Enter a factor or /2 to calculate a 16:9 equivalent."};
+    }
+}
+
+// Compare with the exact request before checking edit limits. A loaded or
+// calculated value outside the manual range must still round-trip untouched.
+export function inspectEdit(rm, field, raw) {
+    const {name, original, integer, min, max, factor} = field;
+    const text = raw.trim();
+    if (text === String(original)) return {unchanged: true};
+    let value;
+    if (name === "ratio") {
+        value = parseRatio(text);
+        if (value === null) return {error: "Use a ratio from 1:32 to 32:1, such as 3:2."};
+    } else if (factor && text.startsWith("/")) {
+        const divisor = parseDecimal(text.slice(1));
+        if (!(divisor > 0) || !Number.isFinite(1 / divisor)) return {error: "Enter a positive divisor after /."};
+        value = 1 / divisor;
+    } else {
+        value = parseDecimal(text);
+        if (integer && !/^\d+$/.test(text)) return {error: "Enter a whole number using digits only."};
+        if (value === null) return {error: "Use a decimal point or comma. Omit units and grouping."};
+    }
+    if (value === original) return {unchanged: true};
+    if (name === "targetResolution") {
+        const [width, height] = rm.currentResolution();
+        const target = Math.sqrt(width * height * value * value / (16 / 9));
+        if (target < .5 || target > SCALING_LIMITS.targetResolution + .5)
+            return {error: "Choose a factor that gives a 16:9 equivalent from 1p to 32768p."};
+    } else if (name !== "ratio" && (value < min || value > max)) {
+        return {error: `Enter a value from ${min} to ${max}.`};
+    }
+    let action;
+    if (name === "width" || name === "height") action = {kind: name, value};
+    if (name === "ratio") action = {kind: "ratio", value};
+    if (name === "baseMP") action = {kind: "area", value: value * 1e6, ratio: rm.getFormatState().ratio};
+    if (!action) return {value};
+    const {pair, error} = rm.resolveRequest(action);
+    if (!pair) return {error};
+    const grid = rm.getResolutionGrid();
+    const current = rm.currentResolution();
+    const same = pair.every((n, i) => n === current[i]);
+    return {value, action, preview: `Preview ${pair.join(" × ")} · ${grid} px grid` +
+        (same ? ". New request may change size on another grid." : "")};
+}
 
 export class CustomValueDialogManager {
-    constructor(resolutionMasterInstance) {
-        this.rm = resolutionMasterInstance;
-        this.customInputDialog = null;
-        this.customInputOverlay = null;
-        this.inputDialogActive = false;
-        this.closeWrapper = null;
-        this.pendingResolution = null;
+    constructor(rm) {
+        this.rm = rm;
     }
-    
-    /**
-     * Shows a custom value input dialog
-     * @param {string} valueAreaKey - The control key that was clicked
-     * @param {Event} e - The mouse event
-     */
-    showCustomValueDialog(valueAreaKey, e) {
-        if (this.inputDialogActive) return;
-        
-        log.debug(`Clicked on value area: ${valueAreaKey}`);
-        
-        let valueType, currentValue, propertyName, minValue = 0.01, integerOnly = false;
-        
-        if(valueAreaKey==="baseMPValueArea"){
-            valueType="Base Megapixels";
-            currentValue=this.rm.getFormatState().targetMP;
-            propertyName="baseMP";
-            minValue=0.1;
-        } else if (valueAreaKey === 'scaleValueArea') {
-            valueType = 'Scale Factor';
-            currentValue = this.rm.node.properties.upscaleValue;
-            propertyName = 'upscaleValue';
-            minValue = 0;
-        } else if (valueAreaKey === 'resolutionValueArea') {
-            valueType = 'Resolution Scale';
-            currentValue = this.rm.getScaleFactor('resolution');
-            propertyName = 'targetResolution';
-        } else if (valueAreaKey === 'megapixelsValueArea') {
-            valueType = 'Megapixels';
-            currentValue = this.rm.node.properties.targetMegapixels;
-            propertyName = 'targetMegapixels';
-            minValue = 0;
-        } else if (valueAreaKey === 'widthValueArea') {
-            valueType = 'Width';
-            currentValue = this.rm.widthWidget ? this.rm.widthWidget.value : this.rm.node.properties.valueX;
-            propertyName = 'width';
-            minValue = this.rm.getResolutionGrid?.()??1;
-            integerOnly = true;
-        } else if (valueAreaKey === 'heightValueArea') {
-            valueType = 'Height';
-            currentValue = this.rm.heightWidget ? this.rm.heightWidget.value : this.rm.node.properties.valueY;
-            propertyName = 'height';
-            minValue = this.rm.getResolutionGrid?.()??1;
-            integerOnly = true;
-        } else if (valueAreaKey === 'batchSizeValueArea') {
-            valueType = 'Batch Size';
-            currentValue = this.rm.batchSizeWidget ? this.rm.batchSizeWidget.value : 1;
-            propertyName = 'batch_size';
-            minValue = 1;
-            integerOnly = true;
-        } else {
-            log.debug(`Unknown value area key: ${valueAreaKey}`);
-            return;
-        }
-        
-        log.debug(`Opening dialog for ${valueType} with current value: ${currentValue}`);
-        this.createCustomInputDialog(valueType, currentValue, propertyName, minValue, integerOnly, e);
-    }
-    
-    /**
-     * Creates and displays a custom input dialog
-     * @param {string} valueType - The type of value being edited
-     * @param {number} currentValue - The current value
-     * @param {string} propertyName - The property name to update
-     * @param {number} minValue - Minimum allowed value
-     * @param {boolean} integerOnly - Whether to allow only integer values
-     * @param {Event} e - The mouse event for positioning
-     */
-    createCustomInputDialog(valueType, currentValue, propertyName, minValue, integerOnly, e) {
-        this.inputDialogActive = true;
-        log.debug(`Creating dialog for ${valueType}, current: ${currentValue}`);
-        
-        const wrapper = createModalWrapper({
-            className: 'litegraph-custom-input-dialog',
-            overlayStyle: `
-                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-                background: rgba(0,0,0,0.5); z-index: 9999;
-            `,
-            dialogStyle: `
-                position: fixed;
-                background: var(--popover, var(--comfy-menu-bg, #222)); color: var(--foreground, var(--fg-color, #ddd));
-                border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-radius, 8px); padding: 20px;
-                box-shadow: 0 8px 32px rgba(0,0,0,0.8); z-index: 10000;
-                font-family: inherit; min-width: 280px;
-            `,
-            onClose: () => {
-                this.pendingResolution = null;
-                this.customInputDialog = null;
-                this.customInputOverlay = null;
-                this.inputDialogActive = false;
-                this.closeWrapper = null;
-            }
-        });
 
-        this.customInputOverlay = wrapper.overlay;
-        this.customInputDialog = wrapper.dialog;
-        this.closeWrapper = wrapper.close;
-        const dialog = wrapper.dialog;
-        
-        const x = e.clientX ? e.clientX + 20 : (window.innerWidth - 280) / 2;
-        const y = e.clientY ? e.clientY + 20 : (window.innerHeight - 200) / 2;
-        dialog.style.left = `${Math.max(10, Math.min(x, window.innerWidth - 300))}px`;
-        dialog.style.top = `${Math.max(10, Math.min(y, window.innerHeight - 200))}px`;
-        
-        const inputStep = integerOnly ? '1' : '0.01';
+    showCustomValueDialog(key) {
+        if (this.closeWrapper) return;
+        const field = numericField(this.rm, key);
+        if (!field) return;
+        const dialog = document.createElement("dialog");
+        dialog.className = "litegraph-custom-input-dialog resolution-master-numeric";
+        dialog.setAttribute("aria-labelledby", "numericLabel");
         dialog.innerHTML = `
-            <div style="color: var(--foreground, var(--input-text, #ddd)); font-size: 16px; font-weight: bold; margin-bottom: 15px; text-align: center;">Set Custom ${valueType}</div>
-            <div style="margin-bottom: 10px;">
-                <label style="color: var(--muted-foreground, var(--descrip-text, #999)); font-size: 12px; display: block; margin-bottom: 5px;">Current: ${this.formatValueForDisplay(currentValue, valueType)}</label>
-            <input type="${valueType === 'Scale Factor' ? 'text' : 'number'}" id="customValueInput" value="${currentValue}" step="${inputStep}" min="${minValue}"
-                       style="width: 100%; padding: 8px; border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--input, var(--comfy-input-bg, #222)); color: var(--foreground, var(--input-text, #ddd)); font-size: 14px; box-sizing: border-box;">
-            </div>
-            <div id="validationMessage" style="color: var(--destructive, var(--error-text, #f55)); font-size: 11px; margin-bottom: 5px; min-height: 15px;"></div>
-            <div id="infoMessage" style="color: var(--muted-foreground, var(--descrip-text, #999)); font-size: 11px; margin-bottom: 10px; min-height: 15px; text-align: center;"></div>
-            <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                <button id="cancelBtn" style="padding: 8px 16px; border: 1px solid var(--border, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--secondary, var(--comfy-menu-secondary-bg, #333)); color: var(--muted-foreground, var(--descrip-text, #999)); cursor: pointer; font-size: 12px;">Cancel</button>
-                <button id="applyBtn" style="padding: 8px 16px; border: 1px solid var(--primary, var(--border-color, #666)); border-radius: var(--node-widget-radius, 4px); background: var(--input, var(--comfy-input-bg, #222)); color: var(--foreground, var(--input-text, #ddd)); cursor: pointer; font-size: 12px;">Apply</button>
-            </div>
-        `;
-        
-        const input = dialog.querySelector('#customValueInput');
-        const validationMsg = dialog.querySelector('#validationMessage');
-        const infoMsg = dialog.querySelector('#infoMessage');
-        const cancelBtn = dialog.querySelector('#cancelBtn');
-        const applyBtn = dialog.querySelector('#applyBtn');
-        
-        if(valueType==="Base Megapixels")infoMsg.textContent="Supported target: 0.1–30 MP (0.1 MP steps).";
-        if (valueType === 'Scale Factor') {
-            infoMsg.textContent = 'Tip: Use /2 for 0.5x, /4 for 0.25x, etc.';
-        }
-        
-        // Block decimal characters for integer-only inputs
-        if (integerOnly) {
-            input.addEventListener('keydown', (e) => {
-                const allowedKeys = ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
-                
-                const blockedChars = ['.', ',', 'e', 'E', '+', '-'];
-                
-                if (allowedKeys.includes(e.key)) {
-                    return; // Allow these keys
-                }
-                
-                // Allow Ctrl/Cmd combinations (copy, paste, select all, etc.)
-                if (e.ctrlKey || e.metaKey) {
-                    return;
-                }
-                
-                if (blockedChars.includes(e.key)) {
-                    e.preventDefault();
-                    return;
-                }
-                
-                if (!/^\d$/.test(e.key)) {
-                    e.preventDefault();
-                }
-            });
-        }
-        
-        setTimeout(() => { input.focus(); input.select(); }, 50);
-        
-        const validateInput = () => {
-            const value = this.parseCustomInputValue(input.value, valueType);
-            const maxValue = valueType === "Base Megapixels" ? 30 :
-                valueType === "Resolution Scale" ? (SCALING_LIMITS.targetResolution + 0.5) / Math.sqrt(Math.max(1, this.rm.widthWidget?.value * this.rm.heightWidget?.value) / (16/9)) :
-                SCALING_LIMITS[propertyName] ?? Infinity;
-            if (isNaN(value) || value < minValue) {
-                let errorMsg = `Value must be ≥ ${minValue}`;
-                if (typeof input.value === 'string' && input.value.startsWith('/')) {
-                    const divisor = finiteNumber(input.value.substring(1), NaN);
-                    if (isNaN(divisor) || divisor === 0) errorMsg = 'Invalid divisor after /';
-                }
-                validationMsg.textContent = errorMsg;
-                applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
-                return false;
-            } else if (!Number.isFinite(value) || value > maxValue) {
-                validationMsg.textContent=Number.isFinite(value) ? (valueType === "Resolution Scale" ? "Target resolution must be ≤ 32768p" : `Value must be ≤ ${maxValue}`) : "Enter a finite value";
-                applyBtn.disabled=true;applyBtn.style.opacity="0.5";return false;
-            } else if (integerOnly && !Number.isInteger(value)) {
-                validationMsg.textContent = 'Value must be a whole number';
-                applyBtn.disabled = true; applyBtn.style.opacity = '0.5';
-                return false;
-            } else {
-                validationMsg.textContent = '';
-                applyBtn.disabled = false; applyBtn.style.opacity = '1';
-                return true;
-            }
+            <form>
+                <label id="numericLabel" for="customValueInput"></label>
+                <input id="customValueInput" type="text" autocomplete="off" spellcheck="false"
+                    aria-describedby="validationMessage infoMessage" autofocus>
+                <div aria-live="polite">
+                    <div id="validationMessage"></div>
+                    <div id="infoMessage"></div>
+                </div>
+                <div><button id="cancelBtn" type="button">Cancel</button><button id="applyBtn" type="submit">Apply</button></div>
+            </form>`;
+        const input = dialog.querySelector("#customValueInput");
+        const apply = dialog.querySelector("#applyBtn");
+        const error = dialog.querySelector("#validationMessage");
+        const info = dialog.querySelector("#infoMessage");
+        dialog.querySelector("label").textContent = field.label;
+        input.inputMode = field.integer ? "numeric" : field.factor || field.name === "ratio" ? "text" : "decimal";
+        const ratio = field.name === "ratio" && ratioLabel(field.original);
+        input.value = ratio && parseRatio(ratio) === field.original ? ratio : String(field.original);
+
+        let preview;
+        const validate = () => {
+            const edit = inspectEdit(this.rm, field, input.value);
+            preview = edit.preview;
+            input.setAttribute("aria-invalid", String(Boolean(edit.error)));
+            error.textContent = edit.error ?? "";
+            info.textContent = edit.error ? "" : edit.preview ?? field.hint ?? `Range ${field.min}–${field.max}`;
+            apply.disabled = Boolean(edit.error);
+            return edit;
         };
-        
-        input.addEventListener('input', validateInput);
-        input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && validateInput()) {
-                this.applyCustomValue(propertyName, this.parseCustomInputValue(input.value, valueType), valueType);
-            } else if (e.key === 'Escape') {
-                this.closeCustomInputDialog();
+        input.addEventListener("input", validate);
+        dialog.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (!dialog.open || this.pendingResolution) return;
+            const previous = preview;
+            const edit = validate();
+            if (edit.error || (edit.preview && edit.preview !== previous)) return;
+            if (edit.unchanged) return this.closeCustomInputDialog();
+            input.readOnly = apply.disabled = true;
+            const ok = await this.applyCustomValue(field.name, edit.value, edit.action);
+            if (dialog.open && !ok) {
+                info.textContent = "";
+                error.textContent = "Could not apply. Check the current size and try again.";
+                input.readOnly = apply.disabled = false;
+                input.focus();
             }
         });
-        cancelBtn.addEventListener('click', () => this.closeCustomInputDialog());
-        applyBtn.addEventListener('click', () => {
-            if (validateInput()) {
-                this.applyCustomValue(propertyName, this.parseCustomInputValue(input.value, valueType), valueType);
-            }
+        for (const type of ["keydown", "keyup"]) dialog.addEventListener(type, event => event.stopPropagation());
+        dialog.addEventListener("cancel", event => {
+            event.preventDefault();
+            this.closeCustomInputDialog();
         });
-        
-        validateInput();
+        dialog.addEventListener("pointerdown", event => {
+            if (event.target === dialog) this.closeCustomInputDialog();
+        });
+        dialog.querySelector("#cancelBtn").addEventListener("click", () => this.closeCustomInputDialog());
+        this.closeWrapper = () => {
+            dialog.close();
+            dialog.remove();
+            this.closeWrapper = null;
+        };
+        validate();
+        document.body.append(dialog);
+        dialog.showModal();
+        input.select();
     }
-    
+
     closeCustomInputDialog() {
         this.pendingResolution = null;
-        if (this.closeWrapper) {
-            this.closeWrapper();
-            this.closeWrapper = null;
-        } else {
-            if (this.customInputDialog) {
-                document.body.removeChild(this.customInputDialog);
-                this.customInputDialog = null;
-            }
-            if (this.customInputOverlay) {
-                document.body.removeChild(this.customInputOverlay);
-                this.customInputOverlay = null;
-            }
-            this.inputDialogActive = false;
-        }
+        this.closeWrapper?.();
     }
-    
-    /**
-     * Parses custom input value, handling special syntax like /2 for division
-     * @param {string|number} rawValue - The raw input value
-     * @param {string} valueType - The type of value being parsed
-     * @returns {number} The parsed numeric value
-     */
-    parseCustomInputValue(rawValue, valueType) {
-        if (valueType === 'Scale Factor' && typeof rawValue === 'string' && rawValue.startsWith('/')) {
-            const divisor = finiteNumber(rawValue.substring(1), NaN);
-            return Number.isFinite(divisor) && divisor !== 0 ? 1 / divisor : NaN;
+
+    async applyCustomValue(name, value, action) {
+        const rm = this.rm;
+        if (rm._disposed || rm.hasLinkedParameter?.()) return false;
+        if (name === "targetResolution") {
+            if (!rm.validateWidgets()) return false;
+            const operation = this.pendingResolution = {};
+            const result = await rm.requestBackendCalculation("target_resolution_from_scale", {scale_value: value});
+            if (this.pendingResolution !== operation) return false;
+            this.pendingResolution = null;
+            if (result === STALE_CALCULATION || !result?.target_resolution) return false;
+            value = result.target_resolution;
         }
-        return finiteNumber(rawValue, NaN);
-    }
-    
-    /**
-     * Applies a custom value to the appropriate property
-     * @param {string} propertyName - The property to update
-     * @param {number} value - The value to apply
-     * @param {string} valueType - The type of value
-     */
-    async applyCustomValue(propertyName, value, valueType) {
-        const props = this.rm.node.properties;
-        if (this.rm._disposed || this.rm.hasLinkedParameter?.()) return;
-        
-        if(propertyName==="baseMP"){
-            this.rm.setBaseTargetMP(value);
-        } else if (["upscaleValue", "targetMegapixels"].includes(propertyName)) {
-            this.rm.commitScalingSetting(propertyName,value);
-            this.closeCustomInputDialog();
-            return;
-        } else if (propertyName === 'targetResolution') {
-            if (this.rm.validateWidgets()) {
-                const operation = {};
-                this.pendingResolution = operation;
-                const result = await this.rm.requestBackendCalculation('target_resolution_from_scale', {
-                    scale_value: value
-                });
-                // A close or a newer Apply invalidates only this dialog operation.
-                if (this.pendingResolution !== operation) return;
-                if (result !== STALE_CALCULATION && result?.target_resolution) {
-                    this.rm.commitScalingSetting('targetResolution',result.target_resolution);
-                }
-            }
-            this.closeCustomInputDialog();
-            return;
-        } else if (propertyName === 'width' || propertyName === 'height') {
-            this.rm.setReferenceDimension(propertyName,Math.round(value));
-        } else if (propertyName === 'batch_size') {
-            const newBatchSize = Math.max(1, Math.min(4096, Math.round(value)));
-            props.batch_size = newBatchSize;
-            if (this.rm.batchSizeWidget) {
-                this.rm.batchSizeWidget.value = newBatchSize;
-            }
-        }
-        
+        if (name === "batch_size") {
+            rm.withWorkspaceChange(() => {
+                rm.node.properties.batch_size = value;
+                if (rm.batchSizeWidget) rm.batchSizeWidget.value = value;
+            });
+            rm.requestCanvasUpdate(true);
+        } else if (Object.hasOwn(SCALING_LIMITS, name)) {
+            if (rm.commitScalingSetting(name, value) === false) return false;
+        } else if (!rm.commitResolution(action)) return false;
         this.closeCustomInputDialog();
-        this.rm.syncBackendFallbackWidgets?.();
-        this.rm.updateRescaleValue?.();
-        this.rm.requestCanvasUpdate(true);
-        
-        log.debug(`Applied custom ${valueType}: ${value}`);
-    }
-    
-    /**
-     * Formats a value for display with appropriate units
-     * @param {number} value - The value to format
-     * @param {string} valueType - The type of value
-     * @returns {string} Formatted value with units
-     */
-    formatValueForDisplay(value, valueType) {
-        if (valueType === 'Scale Factor') {
-            return formatScalingValue(value,"×");
-        } else if (valueType === 'Resolution Scale') {
-            return formatScaleFactor(value);
-        } else if (valueType === 'Megapixels') {
-            return formatScalingValue(value," MP");
-        } else if (valueType==='Base Megapixels') {
-            return value.toFixed(1) + 'MP';
-        } else if (valueType === 'Width' || valueType === 'Height') {
-            return value.toString() + 'px';
-        } else if (valueType === 'Batch Size') {
-            return value.toString();
-        } else {
-            return value.toString();
-        }
+        return true;
     }
 }

@@ -51,30 +51,6 @@ test("applyPreset rejects a hidden preset referenced by stale UI state", async (
 });
 
 
-test("manual Automation Resize requests the active mode without a second apply path", async () => {
-    const requests=[];
-    const context={
-        node:{id:7,properties:{rescaleMode:"manual"}},
-        widthWidget:{value:640},heightWidget:{value:480},
-        validateWidgets:()=>true,
-        async requestBackendCalculation(action){
-            requests.push({action,mode:context.node.properties.rescaleMode});
-            return {ok:true,width:960,height:720,rescale_factor:1.5};
-        },
-        applyBackendCalculationResult(result,options){
-            assert.equal(result.width,960);
-            assert.equal(options,undefined);
-            return true;
-        }
-    };
-    for(const mode of ["manual","resolution","megapixels"]){
-        context.node.properties.rescaleMode=mode;
-        await calculationMethods.handleAutoResize.call(context);
-    }
-    assert.deepEqual(requests,["manual","resolution","megapixels"].map(mode=>({action:"auto_resize",mode})));
-    assert.equal(calculationMethods.handleScaleMode,undefined);
-});
-
 test("payload distinguishes source geometry and committed base and carries native grid/lock",()=>{
     const context={node:{properties:{upscaleValue:2.5,targetResolution:720,targetMegapixels:1.5,
         rescaleMode:"megapixels",autoFitOnChange:true,autoResizeOnChange:false}},
@@ -226,12 +202,12 @@ test("custom scaling inputs project rescale once after the new setting is commit
         updateRescaleValue(){projections++;}, requestCanvasUpdate(){}
     });
     const dialog = new CustomValueDialogManager(c);
-    await dialog.applyCustomValue("upscaleValue", 1.25, "Scale Factor");
+    await dialog.applyCustomValue("upscaleValue", 1.25);
     assert.equal(properties.upscaleValue, 1.25);
     assert.equal(c.backendFallbackWidgets.upscaleValue.value,1.25);
     assert.equal(projections, 1);
     properties.rescaleMode = "megapixels";
-    await dialog.applyCustomValue("targetMegapixels", 3, "Megapixels");
+    await dialog.applyCustomValue("targetMegapixels", 3);
     assert.equal(properties.targetMegapixels, 3);
     assert.equal(c.backendFallbackWidgets.targetMegapixels.value,3);
     assert.equal(projections, 2);
@@ -287,29 +263,29 @@ test("obsolete resolution dialog operations cannot commit or close a replacement
     const open=()=>{dialog.inputDialogActive=true;dialog.closeWrapper=()=>{dialog.inputDialogActive=false;dialog.closeWrapper=null;};};
     const reply=value=>({target_resolution:value});
     open();
-    const cancelled=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    const cancelled=dialog.applyCustomValue("targetResolution",2);
     dialog.closeCustomInputDialog();
     open();
-    const replacement=dialog.applyCustomValue("targetResolution",3,"Resolution Scale");
+    const replacement=dialog.applyCustomValue("targetResolution",3);
     pending[0](reply(720));await cancelled;
     assert.equal(dialog.inputDialogActive,true);
     assert.deepEqual(writes,[]);
-    const latest=dialog.applyCustomValue("targetResolution",4,"Resolution Scale");
+    const latest=dialog.applyCustomValue("targetResolution",4);
     pending[1](STALE_CALCULATION);await replacement;
     assert.equal(dialog.inputDialogActive,true);
     pending[2](reply(1440));await latest;
     assert.deepEqual(writes,[1440]);
     assert.equal(dialog.inputDialogActive,false);
     open();
-    const failure=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    const failure=dialog.applyCustomValue("targetResolution",2);
     pending[3](null);await failure;
     assert.deepEqual(writes,[1440]);
-    assert.equal(dialog.inputDialogActive,false);
-    open();
-    const stale=dialog.applyCustomValue("targetResolution",2,"Resolution Scale");
+    assert.equal(dialog.inputDialogActive,true);
+    const stale=dialog.applyCustomValue("targetResolution",2);
     pending[4](STALE_CALCULATION);await stale;
     assert.deepEqual(writes,[1440]);
-    assert.equal(dialog.inputDialogActive,false);
+    assert.equal(dialog.inputDialogActive,true);
+    dialog.closeCustomInputDialog();
 });
 
 test("explicit calculation cancellation supersedes a queued auto-detection retry",()=>{

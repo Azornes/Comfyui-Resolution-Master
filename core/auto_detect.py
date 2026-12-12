@@ -2,13 +2,9 @@ import json
 import math
 import re
 
-from .log_system import create_module_logger
-
-
-log = create_module_logger(__name__)
-
-
 ASPECT_RATIO_TOLERANCE = 0.01
+
+
 def safe_int(value, default=0):
     if isinstance(value, bool):
         return default
@@ -64,17 +60,19 @@ def positive_dimensions(width, height):
     return max(1, width), max(1, height)
 
 
+def target_area(rescale_mode, target_resolution, target_megapixels):
+    if rescale_mode == "megapixels":
+        return normalize_scaling_setting("target_megapixels", target_megapixels) * 1_000_000
+    p = normalize_scaling_setting("target_resolution", target_resolution)
+    # Match the order of operations in the frontend at grid midpoints.
+    return (p * (16 / 9)) * p
+
+
 def calculate_rescale_factor(width, height, rescale_mode, upscale_value, target_resolution, target_megapixels):
     width, height = positive_dimensions(width, height)
-    current_pixels = width * height
     if rescale_mode == "manual":
         return normalize_scaling_setting("upscale_value", upscale_value)
-    if rescale_mode == "megapixels":
-        target_pixels = normalize_scaling_setting("target_megapixels", target_megapixels) * 1000000
-    else:
-        target_resolution = normalize_scaling_setting("target_resolution", target_resolution)
-        target_pixels = (target_resolution * (16 / 9)) * target_resolution
-    return math.sqrt(target_pixels / current_pixels)
+    return math.sqrt(target_area(rescale_mode, target_resolution, target_megapixels) / (width * height))
 
 
 def calculate_target_resolution_from_scale(width, height, scale_value):
@@ -118,21 +116,20 @@ def calculate_automation(action, current, divisor, lock="none", target=None, lin
 
     pair = project([])
     nominal = current
-    if lock == "all":
-        if pair is None:
-            raise ValueError("Locked dimensions conflict with the effective latent grid")
-    else:
-        if automatic and detected is not None:
-            step = {"kind": "detect", "width": detected[0], "height": detected[1]}
-            candidate = resolve_size(pair or current, divisor, step, lock, target, linked)
-            if candidate is None:
-                skipped.append("Detect")
-            else:
-                replay["steps"].append(step)
-                pair = candidate
-                nominal = detected
-        if pair is None:
-            raise ValueError("Current dimensions conflict with resolution lock or effective latent grid")
+    if automatic:
+        if detected is None:
+            raise ValueError("Missing image dimensions")
+        step = {"kind": "detect", "width": detected[0], "height": detected[1]}
+        candidate = None if lock == "all" else resolve_size(pair or current, divisor, step, lock, target, linked)
+        if candidate is None:
+            skipped.append("Detect")
+        else:
+            replay["steps"].append(step)
+            pair = candidate
+            nominal = detected
+    if pair is None:
+        raise ValueError("Current dimensions conflict with resolution lock or effective latent grid")
+    if lock != "all" and not skipped:
         if action == "auto_fit" or automatic and fit:
             candidates = []
             for index, preset in enumerate(presets):
@@ -167,11 +164,8 @@ def calculate_automation(action, current, divisor, lock="none", target=None, lin
         if action == "auto_resize" or automatic and resize:
             if rescale_mode == "manual":
                 step = {"kind": "resize", "factor": normalize_scaling_setting("upscale_value", upscale_value)}
-            elif rescale_mode == "megapixels":
-                step = {"kind": "resize", "area": normalize_scaling_setting("target_megapixels", target_megapixels) * 1_000_000}
             else:
-                p = normalize_scaling_setting("target_resolution", target_resolution)
-                step = {"kind": "resize", "area": p * p * (16 / 9)}
+                step = {"kind": "resize", "area": target_area(rescale_mode, target_resolution, target_megapixels)}
             # Scale the nominal request of the last feasible operation, not
             # its rounded grid realization. Exact external/locked axes retain
             # their actual authority. Freeze this request for native replay.
@@ -219,17 +213,20 @@ def visible_presets(presets_json):
 
 def resolve_detected_automation(width, height, divisor, intent_json, linked, detected,
                                 fit, resize, presets_json, rescale_mode, upscale_value,
-                                target_resolution, target_megapixels):
+                                target_resolution, target_megapixels, *, skipped=None):
     from .resolution_math import resolve_native_size
     # Actual tensor dimensions supersede a stale source acknowledgment;
     # if detection cannot satisfy a lock, resolve the previously valid intent.
-    base = resolve_native_size(width, height, divisor, intent_json, linked, detected)
+    if skipped is None:
+        skipped = []
+    base = resolve_native_size(width, height, divisor, intent_json, linked, detected, skipped=skipped)
+    if "Detect" in skipped:
+        return base
     intent = json.loads(intent_json) if intent_json else {}
     result = calculate_automation("auto_detect", base, divisor,
                                   intent.get("lock", "none"), intent.get("target"), linked,
                                   detected=detected, fit=fit, resize=resize, presets=visible_presets(presets_json),
                                   rescale_mode=rescale_mode, upscale_value=upscale_value,
                                   target_resolution=target_resolution, target_megapixels=target_megapixels)
-    if result["skipped"]:
-        log.info("Skipped incompatible automatic operations", result["skipped"])
+    skipped.extend(result["skipped"])
     return result["width"], result["height"]

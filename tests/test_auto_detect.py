@@ -40,6 +40,13 @@ def test_numeric_limits_and_factor_semantics():
     assert calculate_target_resolution_from_scale(512,512,2) == 768
 
 
+def test_equivalent_resize_uses_same_factor_at_grid_midpoint():
+    factor = calculate_rescale_factor(40, 40, "resolution", 1, 507, 2)
+    result = calculate_automation("auto_resize", [40, 40], 8, rescale_mode="resolution", target_resolution=507)
+    assert result["resolution_action"]["steps"][0]["width"] == 40 * factor == 676
+    assert (result["width"], result["height"]) == (672, 672)
+
+
 def test_visible_presets_supports_old_native_payload_without_model_policy():
     entries = {"Old custom": {"width": 915, "height": 1144}}
     config = {"__resolutionMasterConfigVersion": 1,

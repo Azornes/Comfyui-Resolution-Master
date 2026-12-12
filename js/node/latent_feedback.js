@@ -46,9 +46,10 @@ function resolveController(graph,id){
 }
 function validPayload(value){
     return value&&typeof value.connected==="boolean"&&
+        (value.skipped===undefined||Array.isArray(value.skipped)&&value.skipped.every(step=>["Detect","Fit","Resize"].includes(step)))&&
         ["channels","spatial","dimensions","temporal","batch"].every(key=>Number.isSafeInteger(value[key])&&value[key]>0)&&
         ["requested","represented"].every(key=>Array.isArray(value[key])&&value[key].length===2&&
-            value[key].every(n=>Number.isSafeInteger(n)&&n>0))&&
+            value[key].every(n=>Number.isSafeInteger(n)&&n>=(key==="requested"?0:1)))&&
         (!value.connected||(typeof value.model_family==="string"&&typeof value.format_family==="string"));
 }
 // Reuse the one existing transient receipt. A local native widget edit
