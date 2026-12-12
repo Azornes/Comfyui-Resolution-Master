@@ -44,7 +44,10 @@ const tpl=id=>[
     '<section class="rm-panel" data-panel="scaling" role="tabpanel" id="'+id+'-panel-scaling" aria-labelledby="'+id+'-scaling">',
     '<div class="rm-scale-method"><span class="rm-scale-label" id="'+id+'-scale-method">Scaling method</span><div class="rm-scale-modes" role="radiogroup" aria-labelledby="'+id+'-scale-method">',...scaling.map(([key,label,,,,mode])=>'<label class="rm-check"><input type="radio" name="'+id+'-scale-mode" data-control="'+key+'" value="'+mode+'"><span>'+label+'</span></label>'),'</div></div>',
     ...scaling.map(([,,label,slider,value,mode])=>'<div class="rm-scale-row" data-scale-mode="'+mode+'" hidden><span class="rm-scale-label">'+label+'</span><div class="rm-scale-controls">'+(slider==="resolutionDropdown"?btn(slider,"",'class="rm-select"'):range(slider))+btn(value,mode==="resolution"?"Calculate from factor":"")+'</div></div>'),
-    '<div class="rm-scale-result" aria-live="polite"><div><span>Base</span><strong data-value="base"></strong></div><div><span>Scale factor</span><strong data-value="outputFactor"></strong></div><div><span>Estimated size</span><strong data-value="outputResolution"></strong></div></div>',
+    '<table class="rm-scale-result" aria-label="Scale comparison" aria-live="polite"><thead><tr><th scope="col">Size and scale</th><th scope="col">Current</th><th scope="col">After applying</th></tr></thead><tbody>',
+    ...[["Base","base","nextBase"],["Scale factor","outputFactor","nextFactor"],["Estimated size","outputResolution","nextEstimate"]].map(([label,now,next])=>
+        '<tr><th scope="row">'+label+'</th><td data-value="'+now+'"></td><td data-value="'+next+'"></td></tr>'),
+    '</tbody></table>',
     '<span class="rm-scale-note" data-value="scaleNote"></span>',
     '<div class="rm-apply">',btn("autoResizeBtn","Apply to base"),'<span data-value="candidate"></span></div></section>',
     '<section class="rm-panel" data-panel="automation" role="tabpanel" id="'+id+'-panel-automation" aria-labelledby="'+id+'-automation">',
@@ -111,7 +114,10 @@ export function createWorkspaceView(controller,root){
         });
     }
     // Suppress graph shortcuts only while an actual widget is being operated.
-    root.addEventListener("keydown",e=>e.stopPropagation());
+    root.addEventListener("keydown",e=>{
+        if((e.ctrlKey||e.metaKey)&&["z","y"].includes(e.key.toLowerCase()))return;
+        e.stopPropagation();
+    });
     root.addEventListener("keyup",e=>e.stopPropagation());
     root.addEventListener("pointerdown",e=>{if(e.target.closest("button,input,label,[data-handle]"))e.stopPropagation();});
     let gesture=null;
@@ -300,10 +306,13 @@ export function createWorkspaceView(controller,root){
             set("outputFactor",factorText);
             const candidate=baseScalePreview(controller);
             controller.displayedScaleKey=candidate.key;
-            set("candidate",controller.applyingScale?"Applying…":candidate.reason||candidate.summary);
+            set("nextBase",candidate.pair?.join(" × ")??"—");
+            set("nextFactor",candidate.pair?(scaleMode==="manual"?factorText:factorSummary(candidate.next)):"—");
+            set("nextEstimate",candidate.downstream?candidate.downstream.width+" × "+candidate.downstream.height:"—");
+            set("candidate",controller.applyingScale?"Applying…":candidate.reason||candidate.note||"Change the base once. Keep scale settings.");
             control("autoResizeBtn").disabled=!!candidate.reason||!!controller.applyingScale;
             const equivalent=scaleMode==="resolution"?"Pixel count of "+Number((p.targetResolution*16/9).toFixed(2))+" × "+p.targetResolution+". ":"";
-            set("scaleNote",equivalent+"Estimate only. Execution may change the base."+
+            set("scaleNote",equivalent+"Estimated size assumes a downstream scaler. The model grid may change the base."+
                 (p.autoResizeOnChange?" This setting also scales future images.":""));
             values.get("outputFactor").title="Editor factor: "+String(p.rescaleValue);
             for(const [key,value,unit] of [["scaleValueArea",p.upscaleValue,"×"],["megapixelsValueArea",p.targetMegapixels," MP"]]){

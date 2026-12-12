@@ -88,3 +88,26 @@ test("dimension normalization and output rounding preserve the safe integer cont
         assert.deepEqual(calculateOutputDimensions(width,1,1),{width,height:1});
     }
 });
+
+test("Apply needs a real projection change and exposes constrained axes",async()=>{
+    const {baseScalePreview}=await import("../../js/scaling/scaling_math.js");
+    const {canvasMethods}=await import("../../js/canvas/resolution_master_canvas_methods.js");
+    const {formatEditorMethods}=await import("../../js/interaction/format_editor_methods.js");
+    const {requestedPair}=await import("../../js/canvas/resolution_math.js");
+    const p={rescaleMode:"manual",upscaleValue:.5};
+    const c={...canvasMethods,...formatEditorMethods,node:{properties:p},widthWidget:{value:8},
+        heightWidget:{value:8},resolutionIntentWidget:{value:""},requestCanvasUpdate(){}};
+    assert.match(baseScalePreview(c).reason,/stay the same/);
+    c.setDimensions(1024,1024);
+    p.upscaleValue=2;
+    c.toggleResolutionLock("width");
+    const preview=baseScalePreview(c);
+    assert.deepEqual(preview.pair,[1024,2048]);
+    assert.deepEqual(preview.downstream,{width:2048,height:4096});
+    c.commitResolution({kind:"automation",automatic:false,base:[1024,1024],steps:[preview.step]});
+    assert.deepEqual(requestedPair(c.getResolutionIntent(),c.currentResolution()),preview.pair);
+    c.toggleResolutionLock("none");
+    c.setDimensions(1000,664);
+    p.upscaleValue=1.003;
+    assert.match(baseScalePreview(c).note,/16 px grid/);
+});

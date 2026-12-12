@@ -60,13 +60,20 @@ export const calculationMethods = {
         this.invalidateSourceCalculation?.(preserveDetection);
         this._calculationRequest?.abort();
         this._calculationRequest = null;
+        this._conversionRequest?.abort();
+        this._conversionRequest = null;
     },
 
     async requestBackendCalculation(action, overrides = {}, options = {}) {
         if(this._disposed||this.hasLinkedParameter?.())return STALE_CALCULATION;
-        if(!options.autoDetection)this.cancelBackendCalculation();
-        const request = new AbortController();
-        this._calculationRequest = request;
+        // Factor conversion reads the base without claiming a detection event.
+        // It can run alongside adoption, which invalidates it if the base changes.
+        const converting = action === "target_resolution_from_scale";
+        const slot = converting ? "_conversionRequest" : "_calculationRequest";
+        if (converting) this._conversionRequest?.abort();
+        else if (!options.autoDetection) this.cancelBackendCalculation();
+        const request = options.request ?? new AbortController();
+        this[slot] = request;
         let baseline;
         const snapshot = () => {
             const p = this.node.properties;
@@ -80,7 +87,7 @@ export const calculationMethods = {
         // Explicit actions can override the live dimensions or mode; compare live
         // settings on success AND failure so a stale failure cannot apply fallback.
         const isCurrent = () => {
-            if (this._disposed || this.hasLinkedParameter?.() || this._calculationRequest !== request || request.signal.aborted) return false;
+            if (this._disposed || this.hasLinkedParameter?.() || this[slot] !== request || request.signal.aborted) return false;
             if (baseline === undefined) return true;
             try {
                 return baseline === snapshot();
@@ -122,7 +129,7 @@ export const calculationMethods = {
             if(!options.autoDetection&&!options.silent){this.formatNotice={short:"Target rejected",detail:error.message};this.requestCanvasUpdate?.(true);}
             return null;
         } finally {
-            if (this._calculationRequest === request) this._calculationRequest = null;
+            if (this[slot] === request) this[slot] = null;
         }
     },
 
@@ -171,7 +178,7 @@ export const calculationMethods = {
     },
 
     imageInFlight(){
-        return ["pending","applying"].includes(this._sourceObservation?.state);
+        return ["queued","pending","applying"].includes(this._sourceObservation?.state);
     },
 
     commitScalingSetting(key, value) {

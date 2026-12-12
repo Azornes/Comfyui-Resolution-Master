@@ -256,12 +256,12 @@ test("exact latent edits and equal-payload restore invalidate pending requests",
 
 test("obsolete resolution dialog operations cannot commit or close a replacement", async () => {
     const pending=[], writes=[];
-    const c={node:{properties:{targetResolution:1080}},validateWidgets:()=>true,
+    const c={node:{properties:{targetResolution:1080}},widthWidget:{value:640},heightWidget:{value:480},validateWidgets:canvasMethods.validateWidgets,
         requestBackendCalculation:()=>new Promise(resolve=>pending.push(resolve)),
         commitScalingSetting(key,value){writes.push(value);this.node.properties[key]=value;}};
     const dialog=new CustomValueDialogManager(c);
     const open=()=>{dialog.inputDialogActive=true;dialog.closeWrapper=()=>{dialog.inputDialogActive=false;dialog.closeWrapper=null;};};
-    const reply=value=>({target_resolution:value});
+    const reply=value=>({target_resolution:value,width:640,height:480});
     open();
     const cancelled=dialog.applyCustomValue("targetResolution",2);
     dialog.closeCustomInputDialog();
@@ -315,6 +315,36 @@ function detectionFixture(t) {
     const reply=(i,width,height=480)=>pending[i].resolve({ok:true,json:async()=>({ok:true,width,height,rescale_factor:1,resolution_action:actionReply(width,height)})});
     return {c,source,pending,commits,reply};
 }
+
+test("factor conversion can finish or cancel independently of image adoption",async t=>{
+    const {c,source,pending,commits,reply}=detectionFixture(t);
+    c.validateWidgets=canvasMethods.validateWidgets;
+    const dialog=new CustomValueDialogManager(c);
+    const convert=()=>dialog.applyCustomValue("targetResolution",2);
+    const converted=(i,width=512,height=512,target=768)=>pending[i].resolve({
+        ok:true,json:async()=>({ok:true,width,height,rescale_factor:1,target_resolution:target})});
+    const image=c.checkForImageDimensions();
+    const cancelled=convert();
+    dialog.closeCustomInputDialog();
+    assert.equal(pending[0].options.signal.aborted,false);
+    assert.equal(pending[1].options.signal.aborted,true);
+    assert.equal(await cancelled,false);
+    const first=convert();
+    converted(2);
+    assert.equal(await first,true);
+    assert.equal(c.node.properties.targetResolution,768);
+    reply(0,640);await image;
+    assert.deepEqual(commits,[640]);
+    const stale=convert();
+    source.canvasWidget.canvas.outputAreaBounds.width=800;
+    const next=c.checkForImageDimensions();
+    // Both transports settle before either consumer resumes.
+    reply(4,800);converted(3,640,480,831);
+    await next;
+    assert.deepEqual(commits,[640,800]);
+    assert.equal(await stale,false);
+    assert.equal(c.node.properties.targetResolution,768);
+});
 
 for (const transition of ["remove/readd","linked/unlinked","disable/enable","configure","manual","source"]) {
     test("actual calculation ownership survives "+transition,{timeout:2000},async t=>{

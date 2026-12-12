@@ -156,6 +156,7 @@ export class CustomValueDialogManager {
     }
 
     closeCustomInputDialog() {
+        this.pendingResolution?.abort();
         this.pendingResolution = null;
         this.closeWrapper?.();
     }
@@ -165,11 +166,14 @@ export class CustomValueDialogManager {
         if (rm._disposed || rm.hasLinkedParameter?.()) return false;
         if (name === "targetResolution") {
             if (!rm.validateWidgets()) return false;
-            const operation = this.pendingResolution = {};
-            const result = await rm.requestBackendCalculation("target_resolution_from_scale", {scale_value: value});
+            const operation = this.pendingResolution = new AbortController();
+            const result = await rm.requestBackendCalculation("target_resolution_from_scale", {scale_value: value},
+                {request: operation, silent: true});
             if (this.pendingResolution !== operation) return false;
             this.pendingResolution = null;
-            if (result === STALE_CALCULATION || !result?.target_resolution) return false;
+            // An image can commit between transport settlement and this continuation.
+            if (result === STALE_CALCULATION || !result?.target_resolution ||
+                result.width !== rm.widthWidget?.value || result.height !== rm.heightWidget?.value) return false;
             value = result.target_resolution;
         }
         if (name === "batch_size") {

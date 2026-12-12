@@ -1,5 +1,4 @@
 import { readSourceDescriptor } from "../auto_detect/source_descriptor.js";
-import { requestedPair } from "../canvas/resolution_math.js";
 import { normalizeCalculationDimension, normalizeCalculationSettings } from "../calculations/calculation_settings.js";
 
 // Use the same ties-to-even rounding as an unconstrained backend resize.
@@ -70,22 +69,24 @@ export function baseScalePreview(controller){
     const factor=calculateScaleFactor(...base,p);
     if(!factor)return {reason:"Choose a positive factor to change the base"};
     const step={kind:"resize",width:base[0]*factor,height:base[1]*factor};
-    const {pair,error}=controller.resolveRequest({kind:"automation",automatic:false,base,steps:[step]});
+    const action={kind:"automation",automatic:false,base,steps:[step]};
+    const {pair,error}=controller.resolveRequest(action);
     if(!pair)return {reason:error};
     const unchanged=pair.every((n,i)=>n===base[i]);
-    const nominal=requestedPair(intent,base);
-    if(unchanged&&(factor===1||lock==="mp"||[step.width,step.height].every((n,i)=>
-        lock===["width","height"][i]||n===nominal[i]||n>32768&&base[i]===32768)))
-        return {reason:lock==="mp"?"Unlock MP to change the pixel count":"Base size would stay the same"};
+    let note="";
+    if(unchanged){
+        // A same-size edit is useful only if it changes a supported projection.
+        const divisor=controller.getResolutionGrid()===8?16:8;
+        const before=controller.resolveRequest(intent.action,{divisor}).pair;
+        const after=controller.resolveRequest(action,{divisor}).pair;
+        if(!after||!before||after.every((n,i)=>n===before[i]))
+            return {reason:lock==="mp"?"Unlock MP to change the pixel count":"Base size would stay the same"};
+        note=divisor+" px grid: "+before.join(" × ")+" → "+after.join(" × ");
+    }
     const next=calculateScaleFactor(...pair,p);
     const downstream=calculateOutputDimensions(...pair,next);
     const change=lock==="width"?"Only height changes":lock==="height"?"Only width changes":"";
-    const note=unchanged?"Same pixels now · request changes on future grids":change;
-    const consequence=p.rescaleMode==="manual"?"factor stays ":"factor becomes ";
-    const summary="Base becomes "+pair.join(" × ")+" · "+consequence+factorSummary(next);
-    const detail=downstream&&(downstream.width!==pair[0]||downstream.height!==pair[1])
-        ?"If scaled again downstream: "+downstream.width+" × "+downstream.height:"";
-    return {pair,step,next,summary:[note,summary,detail].filter(Boolean).join(" · "),
+    return {pair,step,next,downstream,note:note||change,
         key:JSON.stringify([base,intent,controller.getResolutionGrid(),p.rescaleMode,step,p.autoDetect,
             readSourceDescriptor(controller.node).key,controller.detectedDimensions])};
 }

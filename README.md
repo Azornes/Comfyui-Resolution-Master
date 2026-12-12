@@ -49,7 +49,7 @@ Restart ComfyUI, refresh the browser and search for **Resolution Master** in the
 
 ### Keep one property fixed
 
-Click the lock beside a value. Click it again to release it, or select a different lock to replace it. Changing a lock leaves the current dimensions alone.
+Click the lock beside a value. Click it again to release it, or select a different lock to replace it. Changing a lock leaves the current dimensions alone. Releasing it restores the original request when it still projects to those dimensions and no new size edit has replaced it.
 
 | Choice | What the next edit does |
 | --- | --- |
@@ -69,7 +69,7 @@ Click the **Scale** readout to go straight to the calculation. **Estimated size*
 
 Each method keeps its own setting. **Factor** uses a fixed multiplier. **Scale to MP** and **16:9 equivalent** recalculate the multiplier when the base changes. For example, 1080p equivalent uses the pixel count of 1920 × 1080, giving a square an estimate of 1440 × 1440. Use **Calculate from factor** to find an equivalent height.
 
-The estimate uses the preview size. Grid alignment, locks and the actual model can affect the base, and consumers can round differently. A zero multiplier has no positive size to apply. Each deliberate **Apply to base** starts from the displayed base. Check the preview and the factor that will remain before applying.
+The estimate uses the preview size. Grid alignment, locks and the actual model can affect the base, and consumers can round differently. A zero multiplier has no positive size to apply. Each deliberate **Apply to base** starts from the displayed base. Compare Current with After applying to check the base, remaining factor and downstream estimate. If the current pixels stay the same, the action is available only for a different projection on the other supported grid.
 
 ## Follow an image
 

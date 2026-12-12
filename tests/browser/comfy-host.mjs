@@ -226,14 +226,20 @@ try {
                     c.getWorkspaceSize()[0]===root.clientWidth&&root.offsetHeight===root.querySelector(".rm-content").offsetHeight;
             },{id:nodeId,width,previous});
         };
-        await resize(560);
-        await capture("560-light-compact");
-        await toggleView();
-        await capture("560-light-expanded");
-        await toggleView();
-        await setPalette("dark");
-        await waitPaint(light.wanted);
-        await resize(600);
+        for(const theme of ["light","dark"]){
+            if(theme==="dark"){
+                await setPalette(theme);
+                await waitPaint(light.wanted);
+            }
+            for(const width of [560,600]){
+                await resize(width);
+                if(theme==="dark"&&width===600)break; // Captured with link and stability checks below.
+                await capture(width+"-"+theme+"-compact");
+                await toggleView();
+                await capture(width+"-"+theme+"-expanded");
+                await toggleView();
+            }
+        }
         // Individually colored node backgrounds are still owned by the host;
         // the extension must never paint its former outer shell over them.
         const transparent=await surface.evaluate(root=>getComputedStyle(root).backgroundColor);
@@ -287,7 +293,8 @@ try {
             assert.ok(vertical.width<vertical.height&&vertical.targetMP===2);
             await control("swapBtn").click();
             assert.deepEqual((await inspect()).dims,[vertical.height,vertical.width]);
-            const longName="Panorama export for the large photography exhibition";
+            const longName="Panorama export for the large photography exhibition · "+"0123456789".repeat(12);
+            await resize(560);
             await page.evaluate(({id,longName})=>{
                 const m=window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager;
                 if(!m.addPreset("Print",longName,1024,665))throw Error("Failed to create size fixture");
@@ -295,7 +302,8 @@ try {
             await preset("1024x665");
             await control("presetDropdown").filter({hasText:longName}).waitFor();
             assert.deepEqual((await inspect()).dims,[1024,664]);
-            await capture("adjusted-preset");
+            await capture("560-adjusted-preset");
+            assert.ok((await control("presetDropdown").getAttribute("aria-description")).includes(longName));
             await control("heightValueArea").click();
             assert.equal(await draft.inputValue(),"665");
             await draft.fill("675");
@@ -339,14 +347,16 @@ try {
             await edit(control("scaleValueArea"),"2");
             await control("widthLockBtn").click();
             const scalePanel=surface.locator('[data-panel="scaling"]');
-            await scalePanel.filter({hasText:/1200\s*×\s*1600/}).waitFor();
-            assert.match(await scalePanel.innerText(),/2400\s*×\s*1600/);
+            await scalePanel.locator('[data-value="nextBase"]').filter({hasText:/1200\s*×\s*1600/}).waitFor();
+            assert.match(await scalePanel.locator('[data-value="outputResolution"]').innerText(),/2400\s*×\s*1600/);
+            assert.match(await scalePanel.locator('[data-value="nextEstimate"]').innerText(),/2400\s*×\s*3200/);
             await capture("scale-keep-width");
             await control("autoResizeBtn").click();
             await control("heightValueArea").filter({hasText:"1600"}).waitFor();
             assert.deepEqual((await inspect()).dims,[1200,1600]);
             await control("widthLockBtn").click();
             await control("tab_resolution").click();
+            await resize(600);
             console.log("Compact edits, constraints, recovery and direct scaling passed");
             await control("baseMP_20").click();
             const lock=control("megapixelLockBtn"),identity=await lock.elementHandle();
@@ -1392,7 +1402,51 @@ try {
     await surface.getByRole("button",{name:"Expand workspace",exact:true}).press("Enter");
     await page.waitForFunction(id=>!!window.app.graph.getNodeById(id)?.resolutionMaster?.workspaceSurface?.root?.querySelector('[data-control="tab_resolution"]')?.getClientRects().length,nodeId);
     assert.equal(await page.evaluate(id=>window.app.graph.getNodeById(id).title,nodeId),"Resolution Master — history baseline");
-    console.log("Compact regression: native undo/redo passed.");
+    // Round-trip complete requests, including a nominal width that differs
+    // from the grid preview. Keep focus inside the workspace for shortcuts.
+    const historyControl=key=>surface.locator('[data-control="'+key+'"]');
+    const snapshot=()=>page.evaluate(id=>{
+        const c=window.app.graph.getNodeById(id).resolutionMaster;
+        return {intent:c.getResolutionIntent(),size:c.currentResolution(),factor:c.rescaleValueWidget.value};
+    },nodeId);
+    const history=async(key,expected)=>{
+        await historyControl("heightValueArea").press("Control+"+key);
+        await page.waitForFunction(({id,expected})=>{
+            const c=window.app.graph.getNodeById(id)?.resolutionMaster;
+            const root=c?.workspaceSurface?.root;
+            return root?.isConnected&&JSON.stringify(c.getResolutionIntent())===JSON.stringify(expected.intent)&&
+                ["width","height"].every((axis,i)=>root.querySelector('[data-control="'+axis+'ValueArea"]').textContent===String(expected.size[i]));
+        },{id:nodeId,expected},{timeout:15000});
+        assert.deepEqual(await snapshot(),expected);
+    };
+    const locked=await snapshot();
+    await historyControl("megapixelLockBtn").click();
+    const free=await snapshot();
+    assert.equal(free.intent.lock,"none");
+    assert.deepEqual(free.size,locked.size);
+    await edit(historyControl("widthValueArea"),1003);
+    const edited=await snapshot();
+    assert.equal(edited.intent.action.value,1003);
+    assert.equal(edited.size[0],1000);
+    // Neither unchanged Apply nor cancellation may consume the next undo.
+    await edit(historyControl("widthValueArea"),1003);
+    await historyControl("widthValueArea").click();
+    await draft.fill("1920");
+    await draft.press("Escape");
+    await dialog.waitFor({state:"hidden"});
+    await history("z",free);
+    await history("z",locked);
+    await history("y",free);
+    await history("y",edited);
+    await historyControl("scaleShortcut").click();
+    await historyControl("autoResizeBtn").click();
+    await historyControl("widthValueArea").filter({hasText:/^2000$/}).waitFor();
+    const applied=await snapshot();
+    assert.deepEqual(applied.size,edited.size.map(n=>n*2));
+    assert.equal(applied.factor,2);
+    await history("z",edited);
+    await history("y",applied);
+    console.log("Native undo/redo passed for views, lock, unchanged/cancelled edits, nominal width and Apply to base.");
     // Two independent native nodes; a linked widget parameter must expose
     // the native controls without losing the compact preference.
     const secondId=await page.evaluate(id=>{

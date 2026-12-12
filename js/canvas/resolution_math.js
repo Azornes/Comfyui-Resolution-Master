@@ -211,11 +211,17 @@ function readResolutionIntent(value,current){
     }catch{return null;}
 }
 function requestedPair(intent,current){
+    const pair=nominalPair(intent,current);
+    // A scaled step records the unconstrained calculation for native replay.
+    // The editor and subsequent edits must respect the actual fixed axes.
+    return pair.map((value,i)=>isLocked(intent?.lock,i?"height":"width")?current[i]:value);
+}
+function nominalPair(intent,current){
     const a=intent?.action;
     if(!a)return current;
     if(a.kind==="automation"&&Array.isArray(a.steps)){
         const last=a.steps[a.steps.length-1];
-        if(["preset","detect","resize"].includes(last?.kind))return requestedPair({action:last},current);
+        if(["preset","detect","resize"].includes(last?.kind))return nominalPair({action:last},current);
     }
     if(["pair","preset","detect","resize"].includes(a.kind)&&positive(a.width)&&positive(a.height))return [a.width,a.height];
     if(a.kind==="width"&&positive(a.value))return [a.value,positive(a.other)?a.other:current[1]];

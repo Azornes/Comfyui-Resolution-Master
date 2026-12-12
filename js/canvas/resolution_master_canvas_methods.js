@@ -133,7 +133,9 @@ export const canvasMethods = {
             // Swap is an operation, not a replay command: serialize its
             // resolved nominal pair, otherwise execution would swap again.
             const committedAction=action.kind==="swap"?pairAction(current[1],current[0]):action;
-            const serialized=JSON.stringify({v:1,lock,target,action:committedAction});
+            // Reprojection preserves the free request. A new edit supersedes it.
+            const free=options.intent?.free;
+            const serialized=JSON.stringify({v:1,lock,target,action:committedAction,free});
             const apply=()=>{
                 this.cancelBackendCalculation?.();
                 if(options.latent!==undefined&&this.latentTypeWidget)this.latentTypeWidget.value=options.latent;
@@ -173,14 +175,19 @@ export const canvasMethods = {
         const state=this.getFormatState(),target=captureLock(lock,current,this.getResolutionGrid(),
             intent.lock,state.ratio,state.targetMP*1e6);
         this.cancelBackendCalculation?.();
-        // A lock toggle is not a size edit. Retain raw free-axis requests
-        // when they still realize the current preview; exact locks capture
-        // actual pixels. Do not replay an old operation under a new lock.
-        const raw=requestedPair(intent,current),divisor=this.getResolutionGrid();
+        // A constraint must preserve the displayed pair. Keep the original
+        // request across incompatible locks until a real size edit replaces it.
+        const divisor=this.getResolutionGrid();
+        const original=intent.free??intent.action;
+        const fits=(action,mode,value)=>resolveSize({current,divisor,lock:mode,target:value,action})
+            ?.every((n,i)=>n===current[i]);
+        const raw=requestedPair(intent,current);
         const nominal=raw.map((v,i)=>nearestGrid(v,divisor)===current[i]?v:current[i]);
         if(lock==="width"||lock==="all")nominal[0]=current[0];
         if(lock==="height"||lock==="all")nominal[1]=current[1];
-        this.resolutionIntentWidget.value=JSON.stringify({v:1,lock,target,action:pairAction(...nominal)});
+        const action=fits(original,lock,target)?original:pairAction(...nominal);
+        const free=lock!=="none"&&action!==original&&fits(original,"none",null)?original:undefined;
+        this.resolutionIntentWidget.value=JSON.stringify({v:1,lock,target,action,free});
         this.formatNotice=null;
         this.endAutomatedOrigin?.();
         this.syncNativeResolutionStep();

@@ -55,7 +55,7 @@ test("toggle transitions preserve preview and free-axis raw intent",()=>{
     assert.deepEqual(c.currentResolution(),[1000,768]);
     c.toggleResolutionLock("height");
     assert.equal(c.getResolutionIntent().target,768);
-    assert.equal(c.getResolutionIntent().action.width,1003);
+    assert.equal(c.getResolutionIntent().action.value,1003);
     c.toggleResolutionLock("width");
     assert.equal(c.getResolutionIntent().lock,"width");
     c.toggleResolutionLock("all");
@@ -208,4 +208,22 @@ test("typed and pasted edits share strict locale, syntax, unit and range checks"
         ["baseMPValueArea",["0","30.1","/2"]],
         ["scaleValueArea",["101","/0","/-2","0,1.0","1,000,000","1 000","1e9999","Infinity","4×","/",""]]
     ])for(const text of inputs)assert.ok(check(key,text).error,[key,text].join(" "));
+});
+
+test("lock-only changes preserve exact area intent and its native 16 px projection",()=>{
+    const c={...canvasMethods,...formatEditorMethods,node:{properties:{}},widthWidget:{value:1024},
+        heightWidget:{value:1024},resolutionIntentWidget:{value:""},requestCanvasUpdate(){}};
+    const area={kind:"area",value:1040000,ratio:1};
+    assert.ok(c.commitResolution(area));
+    for(const mode of ["ratio","width","height","mp","all"]){
+        c.toggleResolutionLock(mode);
+        assert.deepEqual(c.currentResolution(),[1016,1016]);
+        c.toggleResolutionLock("none");
+        assert.deepEqual(c.getResolutionIntent().action,area);
+        assert.deepEqual(c.resolveRequest(area,{divisor:16}).pair,[1024,1024]);
+    }
+    c.toggleResolutionLock("mp");
+    c.selectFormatRatio(1.5);
+    c.toggleResolutionLock("none");
+    assert.notDeepEqual(c.getResolutionIntent().action,area);
 });
