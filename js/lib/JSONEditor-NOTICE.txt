@@ -15,3 +15,14 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+Local modifications (Resolution Master)
+---------------------------------------
+The distributed JavaScript is based on JSONEditor 10.4.2, upstream commit
+c7b52f59e5c1d710e6f36c6af48cfd4ad2e62507, original Git blob
+f5bedcd601d3039883c4efcf7c7ad8a4fae4c0f3. The local changes bind delayed tree work to a document lifetime;
+clearing/replacing/destroying a tree cancels pending operations and rejects
+stale node/validation work. Live editing, history and public modes are retained.
+Reproduce the exact modified distribution from the original blob with
+`node tools/patch-jsoneditor-lifecycle.mjs ORIGINAL OUTPUT`. No version,
+license, dependency, CSS or other vendor asset change.

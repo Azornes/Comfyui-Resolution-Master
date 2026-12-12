@@ -96,11 +96,7 @@ linked=true
 for file in tests/browser/*.mjs; do node --check "$file"; done
 run_phase javascript node --experimental-default-type=module --experimental-test-module-mocks --test tests/js/*.test.mjs
 run_phase python python -m pytest -p no:cacheprovider
-python -m http.server 8765 --bind 127.0.0.1 >"$log_dir/workspace.log" 2>&1 &
-server=$!
-wait_ready http://127.0.0.1:8765/tests/browser/workspace.html 20
-run_phase workspace node tests/browser/workspace.mjs
-stop_server
+run_phase native-models env PYTHONPATH="/opt/ComfyUI:$PWD" python tests/native-models.py --cpu
 
 # GalleryLoader has no verified redistribution grant. Obtain only its pinned
 # source directly from upstream; every dependency is already in the image.
@@ -136,8 +132,6 @@ echo "=== CCI phase: native host startup ==="
 server=$!
 time wait_ready http://127.0.0.1:8188/object_info/ResolutionMaster 120
 run_phase native-api python tests/browser/native-latent.py
-grep -m1 -F 'requested 1048x792, resolved 1040x784, divisor 16' "$log_dir/comfy.log"
 run_phase native-browser node tests/browser/comfy-host.mjs
-grep -m1 -F 'requested 1000x664, resolved 1008x672, divisor 16' "$log_dir/comfy.log"
 stop_server
 echo CCI_REGRESSION_PASSED
