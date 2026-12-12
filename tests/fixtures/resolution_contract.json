@@ -29,97 +29,117 @@
     {
       "mode": "width",
       "click": "height",
-      "expected": "all"
-    },
-    {
-      "mode": "width",
-      "click": "ratio",
-      "expected": "all"
-    },
-    {
-      "mode": "width",
-      "click": "mp",
-      "expected": "all"
-    },
-    {
-      "mode": "height",
-      "click": "width",
-      "expected": "all"
-    },
-    {
-      "mode": "height",
-      "click": "height",
-      "expected": "none"
-    },
-    {
-      "mode": "height",
-      "click": "ratio",
-      "expected": "all"
-    },
-    {
-      "mode": "height",
-      "click": "mp",
-      "expected": "all"
-    },
-    {
-      "mode": "ratio",
-      "click": "width",
-      "expected": "all"
-    },
-    {
-      "mode": "ratio",
-      "click": "height",
-      "expected": "all"
-    },
-    {
-      "mode": "ratio",
-      "click": "ratio",
-      "expected": "none"
-    },
-    {
-      "mode": "ratio",
-      "click": "mp",
-      "expected": "all"
-    },
-    {
-      "mode": "mp",
-      "click": "width",
-      "expected": "all"
-    },
-    {
-      "mode": "mp",
-      "click": "height",
-      "expected": "all"
-    },
-    {
-      "mode": "mp",
-      "click": "ratio",
-      "expected": "all"
-    },
-    {
-      "mode": "mp",
-      "click": "mp",
-      "expected": "none"
-    },
-    {
-      "mode": "all",
-      "click": "width",
       "expected": "height"
     },
     {
-      "mode": "all",
+      "mode": "width",
+      "click": "ratio",
+      "expected": "ratio"
+    },
+    {
+      "mode": "width",
+      "click": "mp",
+      "expected": "mp"
+    },
+    {
+      "mode": "height",
+      "click": "width",
+      "expected": "width"
+    },
+    {
+      "mode": "height",
       "click": "height",
+      "expected": "none"
+    },
+    {
+      "mode": "height",
+      "click": "ratio",
+      "expected": "ratio"
+    },
+    {
+      "mode": "height",
+      "click": "mp",
+      "expected": "mp"
+    },
+    {
+      "mode": "ratio",
+      "click": "width",
+      "expected": "width"
+    },
+    {
+      "mode": "ratio",
+      "click": "height",
+      "expected": "height"
+    },
+    {
+      "mode": "ratio",
+      "click": "ratio",
+      "expected": "none"
+    },
+    {
+      "mode": "ratio",
+      "click": "mp",
+      "expected": "mp"
+    },
+    {
+      "mode": "mp",
+      "click": "width",
+      "expected": "width"
+    },
+    {
+      "mode": "mp",
+      "click": "height",
+      "expected": "height"
+    },
+    {
+      "mode": "mp",
+      "click": "ratio",
+      "expected": "ratio"
+    },
+    {
+      "mode": "mp",
+      "click": "mp",
+      "expected": "none"
+    },
+    {
+      "mode": "all",
+      "click": "width",
       "expected": "width"
     },
     {
       "mode": "all",
+      "click": "height",
+      "expected": "height"
+    },
+    {
+      "mode": "all",
       "click": "ratio",
-      "expected": "mp"
+      "expected": "ratio"
     },
     {
       "mode": "all",
       "click": "mp",
-      "expected": "ratio"
+      "expected": "mp"
+    },
+    {
+      "mode": "width",
+      "click": "all",
+      "expected": "all"
+    },
+    {
+      "mode": "all",
+      "click": "none",
+      "expected": "none"
+    },
+    {
+      "mode": "ratio",
+      "click": "none",
+      "expected": "none"
+    },
+    {
+      "mode": "none",
+      "click": "all",
+      "expected": "all"
     }
   ],
   "rounding": [
@@ -1112,6 +1132,46 @@
       "expected": [
         64,
         64
+      ]
+    },
+    {
+      "name": "blocked source on native grid stops before fit and scale",
+      "current": [
+        16,
+        16
+      ],
+      "divisor": 16,
+      "lock": "ratio",
+      "target": 1,
+      "action": {
+        "kind": "automation",
+        "base": [
+          1024,
+          1024
+        ],
+        "automatic": true,
+        "steps": [
+          {
+            "kind": "detect",
+            "width": 8,
+            "height": 8
+          },
+          {
+            "kind": "preset",
+            "width": 8,
+            "height": 8
+          },
+          {
+            "kind": "resize",
+            "factor": 2,
+            "width": 16,
+            "height": 16
+          }
+        ]
+      },
+      "expected": [
+        1024,
+        1024
       ]
     }
   ],

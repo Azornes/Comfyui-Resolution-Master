@@ -178,6 +178,7 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                 if(!mode)continue;
                 const surface=page.locator('[data-resolution-master-workspace="true"]').filter({visible:true});
                 await surface.screenshot({path:"regression-artifacts/host/native-auto.png",animations:"disabled"});
+                const status=surface.locator('[data-control="workspaceStatusBtn"]');
                 await submit("cached",128,16,{cached:true});
                 {
                     // Exercise the real product's native declared intent, not
@@ -207,6 +208,8 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                     assert.deepEqual(JSON.parse(record.urcIntentTransport.inputs.resolution_intent),
                         {v:1,lock:"ratio",target:1.5,action:{kind:"width",value:1003}});
                     await submit("urc-product-raw-intent",128,16,{cached:false,expectedPair:[1008,672]});
+                    await status.filter({hasText:/Run size 1008 × 672 · 16 px grid/}).waitFor();
+                    await surface.screenshot({path:"regression-artifacts/host/native-run-size.png",animations:"disabled"});
                     await page.evaluate(()=>{
                         const s=window.__nativeFeedbackProbe,c=s.rm.resolutionMaster;
                         c.withWorkspaceChange(()=>{
@@ -257,6 +260,7 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                         s.set(s.sink,"fail",true);
                     });
                     await submit("downstream-error-after-latent",128,16,{downstreamFailed:true});
+                    await status.filter({hasText:/Latent created · workflow failed/}).waitFor();
                     await page.evaluate(()=>{
                         const s=window.__nativeFeedbackProbe;
                         if(!s.rm.resolutionMaster.setDimensions(...s.originalDimensions))throw Error("Cannot restore fixture dimensions");
@@ -290,6 +294,7 @@ export async function probeNativeFeedback(page,dpr,dismissTemplates){
                 });
                 await page.waitForFunction(()=>window.__nativeFeedbackProbe.rm.resolutionMaster.workspaceSurface.root
                     .querySelector('[data-control="headerLatValueArea"]').dataset.latentState==="stale");
+                assert.doesNotMatch(await status.textContent(),/Run size/);
                 await submit("effective-patch",16,8,{cached:false});
                 // A native workflow load must clear transient feedback even
                 // when the saved node IDs and execution inputs are identical.

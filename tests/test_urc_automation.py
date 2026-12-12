@@ -34,6 +34,7 @@ def test_all_locked_automatic_is_noop_even_without_presets():
                                   detected=(1920, 1080), fit=True, resize=True)
     assert (result["width"], result["height"]) == (1024, 768)
     assert result["resolution_action"]["steps"] == []
+    assert result["skipped"] == ["Detect"]
 
 
 def test_applied_resize_replays_frozen_factor_not_live_output_setting():
@@ -61,12 +62,15 @@ def test_combined_automation_preserves_nominal_scaled_candidate_on_effective_gri
 
 
 def test_replay_recomputes_resize_only_when_prior_preset_is_rejected():
-    result = calculate_automation("auto_detect", [64, 64], 8, "mp", 4096,
+    result = calculate_automation("auto_detect", [64, 64], 8, "mp", 4096, detected=(32, 56),
                                   fit=True, resize=True,
                                   presets=[{"group": "Custom", "name": "Almost square", "width": 56, "height": 72}],
                                   rescale_mode="manual", upscale_value=.5)
     assert (result["width"], result["height"]) == (56, 72)
-    assert resolve_size([56, 72], 16, result["resolution_action"], "mp", 4096) == (64, 64)
+    skipped = []
+    assert resolve_size([56, 72], 16, result["resolution_action"], "mp", 4096, skipped=skipped) == (48, 80)
+    assert skipped == ["Fit"]
+
 
 @pytest.mark.parametrize("divisor,expected", [(8,(496,328)), (16,(496,336))])
 def test_detection_resize_uses_raw_source_not_intermediate_grid(divisor,expected):

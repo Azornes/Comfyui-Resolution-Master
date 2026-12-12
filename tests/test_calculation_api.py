@@ -102,6 +102,23 @@ class CalculationRouteTests(unittest.TestCase):
         self.assertEqual(response.payload["width"], 64)
         self.assertEqual(response.payload["height"], 96)
 
+    def test_failed_detection_never_scales_or_fits_the_previous_size(self):
+        payload = {"action": "auto_detect", "current": [1024, 1024], "divisor": 8,
+                   "resolution_intent": '{"v":1,"lock":"ratio","target":1}',
+                   "auto_resize_on_change": True, "rescale_mode": "manual", "upscale_value": 2}
+        missing = asyncio.run(self.handler(FakeRequest(payload)))
+        self.assertEqual(missing.status, 400)
+        payload.update(width=1, height=1)
+        for fit in (False, True):
+            payload.update(auto_fit_on_change=fit, presets_json='[{"width": 512, "height": 512}]')
+            response = asyncio.run(self.handler(FakeRequest(payload)))
+            self.assertEqual(response.status, 200)
+            result = response.payload
+            self.assertEqual(result["skipped"], ["Detect"])
+            self.assertEqual(result["resolution_action"]["steps"], [])
+            payload["current"] = [result["width"], result["height"]]
+            self.assertEqual(payload["current"], [1024, 1024])
+
     def test_route_returns_400_for_non_object_or_unsupported_action(self):
         for payload in (["not", "an", "object"], {"action": "unsupported"}):
             with self.subTest(payload=payload):

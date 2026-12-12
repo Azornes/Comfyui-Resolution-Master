@@ -94,3 +94,29 @@ export async function assertScalingMethodGeometry(group){
     }
     assert.ok(labels.at(-1).right<=width+1,"Scaling options must fit the available width");
 }
+
+// Host padding and zoom vary. Measure the rendered content and interactive
+// bounds in the same coordinate system as the enclosing DOM widget.
+export async function assertWorkspaceFit(surface,label){
+    const evidence=await surface.evaluate(root=>{
+        const content=root.querySelector(".rm-content"),box=root.getBoundingClientRect();
+        const controls=[...root.querySelectorAll("[data-control]")].filter(el=>el.getClientRects().length);
+        const issues=[];
+        for(const [index,el] of controls.entries()){
+            const key=el.dataset.control,b=el.getBoundingClientRect();
+            if(b.left<box.left-1||b.right>box.right+1||b.top<box.top-1||b.bottom>box.bottom+1)issues.push(key+" outside widget");
+            // Long user names may ellipsize only when the full name is accessible.
+            if(el.tagName==="BUTTON"&&el.scrollWidth>el.clientWidth+1&&
+                !(key==="presetDropdown"&&el.title.includes(el.textContent.split(" · ")[0])))issues.push(key+" clipped: "+el.textContent);
+            for(const other of controls.slice(index+1)){
+                const o=other.getBoundingClientRect();
+                if(Math.min(b.right,o.right)>Math.max(b.left,o.left)+1&&Math.min(b.bottom,o.bottom)>Math.max(b.top,o.top)+1)
+                    issues.push(key+" overlaps "+other.dataset.control);
+            }
+        }
+        if(content.scrollWidth>content.clientWidth+1)issues.push("horizontal overflow");
+        return {inner:root.clientWidth,height:content.offsetHeight,issues};
+    });
+    console.log("WORKSPACE_BOUNDS",label,JSON.stringify(evidence));
+    assert.deepEqual(evidence.issues,[],label);
+}

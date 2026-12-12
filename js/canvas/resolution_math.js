@@ -60,11 +60,8 @@ function closestPair(area,ratio,d,fw=null,fh=null){
 }
 
 function nextLock(mode,click){
-    if(!LOCKS.includes(mode)||!LOCKS.slice(1,5).includes(click))return null;
-    if(mode==="none")return click;
-    if(mode===click)return "none";
-    if(mode==="all")return {width:"height",height:"width",ratio:"mp",mp:"ratio"}[click];
-    return "all";
+    if(!LOCKS.includes(mode)||!LOCKS.includes(click))return null;
+    return mode===click&&click!=="all"?"none":click;
 }
 
 function captureLock(mode,current,d,previous="none",requestedRatio=null,requestedArea=null){
@@ -82,7 +79,7 @@ function legacyLockMode(old){
     return old?.megapixelLock===true?"mp":old?.aspectLock===true?"ratio":"none";
 }
 
-function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}}={}){
+function resolveSize({current,lock="none",target=null,divisor:d,action,linked={},skipped}={}){
     linked??={};
     if(!Array.isArray(current)||current.length!==2||!current.every(validDimension)||!validGrid(d)||
         !LOCKS.includes(lock)||!action||!linked||typeof linked!=="object"||Array.isArray(linked)||
@@ -101,27 +98,28 @@ function resolveSize({current,lock="none",target=null,divisor:d,action,linked={}
         if(kinds.some((k,i)=>!order.includes(k)||(i>0&&order.indexOf(k)<=order.indexOf(kinds[i-1]))))return null;
         let pair=resolveSize({current,divisor:d,lock,target,linked,action:pairAction(...base)});
         if(lock==="all")return pair;
-        let skipped=false,nominal=base;
+        let fitRejected=false,nominal=base;
         for(const step of steps){
             let candidate=step;
-            if(step.kind==="resize"){
-                // Preserve the unrounded scaled request from the original
-                // commit. Recompute only if a preceding optional operation
-                // was rejected on the new grid; then its old base is invalid.
-                if(skipped){
-                    if(!pair)return null;
-                    const [nw,nh]=[fw??nominal[0],fh??nominal[1]];
-                    const scale=Object.hasOwn(step,"area")?(positive(step.area)?Math.sqrt(step.area/(nw*nh)):null):step.factor;
-                    if(!positive(scale))continue;
-                    candidate={kind:"resize",width:nw*scale,height:nh*scale};
-                }
+            if(step.kind==="resize"&&fitRejected){
+                // Only Fit is optional before Resize. Fall back to the
+                // nominal image (or saved base for older Fit-only records).
+                if(!pair)return null;
+                const [nw,nh]=[fw??nominal[0],fh??nominal[1]];
+                const scale=Object.hasOwn(step,"area")?(positive(step.area)?Math.sqrt(step.area/(nw*nh)):null):step.factor;
+                if(!positive(scale)){skipped?.push("Resize");continue;}
+                candidate={kind:"resize",width:nw*scale,height:nh*scale};
             }
             const resolved=resolveSize({current:pair??current,divisor:d,lock,target,linked,action:candidate});
-            if(!resolved&&!automatic)return null;
-            if(resolved){
-                pair=resolved;
-                if(step.kind!=="resize"){nominal=[step.width,step.height];skipped=false;}
-            }else skipped=true;
+            if(!resolved){
+                if(!automatic)return null;
+                skipped?.push({detect:"Detect",preset:"Fit",resize:"Resize"}[step.kind]);
+                if(step.kind==="detect")return pair;
+                fitRejected=step.kind==="preset";
+                continue;
+            }
+            pair=resolved;
+            if(step.kind==="detect")nominal=[step.width,step.height];
         }
         return pair;
     }
@@ -213,11 +211,17 @@ function readResolutionIntent(value,current){
     }catch{return null;}
 }
 function requestedPair(intent,current){
+    const pair=nominalPair(intent,current);
+    // A scaled step records the unconstrained calculation for native replay.
+    // The editor and subsequent edits must respect the actual fixed axes.
+    return pair.map((value,i)=>isLocked(intent?.lock,i?"height":"width")?current[i]:value);
+}
+function nominalPair(intent,current){
     const a=intent?.action;
     if(!a)return current;
     if(a.kind==="automation"&&Array.isArray(a.steps)){
         const last=a.steps[a.steps.length-1];
-        if(["preset","detect","resize"].includes(last?.kind))return requestedPair({action:last},current);
+        if(["preset","detect","resize"].includes(last?.kind))return nominalPair({action:last},current);
     }
     if(["pair","preset","detect","resize"].includes(a.kind)&&positive(a.width)&&positive(a.height))return [a.width,a.height];
     if(a.kind==="width"&&positive(a.value))return [a.value,positive(a.other)?a.other:current[1]];

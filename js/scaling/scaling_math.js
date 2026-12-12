@@ -1,3 +1,4 @@
+import { readSourceDescriptor } from "../auto_detect/source_descriptor.js";
 import { normalizeCalculationDimension, normalizeCalculationSettings } from "../calculations/calculation_settings.js";
 
 // Use the same ties-to-even rounding as an unconstrained backend resize.
@@ -57,4 +58,40 @@ export function formatScaleFactor(factor, exact = false) {
     if (!Number.isFinite(factor) || factor < 0) return "—";
     if (exact) return formatScalingValue(factor,"×");
     return (factor > 0 && factor < 0.1 ? factor.toPrecision(3) : factor.toFixed(2)) + "×";
+}
+
+// Manual application starts at the displayed base. Image automation starts
+// at the source and is calculated separately by the detection endpoint.
+export function baseScalePreview(controller){
+    const p=controller.node.properties,base=controller.currentResolution();
+    const intent=controller.getResolutionIntent(),lock=intent?.lock;
+    if(lock==="all")return {reason:"Unfreeze size to change the base"};
+    const factor=calculateScaleFactor(...base,p);
+    if(!factor)return {reason:"Choose a positive factor to change the base"};
+    const step={kind:"resize",width:base[0]*factor,height:base[1]*factor};
+    const action={kind:"automation",automatic:false,base,steps:[step]};
+    const {pair,error}=controller.resolveRequest(action);
+    if(!pair)return {reason:error};
+    const unchanged=pair.every((n,i)=>n===base[i]);
+    let note="";
+    if(unchanged){
+        // A same-size edit is useful only if it changes a supported projection.
+        const divisor=controller.getResolutionGrid()===8?16:8;
+        const before=controller.resolveRequest(intent.action,{divisor}).pair;
+        const after=controller.resolveRequest(action,{divisor}).pair;
+        if(!after||!before||after.every((n,i)=>n===before[i]))
+            return {reason:lock==="mp"?"Unlock MP to change the pixel count":"Base size would stay the same"};
+        note=divisor+" px grid: "+before.join(" × ")+" → "+after.join(" × ");
+    }
+    const next=calculateScaleFactor(...pair,p);
+    const downstream=calculateOutputDimensions(...pair,next);
+    const change=lock==="width"?"Only height changes":lock==="height"?"Only width changes":"";
+    return {pair,step,next,downstream,note:note||change,
+        key:JSON.stringify([base,intent,controller.getResolutionGrid(),p.rescaleMode,step,p.autoDetect,
+            readSourceDescriptor(controller.node).key,controller.detectedDimensions])};
+}
+
+export function factorSummary(value){
+    const label=formatScaleFactor(value);
+    return (Number(label.slice(0,-1))===value?"":"≈")+label;
 }

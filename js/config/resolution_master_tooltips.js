@@ -30,7 +30,7 @@ export const tooltips = {
     // Preset controls
     presetDropdown: "Choose a resolution preset.",
     managePresetsBtn: "Open the preset manager to add, edit, hide, or delete presets.",
-    compactHelpBtn: "Open shortcuts and the project link.",
+    compactHelpBtn: "Show tasks and shortcuts.",
     
     // Reference workspace
     widthLockBtn: "Keep the exact current width across all sizing operations.",
@@ -38,7 +38,7 @@ export const tooltips = {
     aspectLockBtn: "Keep the requested aspect ratio across all sizing operations, within the native grid tolerance.",
     megapixelLockBtn: "Keep the requested pixel budget across all sizing operations, within the native grid tolerance.",
     baseMPValueArea: "Enter the base resolution target (0.1–30 MP). This does not change the scaling target.",
-    baseMPSlider: "Adjust the base pixel count independently of aspect ratio.",
+    baseMPSlider: "Change pixel count. With a fixed axis the other dimension changes.",
     formatCustomBtn: "Enter a custom aspect ratio, for example 5:4.",
     formatHandleX: "Drag horizontally to change aspect ratio.",
     formatHandleLeft: "Drag horizontally to change aspect ratio.",
@@ -46,7 +46,6 @@ export const tooltips = {
     formatHandleBottom: "Drag vertically to change aspect ratio.",
     menuBtn: "Open preset management, resolution locks, focus mode and help.",
     headerLatValueArea: "Choose manual 4x8, Flux.2 128x16 or Auto (native MODEL at execution; 4x8 without MODEL). Native execution resolves the original sizing request on the effective grid. Width, Height and latent geometry agree.",
-    liveHeaderBtn: "Apply detected dimensions."
 };
 
 // Tooltips for Preset Manager Dialog

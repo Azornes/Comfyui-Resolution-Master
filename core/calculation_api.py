@@ -6,7 +6,7 @@ except Exception:
     PromptServer = None
 
 from .auto_detect import (calculate_automation, calculate_rescale_factor, calculate_target_resolution_from_scale,
-                          normalize_calculation_dimension, normalize_scaling_setting, visible_presets)
+                          normalize_calculation_dimension, normalize_scaling_setting, safe_float, visible_presets)
 from .resolution_math import LOCKS, valid_grid
 import json
 from .log_system import create_module_logger
@@ -27,6 +27,9 @@ def _payload_bool(payload, key, default=False):
 
 
 def _normalize_payload(payload):
+    # A missing image cannot be replaced with a default size for automation.
+    if payload.get("action") == "auto_detect" and any(safe_float(payload.get(k)) <= 0 for k in ("width", "height")):
+        raise ValueError("Missing or invalid image dimensions")
     return {
         "action": payload.get("action", "rescale"),
         "width": normalize_calculation_dimension(payload.get("width"), 512),

@@ -94,8 +94,8 @@ def closest_pair(area, ratio, divisor, fixed_width=None, fixed_height=None):
     return (best[3], best[4]) if best is not None else None
 
 
-def resolve_size(current, divisor, action, lock="none", target=None, linked=None):
-    """Return a feasible aligned pair, or None without mutating input."""
+def resolve_size(current, divisor, action, lock="none", target=None, linked=None, *, skipped=None):
+    """Resolve an aligned pair or None. Optionally collect skipped replay steps."""
     if linked is None:
         linked = {}
     if (not isinstance(current, (list, tuple)) or len(current) != 2 or not all(map(valid_dimension, current))
@@ -148,12 +148,12 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
         pair = resolve_size(current, d, {"kind": "pair", "width": base[0], "height": base[1]}, lock, target, linked)
         if lock == "all":
             return pair
-        skipped = False
+        fit_rejected = False
         nominal = base
         for step in steps:
             origin = pair or current
             candidate = step
-            if step["kind"] == "resize" and skipped:
+            if step["kind"] == "resize" and fit_rejected:
                 # The committed raw scaled pair is authoritative unless a
                 # preceding optional operation failed on this effective grid.
                 if pair is None:
@@ -165,18 +165,24 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
                     area = step["area"]
                     scale = math.sqrt(area / (nw * nh)) if positive(area) else None
                 if not positive(scale):
+                    if skipped is not None:
+                        skipped.append("Resize")
                     continue
                 candidate = {"kind": "resize", "width": nw * scale, "height": nh * scale}
             resolved = resolve_size(origin, d, candidate, lock, target, linked)
-            if resolved is None and not action["automatic"]:
-                return None
-            if resolved is not None:
-                pair = resolved
-                if step["kind"] != "resize":
-                    nominal = [step["width"], step["height"]]
-                    skipped = False
-            else:
-                skipped = True
+            if resolved is None:
+                if not action["automatic"]:
+                    return None
+                if skipped is not None:
+                    skipped.append({"detect": "Detect", "preset": "Fit", "resize": "Resize"}[step["kind"]])
+                # Fit is optional. Detect owns the origin of all subsequent steps.
+                if step["kind"] == "detect":
+                    return pair
+                fit_rejected = step["kind"] == "preset"
+                continue
+            pair = resolved
+            if step["kind"] == "detect":
+                nominal = [step["width"], step["height"]]
         return pair
 
     w, h = snap(W), snap(H)
@@ -267,7 +273,7 @@ def resolve_size(current, divisor, action, lock="none", target=None, linked=None
     return w, h
 
 
-def resolve_native_size(width, height, divisor, intent_json="", linked=None, detected=None):
+def resolve_native_size(width, height, divisor, intent_json="", linked=None, detected=None, *, skipped=None):
     """Project one native request onto the effective grid.
 
     The optional declared string carries a lock and original sizing action.
@@ -320,9 +326,14 @@ def resolve_native_size(width, height, divisor, intent_json="", linked=None, det
     if detected is not None:
         candidate = resolve_size(current, divisor, {"kind": "detect", "width": detected[0], "height": detected[1]},
                                  lock, target, linked)
-        if candidate is not None:
+        if candidate is not None and lock != "all":
             return candidate
-    pair = resolve_size(current, divisor, action, lock, target, linked)
+        if skipped is not None:
+            skipped.append("Detect")
+        # Restoring the previous intent is not a second source event.
+        # Its replay must not add historical skips to this receipt.
+        skipped = None
+    pair = resolve_size(current, divisor, action, lock, target, linked, skipped=skipped)
     if pair is None:
         raise ValueError(f"Resolution Master: no feasible resolution for {lock} lock on native {divisor}px grid; check dimensions, targets and linked inputs.")
     return pair

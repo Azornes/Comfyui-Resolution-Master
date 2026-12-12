@@ -356,3 +356,45 @@
     font-size: var(--font-base);
     width: var(--width-input-inline-sm);
 }
+
+dialog.resolution-master-numeric {
+    margin: auto;
+    padding: 0;
+    width: min(23rem, 94vw);
+    max-height: 94vh;
+    overflow: auto;
+    border: 1px solid var(--rm-color-gray-600);
+    border-radius: var(--node-radius, 8px);
+    background: var(--rm-color-bg-dark-1);
+    color: var(--rm-color-white);
+    box-shadow: var(--shadow-lg);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+}
+dialog.resolution-master-numeric::backdrop { background: rgba(0,0,0,.5); }
+.resolution-master-numeric form {
+    padding: 1.15rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+    line-height: 1.35;
+}
+.resolution-master-numeric label { font-weight: 600; }
+.resolution-master-numeric form > div:last-child { display: flex; justify-content: end; gap: .5rem; flex-wrap: wrap; }
+.resolution-master-numeric :is(input, button) {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+    background: var(--rm-color-gray-900);
+    border: 1px solid var(--rm-color-gray-600);
+    border-radius: var(--radius-md);
+    padding: .5rem .85rem;
+    min-width: 0;
+}
+.resolution-master-numeric button { cursor: pointer; }
+.resolution-master-numeric button[type=submit] { background: var(--rm-color-primary); color: var(--rm-color-black); }
+.resolution-master-numeric button:disabled { opacity: .5; cursor: not-allowed; }
+.resolution-master-numeric button:enabled:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.resolution-master-numeric :is(input, button):focus-visible { outline: 2px solid var(--rm-color-white); outline-offset: 2px; }
+.resolution-master-numeric [aria-live] { min-height: 2lh; }
+.resolution-master-numeric #validationMessage { font-weight: 600; }

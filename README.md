@@ -1,7 +1,7 @@
 <h1 align="center">ResolutionMaster – Precise resolution and aspect ratio control for ComfyUI</h1>
 
 
-<p align="center"><i>ResolutionMaster is a powerful ComfyUI custom node for precise resolution and aspect ratio control in AI image generation workflows. It provides an intuitive interface with advanced scaling options, preset management, native latent output, and unified resolution locks.</i></p>
+<p align="center">Set a base size, follow a reference image or create an empty latent. Send dimensions or a scale factor to other ComfyUI nodes for resizing.</p>
 
 <p align="center">
 
@@ -18,379 +18,122 @@
   <img src="https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Ko-Fi"></a>
 </p>
 
-[Quick Start](#installation) · [Known Issues / Compatibility](#known-issues--compatibility)
-
----
-
-## Detailed Features
-
-### 🎯 Core Functionality
-- **Format Editor**: Normalized aspect ratio independent of the pixel count. Drag handles or use rounded presets; Shift + Drag snaps to a standard ratio.
-- **Base pixel budget**: 0.1–30 MP with a fine-grained lower slider range and unified locks for width, height, aspect ratio and pixel budget.
-- **Smart Rescaling**: Automatic calculation of rescale factors for upscaling workflows
-- **Native latent grid**: Every base sizing operation resolves to the selected or effective native latent divisor.
-- **Real-time Info Display**: Shows width, height, target ratio, actual megapixels, output multiplier and batch size
-- **Visual Output Values**: Native WYSIWYG viewport with editable width, height and batch size
-
-### 📐 Advanced Scaling Options
-- **Manual Scale**: Direct multiplier control (ex. 2.0x)
-- **Resolution Targeting**: Scale to standard resolutions (ex. 480p, 720p, 1080p, 2160p)
-- **Megapixel Targeting**: Scale to specific megapixel counts (ex. 5 MP)
-- **Live Output Preview**: Estimate downstream dimensions without changing the base size
-
-### 🎨 Resolution presets
-
-One searchable selector groups 16 common nominal resolutions under General, Display & Video, Social Media, Wallpapers and Photography. Custom groups and presets remain editable in Preset Manager. Groups organize entries; they do not select model policies.
-
-Choose a preset by name, group or dimensions. Each entry displays its nominal size and megapixels. The resulting dimensions are aligned to the native latent grid and respect the current lock. A conflicting preset is rejected rather than silently unlocked. Hidden presets are excluded from selection and automatic Fit.
-
----
+[Install this fork](#installation) · [Set a size](#set-a-size) · [Scale](#scaling-and-output-factor) · [Follow an image](#follow-an-image) · [Check a run](#check-a-run) · [Compatibility](#known-issues--compatibility)
 
 ## Installation
 
-### Install via ComfyUI-Manager
-1. Search `Comfyui-Resolution-Master` in ComfyUI-Manager to install the published upstream node. To test this fork, use the manual installation below.
-2. Restart ComfyUI.
+The registry and badges above belong to [Azornes’ upstream project](https://github.com/Azornes/Comfyui-Resolution-Master). Searching for `Comfyui-Resolution-Master` in ComfyUI-Manager installs that version. **To use this fork**, keep only one copy of the node enabled and run these commands from your [ComfyUI](https://github.com/comfyanonymous/ComfyUI) directory.
 
-### Manual Install
-1. Install [ComfyUi](https://github.com/comfyanonymous/ComfyUI). I use [portable](https://docs.comfy.org/installation/comfyui_portable_windows) version.
-2. Clone this fork into `custom_nodes` (the original published node remains available from [Azornes](https://github.com/Azornes/Comfyui-Resolution-Master)):
-    ```bash
-    cd ComfyUI/custom_nodes/
-    git clone https://github.com/Justify87/Comfyui-Resolution-Master.git
-    ```
-3. Start up ComfyUI.
+```bash
+cd custom_nodes
+git clone https://github.com/Justify87/Comfyui-Resolution-Master.git
+```
 
----
+Restart ComfyUI, refresh the browser and search for **Resolution Master** in the node picker.
 
-## Usage
+## Set a size
 
-### Basic Operation
+**Try a 2 MP portrait.** On a new node, choose **9:16**, click **Base MP target**, enter `2` and press **Enter**. On the default 8 px grid, Width and Height show **1064 × 1888**. The frame shows the requested shape and the MP value inside it reports the area of those pixels. **Swap** turns the portrait into a landscape.
 
-1. Add the "Resolution Master" node to your workflow
-2. Connect the outputs to your image generation nodes:
-   - `width`: Current width value (click the Width metric to edit)
-   - `height`: Current height value (click the Height metric to edit)
-   - `rescale_factor`: Calculated scale factor for upscaling
-
-### Workflow Examples
-
-#### Example 1: Image Resizing Workflow
-If you want to resize an input image using Resolution Master:
-
-1. **Load Image**: Add a "Load Image" node and connect your image.
-2. **Connect to Resolution Master**: Link the image output to the input of Resolution Master.
-3. **Configure Resolution Master**:
-   - Enable **Detect connected image** toggle to read input image dimensions.
-   - Select a preset or set target resolution/aspect ratio.
-   - Enable the desired automatic actions in Automation (see [Automation](#automation)).
-4. **Resize Image**: Connect Resolution Master's `width` and `height` outputs to a "Resize Image" node's width/height inputs.
-5. **Connect Image**: Link the original image from "Load Image" to the "Resize Image" node's image input.
-6. **Output**: The resized image will match your target specifications.
-
-**Note**: Resolution Master doesn't process images directly—it calculates dimensions. Always connect it to a resizing node (like "Resize Image") for actual image transformation.
-
-#### Example 2: Generation Workflow
-For new image generation:
-1. Connect a native `MODEL` output to Resolution Master's optional `model` input and select **Auto** in the latent selector. Connect Resolution Master's `latent` output to a compatible sampler's latent input; connect the same model to the sampler. For fixed legacy geometry, keep a manual latent type instead.
-2. Set the requested resolution. Use the `width`/`height` outputs for other sizing nodes and `rescale_factor` for downstream upscaling if needed.
-3. Optionally enable Auto-Detect to size the editor from a directly connected, supported source before execution. LoadImage and LoadImageOutput use their native file selection; LocalImageGallery uses its serialized selection and configured source folder. The server reads supported still-image geometry with Pillow, including EXIF orientation, without downloading the image solely for sizing. EmptyImage uses literal unlinked dimensions and LayerForge uses its actual output bounds. Unknown, linked/dynamic, ambiguous, unsupported or inaccessible sources wait for the real tensor at execution. Toggle detection off/on to retry or refresh a file replaced under the same name; silent replacements have no guaranteed live notification. Runtime tensor geometry remains authoritative, and execution never asynchronously overwrites the editor.
-
----
-
-## 🎮 Understanding the Controls
-
-The format-first workspace separates the requested aspect ratio, base pixel budget and downstream scaling factor. The workspace follows the native ComfyUI theme and retains the native ports. The three tabs share one stable content area; the aspect editor and footer are always visible.
-
-### Compact workspace
-
-New nodes open in **Compact** mode by default. Use **Compact** above the aspect editor to keep the shared visual workspace, all 25 aspect ratios, numeric MP target, nonlinear MP slider, four contextual locks and automation status/toggle. Both views use the same viewport and format catalogue. Width and height sit immediately outside the exact-aspect frame; scale and batch sit at the lower corners. The ratio, Swap and ratio lock are grouped above actual megapixels and the MP lock. Width and height have their own associated locks. When an extreme format cannot contain these controls, they move together outside its frame without distorting it. The only latent selector is above the viewport. **Expand** at the same position restores the previous tab and advanced controls. The view preference is saved with the workflow; changing it does not change calculation settings or native connections. Older Canvas Only workflows open in Compact mode. The status details button shows the full warning and automation status.
-
-### Format editor and resolution locks
-
-- Drag the handles or select an aspect ratio; hold Shift to snap to a standard aspect ratio. The frame is normalized and independent of pixel count.
-- Swap exchanges width and height if the current lock and native grid allow it.
-- Without a lock, an aspect edit preserves the long edge where feasible; an MP edit preserves the aspect. Numeric axis edits retain the other axis.
-- Each contextual lock applies to every base sizing operation, including presets and automation.
-
-| Active lock | Effect |
+| To do this | In Compact |
 | --- | --- |
-| Width | Keep width exact; height may change. |
-| Height | Keep height exact; width may change. |
-| Ratio | Preserve the requested aspect within the native grid's rounding tolerance. |
-| MP | Preserve the requested pixel budget within the rounding tolerance. |
-| All | Freeze both dimensions; batch size and downstream scaling remain editable. |
+| Start from a saved size | Open **Size preset** and search by name, group or dimensions such as `1920x1080`. |
+| Set exact dimensions | Click **Width** or **Height**. Enter whole pixels from the current grid size through 32768. With no lock, the other axis stays put. |
+| Change shape | Choose one of 25 ratios, click the ratio or **Custom**, or drag a handle. Hold **Shift** to snap. A free shape change keeps the long edge when possible. |
+| Set a pixel budget | Enter 0.1–30 MP. The first half of the slider covers 0.1–4 MP. Sizes outside that range, including 8K, keep their dimensions even when the slider reaches its limit. |
+| Generate several samples | Set **Batch** to a whole number from 1 to 4096. Check available memory before increasing it. |
 
-Click a lock to activate it or click it again to unlock. Clicking a second distinct lock freezes all four properties. From All, unlocking width leaves height locked, unlocking height leaves width locked, unlocking ratio leaves MP locked, and unlocking MP leaves ratio locked. Lock toggles themselves never resize the image.
+**Edit safely.** Use **Tab** to focus controls and arrow keys to adjust sliders or handles. Decimal quantities accept a point or comma, such as `1.25` or `1,25`. An **≈** marks a rounded summary. Open the field for the precise request. **Enter** and **Apply** confirm, **Escape** cancels. Correct invalid values in place. Use ComfyUI’s undo to reverse a committed edit.
 
-### Resolution
+**Expand** opens **Size**, **Scale** and **On image change**. **Compact** returns to the small view. The workflow saves the view preference. If an older workflow opens with two sliders, choose **Back to editor**. The menu (⋮) also offers **Manual Sliders**.
 
-- The base MP slider and numeric target cover 0.1–30 MP; half of the slider covers 0.1–4 MP. A ratio target allows at most 1.05× multiplicative shape deviation and a pixel-budget target at most 1.10× multiplicative area deviation. Incompatible requests retain the previous size.
-- Width and height are positive multiples of the selected/effective native latent divisor, 8 or 16 for the manual choices. Nearest-grid rounding prefers the smaller value on a tie. Auto uses the actual native divisor at execution; the editor uses provisional 8 px when its current native execution receipt cannot establish the effective divisor.
-- Select a grouped Resolution preset. Larger direct sizes or presets (including 8K) can exceed 30 MP without changing the slider limit. The slider's displayed position is capped, not the actual dimensions.
-- The status details distinguish the current preview, target, grid and actual native result when available. No model-specific sizing policy is applied.
+### Keep one property fixed
 
-### Scaling and output factor
+Click the lock beside a value. Click it again to release it, or select a different lock to replace it. Changing a lock leaves the current dimensions alone. Releasing it restores the original request when it still projects to those dimensions and no new size edit has replaced it.
 
-The **Output Scaling** tab configures the downstream `rescale_factor` independently of the current base dimensions. Select one of the three **Scaling method** radio options. Only the active mode's controls are shown; switching modes retains the other settings. The factor expresses scaling intent, not the ratio between the connected image and the current base size.
+| Choice | What the next edit does |
+| --- | --- |
+| Keep width / Keep height | Holds that axis exactly. Changing MP adjusts the other axis and can change the shape. Release the lock to swap unequal dimensions. |
+| Keep ratio | Adjusts the other axis when you edit one dimension. Changing MP preserves the shape, as it does with no lock. |
+| Keep MP | Adjusts dimensions to preserve the pixel budget as you change shape. |
+| ⋮ → Freeze size | Holds both dimensions. Batch and the downstream factor remain editable. Choose **Unfreeze** to release both, or select one lock to keep only that property. |
 
-- **Factor**: direct multiplier (default slider range 0.1–4.0); enter a custom numeric value by clicking the value.
-- **Megapixels**: factor from the requested pixel count (default slider range 0.1–30 MP); click the value to enter a custom target.
-- **Preset**: factor from the area of a 16:9 image of the selected height, not a short-edge target. A square image targeting 1080p equivalent therefore estimates 1440×1440. The selector supports custom p-values; **Set via factor** converts a multiplier into an equivalent p-value.
+**Clear constraint** releases the editor lock. Linked parameters remain under the control of their upstream nodes. Linking a parameter switches the workspace to native widgets. An incompatible preset leaves the previous selection intact.
 
-**Output resolution** estimates the rounded dimensions from the current base size and calculated **Output factor**, without applying the base-resolution grid or locks to the downstream estimate. A zero factor has no positive theoretical resolution. Both estimates use the editor's current base size. Native execution can resolve different dimensions (for example during Auto latent automation or backend detection) and recalculates the factor from that final base size. Downstream nodes may also round or constrain dimensions differently. The displayed derived factor is rounded; hover it for the full editor value. Custom Factor and Megapixels values retain their entered precision. The viewport's Scale metric always shows the active mode (Factor, MP or Preset) alongside the factor, in Compact and Expanded. Expanding or collapsing does not change the active mode or its saved settings.
+## Scaling and output factor
 
-For example, with automatic resizing and other automatic rules disabled, detecting a 512×512 image with Preset set to 1080p equivalent gives a factor of about 2.81×. A 1024×1024 image gives about 1.41×. The preset target stays unchanged; the factor is recalculated from the new base size. Factor mode retains its selected multiplier when the base changes.
+Click the **Scale** readout to go straight to the calculation. **Estimated size** shows what a consumer could produce by multiplying the base by `rescale_factor`. Resolution Master supplies numbers and an empty latent. An image needs a separate resize node.
 
-To change the base dimensions using any selected mode, use **Resize the current size using the selected scaling mode now.** in Automation.
+- **Halve an image downstream.** For a 1024 × 1024 image, choose the **Square** size preset. Set **Factor** to `/2`. Connect the original image to a scale-by-factor node and `rescale_factor` to its multiplier input. The consumer gets 0.5× and can produce 512 × 512. The base stays 1024 × 1024.
+- **Double the base instead.** With no lock, set **Factor** to `2`, check the proposed base, then choose **Apply to base** once. The base becomes 2048 × 2048. The factor stays 2×, so applying it again downstream could give 4096 × 4096. To resize to the new base directly, use the `width` and `height` outputs on a resize-by-dimensions node. With **Keep width** active on the original square, the same base change gives 1024 × 2048.
 
-### Automation
+Each method keeps its own setting. **Factor** uses a fixed multiplier. **Scale to MP** and **16:9 equivalent** recalculate the multiplier when the base changes. For example, 1080p equivalent uses the pixel count of 1920 × 1080, giving a square an estimate of 1440 × 1440. Use **Calculate from factor** to find an equivalent height.
 
-Enable **Detect connected image** to observe supported connected sources. The detected-size control applies available source dimensions through the same resolution grid and locks.
+The estimate uses the preview size. Grid alignment, locks and the actual model can affect the base, and consumers can round differently. A zero multiplier has no positive size to apply. Each deliberate **Apply to base** starts from the displayed base. Compare Current with After applying to check the base, remaining factor and downstream estimate. If the current pixels stay the same, the action is available only for a different projection on the other supported grid.
 
-The two **Run now** actions start from the current base dimensions. Their **Automatic** checkboxes apply to newly detected sizes in this order:
+## Follow an image
 
-1. **Fit the current size to the closest preset now.** — search visible presets across all groups, including flipped orientations; consider only feasible candidates.
-2. **Resize the current size using the selected scaling mode now.** — apply the active Factor, Megapixels or Preset scaling method through the same sizing rules.
+1. Connect the `IMAGE` output of **Load Image** to `input_image`. To resize the actual image, also connect that same image to a resize node and feed it the `width` and `height` outputs.
+2. To use the source dimensions, leave both steps off. To aim for **1 MP per image**, clear any lock, set **Scale → Scale to MP** to `1`, then enable only **Apply scale** under **On image change**.
+3. Enable **Follow image**. The current eligible selection is processed once. Change the image to process the next selection. Turning following off pauses the saved steps and retains the current size.
 
-Automatic operations commit one final size. Incompatible optional steps are skipped with a status message; an incompatible manual action is rejected. All-locked valid geometry is a no-op. The output factor is always recalculated from the final size, independently of base locks.
+| Action | Starting point and effect |
+| --- | --- |
+| Fit to preset under Size | Fits the current base once to the closest feasible visible preset, including swapped orientations. |
+| On image change | Starts from the new image. Optional **Fit to preset** runs first, then **Apply scale** uses the shared Scale settings. Rule edits affect future detections. |
+| Run steps now | Repeats the configured steps from the live source. Running twice with unchanged settings avoids compounding the previous result. |
+| Use image size | Applies the live source dimensions once through the grid and locks, skipping both optional steps. Future rules stay configured. |
 
----
+**Why the starting point matters.** A 1003 × 665 image previews as 1000 × 664 on an 8 px grid. Applying 2× to that base gives 2000 × 1328. Applying 2× directly to the incoming image gives 2008 × 1328 after alignment.
 
-## 🔧 Node Properties Configuration
+If a lock blocks the image, the steps stop and the previous request survives. Release the constraint and try again. A skipped optional Fit can still leave a valid source for scaling. Queueing a matching image preserves manual edits after detection.
 
-The sizing intent is saved in the native `resolution_intent` input, with width and height retained as native preview values. Use the viewport controls to edit sizes and locks. `canvas_dots` controls the normalized editor dots.
+**When the source updates.** LoadImage and LoadImageOutput use the selected file. LocalImageGallery uses its saved selection and configured folder. The server reads supported still-image dimensions including EXIF orientation. EmptyImage can provide literal dimensions and LayerForge its output bounds. For dynamic or unavailable geometry, run the workflow to use the actual image tensor. A run leaves the editor unchanged. If a file was replaced under the same name, toggle following off and on to refresh supported metadata. Unchanged dimensions preserve manual edits.
 
-### Migrating old workflows
+## Check a run
 
-The old Base Alignment, Model Profiles, model rules, Smart Fit, manual Snap and scaling-priority flags are retired. Only the effective native latent divisor governs the pixel grid. The existing dimensions and custom preset data are retained as intent and data; old model-named custom groups remain ordinary organizational groups. Built-in model-specific presets are replaced by the common catalogue.
+**Generate from an empty latent.** Connect the same `MODEL` to `model` and your sampler. Choose **Auto** in the latent selector and connect `latent` to the sampler’s latent input. Use `batch_size` wherever another node needs the sample count.
 
-An old explicit MP lock becomes the universal MP lock; an old numeric ratio lock becomes the universal ratio lock. If both were enabled, MP takes precedence without freezing the resolution. Automation-only Prioritize Ratio does not create a global lock. A migration notice indicates the changed semantics. Older literal API prompts without sizing intent are accepted through the same native resolution contract; retired policy inputs have no effect.
+- **Preview** shows the editor’s projection. Auto uses an 8 px preview grid until the effective grid is known. Without a MODEL, Auto falls back to 4 × 8 and cannot confirm downstream compatibility.
+- **Run size** reports represented pixels from a matching Auto execution. Open status details for model, grid and batch information. If a downstream node fails after latent creation, that latent result can still be valid. A changed prompt or upstream dependency, replaced workflow or disconnected execution stream can invalidate it. Run feedback is temporary.
+- **Manual latent formats** use fixed geometry. A connected model is checked at execution. The editor has no measured run size for these modes, including when source dimensions become available only at execution.
 
-### Scaling Sliders Range
-- **`scaling_slider_min`**: Minimum manual scale factor (default: 0.1)
-- **`scaling_slider_max`**: Maximum manual scale factor (default: 4.0)
-- **`scaling_slider_step`**: Step increment for scale slider (default: 0.1)
-- **`megapixels_slider_min`**: Minimum scaling megapixels target (default: 0.1)
-- **`megapixels_slider_max`**: Maximum scaling megapixels target (default: 30)
-- **`megapixels_slider_step`**: Step increment for megapixels slider (default: 0.1)
+The grid applies to the original request. For example, **Full HD** retains 1920 × 1080 even though a 16 px grid gives 1920 × 1072. Ties round down. A 1003 × 665 request can preview at 1000 × 664 and run at 1008 × 672. The final `width`, `height`, `latent` geometry and derived `rescale_factor` use the same resolved base. An incompatible fixed or linked dimension can prevent allocation.
 
-### Focus mode and legacy workflow properties
-- **`section_extraControls_collapsed`**: Compact workspace state. When enabled, essential format and MP controls remain, advanced tabs are hidden (default: true for new nodes)
-  - Toggle it with the Compact/Expand button above the aspect editor.
-- The legacy `section_actions_collapsed`, `section_scaling_collapsed`, `section_autoDetect_collapsed` and `section_presets_collapsed` properties remain readable for old workflows, but no longer control the interface. These flags are no longer created for new nodes; old workflows retain their serialized values. The Compact view uses a content-fit height. Expanding restores the previously requested expanded node height (at least the content minimum); native ComfyUI owns rendered bounds.
+<details>
+<summary>Latent compatibility and limits</summary>
 
-### Working with Presets
+- The manual default `latent_4x8` creates `[batch_size, 4, height/8, width/8]` for SD/SDXL-style workflows. `latent_128x16` creates `[batch_size, 128, height/16, width/16]` for Flux.2-style workflows.
+- `latent_auto` resolves the native effective format, including active format patches. Supported image contracts include SD1.x/SD2.x, SDXL (including Refiner and Playground), SD3, Flux, Flux.2, HiDream, Lumina2/Z-Image and QwenImage21. Native QwenImage/Krea 2 single-frame latents use `[B,C,1,H//D,W//D]`. Use rank-aware consumers. Native LatentComposite is incompatible with nonzero spatial offsets for rank-3 latents. Video, audio, 3D and unknown model roles or formats are rejected.
+- Allocation checks tensor shape and estimated bytes against resource limits. A successful allocation cannot guarantee enough memory for inference or compatibility with arbitrary patches and consumers.
+- Shape and area constraints allow up to 1.05× and 1.10× multiplicative deviation respectively. The solver rejects infeasible requests.
 
-In the Resolution tab, choose a visible preset from the grouped searchable selector. Open Manage presets from the selector or workspace menu. Nominal preset dimensions remain unchanged in storage; adjusted output sizes are indicated separately.
+</details>
 
-The base MP target is limited to 30 MP. Larger exact sizes can be entered through width/height or exact-size presets, up to 32768 pixels per axis. This does not guarantee model support or sufficient VRAM.
+## Organize and recover presets
 
----
+Open **Manage presets** from the size selector or ⋮ menu. Add or edit a size in a category. Double-click a name to rename it, drag rows or category headers to reorder, or drag the clone handle to duplicate a size. **Shift+click** selects a range for deletion. Hiding a built-in removes it from search and Fit while keeping it available for restoration.
 
-## 🎯 Advanced Preset Management
+**Export** saves custom presets and hidden built-ins. **Import** merges a valid JSON file. For a full replacement, open **Edit JSON**, edit or drop a file, inspect it and choose **Apply Changes**. If the stored document is damaged, export its original contents before repair. Normal edits and merging are blocked until you repair the JSON or confirm replacement with a valid import.
 
-ResolutionMaster includes a powerful **Preset Manager** system for creating, organizing, and managing custom presets. Open **Manage presets** from the workspace menu (⋮).
+<details>
+<summary>Node properties and older workflows</summary>
 
-### Preset Manager Features
+- `resolution_intent` stores the sizing request and lock. Native width and height carry the preview. Older literal prompts without this field remain supported.
+- `canvas_dots` controls the background grid. `section_extraControls_collapsed` saves Compact mode. Older Canvas Only workflows open in Compact. Legacy section flags remain readable and no longer drive the view.
+- Set `scaling_slider_min`, `scaling_slider_max` and `scaling_slider_step` to change the Factor slider (defaults 0.1, 4, 0.1). The corresponding `megapixels_slider_min`, `megapixels_slider_max` and `megapixels_slider_step` configure Scale to MP (defaults 0.1, 30, 0.1).
+- Existing all-lock workflows open frozen. For older explicit MP and numeric ratio flags, MP takes precedence if both were set. Automation-only Prioritize Ratio creates no global constraint.
+- Legacy model profiles, alignment, Smart Fit, manual Snap and scaling priorities no longer govern sizing. Custom preset data and model-named groups remain available for organization. Only the effective latent divisor determines alignment.
 
-#### 📋 List View
-The main view shows all your custom presets organized by category:
-
-- **Statistics Header**: Displays total categories and preset count
-- **Category Sections**: Each category shows its presets with dimensions
-- **Bulk Operations**: Select multiple presets for batch deletion (Shift+Click for range selection)
-- **Empty State**: Helpful message when no custom presets exist
-
-#### ➕ Add/Edit Preset View
-Create or modify presets with an intuitive interface:
-
-- **Category Selection**: Choose target category from dropdown
-- **Rename Category**: Click the ✏️ button next to category name to rename
-- **Quick Add Form**: 
-  - Name field with real-time validation
-  - Width and Height inputs (minimum 64px)
-  - Live preview showing aspect ratio and shape visualization
-  - Theme-based visual feedback distinguishes edit mode from add mode
-- **Preset Preview**: Grid view of all presets in selected category
-  - Click any preset to load its values into the form for editing
-  - Delete custom presets or hide/unhide built-in presets
-  - Visual indicators for custom (⚙️ icon) and hidden presets
-
-#### 🔄 Drag & Drop Operations
-
-The Preset Manager supports advanced drag & drop with visual feedback:
-
-##### Preset Reordering & Moving
-- **Drag a preset row** to reorder within its category or move between categories
-- **Visual Indicators**:
-  - **Foreground indicator**: Reordering within same category
-  - **Warning indicator**: Moving to different category
-  - **Error indicator**: Invalid drop (name conflict)
-  - **Success indicator**: Duplicate/clone operation
-- **Drag actions**:
-  - **Normal Drag**: Move preset to new position
-  - **Drag by the clone handle**: Duplicate preset to new location
-
-##### Category Reordering
-- **Drag Category Headers**: Reorder entire categories by dragging their headers
-- **Drop Zones**: 
-  - Above any category header
-  - Below last category (in category section body)
-  - At top (drop on statistics header)
-
-#### 🔄 Clone/Duplicate Presets
-- **Clone handle**: Drag this handle to duplicate a preset
-- **Auto-naming**: Automatically generates unique names (e.g., "Preset (1)", "Preset (2)")
-- **Cross-category Cloning**: Duplicate presets between different categories
-- **Smart Positioning**: Dropped preset appears at the exact position where you drop it
-
-#### ✏️ Rename Functionality
-
-##### Inline Renaming
-- **Double-click** on any preset or category name to rename in-place
-- **Enter**: Save changes
-- **Escape**: Cancel editing
-- **Auto-validation**: Prevents duplicate names, empty names
-- **Auto-unique naming** (categories): Adds suffix "(1)", "(2)" if name exists
-
-##### Rename Dialog (Categories)
-- Click ✏️ button next to category name in Add view
-- Real-time validation with error messages
-- Shows current name for reference
-- Enter to apply, Escape to cancel
-
-#### 📝 JSON Editor
-
-Advanced users can directly edit the preset configuration as JSON:
-
-- **Multiple Editor Modes**: Code, Tree, Form, Text, View, Preview
-- **Editor appearance**: Follows the native ComfyUI theme
-- **Real-time Validation**: Instant feedback on JSON syntax errors
-- **Drag & Drop**: Drop .json files directly into the editor to load them
-- **Full Editing**: Add, remove, or modify categories and presets
-- **Apply Changes** replaces the preset configuration; use **Cancel** to discard edits. Export and file import are available in the Preset Manager (see [Import/Export Presets](#importexport-presets)).
-- **All Features Available**: Sort, transform, search, and more
-
-**Access**: Click **"{ } Edit JSON"** button in Preset Manager footer
-
-**Use Cases**:
-- Bulk editing multiple presets
-- Importing preset collections from files
-- Creating complex preset structures
-- Backup and restore configurations
-- Sharing preset collections with others
-
-#### 🗑️ Deletion Options
-
-- **Individual Delete**: Click 🗑️ button on any custom preset
-- **Hide Built-in Presets**: Click 🗑️ on built-in presets to hide them; they remain available in Preset Manager and exports, but are excluded from selectors and Auto-Fit
-- **Unhide**: Click 🗑️ again on hidden presets to restore visibility
-- **Bulk Delete**: 
-  - Select multiple presets using checkboxes
-  - Click **"Delete Selected"** button
-  - Shift+Click for range selection
-
-#### 🎨 Visual Feedback & Tooltips
-
-- **Color-coded Indicators**: Different colors for different drag operations
-- **Interactive Tooltips**: Hover over buttons for helpful descriptions
-- **Mode Indicators**: Visual distinction between add and edit modes
-- **Real-time Validation**: Instant feedback on errors and conflicts
-- **Shape Preview**: Visual representation of aspect ratio in add/edit form
-
-#### ⌨️ Keyboard Shortcuts & Interactions
-
-- **Double-click**: Rename preset or category name
-- **Enter**: Apply rename or save changes
-- **Escape**: Cancel current operation or close dialog
-- **Shift+Click**: Select range of presets (bulk operations)
-
-### Import/Export Presets
-
-#### Export
-1. Open Preset Manager
-2. Click **Export**
-3. JSON file downloads with current preset configuration
-4. Share or backup your custom presets
-
-#### Import
-1. Open Preset Manager
-2. Click **Import** and select a JSON file. A valid document is merged with the existing configuration.
-3. For an explicit replacement, open **Edit JSON**, load or edit the document, then use **Apply Changes**.
-4. If the stored document is damaged, normal mutations and merge are blocked. Export preserves its original bytes; repair it in Edit JSON or confirm replacement with a valid import file.
-
-**Alternative**: Use the JSON Editor's drag & drop feature to load preset files directly
-
-### Preset Manager Tips
-
-1. **Organize by Category**: Keep related presets together for easier management
-2. **Use Descriptive Names**: Clear names make presets easier to find and use
-3. **Clone for Variations**: Duplicate similar presets and adjust slightly
-4. **Regular Backups**: Export your presets periodically
-5. **Hide Unused Built-ins**: Declutter your preset list by hiding unused built-in presets
-6. **Keyboard Navigation**: Use double-click rename for quick adjustments
-7. **Visual Validation**: Watch the preview shape when creating presets to verify aspect ratio
-8. **Drag to Organize**: Quickly reorder presets and categories with drag & drop
-
----
-
-## Output Values
-
-- **width** (INT): Selected width in pixels
-- **height** (INT): Selected height in pixels
-- **rescale_factor** (FLOAT): Calculated scaling factor for external upscaling nodes
-  - This value is used when you want to upscale/downscale your image using external nodes
-  - Changes based on selected Output Scaling mode (Factor, Preset or Megapixels)
-  - Connect this output to upscaling nodes in your workflow for resolution-independent scaling
-- **batch_size** (INT): Number of latent images in the batch
-  - Configurable via the batch_size input parameter (default: 1, range: 1-4096)
-  - Use this when you need to generate multiple images with the same resolution settings
-  - Connect to nodes that support batch processing
-- **latent** (LATENT): Generated empty latent tensor ready for sampling
-  - Automatically created based on width, height, batch_size, and latent_type
-  - `latent_4x8`: `[batch_size, 4, height/8, width/8]` for SD/SDXL-style latents
-  - `latent_128x16`: `[batch_size, 128, height/16, width/16]` for Flux.2-style latents
-  - Connect to a compatible KSampler or other rank-aware sampling nodes
-  - `latent_auto`: resolves the connected native MODEL's effective latent format at execution, including active format patches. Without MODEL it produces standard 4x8 (downstream compatibility is unverified). Unknown or unsupported connected model roles/formats are rejected; the historical manual default is unchanged. The workspace latent selector distinguishes configuration, pending evaluation, missing MODEL, failed/stale runs and a successfully evaluated format. Its tooltip reports the actual native model and effective format, spatial/temporal properties and requested/represented dimensions. Success is based on actual post-allocation metadata from the matching native job, never a loader name or editor preset. The receipt is evaluated after native job completion; a later downstream failure does not undo a successfully emitted latent result. A changed native ResolutionMaster prompt or upstream dependency, replaced workflow or disconnected execution stream invalidates the receipt; equivalent presentation-only edits and unrelated downstream changes retain it after native prompt comparison. Feedback is transient and is not saved into workflows. Native API execution outputs remain unchanged.
-  - An acknowledged source and the latest sizing intent preserve the nominal request through native execution. A changed tensor source uses the actual source geometry and the same automation rules. Explicit edits replace the sizing intent; native links are exact external constraints. An unchanged native numeric confirmation without a supported change notification remains a no-op.
-  - Auto supports native SD1.x/SD2.x, SDXL (including Refiner and Playground), SD3, Flux, Flux.2, HiDream, Lumina2/Z-Image and QwenImage21 image contracts, and native QwenImage/Krea 2 single-frame latents (`[B,C,1,H//D,W//D]`), subject to the supported effective native format. Rank-aware consumers are required; native LatentComposite is incompatible with nonzero spatial offsets for rank-3 latents. Video/audio/3D and unknown model roles are rejected.
-  - Width and height outputs, latent represented geometry and the derived output factor describe the same resolved base dimensions. The effective native grid resolves the original sizing request (not a re-rounded preview). Incompatible fixed or linked dimensions fail before allocation; the editor does not silently unlock. Allocation checks actual tensor shape and estimated bytes against resource limits; free memory is a snapshot, not an inference guarantee. Compatibility with arbitrary model patches, consumers or full inference is not guaranteed.
-  - Replaces a separate empty latent node for supported workflows.
-
-Width, height, output multiplier and batch size are shown directly in the visual workspace.
-
-For mode selection, previews, constraints and examples of downstream scaling intent, see [Scaling and output factor](#scaling-and-output-factor).
-
----
-
-## Examples
-
-### Example 1: Native grid normalization
-
-Full HD has nominal dimensions 1920×1080. With the 16 px manual latent grid, the resulting size is 1920×1072 (ties lower). The preset still retains its nominal dimensions.
-
-### Example 2: Fixed width
-
-Set width to 1024, lock width, then choose a 3:2 aspect ratio. Height adjusts to a feasible native-grid value while width remains exact. A preset requiring a different width is rejected.
-
-### Example 3: Output scaling
-
-Select 4K UHD or another base preset, configure a downstream scaling factor, then connect `rescale_factor` to an external upscaling node. To change the base dimensions themselves, use Resize in Automation instead.
+</details>
 
 ---
 
 ## Known Issues / Compatibility
 
-#### Conflict with comfyui-mixlab-nodes
+The DOM workspace supports Classic and Vue Nodes on the [pinned ComfyUI host](ci/image/README.md). For versions before 2.0.0, update the node or disable Vue Nodes in ComfyUI settings.
 
-Older canvas-based releases had a reported conflict with mixlab's `onDrawForeground` override. The current Resolution Master workspace is a native DOM widget, not the former canvas renderer. The current regression suite does not include mixlab; do not assume the historical patch is required or sufficient. If the workspace is blank, test with the conflicting extension disabled and report the exact versions and browser errors. See the [original compatibility discussion](https://github.com/Smirnov75/ComfyUI-mxToolkit/issues/28#issuecomment-2603091317) for historical context.
-
----
-
-#### ○ ‎ Compatibility with Modern Node 2.0 Design (Vue Nodes)
-The current native workspace is regression-tested in Classic and Vue Nodes on the pinned ComfyUI host (see Development and CI). Versions prior to 2.0.0 did not support Vue Nodes.  
-For older installations with rendering or interaction problems, disable Vue Nodes in ComfyUI settings or update the node.
+If the workspace is blank with **comfyui-mixlab-nodes**, test with that extension disabled and report exact versions and browser errors. The [original mixlab issue](https://github.com/Smirnov75/ComfyUI-mxToolkit/issues/28#issuecomment-2603091317) involved the old canvas renderer. The regression suite does not include mixlab.
 
 ---
 

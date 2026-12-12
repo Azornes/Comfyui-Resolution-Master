@@ -2,7 +2,7 @@
 import { isLocked } from "./resolution_math.js";
 export const MP_MIN=0.1, MP_MAX=30, MP_STEP=0.1;
 export const TABS=Object.freeze(["resolution","scaling","automation"]);
-export const TAB_LABELS=Object.freeze({resolution:"Resolution",scaling:"Output Scaling",automation:"Automation"});
+export const TAB_LABELS=Object.freeze({resolution:"Size",scaling:"Scale",automation:"On image change"});
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const finite=(v,f)=>Number.isFinite(Number(v))&&Number(v)>0?Number(v):f;
 const pairs=["1:3","9:21","5:12","1:2","9:16","4:7","10:16","2:3","13:19","3:4","7:9","4:5"];
@@ -12,16 +12,30 @@ export const FORMAT_GROUPS=Object.freeze([
     Object.freeze({label:"Portrait",ratios:Object.freeze(pairs.slice().reverse())})
 ]);
 export const FORMAT_PRESETS=Object.freeze(["1:1",...FORMAT_GROUPS.flatMap(g=>g.ratios)]);
+// UI-only decimal grammar. Saved workflow values have a separate contract.
+export function parseDecimal(text){
+    if(!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(text))return null;
+    const value=Number(text.replace(",","."));
+    return Number.isFinite(value)&&(value>0||!/[1-9]/.test(text))?value:null;
+}
 export function parseRatio(value){
     const str=String(value).trim();
-    if(!/^\d+(?:\.\d+)?(?:\s*[:/]\s*\d+(?:\.\d+)?)?$/.test(str))return null;
-    const [a,b=1]=str.split(/[:/]/).map(Number),ratio=a/b;
-    return Number.isFinite(ratio)&&ratio>=1/32&&ratio<=32?ratio:null;
+    if(str.includes(",")&&str.includes("."))return null;
+    const [a,b=1,...extra]=str.split(/[:/]/).map(part=>parseDecimal(part.trim()));
+    if(extra.length||!(a>0&&b>0))return null;
+    const ratio=a/b;
+    return ratio>=1/32&&ratio<=32?ratio:null;
 }
 export function ratioLabel(ratio){
-    const match=FORMAT_PRESETS.find(s=>Math.abs(parseRatio(s)/ratio-1)<1e-6);
+    const match=FORMAT_PRESETS.find(s=>parseRatio(s)===ratio);
     if(match)return match;
-    return ratio>=1?Number(ratio.toFixed(3))+":1":"1:"+Number((1/ratio).toFixed(3));
+    const n=Number((ratio>=1?ratio:1/ratio).toFixed(3));
+    const exact=ratio===(ratio>=1?n:1/n);
+    return (exact?"":"≈")+(ratio>=1?n+":1":"1:"+n);
+}
+export function formatMP(value){
+    const rounded=Number(value<.01?value.toPrecision(3):value.toFixed(2));
+    return (value===rounded?"":"≈")+rounded+" MP";
 }
 // Presentation only: canonical intent is read from the native widget;
 // the sizing solver never depends on viewport state.
@@ -29,7 +43,9 @@ export function formatState(intent,width,height){
     const w=finite(width,512),h=finite(height,512),mode=intent?.lock??"none",a=intent?.action;
     const actualRatio=w/h,actualMP=w*h/1e6;
     const ratio=mode==="ratio"?intent.target:
-        a?.kind==="ratio"?a.value:["area","area_ratio"].includes(a?.kind)?finite(a.ratio,actualRatio):actualRatio;
+        a?.kind==="ratio"?a.value:
+        a?.kind==="area"&&["width","height"].includes(mode)?actualRatio:
+        ["area","area_ratio"].includes(a?.kind)?finite(a.ratio,actualRatio):actualRatio;
     const targetMP=mode==="mp"?intent.target/1e6:
         a?.kind==="area"?finite(a.value/1e6,actualMP):a?.kind==="area_ratio"?finite(a.area/1e6,actualMP):actualMP;
     return {ratio:finite(ratio,actualRatio),actualRatio,targetMP,actualMP,lockMode:mode,

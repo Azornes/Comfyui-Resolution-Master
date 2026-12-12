@@ -152,12 +152,12 @@ class ResolutionMaster(io.ComfyNode):
             node_id="ResolutionMaster",
             display_name="Resolution Master",
             category="utils/azToolkit",
-            description="Interactive resolution, scaling, preset, and latent-size helper with optional input-image auto-detection.",
+            description="Set the base size for an empty latent. Follow an optional image and send a separate scale factor downstream.",
             inputs=[
                 io.Combo.Input(
                     "mode",
                     options=["Manual", "Manual Sliders", "Common Resolutions", "Aspect Ratios"],
-                    tooltip="Choose how to control the output size. Manual mode uses the Resolution Master canvas.",
+                    tooltip="Use Manual Sliders for direct controls. The other modes open the visual editor.",
                 ),
                 io.Combo.Input(
                     "latent_type",
@@ -167,29 +167,29 @@ class ResolutionMaster(io.ComfyNode):
                 ),
                 io.Int.Input("width", default=512, min=0, max=32768, step=8, tooltip="Final output width in pixels."),
                 io.Int.Input("height", default=512, min=0, max=32768, step=8, tooltip="Final output height in pixels."),
-                io.Boolean.Input("auto_detect", default=False, label_on="Auto-detect from input", label_off="Manual", tooltip="Detect the size from the connected input image."),
+                io.Boolean.Input("auto_detect", default=False, label_on="Follow image", label_off="Follow image off", tooltip="Use the size of each new input image. Turn off to keep the current size."),
                 io.String.Input("auto_detect_source", default="backend", tooltip="Technical setting used by the Resolution Master interface."),
                 io.Int.Input("auto_detect_width", default=0, min=0, max=32768, tooltip="Detected input width used by auto-detect."),
                 io.Int.Input("auto_detect_height", default=0, min=0, max=32768, tooltip="Detected input height used by auto-detect."),
-                io.Boolean.Input("auto_fit_on_change", default=False, tooltip="When a new image is detected, fit it to the closest preset automatically."),
-                io.Boolean.Input("auto_resize_on_change", default=False, tooltip="When a new image is detected, resize it automatically using the selected scaling mode."),
+                io.Boolean.Input("auto_fit_on_change", default=False, tooltip="Fit to preset on image change. Choose the closest visible size allowed by the active constraint, including rotated sizes."),
+                io.Boolean.Input("auto_resize_on_change", default=False, tooltip="Apply scale on image change after Fit to preset. This changes the base size and keeps the scale settings."),
                 io.Float.Input("upscale_value", default=1.0, min=0.0, max=100.0, tooltip="Manual scale multiplier."),
-                io.Int.Input("target_resolution", default=1080, min=1, max=32768, tooltip="Target p-resolution used for scaling."),
-                io.Float.Input("target_megapixels", default=2.0, min=0.0, max=1000.0, tooltip="Target megapixels used for scaling."),
+                io.Int.Input("target_resolution", default=1080, min=1, max=32768, tooltip="16:9 equivalent height in pixels. The factor targets the same pixel count at the base aspect ratio."),
+                io.Float.Input("target_megapixels", default=2.0, min=0.0, max=1000.0, tooltip="Scale to MP sets the pixel count for the scale factor output."),
                 io.String.Input("auto_detect_presets_json", default="{}", tooltip="Technical preset data used by auto-detect."),
                 io.String.Input("rescale_mode", default="resolution", tooltip="Scaling mode used for the Rescale Factor output."),
                 # The derived factor can exceed the editable manual multiplier limit.
                 # ceil(32768 * 4/3) bounds the largest p-target at a 1px² base.
                 io.Float.Input("rescale_value", default=1.0, step=0.001, min=0.0, max=43691.0, tooltip="Current Rescale Factor value shown by the interface."),
                 io.Int.Input("batch_size", default=1, min=1, max=4096, tooltip="How many latent images to create in one batch."),
-                io.Image.Input("input_image", optional=True, tooltip="Optional image used for auto-detecting width and height."),
+                io.Image.Input("input_image", optional=True, tooltip="Connect an image and enable Follow image to use its size. The image itself stays unchanged."),
                 io.String.Input("resolution_intent", default="", optional=True, tooltip="Technical unified resolution lock and original sizing request."),
                 io.Model.Input("model", optional=True, tooltip="Optional model: Auto resolves the effective native latent format at execution; manual modes check compatibility."),
             ],
             outputs=[
                 io.Int.Output("width", tooltip="Final output width in pixels."),
                 io.Int.Output("height", tooltip="Final output height in pixels."),
-                io.Float.Output("rescale_factor", tooltip="Scale factor calculated from the selected scaling mode."),
+                io.Float.Output("rescale_factor", tooltip="Connect to a downstream scaler. The factor is calculated from the resolved base size."),
                 io.Int.Output("batch_size", tooltip="Number of latent images created in one batch."),
                 io.Latent.Output("latent", tooltip="Empty latent created with the selected size, batch size, and latent type."),
             ],
@@ -299,6 +299,7 @@ class ResolutionMaster(io.ComfyNode):
             auto_detect,
         )
 
+        skipped = []
         detected_dimensions = None
         # A queued prompt describes the execution, not the editor's last sample.
         # Keep the legacy empty marker only when the prompt source is unresolved.
@@ -345,17 +346,21 @@ class ResolutionMaster(io.ComfyNode):
                         requested_width, requested_height, spec.downscale, resolution_intent,
                         linked, detected_dimensions, auto_fit_on_change, auto_resize_on_change,
                         auto_detect_presets_json, rescale_mode, upscale_value,
-                        target_resolution, target_megapixels,
+                        target_resolution, target_megapixels, skipped=skipped,
                     )
                     log.info("Backend auto-detect candidate", fallback_dimensions)
 
         # A tensor fallback is already resolved with the effective divisor and
         # locks; reapplying detection or resize here would change its intent.
         width, height = fallback_dimensions if fallback_dimensions is not None else resolve_native_size(
-            requested_width, requested_height, spec.downscale, resolution_intent, linked,
+            requested_width, requested_height, spec.downscale, resolution_intent, linked, skipped=skipped,
         )
-        requested = list(fallback_dimensions) if fallback_dimensions is not None else [requested_width, requested_height]
-        if requested != [width, height]:
+        if skipped:
+            log.info("Skipped incompatible automatic operations", skipped)
+        # A tensor can change the represented size independently of the
+        # submitted editor pair. Do not label its output as the request.
+        requested = [requested_width, requested_height]
+        if fallback_dimensions is None and requested != [width, height]:
             logging.getLogger(__name__).warning(
                 "Resolution Master: resolution normalized: requested %sx%s, resolved %sx%s, divisor %s",
                 *requested, width, height, spec.downscale,
@@ -397,6 +402,7 @@ class ResolutionMaster(io.ComfyNode):
                 "requested": requested,
                 "represented": [width, height],
                 "batch": batch_size,
+                **({"skipped": skipped} if skipped else {}),
             }]}
         return io.NodeOutput(width, height, rescale_factor, batch_size, latent, ui=ui)
 
