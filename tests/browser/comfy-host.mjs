@@ -295,6 +295,7 @@ try {
             assert.deepEqual((await inspect()).dims,[vertical.height,vertical.width]);
             const longName="Panorama export for the large photography exhibition · "+"0123456789".repeat(12);
             await resize(560);
+            const beforePresetHeight=await surface.locator(".rm-content").evaluate(el=>el.offsetHeight);
             await page.evaluate(({id,longName})=>{
                 const m=window.app.graph.getNodeById(id).resolutionMaster.customPresetsManager;
                 if(!m.addPreset("Print",longName,1024,665))throw Error("Failed to create size fixture");
@@ -303,6 +304,7 @@ try {
             await control("presetDropdown").filter({hasText:longName}).waitFor();
             assert.deepEqual((await inspect()).dims,[1024,664]);
             await capture("560-adjusted-preset");
+            assert.equal(await surface.locator(".rm-content").evaluate(el=>el.offsetHeight),beforePresetHeight,"Long preset must not resize Compact");
             assert.ok((await control("presetDropdown").getAttribute("aria-description")).includes(longName));
             await control("heightValueArea").click();
             assert.equal(await draft.inputValue(),"665");
