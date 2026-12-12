@@ -234,8 +234,8 @@ class ResolutionMasterTests(unittest.TestCase):
         preview = calculate_automation("auto_detect", [1024, 1024], 8, "ratio", 1,
                                        detected=(8, 8), resize=True, rescale_mode="manual", upscale_value=2)
         self.assertEqual((preview["width"], preview["height"]), (16, 16))
-        for marker, raw, size, grid in (("backend", 1, 1024, 8), ("frontend-automated", 8, 16, 16)):
-            if marker == "frontend-automated":
+        for marker, raw, size, grid in (("backend", 1, 1024, 8), ("frontend-automated", 8, 16, 16), ("backend", 8, 16, 16)):
+            if grid == 16:
                 intent["action"] = preview["resolution_action"]
             spec = self.aztoolkit.LatentSpec(4, grid, 2, 1, False)
             with self.subTest(marker=marker), patch.object(self.aztoolkit, "resolve_auto_latent", return_value=spec):

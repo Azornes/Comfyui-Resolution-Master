@@ -330,6 +330,9 @@ def resolve_native_size(width, height, divisor, intent_json="", linked=None, det
             return candidate
         if skipped is not None:
             skipped.append("Detect")
+        # Restoring the previous intent is not a second source event.
+        # Its replay must not add historical skips to this receipt.
+        skipped = None
     pair = resolve_size(current, divisor, action, lock, target, linked, skipped=skipped)
     if pair is None:
         raise ValueError(f"Resolution Master: no feasible resolution for {lock} lock on native {divisor}px grid; check dimensions, targets and linked inputs.")
