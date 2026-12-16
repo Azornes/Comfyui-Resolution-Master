@@ -1,5 +1,6 @@
 /* Scoped workspace styles. The graph shell and node background belong to ComfyUI. */
 [data-resolution-master-workspace] {
+    container-type: inline-size;
     --rm-gap: 8px;
     --rm-small-gap: 4px;
     --rm-control-height: 26px;
@@ -66,7 +67,7 @@
 [data-resolution-master-workspace] [data-latent-state="success"] .rm-latent-indicator {color:var(--rm-success);}
 [data-resolution-master-workspace] [data-latent-state="failed"] .rm-latent-indicator {color:var(--rm-warning);}
 [data-resolution-master-workspace] .rm-plot {
-    position:relative;width:100%;min-width:0;aspect-ratio:1 / 1;flex:none;
+    position:relative;width:100%;min-width:0;height:clamp(300px, 55cqw, 380px);flex:none;
     border:1px solid var(--rm-border);border-radius:var(--rm-radius);
     background:var(--rm-field);overflow:hidden;
 }
@@ -103,7 +104,7 @@
     display:flex;flex-direction:column;align-items:center;gap:var(--rm-small-gap);
 }
 [data-resolution-master-workspace] .rm-center-row {display:flex;align-items:center;justify-content:center;gap:var(--rm-small-gap);}
-[data-resolution-master-workspace] .rm-ratio-label {font-size:2.25em;font-weight:600;background:transparent;border-color:transparent;}
+[data-resolution-master-workspace] .rm-ratio-label {font-size:1.5em;font-weight:500;background:transparent;border-color:transparent;}
 [data-resolution-master-workspace] .rm-mp-summary {
     padding:2px 4px;color:var(--rm-muted);
 }
@@ -112,13 +113,13 @@
 }
 [data-resolution-master-workspace] .rm-measure-heading {display:flex;align-items:center;gap:var(--rm-small-gap);color:var(--rm-muted);}
 [data-resolution-master-workspace] .rm-measure[data-metric="width"] {transform:translateX(-50%);}
-[data-resolution-master-workspace] .rm-measure[data-metric="height"] {transform:translateY(-50%);}
+[data-resolution-master-workspace] .rm-measure[data-metric="height"] {transform:translate(-50%,-50%) rotate(-90deg);}
 [data-resolution-master-workspace] .rm-measure[data-metric="output"] {bottom:8px;left:8px;}
 [data-resolution-master-workspace] .rm-measure[data-metric="batch"] {bottom:8px;right:8px;}
 [data-resolution-master-workspace] .rm-value {font-weight:600;font-size:1.15em;font-variant-numeric:tabular-nums;}
-[data-resolution-master-workspace] .rm-mp-summary .rm-value {font-size:1.25em;}
+[data-resolution-master-workspace] .rm-mp-summary .rm-value {font-size:1em;font-weight:500;}
 [data-resolution-master-workspace] button.rm-value {padding:0 6px;min-width:36px;background:transparent;border-color:transparent;}
-[data-resolution-master-workspace] .rm-measure:is([data-metric="width"],[data-metric="height"]) .rm-value {font-size:1.75em;}
+[data-resolution-master-workspace] .rm-measure:is([data-metric="width"],[data-metric="height"]) .rm-value {font-size:1.25em;font-weight:500;}
 [data-resolution-master-workspace] .rm-measure-heading {font-size:.9em;}
 [data-resolution-master-workspace] .rm-metric-action {background:transparent;border-color:transparent;color:var(--rm-muted);}
 [data-resolution-master-workspace] .rm-metric-action[aria-pressed="true"],[data-resolution-master-workspace] .rm-metric-action[data-frozen="true"] {color:var(--rm-text);background:var(--rm-active);border-color:transparent;}
