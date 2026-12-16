@@ -113,6 +113,7 @@
 [data-resolution-master-workspace] .rm-measure-heading {display:flex;align-items:center;gap:var(--rm-small-gap);color:var(--rm-muted);}
 [data-resolution-master-workspace] .rm-measure[data-metric="width"] {transform:translateX(-50%);}
 [data-resolution-master-workspace] .rm-measure[data-metric="height"] {transform:translate(-50%,-50%) rotate(-90deg);}
+[data-resolution-master-workspace] .rm-measure[data-metric="height"] .rm-metric-action {transform:rotate(90deg);}
 [data-resolution-master-workspace] .rm-measure[data-metric="output"] {bottom:8px;left:8px;}
 [data-resolution-master-workspace] .rm-measure[data-metric="batch"] {bottom:8px;right:8px;}
 [data-resolution-master-workspace] .rm-value {font-weight:600;font-size:1.15em;font-variant-numeric:tabular-nums;}
