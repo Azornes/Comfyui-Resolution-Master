@@ -130,19 +130,19 @@ test("format drag uses activated handle direction even across the frame centerli
 });
 
 test("WYSIWYG geometry reserves editable labels without distorting any supported ratio",()=>{
-    const measure={center:{w:145,h:70},width:{w:66,h:47},height:{w:66,h:47},scale:{w:95,h:47},batch:{w:66,h:47}};
+    const measure={center:{w:145,h:70},width:{w:66,h:47},height:{w:47,h:66},scale:{w:95,h:47},batch:{w:66,h:47}};
     const overlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
     const placements=new Set();
     for(const w of [542,582,702,1000])for(let i=0;i<=200;i++){
-        const ratio=2**(-5+10*i/200),plot={x:0,y:0,w,h:Math.min(440,Math.max(300,w/1.6))};
+        const ratio=2**(-5+10*i/200),plot={x:0,y:0,w,h:Math.min(378,Math.max(298,w*11/20))};
         const layout=workspaceLayout(plot,ratio,measure),f=layout.frame,c=layout.center;
         assert.ok(Math.abs(f.w/f.h/ratio-1)<1e-10);
         assert.equal(layout.width.x,f.x+f.w/2);assert.equal(layout.height.y,f.y+f.h/2);
-        assert.ok(layout.width.y>=f.y+f.h+16&&layout.height.x>=f.x+f.w+16);
+        assert.ok(layout.width.y>=f.y+f.h+16&&layout.height.x-measure.height.w/2>=f.x+f.w+16-1e-8);
         const boxes=[
             {x:c.x-measure.center.w/2,y:c.y-measure.center.h/2,...measure.center},
             {x:layout.width.x-measure.width.w/2,y:layout.width.y,...measure.width},
-            {x:layout.height.x,y:layout.height.y-measure.height.h/2,...measure.height},
+            {x:layout.height.x-measure.height.w/2,y:layout.height.y-measure.height.h/2,...measure.height},
             {x:8,y:plot.h-8-measure.scale.h,...measure.scale},
             {x:plot.w-8-measure.batch.w,y:plot.h-8-measure.batch.h,...measure.batch}
         ];

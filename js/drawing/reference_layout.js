@@ -30,5 +30,5 @@ export function workspaceLayout(plot,ratio,measure){
             center={x:cx(),y:plot.y+edge+h/2,placement:"above"};
         }
     }
-    return {plot:region,frame,center,width:{x:cx(),y:frame.y+frame.h+gap},height:{x:frame.x+frame.w+gap,y:cy()}};
+    return {plot:region,frame,center,width:{x:cx(),y:frame.y+frame.h+gap},height:{x:frame.x+frame.w+gap+measure.height.w/2,y:cy()}};
 }

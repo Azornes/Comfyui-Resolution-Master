@@ -228,6 +228,18 @@ try {
                     c.getWorkspaceSize()[0]===root.clientWidth&&root.offsetHeight===root.querySelector(".rm-content").offsetHeight;
             },{id:nodeId,width,previous});
         };
+        // Resizing the node changes only its presentation, never its output dimensions.
+        const responsiveDims=(await inspect()).dims;
+        const plotHeight=()=>surface.locator(".rm-plot").evaluate(el=>el.offsetHeight);
+        await resize(560);
+        const narrowHeight=await plotHeight();
+        await assertWorkspaceGeometry(surface);
+        await resize(760);
+        const wideHeight=await plotHeight();
+        assert.ok(wideHeight>narrowHeight&&wideHeight===380,"Responsive plot must grow within its bounded height");
+        assert.deepEqual((await inspect()).dims,responsiveDims);
+        await assertWorkspaceGeometry(surface);
+        await resize(600);
         for(const theme of ["light","dark"]){
             if(theme==="dark"){
                 await setPalette(theme);

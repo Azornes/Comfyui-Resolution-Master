@@ -15,9 +15,10 @@ const checkbox=(key,label)=>'<label class="rm-check"><input type="checkbox" data
 const range=key=>'<input type="range" data-control="'+key+'">';
 const measure=(name,label,edit)=>{
     const value=btn(edit,"",'class="rm-value" data-value="'+name+'"');
-    const lock=["width","height"].includes(name)?btn(name+"LockBtn",icon("unlock"),'class="rm-metric-action"'):"";
-    return '<div class="rm-measure" data-metric="'+name+'"><div class="rm-measure-heading">'
-        +icon(name)+'<span class="rm-metric-label" title="'+label+'">'+label+'</span></div><div class="rm-center-row">'+value+lock+'</div></div>';
+    const dimension=["width","height"].includes(name);
+    const lock=dimension?btn(name+"LockBtn",icon("unlock"),'class="rm-metric-action"'):"";
+    const heading=dimension?"":'<div class="rm-measure-heading">'+icon(name)+'<span class="rm-metric-label" title="'+label+'">'+label+'</span></div>';
+    return '<div class="rm-measure" data-metric="'+name+'">'+heading+'<div class="rm-center-row">'+value+lock+'</div></div>';
 };
 const handles=[["formatHandleX","x","right"],["formatHandleLeft","x","left"],["formatHandleY","y","top"],["formatHandleBottom","y","bottom"]];
 const scaling=[["upscaleRadio","Factor","Scale factor","scaleSlider","scaleValueArea","manual"],["megapixelsRadio","Scale to MP","Target MP","megapixelsSlider","megapixelsValueArea","megapixels"]];
@@ -39,7 +40,7 @@ const formatSection=id=>'<section class="rm-formats" aria-label="Aspect ratio pr
             +'<button type="button" class="rm-format-more" data-format-more="'+index+'" aria-expanded="false" aria-controls="'+extraId+'" aria-label="More '+group.label.toLowerCase()+' formats">More '+icon("expandWorkspace")+'</button>'
             +'<div class="rm-format-row rm-format-extra" id="'+extraId+'" hidden>'+formatButtons(group.extra)+'</div></div>';
     }).join("")+'</div></section>';
-const defaultPlot={x:0,y:0,w:340,h:340};
+const defaultPlot={x:0,y:0,w:340,h:300};
 const tpl=id=>[
     '<div class="rm-upper"><div class="rm-toolbar">',
     btn("compactToggleBtn"),btn("autoDetectToggle",'<span class="rm-toggle-track" aria-hidden="true"></span><span>Follow Input Image</span>'),btn("presetDropdown","",'class="rm-select" aria-haspopup="dialog"'),btn("headerLatValueArea"),btn("menuBtn","⋮"),'</div>',
@@ -324,7 +325,7 @@ export function createWorkspaceView(controller,root){
             button.setAttribute("aria-description",frozen?"Replaces Freeze size":locked?"Release this constraint":controller.tooltips?.[key]??"");
         }
         const plot=plotSize();
-        const sizes=Object.fromEntries(Object.entries(measures).map(([key,el])=>[key,{w:el.offsetWidth,h:el.offsetHeight}]));
+        const sizes=Object.fromEntries(Object.entries(measures).map(([key,el])=>[key,key==="height"?{w:el.offsetHeight,h:el.offsetWidth}:{w:el.offsetWidth,h:el.offsetHeight}]));
         const layout=workspaceLayout(plot,state.ratio,sizes),f=layout.frame;
         controller.formatGeometry={plot:layout.plot,frame:f};
         const percent=(n,extent)=>100*n/extent+"%";
