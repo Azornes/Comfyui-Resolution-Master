@@ -27,6 +27,8 @@ export async function assertWorkspaceGeometry(surface){
         for(const key of ["width","height"])check(!q('[data-metric="'+key+'"] .rm-measure-heading'),key+" redundant visible heading");
         const rotation=new DOMMatrix(getComputedStyle(q('[data-metric="height"]')).transform);
         check(Math.abs(rotation.a)<.001&&Math.abs(rotation.b+1)<.001,"height metric must rotate -90 degrees");
+        const lockRotation=rotation.multiply(new DOMMatrix(getComputedStyle(q('[data-control="heightLockBtn"]')).transform));
+        check(Math.abs(lockRotation.a-1)<.001&&Math.abs(lockRotation.b)<.001,"height lock must remain upright");
         check(!q(".rm-metrics"),"separate metrics table");
         check(root.querySelectorAll('[data-value="ratio"]').length===1,"duplicate ratio");
         const ratio=Number(q('[data-handle="formatHandleX"]').getAttribute("aria-valuenow"));
@@ -107,7 +109,7 @@ export async function assertWorkspaceFit(surface,label){
         const content=root.querySelector(".rm-content"),box=root.getBoundingClientRect();
         const controls=[...root.querySelectorAll("[data-control],[data-format-more]")].filter(el=>el.getClientRects().length);
         const issues=[];
-        const plot=root.querySelector(".rm-plot"),plane=root.querySelector(".rm-frame");
+        const plot=root.querySelector(".rm-plot");
         if(plot.getClientRects().length){
             if(plot.offsetHeight<300||plot.offsetHeight>380)issues.push("Visualization height outside responsive bounds");
         }
