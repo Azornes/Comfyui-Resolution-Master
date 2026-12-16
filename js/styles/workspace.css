@@ -1,6 +1,5 @@
 /* Scoped workspace styles. The graph shell and node background belong to ComfyUI. */
 [data-resolution-master-workspace] {
-    container-type: inline-size;
     --rm-gap: 8px;
     --rm-small-gap: 4px;
     --rm-control-height: 26px;
@@ -67,7 +66,7 @@
 [data-resolution-master-workspace] [data-latent-state="success"] .rm-latent-indicator {color:var(--rm-success);}
 [data-resolution-master-workspace] [data-latent-state="failed"] .rm-latent-indicator {color:var(--rm-warning);}
 [data-resolution-master-workspace] .rm-plot {
-    position:relative;width:100%;min-width:0;height:clamp(300px, 55cqw, 380px);flex:none;
+    position:relative;width:100%;min-width:0;aspect-ratio: 20 / 11;min-height:300px;max-height:380px;flex:none;
     border:1px solid var(--rm-border);border-radius:var(--rm-radius);
     background:var(--rm-field);overflow:hidden;
 }
