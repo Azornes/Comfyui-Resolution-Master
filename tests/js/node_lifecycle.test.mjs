@@ -846,10 +846,10 @@ test("Nodes 2.0 compact mode toggle automatically shrinks node height and allows
         installedWidget.draw(ctx, controller.node, 330, 1, 240);
     });
 
-    // drawingHeight = 240px (no inflation offset)
+    // drawingHeight = 240px (no inflation offset); canvasElement matches drawingHeight so it never squashes.
     assert.equal(canvasHost.style.minHeight, "240px");
     assert.equal(canvasHost.style.height, "");
-    assert.equal(primaryCanvas.style.height, "100%");
+    assert.equal(primaryCanvas.style.height, "240px");
 
     // 4. User manually resizes taller (to 400px)
     controller.node.size = [330, 400];
@@ -861,6 +861,7 @@ test("Nodes 2.0 compact mode toggle automatically shrinks node height and allows
     assert.equal(controller.node.properties.preferred_compact_height, 400);
     assert.equal(canvasHost.style.minHeight, "240px");
     assert.equal(canvasHost.style.height, "");
+    assert.equal(primaryCanvas.style.height, "400px");
 
     // 5. User manually resizes back down (to 270px)
     controller.node.size = [330, 270];
@@ -872,6 +873,7 @@ test("Nodes 2.0 compact mode toggle automatically shrinks node height and allows
     assert.equal(controller.node.properties.preferred_compact_height, 270);
     assert.equal(canvasHost.style.minHeight, "240px");
     assert.equal(canvasHost.style.height, "");
+    assert.equal(primaryCanvas.style.height, "270px");
 
     // 6. User attempts to resize smaller than minimum (150px) -> clamped to 240px
     controller.node.size = [330, 150];
@@ -1320,6 +1322,349 @@ test("normalizeInputSlots ignores corrupted COMBO slot named input_image when re
     assert.equal(controller.node.inputs[1], realImageSlot);
     assert.equal(realImageSlot.name, "input_image");
     assert.equal(realImageSlot.type, "IMAGE");
+});
+
+
+test("classic arrange guard neutralizes unconnected hidden widget slots while keeping input_image and connected slots intact", () => {
+    const hiddenModeWidget = { name: "mode", type: "hidden", hidden: true, y: 0 };
+    const hiddenWidthWidget = { name: "width", type: "hidden", hidden: true, y: 0 };
+    const visibleWidget = { name: "visible_extra", type: "number", hidden: false, y: 40 };
+
+    const modeSlot = {
+        name: "mode",
+        type: "COMBO",
+        widget: { name: "mode" },
+        isConnected: false,
+        pos: [10, 10],
+        boundingRect: [100, 200, 15, 20]
+    };
+    const connectedWidthSlot = {
+        name: "width",
+        type: "INT",
+        widget: { name: "width" },
+        isConnected: true,
+        pos: [10, 10],
+        boundingRect: [100, 200, 15, 20]
+    };
+    const visibleWidgetSlot = {
+        name: "visible_extra",
+        type: "INT",
+        widget: { name: "visible_extra" },
+        isConnected: false,
+        pos: [10, 50],
+        boundingRect: [100, 240, 15, 20]
+    };
+    const imageSlot = {
+        name: "input_image",
+        type: "IMAGE",
+        isConnected: true,
+        pos: [10, 14],
+        boundingRect: [100, 204, 20, 20]
+    };
+
+    const controller = createLifecycleController({
+        pos: [100, 200],
+        widgets: [hiddenModeWidget, hiddenWidthWidget, visibleWidget],
+        inputs: [modeSlot, connectedWidthSlot, visibleWidgetSlot, imageSlot],
+        arrange() {
+            // Mirror LiteGraph._arrangeWidgetInputSlots() placing hidden widgets at y = 0.
+            modeSlot.pos = [10, 10];
+            modeSlot.boundingRect = [100, 200, 15, 20];
+            connectedWidthSlot.pos = [10, 10];
+            connectedWidthSlot.boundingRect = [100, 200, 15, 20];
+            visibleWidgetSlot.pos = [10, 50];
+            visibleWidgetSlot.boundingRect = [100, 240, 15, 20];
+            imageSlot.pos = [10, 14];
+            imageSlot.boundingRect = [100, 204, 20, 20];
+        }
+    });
+
+    controller.installHiddenWidgetSlotHitboxGuard();
+    // Installing twice must stay idempotent.
+    controller.installHiddenWidgetSlotHitboxGuard();
+
+    withLiteGraph({ vueNodesMode: false }, () => {
+        controller.node.arrange();
+
+        assert.equal(modeSlot.boundingRect[2], 0);
+        assert.equal(modeSlot.boundingRect[3], 0);
+        assert.ok(modeSlot.pos[0] < -1000 && modeSlot.pos[1] < -1000);
+
+        // Connected hidden widget slot, visible widget slot, and input_image stay untouched.
+        assert.deepEqual(connectedWidthSlot.boundingRect, [100, 200, 15, 20]);
+        assert.deepEqual(connectedWidthSlot.pos, [10, 10]);
+        assert.deepEqual(visibleWidgetSlot.boundingRect, [100, 240, 15, 20]);
+        assert.deepEqual(visibleWidgetSlot.pos, [10, 50]);
+        assert.deepEqual(imageSlot.boundingRect, [100, 204, 20, 20]);
+        assert.deepEqual(imageSlot.pos, [10, 14]);
+        assert.equal(controller.node.inputs.length, 4);
+
+        // When the hidden widget slot later becomes connected, arrange() restores it.
+        modeSlot.isConnected = true;
+        controller.node.arrange();
+        assert.deepEqual(modeSlot.boundingRect, [100, 200, 15, 20]);
+        assert.deepEqual(modeSlot.pos, [10, 10]);
+    });
+
+    // In Vue Nodes 2.0 mode, the guard leaves LiteGraph slot geometry alone.
+    modeSlot.isConnected = false;
+    withLiteGraph({ vueNodesMode: true }, () => {
+        controller.node.arrange();
+        assert.deepEqual(modeSlot.boundingRect, [100, 200, 15, 20]);
+        assert.deepEqual(modeSlot.pos, [10, 10]);
+    });
+});
+
+
+test("setupNode installs hidden widget hitbox guard and neutralizes slots immediately", () => {
+    const modeWidget = { name: "mode", type: "combo", options: {} };
+    const widthWidget = { name: "width", type: "number", options: {} };
+    const heightWidget = { name: "height", type: "number", options: {} };
+    const modeSlot = {
+        name: "mode",
+        type: "COMBO",
+        widget: { name: "mode" },
+        isConnected: false,
+        pos: [10, 10],
+        boundingRect: [100, 200, 15, 20]
+    };
+    const imageSlot = {
+        name: "input_image",
+        type: "IMAGE",
+        isConnected: true,
+        pos: [10, 14],
+        boundingRect: [100, 204, 20, 20]
+    };
+    let arrangeCalls = 0;
+    const controller = createLifecycleController({
+        widgets: [modeWidget, widthWidget, heightWidget],
+        inputs: [modeSlot, imageSlot],
+        arrange() {
+            arrangeCalls++;
+            modeSlot.pos = [10, 10];
+            modeSlot.boundingRect = [100, 200, 15, 20];
+        }
+    });
+    controller.teardownLivePreviewWatcher = () => {};
+
+    withLiteGraph({ vueNodesMode: false }, () => {
+        controller.setupNode();
+
+        assert.equal(modeWidget.hidden, true);
+        assert.equal(modeSlot.boundingRect[2], 0);
+        assert.equal(modeSlot.boundingRect[3], 0);
+        assert.ok(modeSlot.pos[0] < -1000 && modeSlot.pos[1] < -1000);
+        assert.deepEqual(imageSlot.boundingRect, [100, 204, 20, 20]);
+
+        // Connection change invokes wrapped arrange() and keeps modeSlot suppressed.
+        controller.node.onConnectionsChange();
+        assert.equal(arrangeCalls, 1);
+        assert.equal(modeSlot.boundingRect[2], 0);
+        assert.equal(modeSlot.boundingRect[3], 0);
+    });
+});
+
+
+test("suppressHiddenWidgetInputSlotHitboxes uses node.isInputConnected when input.isConnected is absent", () => {
+    const modeWidget = { name: "mode", type: "hidden", hidden: true };
+    const modeSlot = {
+        name: "mode",
+        type: "COMBO",
+        widget: { name: "mode" },
+        pos: [10, 10],
+        boundingRect: [100, 200, 15, 20]
+    };
+    const connectedFlags = [true];
+    const controller = createLifecycleController({
+        widgets: [modeWidget],
+        inputs: [modeSlot],
+        isInputConnected(index) {
+            return connectedFlags[index] === true;
+        }
+    });
+
+    withLiteGraph({ vueNodesMode: false }, () => {
+        assert.equal(controller.suppressHiddenWidgetInputSlotHitboxes(), 0);
+        assert.deepEqual(modeSlot.boundingRect, [100, 200, 15, 20]);
+
+        connectedFlags[0] = false;
+        assert.equal(controller.suppressHiddenWidgetInputSlotHitboxes(), 1);
+        assert.equal(modeSlot.boundingRect[2], 0);
+        assert.equal(modeSlot.boundingRect[3], 0);
+    });
+});
+
+
+test("node.computeSize avoids LiteGraph widgetPadding inflation in Nodes 2.0 while delegating in Classic and collapsed modes", () => {
+    const controller = createLifecycleController({
+        size: [330, 715],
+        min_size: [330, 200],
+        computeSize(out) {
+            // Simulate LiteGraph adding widgetPadding (104px) to computeLayoutSize().minWidth (330px).
+            const target = out || [0, 0];
+            target[0] = 434;
+            target[1] = 715;
+            return target;
+        }
+    });
+    controller.calculateNeededHeight = () => 715;
+    controller.setupNode();
+
+    withLiteGraph({ vueNodesMode: true }, () => {
+        assert.deepEqual(controller.node.computeSize(), [330, 715]);
+
+        const out = [0, 0];
+        const returned = controller.node.computeSize(out);
+        assert.equal(returned, out);
+        assert.deepEqual(out, [330, 715]);
+
+        // Compact mode returns compact minimum height.
+        controller.collapsedSections.extraControls = true;
+        controller.calculateNeededHeight = () => 240;
+        assert.deepEqual(controller.node.computeSize(), [330, 240]);
+
+        // Collapsed nodes still delegate to LiteGraph's computeSize.
+        controller.node.flags.collapsed = true;
+        assert.deepEqual(controller.node.computeSize(), [434, 715]);
+    });
+
+    controller.node.flags.collapsed = false;
+    withLiteGraph({ vueNodesMode: false }, () => {
+        assert.deepEqual(controller.node.computeSize(), [434, 715]);
+    });
+});
+
+
+test("updateVueCompatOutputSlotCenters uses rendered canvas scale instead of double-dividing by ds.scale", () => {
+    const previousApp = globalThis.app;
+    globalThis.app = { canvas: { ds: { scale: 1.21 } } };
+    try {
+        const controller = createLifecycleController({
+            size: [330, 715],
+            outputs: Array.from({ length: 5 }, () => ({}))
+        });
+        const canvasElement = {
+            clientWidth: 330,
+            clientHeight: 715,
+            getBoundingClientRect() {
+                // Canvas DOM is currently unscaled (715px == clientHeight 715) even though ds.scale is 1.21.
+                return { left: 100, top: 200, width: 330, height: 715 };
+            }
+        };
+        const createDot = (left, centerY) => ({
+            getBoundingClientRect() {
+                return { left, top: centerY - 5, width: 10, height: 10 };
+            }
+        });
+        const slotDots = [
+            createDot(95, 206),
+            createDot(425, 206),
+            createDot(425, 226),
+            createDot(425, 246),
+            createDot(425, 266),
+            createDot(425, 286)
+        ];
+
+        controller.updateVueCompatOutputSlotCenters(canvasElement, slotDots);
+
+        assert.deepEqual(controller._vueCompatOutputSlotCenters, [6, 26, 46, 66, 86]);
+    } finally {
+        if (previousApp === undefined) {
+            delete globalThis.app;
+        } else {
+            globalThis.app = previousApp;
+        }
+    }
+});
+
+
+test("widget.draw measures Vue output slots after prepareVueCompatCanvasDraw and classic draw tears down stale Vue layout", () => {
+    const callOrder = [];
+    let installedWidget;
+    const nodeElement = { dataset: { nodeId: "5" }, style: { minWidth: "120px" } };
+    const slotDots = [
+        { style: {}, getBoundingClientRect: () => ({ left: 325, top: 201, width: 10, height: 10 }) },
+        { style: {}, getBoundingClientRect: () => ({ left: 325, top: 221, width: 10, height: 10 }) }
+    ];
+    const slotsElement = {
+        style: {},
+        querySelectorAll() {
+            callOrder.push("measure-slots");
+            return slotDots;
+        }
+    };
+    const bodyElement = { style: {} };
+    const widgetsGrid = {
+        style: {},
+        previousElementSibling: slotsElement,
+        parentElement: bodyElement,
+        closest(selector) {
+            return selector === ".lg-node" ? nodeElement : null;
+        }
+    };
+    const canvasHost = { clientWidth: 330, clientHeight: 715, style: {} };
+    const canvasElement = {
+        clientWidth: 330,
+        clientHeight: 715,
+        width: 330,
+        height: 715,
+        parentElement: canvasHost,
+        style: {},
+        closest(selector) {
+            if (selector === ".lg-node") return nodeElement;
+            if (selector === '[data-testid="node-widgets"]') return widgetsGrid;
+            return null;
+        },
+        getBoundingClientRect() {
+            return { left: 0, top: 200, width: 330, height: 715 };
+        }
+    };
+    const ctx = {
+        canvas: canvasElement,
+        save() {},
+        restore() {},
+        translate() {},
+        setTransform() {}
+    };
+
+    const controller = createLifecycleController({
+        size: [330, 715],
+        min_size: [330, 200],
+        outputs: [{}, {}],
+        addCustomWidget(widget) {
+            installedWidget = widget;
+            return widget;
+        }
+    });
+    controller.calculateNeededHeight = () => 715;
+    controller.bindVueCompatCanvasEvents = () => {};
+    controller.ensureVueCompatHeaderControls = () => {};
+    const origPrepare = controller.prepareVueCompatCanvasDraw.bind(controller);
+    controller.prepareVueCompatCanvasDraw = (...args) => {
+        callOrder.push("prepare-draw");
+        return origPrepare(...args);
+    };
+    controller.drawInterface = () => {
+        callOrder.push("draw-interface");
+    };
+    controller.setupNode();
+    controller.installVueNodesCompatibilityWidget();
+
+    withLiteGraph({ vueNodesMode: true }, () => {
+        installedWidget.draw(ctx, controller.node, 330, 1, 715);
+    });
+
+    assert.deepEqual(callOrder, ["prepare-draw", "measure-slots", "draw-interface"]);
+    assert.deepEqual(controller._vueCompatOutputSlotCenters, [6, 26]);
+    assert.equal(nodeElement.style.minWidth, "330px");
+
+    // Switching back to Classic mode clears stale Vue layout and cached output slot centers.
+    withLiteGraph({ vueNodesMode: false }, () => {
+        controller.node.onDrawForeground(ctx);
+    });
+    assert.equal(controller._vueCompatLayout, null);
+    assert.equal(controller._vueCompatOutputSlotCenters, null);
+    assert.equal(nodeElement.style.minWidth, "120px");
 });
 
 

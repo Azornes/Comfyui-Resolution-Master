@@ -1,6 +1,10 @@
 import { createModuleLogger } from "../log_system/log_funcs.js";
 import { DEFAULT_NODE_PROPERTIES } from "./default_node_properties.js";
-import { findImageInputSlot, isImageInputSlot } from "./input_slot_utils.js";
+import {
+    findImageInputSlot,
+    isImageInputSlot,
+    suppressHiddenWidgetInputSlots
+} from "./input_slot_utils.js";
 
 const log = createModuleLogger('resolution_master_node_lifecycle');
 const RESOLUTION_MASTER_AUX_ID = "Azornes/Comfyui-Resolution-Master";
@@ -222,19 +226,50 @@ export const nodeLifecycleMethods = {
         return this._vueCompatActiveEventCanvas || null;
     },
 
+    measureVueCompatOutputSlotCentersIfNeeded(canvasElement, force = false) {
+        const layout = this._vueCompatLayout;
+        if (!layout || !canvasElement) return;
+
+        const outputCount = this.node.outputs?.length || 0;
+        const needsSlotCenters = force
+            || !this._vueCompatOutputSlotCenters
+            || (outputCount > 0 && this._vueCompatOutputSlotCenters.length < outputCount);
+        if (!needsSlotCenters) return;
+
+        const slotDots = layout.slotDots?.length
+            ? layout.slotDots
+            : Array.from(layout.slotsElement?.querySelectorAll?.('[data-testid="slot-connection-dot"]') || []);
+        if (slotDots.length === 0) return;
+
+        layout.slotDots = slotDots;
+        for (const slotDot of slotDots) {
+            if (slotDot?.style) {
+                if (!layout.slotDotPointerEvents.has(slotDot)) {
+                    layout.slotDotPointerEvents.set(slotDot, slotDot.style.pointerEvents);
+                }
+                slotDot.style.pointerEvents = "auto";
+            }
+        }
+        if (force) {
+            this._vueCompatOutputSlotCenters = null;
+            this._vueCompatOutputSlotLayoutSignature = null;
+        }
+        this.updateVueCompatOutputSlotCenters(canvasElement, slotDots);
+    },
+
     prepareVueCompatCanvasDraw(ctx, width, height, widget) {
         const minWidth = this.getVueCompatMinimumWidth();
         const fallbackWidth = Math.max(minWidth, Number(this.node.size?.[0]) || minWidth);
         const fallbackHeight = this.getVueCompatWidgetHeight();
 
         if (!this.isVueNodesMode()) {
-            return { ctx, width: fallbackWidth, height };
+            return { ctx, width: fallbackWidth, height, layoutChanged: false };
         }
 
         const canvasElement = ctx?.canvas;
         const canvasHost = canvasElement?.parentElement;
         if (!canvasElement || !canvasHost) {
-            return { ctx, width: fallbackWidth, height: height || fallbackHeight };
+            return { ctx, width: fallbackWidth, height: height || fallbackHeight, layoutChanged: false };
         }
 
         const isCompact = Boolean(this.collapsedSections?.extraControls);
@@ -246,12 +281,14 @@ export const nodeLifecycleMethods = {
             isCompact ? nodeHeight : minimumHeight
         );
         if (!Number.isFinite(drawingHeight)) {
-            return { ctx, width: fallbackWidth, height: currentHeight };
+            return { ctx, width: fallbackWidth, height: currentHeight, layoutChanged: false };
         }
 
+        let layoutChanged = false;
         const layoutHeightChanged = Math.abs((Number(widget.computedHeight) || 0) - minimumHeight) > 1;
         if (layoutHeightChanged) {
             widget.computedHeight = minimumHeight;
+            layoutChanged = true;
         }
 
         const graphWidth = Math.max(
@@ -262,32 +299,39 @@ export const nodeLifecycleMethods = {
         if (canvasHost.style) {
             if (canvasHost.style.width !== "calc(100% + 24px)") {
                 canvasHost.style.width = "calc(100% + 24px)";
+                layoutChanged = true;
             }
             if (isCompact) {
                 const targetMinHeight = `${minimumHeight}px`;
                 if (canvasHost.style.minHeight !== targetMinHeight) {
                     canvasHost.style.minHeight = targetMinHeight;
+                    layoutChanged = true;
                 }
                 if (canvasHost.style.height !== "") {
                     canvasHost.style.height = "";
+                    layoutChanged = true;
                 }
             } else {
                 const targetDrawingHeight = `${drawingHeight}px`;
                 if (canvasHost.style.minHeight !== targetDrawingHeight) {
                     canvasHost.style.minHeight = targetDrawingHeight;
+                    layoutChanged = true;
                 }
                 if (canvasHost.style.height !== targetDrawingHeight) {
                     canvasHost.style.height = targetDrawingHeight;
+                    layoutChanged = true;
                 }
             }
         }
         if (canvasElement.style) {
             if (canvasElement.style.width !== "100%") {
                 canvasElement.style.width = "100%";
+                layoutChanged = true;
             }
-            const targetCanvasHeight = isCompact ? "100%" : `${drawingHeight}px`;
+            const targetCanvasHeight = `${drawingHeight}px`;
             if (canvasElement.style.height !== targetCanvasHeight) {
                 canvasElement.style.height = targetCanvasHeight;
+                layoutChanged = true;
             }
         }
 
@@ -324,7 +368,7 @@ export const nodeLifecycleMethods = {
             }
             applyContextHints(ctx);
             if (layoutHeightChanged && !this._isUserResizing) this.scheduleVueCompatHeightRedraw();
-            return { ctx, width: graphWidth, height: drawingHeight };
+            return { ctx, width: graphWidth, height: drawingHeight, layoutChanged };
         }
 
         canvasElement.width = backingWidth;
@@ -337,7 +381,7 @@ export const nodeLifecycleMethods = {
         }
         applyContextHints(resizedContext);
         if (layoutHeightChanged && !this._isUserResizing) this.scheduleVueCompatHeightRedraw();
-        return { ctx: resizedContext, width: graphWidth, height: drawingHeight };
+        return { ctx: resizedContext, width: graphWidth, height: drawingHeight, layoutChanged: true };
     },
 
     normalizeVueCompatPointerEvent(e, pos = null) {
@@ -426,7 +470,7 @@ export const nodeLifecycleMethods = {
         return true;
     },
 
-    updateVueCompatCanvasLayout(canvasElement) {
+    updateVueCompatCanvasLayout(canvasElement, { deferSlotMeasurement = false } = {}) {
         if (!this.isVueCompatPrimaryCanvas(canvasElement)) return;
 
         const widgetsGrid = canvasElement?.closest?.('[data-testid="node-widgets"]');
@@ -446,6 +490,7 @@ export const nodeLifecycleMethods = {
                 canvasHost,
                 canvasElement,
                 nodeElement,
+                slotDots: null,
                 bodyPosition: bodyElement.style.position,
                 canvasHostMinHeight: canvasHost?.style?.minHeight ?? '',
                 canvasHostHeight: canvasHost?.style?.height ?? '',
@@ -490,21 +535,8 @@ export const nodeLifecycleMethods = {
             this._vueCompatLayout.appliedMinWidth = minWidthStr;
         }
 
-        const outputCount = this.node.outputs?.length || 0;
-        const needsSlotCenters = !this._vueCompatOutputSlotCenters || (outputCount > 0 && this._vueCompatOutputSlotCenters.length < outputCount);
-        if (isNewLayout || needsSlotCenters) {
-            const slotDots = Array.from(slotsElement.querySelectorAll?.('[data-testid="slot-connection-dot"]') || []);
-            for (const slotDot of slotDots) {
-                if (slotDot?.style) {
-                    if (!this._vueCompatLayout.slotDotPointerEvents.has(slotDot)) {
-                        this._vueCompatLayout.slotDotPointerEvents.set(slotDot, slotDot.style.pointerEvents);
-                    }
-                    slotDot.style.pointerEvents = "auto";
-                }
-            }
-            if (needsSlotCenters && slotDots.length > 0) {
-                this.updateVueCompatOutputSlotCenters(canvasElement, slotDots);
-            }
+        if (!deferSlotMeasurement) {
+            this.measureVueCompatOutputSlotCentersIfNeeded(canvasElement, false);
         }
 
         this.ensureVueCompatHeaderControls(widgetsGrid);
@@ -524,9 +556,12 @@ export const nodeLifecycleMethods = {
         }
 
         const canvasHeight = Math.max(0, Number(canvasElement?.clientHeight) || 0);
-        let zoom = Number(globalThis.app?.canvas?.ds?.scale);
+        // Use the canvas element's actual rendered scale so measurements stay accurate
+        // even before TransformPane applies app.canvas.ds.scale on initial mode switch.
+        let zoom = canvasHeight > 0 ? canvasRect.height / canvasHeight : 0;
         if (!Number.isFinite(zoom) || zoom <= 0) {
-            zoom = canvasHeight > 0 ? canvasRect.height / canvasHeight : 1;
+            const dsScale = Number(globalThis.app?.canvas?.ds?.scale);
+            zoom = Number.isFinite(dsScale) && dsScale > 0 ? dsScale : 1;
         }
         const canvasCenterX = canvasRect.left + canvasRect.width / 2;
         const centers = slotDots
@@ -1013,13 +1048,17 @@ export const nodeLifecycleMethods = {
                 let drawingHeight = height;
                 if (isPrimaryCanvas) {
                     self.bindVueCompatCanvasEvents(canvasElement);
-                    self.updateVueCompatCanvasLayout(canvasElement);
+                    self.updateVueCompatCanvasLayout(canvasElement, { deferSlotMeasurement: true });
                     const preparedDraw = self.prepareVueCompatCanvasDraw(ctx, width, height, widget);
                     ctx = preparedDraw.ctx;
                     drawingWidth = preparedDraw.width ?? width;
                     drawingHeight = preparedDraw.height ?? height;
                     self._vueCompatWidgetWidth = drawingWidth;
                     widget.width = drawingWidth;
+                    self.measureVueCompatOutputSlotCentersIfNeeded(
+                        canvasElement,
+                        Boolean(preparedDraw.layoutChanged) && !self._isUserResizing
+                    );
                 }
                 const minimumHeight = self.getVueCompatWidgetHeight();
                 const renderedCanvasHeight = Number(drawingHeight)
@@ -1304,6 +1343,28 @@ export const nodeLifecycleMethods = {
         }
     },
 
+    suppressHiddenWidgetInputSlotHitboxes() {
+        if (this.isVueNodesMode()) return 0;
+        return suppressHiddenWidgetInputSlots(this.node);
+    },
+
+    installHiddenWidgetSlotHitboxGuard() {
+        const node = this.node;
+        const self = this;
+        if (!node || typeof node.arrange !== "function" || node._resolutionMasterHasArrangeWrapper) {
+            return;
+        }
+
+        const originalArrange = node.arrange;
+        node._resolutionMasterOriginalArrange = originalArrange;
+        node._resolutionMasterHasArrangeWrapper = true;
+        node.arrange = function() {
+            const result = originalArrange.apply(this, arguments);
+            self.suppressHiddenWidgetInputSlotHitboxes();
+            return result;
+        };
+    },
+
     applyCompactSlotLabels() {
         this.normalizeInputSlots();
         const isCompact = this.collapsedSections?.extraControls || false;
@@ -1449,8 +1510,28 @@ export const nodeLifecycleMethods = {
         this.rescaleModeWidget = rescaleModeWidget;
         this.rescaleValueWidget = rescaleValueWidget;
         this.batchSizeWidget = batchSizeWidget;
+        // Keep LGraphNode.computeSize() aligned with ResolutionMaster's actual
+        // Vue layout size so newer ComfyUI_frontend versions do not add
+        // LiteGraph's legacy widgetPadding (104px) to minNodeWidth (330 -> 434).
+        if (!node._resolutionMasterHasComputeSizeWrapper) {
+            const origComputeSize = node.computeSize;
+            node._resolutionMasterOriginalComputeSize = origComputeSize;
+            node._resolutionMasterHasComputeSizeWrapper = true;
+            node.computeSize = function(out) {
+                if (!self.isVueNodesMode() || this.flags?.collapsed) {
+                    return origComputeSize?.apply(this, arguments);
+                }
+                const target = Array.isArray(out) || ArrayBuffer.isView(out) ? out : [0, 0];
+                target[0] = self.getVueCompatMinimumWidth();
+                target[1] = self.getVueCompatWidgetHeight();
+                return target;
+            };
+        }
         // Latent type is manually controlled via LAT selector.
         node.onDrawForeground = function(ctx) {
+            if (!self.isVueNodesMode() && self._vueCompatLayout) {
+                self.teardownVueCompatCanvasLayout();
+            }
             if (this.flags.collapsed || self.isVueNodesMode()) return;
             self.ensureMinimumSize();
             self.drawInterface(ctx);
@@ -1496,6 +1577,13 @@ export const nodeLifecycleMethods = {
         node.onConnectionsChange = function() {
             const result = origOnConnectionsChange?.apply(this, arguments);
             self.applyCompactSlotLabels();
+            if (!self.isVueNodesMode()) {
+                if (this._resolutionMasterHasArrangeWrapper && typeof this.arrange === "function") {
+                    this.arrange();
+                } else {
+                    self.suppressHiddenWidgetInputSlotHitboxes();
+                }
+            }
             if (self.node.properties.autoDetect) {
                 self.markLivePreviewPending('connection changed');
                 self.refreshLivePreviewWatcher();
@@ -1653,6 +1741,8 @@ export const nodeLifecycleMethods = {
                 };
                 self.userPreferredHeight = self.getStoredPreferredHeight();
                 self.applyCompactSlotLabels();
+                self.installHiddenWidgetSlotHitboxGuard();
+                self.suppressHiddenWidgetInputSlotHitboxes();
 
                 // Update internal position from saved properties.
                 self.updateCanvasFromWidgets();
@@ -1687,6 +1777,8 @@ export const nodeLifecycleMethods = {
             }
         });
         this.syncBackendFallbackWidgets();
+        this.installHiddenWidgetSlotHitboxGuard();
+        this.suppressHiddenWidgetInputSlotHitboxes();
         log.debug('ResolutionMaster node lifecycle hooks installed', {
             nodeId: node.id ?? null,
             hasAutoDetectWidget: !!autoDetectWidget,

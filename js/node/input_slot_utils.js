@@ -56,6 +56,8 @@ export function findImageInputSlot(inputs, { allowSingleUntypedFallback = false 
     return null;
 }
 
+export const HIDDEN_WIDGET_SLOT_OFFSCREEN_OFFSET = -100000;
+
 /**
  * Returns the link id attached to the node's `input_image` slot, if connected.
  *
@@ -64,4 +66,86 @@ export function findImageInputSlot(inputs, { allowSingleUntypedFallback = false 
  */
 export function findImageInputLink(inputs) {
     return findImageInputSlot(inputs, { allowSingleUntypedFallback: true })?.link ?? null;
+}
+
+/**
+ * Determines whether a LiteGraph input slot currently has an active connection
+ * without triggering deprecation warnings on newer `NodeInputSlot.link` getters.
+ *
+ * @param {object | null | undefined} node
+ * @param {object | null | undefined} input
+ * @param {number} index
+ * @returns {boolean}
+ */
+function isInputSlotConnected(node, input, index) {
+    if (typeof input?.isConnected === "boolean") {
+        return input.isConnected;
+    }
+    if (typeof node?.isInputConnected === "function") {
+        return Boolean(node.isInputConnected(index));
+    }
+    return input?.link != null;
+}
+
+/**
+ * Neutralizes hitboxes and hover positions for unconnected hidden widget-backed
+ * input slots so classic LiteGraph does not intercept clicks/hover aimed at
+ * the visible `input_image` slot.
+ *
+ * @param {object | null | undefined} node
+ * @returns {number} Number of slots suppressed.
+ */
+export function suppressHiddenWidgetInputSlots(node) {
+    const inputs = node?.inputs;
+    if (!Array.isArray(inputs) || inputs.length === 0) {
+        return 0;
+    }
+
+    const widgetsByName = new Map();
+    if (Array.isArray(node.widgets)) {
+        for (const widget of node.widgets) {
+            if (widget?.name != null && !widgetsByName.has(widget.name)) {
+                widgetsByName.set(widget.name, widget);
+            }
+        }
+    }
+
+    const rawNodeX = Number(node.pos?.[0]);
+    const rawNodeY = Number(node.pos?.[1]);
+    const nodeX = Number.isFinite(rawNodeX) ? rawNodeX : 0;
+    const nodeY = Number.isFinite(rawNodeY) ? rawNodeY : 0;
+    let suppressedCount = 0;
+
+    for (let index = 0; index < inputs.length; index++) {
+        const input = inputs[index];
+        if (!input || typeof input !== "object" || input.widget == null || isImageInputSlot(input)) {
+            continue;
+        }
+        if (isInputSlotConnected(node, input, index)) {
+            continue;
+        }
+
+        const widget = input._widget ?? widgetsByName.get(input.widget?.name);
+        const isHiddenWidget = Boolean(
+            widget && (
+                widget.hidden === true
+                || widget.options?.hidden === true
+                || widget.type === "hidden"
+            )
+        );
+        if (!isHiddenWidget) {
+            continue;
+        }
+
+        if (input.boundingRect && input.boundingRect.length >= 4) {
+            input.boundingRect[0] = nodeX + HIDDEN_WIDGET_SLOT_OFFSCREEN_OFFSET;
+            input.boundingRect[1] = nodeY + HIDDEN_WIDGET_SLOT_OFFSCREEN_OFFSET;
+            input.boundingRect[2] = 0;
+            input.boundingRect[3] = 0;
+        }
+        input.pos = [HIDDEN_WIDGET_SLOT_OFFSCREEN_OFFSET, HIDDEN_WIDGET_SLOT_OFFSCREEN_OFFSET];
+        suppressedCount++;
+    }
+
+    return suppressedCount;
 }
